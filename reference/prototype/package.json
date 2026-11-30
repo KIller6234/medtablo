@@ -1,0 +1,14 @@
+{
+  "name": "medtablo-local",
+  "version": "0.2.0",
+  "description": "МедТабло — демо електронного табло для закладів охорони здоров'я (локальний сервер)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}

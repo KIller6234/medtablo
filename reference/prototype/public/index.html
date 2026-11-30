@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>МедТабло</title>
+<script src="xlsx.full.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#f3f6f9;--card:#fff;--ink:#10243a;--mute:#5a6b7d;--line:#dde5ee;--acc:#0b4f8a;--acc2:#e3edf8;--ok:#1a7f45;--warn:#b45309;--bad:#b42318}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 14px;min-height:42px;font-weight:600;color:var(--ink)}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}.btn.d{color:var(--bad)}
+.btn.red{background:#b42318;border-color:#b42318;color:#fff}.btn.yel{background:#fdb022;border-color:#fdb022;color:#1d1d1d}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #6aa5e0;outline-offset:1px}
+input,select,textarea{border:1px solid var(--line);background:#fff;border-radius:7px;padding:8px 9px;font-size:15px}
+label{font-size:13px;font-weight:600;color:var(--mute)}
+.f{display:flex;flex-direction:column;gap:5px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+h1{font-size:24px;margin:0;line-height:1.15}h2{font-size:18px;margin:0}
+.mute{color:var(--mute);font-size:13px}
+.scroll{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:14px}
+table.t th{text-align:left;color:var(--mute);font-weight:600;padding:8px 6px;font-size:13px}
+table.t td{border-top:1px solid var(--line);padding:5px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.shell{display:flex;min-height:100vh}
+.side{width:240px;flex:none;padding:18px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:3px;background:var(--card)}
+.side .nb{text-align:left;border:0;background:none;border-radius:8px;padding:10px 12px;font-weight:500}
+.side .nb.on{background:var(--acc2);color:var(--acc);font-weight:700}
+.main{flex:1;padding:22px clamp(14px,3vw,32px);display:flex;flex-direction:column;gap:18px}
+.top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:10px;padding:2px 8px 16px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#10243a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:80;max-width:90vw}
+.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:1150px){.split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.shell{flex-direction:column}.side{width:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}.logo{width:100%;padding-bottom:6px}}
+.bw{width:100%;aspect-ratio:16/9;container-type:inline-size;border-radius:10px;overflow:hidden;position:relative;background:#000}
+.board{position:absolute;inset:0;display:flex;flex-direction:column}
+.bh{display:flex;align-items:center;gap:1.6cqw;padding:1.1cqw 2cqw;color:#fff}
+.bbody{flex:1;min-height:0;display:flex;gap:1.1cqw;padding:1.1cqw}
+.bmain{flex:1;min-width:0;display:flex;flex-direction:column}
+.bside{width:25%;display:flex;flex-direction:column;gap:1cqw}
+.trow{display:grid;align-items:center}
+.trow>div{padding:.45cqw .6cqw}
+.alarm{position:absolute;inset:0;display:flex;gap:3cqw;align-items:center;padding:4cqw 4.5cqw;z-index:5}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+.pulse{animation:pulse 1.6s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none}}
+.full{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center}
+.full .bw{border-radius:0;max-width:calc(100vh*16/9)}
+.fab{position:fixed;top:10px;left:10px;z-index:20;opacity:.18}.fab:hover,.fab:focus-within{opacity:1}
+.pairtag{position:fixed;left:12px;bottom:12px;z-index:20;background:rgba(0,0,0,.72);color:#fff;padding:8px 12px;border-radius:8px;font-size:14px}
+.mapsvg path{stroke:#fff;stroke-width:1.2;stroke-linejoin:round}
+.lg{display:inline-flex;align-items:center;gap:5px}.lg i{width:12px;height:12px;border-radius:3px;display:inline-block}
+code{background:var(--acc2);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" class="toast" hidden></div>
+<script>
+{
+const KEY='medtablo2-cache', DKEY='medtablo-device', CID=Math.random().toString(36).slice(2);
+const CONTENT=['org','doctors','look','screens','floors','langs','strings','langMode','alertsCfg','queueCfg'];
+const OBL=[['АР Крим','Crimea','crimea'],['Волинська','Volyn','volyn'],['Вінницька','Vinnytsia','vinnytsia'],['Дніпропетровська','Dnipropetrovsk','dnipropetrovsk'],['Донецька','Donetsk','donetsk'],['Житомирська','Zhytomyr','zhytomyr'],['Закарпатська','Zakarpattia','zakarpattia'],['Запорізька','Zaporizhzhia','zaporizhia'],['Івано-Франківська','Ivano-Frankivsk','ivano-frankivsk'],['м. Київ','Kyiv City','kyiv-city'],['Київська','Kyiv','kyiv'],['Кіровоградська','Kirovohrad','kirovohrad'],['Луганська','Luhansk','luhansk'],['Львівська','Lviv','lviv'],['Миколаївська','Mykolaiv','mykolaiv'],['Одеська','Odesa','odessa'],['Полтавська','Poltava','poltava'],['Рівненська','Rivne','rivne'],['м. Севастополь','Sevastopol',''],['Сумська','Sumy','sumy'],['Тернопільська','Ternopil','ternopil'],['Харківська','Kharkiv','kharkiv'],['Херсонська','Kherson','kherson'],['Хмельницька','Khmelnytskyi','khmelnytskyi'],['Черкаська','Cherkasy','cherkasy'],['Чернівецька','Chernivtsi','chernivtsi'],['Чернігівська','Chernihiv','chernihiv']];
+const BASE={
+ uk:{locale:'uk-UA',doctor:'Лікар',name:'ПІБ',cab:'Каб.',floorCol:'Пов.',floor:'{n} поверх',allFloors:'Усі поверхи',d1:'Пн',d2:'Вт',d3:'Ср',d4:'Чт',d5:'Пт',none:'Прийому немає',page:'Сторінка {p} з {n}',alarmTitle:'УВАГА! ОГОЛОШЕНО ПОВІТРЯНУ ТРИВОГУ',red:'ЧЕРВОНИЙ РІВЕНЬ НЕБЕЗПЕКИ',yellow:'ЖОВТИЙ РІВЕНЬ НЕБЕЗПЕКИ',go:'ПРОСИМО ПРОЙТИ ДО НАЙБЛИЖЧОГО УКРИТТЯ',shelter:'Найближче укриття:',clear:'ВІДБІЙ ПОВІТРЯНОЇ ТРИВОГИ',clearSub:'Можна повертатися до черги на прийом',mapTitle:'Повітряні тривоги',lRed:'Тривога',lYellow:'Загроза',lPart:'Частково',lNone:'Немає тривоги',noData:'Немає даних про тривоги',calls:'Запрошуємо',region:'Ваш регіон'},
+ en:{locale:'en-GB',doctor:'Doctor',name:'Name',cab:'Room',floorCol:'Fl.',floor:'Floor {n}',allFloors:'All floors',d1:'Mon',d2:'Tue',d3:'Wed',d4:'Thu',d5:'Fri',none:'No appointments',page:'Page {p} of {n}',alarmTitle:'ATTENTION! AIR RAID ALERT',red:'RED THREAT LEVEL',yellow:'YELLOW THREAT LEVEL',go:'PLEASE PROCEED TO THE NEAREST SHELTER',shelter:'Nearest shelter:',clear:'ALL CLEAR',clearSub:'You may return to the queue',mapTitle:'Air raid alerts',lRed:'Alert',lYellow:'Threat',lPart:'Partial',lNone:'No alert',noData:'No alert data',calls:'Now calling',region:'Your region'}};
+const SKEYS=Object.keys(BASE.uk).filter(k=>k!=='locale');
+const THEMES={blue:{n:'Синя',head:'#0b4f8a',bg:'#f4f7fb',a:'#fff',b:'#e8f0fa',text:'#10243a',th:'#d5e3f3',today:'#fff1c2',todayH:'#ffd666',todayHT:'#10243a',card:'#0b4f8a',cardT:'#fff',mute:'#5a6b7d'},green:{n:'Зелена',head:'#0f6b4f',bg:'#f3f8f5',a:'#fff',b:'#e5f3ec',text:'#0f2a20',th:'#cfe8dc',today:'#fff1c2',todayH:'#ffd666',todayHT:'#0f2a20',card:'#0f6b4f',cardT:'#fff',mute:'#4f6b60'},contrast:{n:'Контрастна',head:'#000',bg:'#0d1117',a:'#161b22',b:'#222a35',text:'#fff',th:'#2d3643',today:'#4d3e00',todayH:'#ffcc00',todayHT:'#000',card:'#1f2937',cardT:'#fff',mute:'#c9d1d9'}};
+const ROLES={admin:'Адміністратор',editor:'Редактор',viewer:'Спостерігач'};
+const TABS=[['sched','Розклад лікарів',['admin','editor']],['floors','Поверхи та укриття',['admin','editor']],['alerts','Повітряні тривоги',['admin','editor','viewer']],['langs','Мови',['admin']],['screens','Екрани',['admin','editor','viewer']],['look','Вигляд табло',['admin']],['queue','Система черги (API)',['admin']],['users','Користувачі і журнал',['admin']]];
+const PREVIEW=['sched','floors','alerts','langs','look','queue'];
+const uid=()=>Math.random().toString(36).slice(2,9);
+let S=null,me=null,tab='sched',presence={online:[]},sseOpen=false,lastOk=0,info={ips:[],port:location.port||'80'},MAP=null,sound=false,prevFloor='all',lastLevel=undefined,ac=null;
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const ss={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch(e){}}};
+try{S=JSON.parse(ls.get(KEY))}catch(e){}if(!S||!S.doctors||!S.alertsCfg)S=null;
+try{me=JSON.parse(ss.get('medtablo-me'))}catch(e){me=null}
+const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);
+const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,3000)};
+const pad=n=>String(n).padStart(2,'0');const hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const today=()=>{const d=new Date().getDay();return d===0?6:d-1};
+/* ---------- переклади ---------- */
+function t(k,lang,vars){let s=(S.strings&&S.strings[lang]&&S.strings[lang][k])||(BASE[lang]&&BASE[lang][k])||BASE.en[k]||k;if(vars)for(const[a,b]of Object.entries(vars))s=s.replace('{'+a+'}',b);return s}
+const loc=lang=>{const l=t('locale',lang);try{new Intl.DateTimeFormat(l);return l}catch(e){return 'en-GB'}};
+function tr(obj,field,lang){if(lang==='uk'||!obj)return obj?obj[field]:'';const v=obj.tr&&obj.tr[lang]&&obj.tr[lang][field];return v||obj[field]}
+const TL={а:'a',б:'b',в:'v',г:'h',ґ:'g',д:'d',е:'e',є:'ie',ж:'zh',з:'z',и:'y',і:'i',ї:'i',й:'i',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',ь:'',ю:'iu',я:'ia',"'":'','’':'','ʼ':''};
+const TL0={є:'ye',ї:'yi',й:'y',ю:'yu',я:'ya'};
+function translit(s){return String(s).replace(/[А-ЯҐЄІЇа-яґєії'’ʼ]+/g,w=>{let o='';const lw=w.toLowerCase();for(let i=0;i<lw.length;i++){const c=lw[i];let r=(i===0&&TL0[c])||(c==='г'&&lw[i-1]==='з'?'gh':(TL[c]??c));o+=r}return w[0]!==lw[0]?o.charAt(0).toUpperCase()+o.slice(1):o})}
+/* ---------- сервер ---------- */
+let pendAct=[],saveT=null,lastJS='';const log=a=>pendAct.push(a);
+async function api(method,url,body){let r;try{r=await fetch(url,{method,headers:{'Content-Type':'application/json','X-Client':CID,...(me?{Authorization:'Bearer '+me.token}:{})},body:body?JSON.stringify(body):undefined})}catch(e){throw new Error('Немає зв’язку з сервером')}let d={};try{d=await r.json()}catch(e){}if(r.status===401&&me&&url!=='/api/login'){me=null;ss.set('medtablo-me',null);toast('Сеанс завершився — увійдіть знову');location.hash='login';render()}if(!r.ok)throw new Error(d.error||('Помилка '+r.status));if(method!=='GET'&&!['/api/login','/api/logout','/api/state','/api/hb'].includes(url))setTimeout(()=>refresh(true),60);return d}
+async function copyText(x){try{await navigator.clipboard.writeText(x);return true}catch(e){}try{const a=document.createElement('textarea');a.value=x;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}catch(e){return false}}
+function save(action,quiet){if(action)log(action);ls.set(KEY,JSON.stringify(S));clearTimeout(saveT);saveT=setTimeout(flush,120);if(!quiet)render()}
+async function flush(){saveT=null;const actions=pendAct.splice(0);const content={};CONTENT.forEach(k=>content[k]=S[k]);try{await api('PUT','/api/state',{content,actions})}catch(e){toast('Не збережено: '+e.message)}}
+const RUNTIME=['log','users','alertStatus','queueStatus','secretsSet'];
+const focused=()=>document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+function apply(st,force,own){if(!st||!st.doctors)return;if(st.online)presence={online:st.online};delete st.online;lastOk=Date.now();if(S&&(saveT||own)){RUNTIME.forEach(k=>S[k]=st[k])}else S=st;ls.set(KEY,JSON.stringify(S));setNet();const r=location.hash.slice(1);if(r==='admin'&&focused()&&(!force||['sched','floors','langs','look','queue','alerts'].includes(tab))){updPreview();return}if(own&&r==='admin'&&!['alerts','screens','users','queue'].includes(tab)){updPreview();return}render()}
+async function refresh(force){try{const st=await api('GET','/api/state');const js=JSON.stringify(st);if(js===lastJS&&!force){lastOk=Date.now();setNet();return}lastJS=js;apply(st,force,false)}catch(e){}}
+function setNet(){let b=$('#net');if(!b){b=document.createElement('div');b.id='net';b.setAttribute('role','status');b.style.cssText='position:fixed;right:12px;bottom:12px;z-index:60;background:#b45309;color:#fff;padding:8px 12px;border-radius:8px;font-size:13px;font-weight:600';document.body.appendChild(b)}b.textContent='Немає зв’язку з сервером — показано збережені дані';b.hidden=sseOpen||Date.now()-lastOk<8000||!S}
+function connect(){let es;try{es=new EventSource('/api/events')}catch(e){return}es.addEventListener('state',e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}apply(d.state,false,d.by===CID&&!!S)});es.addEventListener('presence',e=>{try{presence=JSON.parse(e.data)}catch(x){}});es.onopen=()=>{sseOpen=true;lastOk=Date.now();setNet()};es.onerror=()=>{sseOpen=false;setNet()}}
+connect();setInterval(()=>{if(!sseOpen)refresh();setNet()},3000);
+fetch('/api/info').then(r=>r.json()).then(d=>{info=d}).catch(()=>{});
+fetch('uamap.json').then(r=>r.json()).then(d=>{MAP=d;render()}).catch(()=>{});
+/* ---------- карта тривог ---------- */
+const COL={R:'#d92d20',Y:'#fdb022',P:'#f4a39b',N:'#cfd8e3','':'#e4e7ec'};
+function oblStatus(i){const m=(S.alertStatus&&S.alertStatus.map)||'';let c=m[i]||'';if(i===0&&m[18]&&'RYP'.includes(m[18])&&!'R'.includes(c))c=m[18]==='R'?'R':(c||m[18]);if(S.alertStatus&&S.alertStatus.test&&i===S.alertsCfg.oblast)c=S.alertStatus.test==='red'?'R':'Y';return c}
+function mapSVG(lang,big){if(!MAP)return '<div class="mute">Карта завантажується…</div>';const own=S.alertsCfg.oblast;const ownId=OBL[own][2]||'crimea';let ps='';for(let i=0;i<27;i++){const id=OBL[i][2];if(!id)continue;const c=oblStatus(i);ps+=`<path d="${MAP.paths[id]}" fill="${COL[c]||COL['']}"${id===ownId?'':''}><title>${h(lang==='uk'?OBL[i][0]:OBL[i][1])}</title></path>`}const op=MAP.paths[ownId];return `<svg class="mapsvg" viewBox="${MAP.viewBox}" role="img" aria-label="${h(t('mapTitle',lang))}" style="width:100%;height:auto;display:block">${ps}<path d="${op}" fill="none" style="stroke:#10243a;stroke-width:${big?4:6}"/></svg>`}
+function legend(lang,fs){return `<div style="display:flex;flex-wrap:wrap;gap:.4em 1em;font-size:${fs}"><span class="lg"><i style="background:${COL.R}"></i>${h(t('lRed',lang))}</span><span class="lg"><i style="background:${COL.Y}"></i>${h(t('lYellow',lang))}</span><span class="lg"><i style="background:${COL.P}"></i>${h(t('lPart',lang))}</span><span class="lg"><i style="background:${COL.N}"></i>${h(t('lNone',lang))}</span></div>`}
+/* ---------- табло ---------- */
+const floorOf=f=>S.floors.find(x=>String(x.n)===String(f));
+function boardHTML(o){
+ const th=THEMES[S.look.theme]||THEMES.blue,L=o.lang,tt=S.look.upper?'uppercase':'none',td=today(),now=new Date();
+ const docs=S.doctors.filter(d=>o.floor==='all'||String(d.floor)===String(o.floor));
+ const per=Math.max(3,S.look.per),pages=Math.max(1,Math.ceil(docs.length/per)),p=o.page%pages,rows=docs.slice(p*per,p*per+per);
+ const allF=o.floor==='all',cols=allF?'16% 25% 6% 5% repeat(5,minmax(0,1fr))':'17% 27% 6% repeat(5,minmax(0,1fr))';
+ const calls=(S.queueCfg.on&&S.queueStatus&&S.queueStatus.ok)?S.queueStatus.calls.slice(0,3):[];
+ const head=`<div class="trow" style="grid-template-columns:${cols};background:${th.th};font-size:1.05cqw;font-weight:700;text-transform:uppercase;border-radius:.5cqw .5cqw 0 0"><div>${h(t('doctor',L))}</div><div>${h(t('name',L))}</div><div style="text-align:center">${h(t('cab',L))}</div>${allF?`<div style="text-align:center">${h(t('floorCol',L))}</div>`:''}${[1,2,3,4,5].map((n,j)=>`<div style="text-align:center;${j===td?`background:${th.todayH};color:${th.todayHT}`:''}">${h(t('d'+n,L))}</div>`).join('')}</div>`;
+ const body=rows.map((d,k)=>{const call=calls.find(c=>c.cab&&String(c.cab)===String(d.cab));return `<div class="trow" style="grid-template-columns:${cols};background:${k%2?th.b:th.a};font-size:1.22cqw;min-height:${Math.min(5.2,38/per)}cqw;text-transform:${tt}"><div style="font-weight:600">${h(tr(d,'spec',L))}</div><div>${h(tr(d,'name',L))}${d.note?`<div style="font-size:.95cqw;color:${th.mute}">${h(tr(d,'note',L))}</div>`:''}</div><div style="text-align:center;font-weight:700">${h(d.cab)}${call?`<div style="font-size:.95cqw;background:${th.todayH};color:${th.todayHT};border-radius:.4cqw;margin-top:.2cqw">${h(call.ticket)}</div>`:''}</div>${allF?`<div style="text-align:center">${h(d.floor)}</div>`:''}${d.off?`<div style="grid-column:span 5;text-align:center;font-weight:600;color:${th.mute}">${h(t('none',L))}</div>`:d.days.map((x,j)=>`<div style="align-self:stretch;display:flex;align-items:center;justify-content:center;font-size:1.05cqw;white-space:nowrap;font-variant-numeric:tabular-nums;${j===td?`background:${th.today};font-weight:700`:''}">${h(x||'—')}</div>`).join('')}</div>`}).join('');
+ const st=oblStatus(S.alertsCfg.oblast);
+ const side=(S.look.map||calls.length)?`<div class="bside">${calls.length?`<div style="background:${th.todayH};color:${th.todayHT};border-radius:.8cqw;padding:1cqw 1.2cqw"><div style="font-size:1.05cqw;font-weight:700;text-transform:uppercase">${h(t('calls',L))}</div>${calls.map((c,i)=>`<div style="display:flex;justify-content:space-between;font-size:${i?1.6:2.2}cqw;font-weight:800;margin-top:.3cqw"><span>${h(c.ticket)}</span><span>${h(t('cab',L))} ${h(c.cab)}</span></div>`).join('')}</div>`:''}${S.look.map?`<div style="flex:1;background:${th.a};border-radius:.8cqw;padding:1cqw;display:flex;flex-direction:column;gap:.6cqw;color:${th.text}"><div style="font-size:1.15cqw;font-weight:700">${h(t('mapTitle',L))}</div>${mapSVG(L)}${S.alertStatus&&S.alertStatus.map||S.alertStatus.test?legend(L,'.85cqw'):`<div style="font-size:.9cqw;color:${th.mute}">${h(t('noData',L))}</div>`}<div style="font-size:.95cqw;margin-top:auto"><b>${h(t('region',L))}:</b> ${h(L==='uk'?OBL[S.alertsCfg.oblast][0]:OBL[S.alertsCfg.oblast][1])} — ${h(st==='R'?t('lRed',L):st==='Y'?t('lYellow',L):st==='P'?t('lPart',L):st==='N'?t('lNone',L):t('noData',L))}</div><div style="font-size:.7cqw;color:${th.mute}">Карта: @svg-maps/ukraine, CC BY 4.0 · alerts.in.ua</div></div>`:''}</div>`:'';
+ const fl=floorOf(o.floor);
+ const sub=tr(S.org,'sub',L)+(allF?'':' · '+t('floor',L,{n:o.floor}));
+ let overlay='';const A=S.alertStatus||{};
+ if(A.level){const red=A.level==='red',bg=red?'#b42318':'#fdb022',fg=red?'#fff':'#1d1d1d';const shel=fl?tr(fl,'shelter',L):(S.floors[0]?tr(S.floors[0],'shelter',L):'');
+  overlay=`<div class="alarm" style="background:${bg};color:${fg}"><div style="flex:1;display:flex;flex-direction:column;gap:1.6cqw"><div class="pulse" style="font-size:4.4cqw;font-weight:900;line-height:1.05">${h(t('alarmTitle',L))}</div><div style="font-size:3cqw;font-weight:800;background:${red?'#fff':'#1d1d1d'};color:${red?'#b42318':'#fdb022'};align-self:flex-start;padding:.4cqw 1.4cqw;border-radius:.6cqw">${h(t(A.level,L))}</div><div style="font-size:2.6cqw;font-weight:800;line-height:1.15">${h(t('go',L))}</div>${shel?`<div style="font-size:2.1cqw;line-height:1.3"><span style="opacity:.85">${h(t('shelter',L))}</span><br><b>${h(shel)}</b></div>`:''}</div>${MAP?`<div style="width:30%;background:rgba(255,255,255,.92);border-radius:1cqw;padding:1cqw;color:#10243a">${mapSVG(L)}</div>`:''}</div>`}
+ else if(A.endedAt&&Date.now()-A.endedAt<60000){overlay=`<div class="alarm" style="background:#12805c;color:#fff;flex-direction:column;justify-content:center;text-align:center"><div style="font-size:5cqw;font-weight:900">${h(t('clear',L))}</div><div style="font-size:2.2cqw">${h(t('clearSub',L))}</div></div>`}
+ return `<div class="board" style="background:${th.bg};color:${th.text}"><div class="bh" style="background:${th.head}"><svg viewBox="0 0 40 40" style="width:4.3cqw;height:4.3cqw;flex:none" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#fff"/><path d="M16 8h8v8h8v8h-8v8h-8v-8H8v-8h8z" fill="${th.head==='#000'?'#b42318':th.head}"/></svg><div style="flex:1;min-width:0"><div style="font-size:2.6cqw;font-weight:800;line-height:1.1;text-transform:${tt}">${h(tr(S.org,'name',L))}</div><div style="font-size:1.3cqw;opacity:.9">${h(sub)}</div></div><div style="text-align:right"><div class="bclock" style="font-size:3cqw;font-weight:700;font-variant-numeric:tabular-nums;line-height:1">${hm(now)}</div><div style="font-size:1.15cqw;opacity:.88">${h(now.toLocaleDateString(loc(L),{weekday:'long',day:'numeric',month:'long'}))}</div></div></div><div class="bbody"><div class="bmain">${docs.length?head+body:`<div style="margin:auto;font-size:1.8cqw;color:${th.mute}">—</div>`}<div style="margin-top:auto;padding-top:.5cqw;font-size:1cqw;color:${th.mute};text-align:right">${h(t('page',L,{p:p+1,n:pages}))}</div></div>${side}</div>${overlay}</div>`;
+}
+const B={page:0,li:0,pageT:null,langT:null,clockT:null,el:null,floor:'all',device:false};
+function showLangs(){const v=(S.langMode&&S.langMode.show||['uk']).filter(c=>S.langs.some(l=>l.code===c));return v.length?v:['uk']}
+function drawBoard(){if(!B.el||!B.el.isConnected)return stopBoard();const langs=showLangs();const L=langs[B.li%langs.length];B.el.innerHTML=boardHTML({floor:B.floor,lang:L,page:B.page});if(B.device)alarmSound()}
+function stopBoard(){clearInterval(B.pageT);clearInterval(B.langT);clearInterval(B.clockT);B.el=null}
+function runBoard(el,floor,device){stopBoard();B.el=el;B.floor=floor;B.device=device;drawBoard();B.pageT=setInterval(()=>{B.page++;drawBoard()},Math.max(3,S.look.interval)*1000);B.langT=setInterval(()=>{B.li++;drawBoard()},Math.max(5,(S.langMode&&S.langMode.every)||15)*1000);B.clockT=setInterval(()=>{if(!B.el||!B.el.isConnected)return stopBoard();const c=B.el.querySelector('.bclock');if(c)c.textContent=hm(new Date())},1000)}
+function updPreview(){const pv=$('#pv');if(pv&&B.el===pv)drawBoard()}
+function audio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac}catch(e){return null}}
+function siren(sec){const a=audio();if(!a)return;const o=a.createOscillator(),g=a.createGain(),t0=a.currentTime;o.type='sawtooth';for(let x=0;x<sec;x+=4){o.frequency.setValueAtTime(420,t0+x);o.frequency.linearRampToValueAtTime(900,t0+x+2);o.frequency.linearRampToValueAtTime(420,t0+x+4)}g.gain.setValueAtTime(.09,t0);g.gain.setValueAtTime(.09,t0+sec-.3);g.gain.linearRampToValueAtTime(0,t0+sec);o.connect(g).connect(a.destination);o.start();o.stop(t0+sec)}
+function chime(){const a=audio();if(!a)return;[0,.35,.7].forEach((d,i)=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=[523,659,784][i];g.gain.value=.12;o.connect(g).connect(a.destination);o.start(a.currentTime+d);o.stop(a.currentTime+d+.3)})}
+function alarmSound(){const lv=(S.alertStatus&&S.alertStatus.level)||null;if(lastLevel===undefined){lastLevel=lv;if(lv&&sound&&S.alertsCfg.siren)siren(16);return}if(lv!==lastLevel){if(sound&&S.alertsCfg.siren){if(lv)siren(lv==='red'?20:12);else chime()}lastLevel=lv}}
+/* ---------- маршрути ---------- */
+function render(){
+ const r=location.hash.slice(1)||'login';const app=$('#app');
+ if(!S){app.innerHTML='<div style="min-height:100vh;display:grid;place-items:center;padding:20px;text-align:center" class="mute">Завантаження… Якщо це повідомлення не зникає, перевірте, що сервер МедТабло запущено.</div>';return}
+ if(/^board(-\d+)?$/.test(r))return viewBoard(app,r);
+ stopBoard();
+ if(!me)return viewLogin(app);
+ return viewAdmin(app);
+}
+window.addEventListener('hashchange',render);
+function viewLogin(app){
+ app.innerHTML=`<div style="min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(160deg,#0b4f8a 0 42%,var(--bg) 42%)"><div style="width:min(440px,100%);display:flex;flex-direction:column;gap:16px">
+ <div style="color:#fff;display:flex;align-items:center;gap:12px"><svg viewBox="0 0 40 40" width="46" height="46" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#fff"/><path d="M16 9h8v7h7v8h-7v7h-8v-7H9v-8h7z" fill="#0b4f8a"/></svg><div><div style="font-size:26px;font-weight:800">МедТабло</div><div style="opacity:.85">Розклад прийому лікарів на екранах закладу</div></div></div>
+ <form class="card" id="lf" style="display:flex;flex-direction:column;gap:12px"><h1>Вхід</h1><div class="f"><label for="lg">Логін</label><input id="lg" autocomplete="username" required></div><div class="f"><label for="pw">Пароль</label><input id="pw" type="password" autocomplete="current-password" required></div><div id="le" style="color:var(--bad);font-size:13px" role="alert"></div><button class="btn p" type="submit">Увійти</button><div class="mute">Демо: admin / admin2026 · editor / editor2026 · viewer / viewer2026</div></form>
+ <div class="card"><div style="font-weight:700;margin-bottom:8px">Табло (без входу)</div><div class="row"><a class="btn" href="#board">Усі поверхи</a>${S.floors.map(f=>`<a class="btn" href="#board-${h(f.n)}">${h(f.n)} поверх</a>`).join('')}</div></div></div></div>`;
+ $('#lf').onsubmit=async e=>{e.preventDefault();try{me=await api('POST','/api/login',{login:$('#lg').value.trim(),pass:$('#pw').value})}catch(err){$('#le').textContent=err.message;return}ss.set('medtablo-me',JSON.stringify(me));tab=TABS.find(x=>x[2].includes(me.role))[0];location.hash='admin';render()};
+}
+let hbT=null;
+function viewBoard(app,r){
+ let dev={};try{dev=JSON.parse(ls.get(DKEY))||{}}catch(e){}
+ if(!dev.code){dev.code=String(Math.floor(100000+Math.random()*900000));ls.set(DKEY,JSON.stringify(dev))}
+ const scr=S.screens.find(s=>s.code===dev.code);const hf=(r.match(/^board-(\d+)$/)||[])[1];
+ const floor=scr?String(scr.floor):(hf||'all');
+ if(B.el&&B.el.isConnected&&B.floor===floor&&B.device&&B.paired===!!scr){drawBoard();return}
+ B.paired=!!scr;
+ app.innerHTML=`<div class="full"><div class="bw" id="bw"></div></div><div class="fab row"><a class="btn" href="#${me?'admin':'login'}">← Вийти з табло</a><button class="btn" id="snd">${sound?'Звук увімкнено':'Увімкнути звук'}</button><button class="btn" id="fs">На весь екран</button></div>${scr?'':`<div class="pairtag" role="status">Екран не підключено · код <b>${dev.code.slice(0,3)} ${dev.code.slice(3)}</b> · Адмін-панель → Екрани</div>`}`;
+ $('#snd').onclick=()=>{sound=true;audio();chime();$('#snd').textContent='Звук увімкнено'};
+ $('#fs').onclick=()=>{try{document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
+ runBoard($('#bw'),floor,true);
+ clearInterval(hbT);if(scr){const f=()=>fetch('/api/hb',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:scr.id})}).catch(()=>{});f();hbT=setInterval(()=>{if(/^#board/.test(location.hash))f();else clearInterval(hbT)},8000)}
+}
+/* ---------- адмін-панель ---------- */
+const can=x=>me&&TABS.find(y=>y[0]===x)[2].includes(me.role);
+function viewAdmin(app){
+ if(!can(tab))tab=TABS.find(x=>x[2].includes(me.role))[0];
+ const prev=PREVIEW.includes(tab);const A=S.alertStatus||{};
+ app.innerHTML=`<div class="shell"><nav class="side" aria-label="Розділи"><div class="logo"><svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0b4f8a"/><path d="M16 9h8v7h7v8h-7v7h-8v-7H9v-8h7z" fill="#fff"/></svg><div><div style="font-weight:800">МедТабло</div><div class="mute">${h(S.org.name)}</div></div></div>${TABS.filter(x=>x[2].includes(me.role)).map(x=>`<button class="nb ${x[0]===tab?'on':''}" data-tab="${x[0]}">${x[1]}${x[0]==='alerts'&&A.level?` <span class="dot" style="background:${A.level==='red'?'#d92d20':'#fdb022'}"></span>`:''}</button>`).join('')}
+ <div style="margin-top:auto;padding:12px 8px 0;display:flex;flex-direction:column;gap:6px"><div class="mute">${h(me.name)} · ${ROLES[me.role]}</div><button class="btn" id="lo">Вийти</button></div></nav>
+ <main class="main"><div class="top"><h1>${TABS.find(x=>x[0]===tab)[1]}</h1><div class="row"><a class="btn p" href="#board">Відкрити табло</a>${S.floors.map(f=>`<a class="btn" href="#board-${h(f.n)}">${h(f.n)} пов.</a>`).join('')}</div></div>
+ ${A.level?`<div class="card" style="background:${A.level==='red'?'#b42318':'#fdb022'};color:${A.level==='red'?'#fff':'#1d1d1d'};border:0;font-weight:700">Зараз на всіх екранах: повітряна тривога, ${A.level==='red'?'червоний':'жовтий'} рівень${A.test?' (тест)':''}</div>`:''}
+ <div class="${prev?'split':''}"><div class="card" id="pane" style="display:flex;flex-direction:column;gap:14px"></div>${prev?`<div style="display:flex;flex-direction:column;gap:8px;position:sticky;top:12px"><div class="row" style="justify-content:space-between"><span class="mute">Попередній перегляд · зміни одразу йдуть на екрани</span><select id="pf" aria-label="Поверх для перегляду"><option value="all">Усі поверхи</option>${S.floors.map(f=>`<option value="${h(f.n)}" ${String(f.n)===prevFloor?'selected':''}>${h(f.n)} поверх</option>`).join('')}</select></div><div class="bw" id="pv"></div></div>`:''}</div></main></div>`;
+ app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+ $('#lo').onclick=async()=>{try{await api('POST','/api/logout')}catch(e){}me=null;ss.set('medtablo-me',null);location.hash='login';render()};
+ ({sched:tSched,floors:tFloors,alerts:tAlerts,langs:tLangs,screens:tScreens,look:tLook,queue:tQueue,users:tUsers})[tab]($('#pane'));
+ const pv=$('#pv');if(pv){if(!S.floors.some(f=>String(f.n)===prevFloor))prevFloor='all';$('#pf').value=prevFloor;$('#pf').onchange=e=>{prevFloor=e.target.value;runBoard(pv,prevFloor,false)};runBoard(pv,prevFloor,false)}
+}
+const later=(fn,ms=300)=>{let tm;return(...a)=>{clearTimeout(tm);tm=setTimeout(()=>fn(...a),ms)}};
+const live=later(a=>save(a,true));
+function touch(a){ls.set(KEY,JSON.stringify(S));updPreview();live(a)}
+const floorOpts=sel=>S.floors.map(f=>`<option value="${h(f.n)}" ${String(f.n)===String(sel)?'selected':''}>${h(f.n)}</option>`).join('');
+function tSched(p){
+ p.innerHTML=`<div class="row"><label class="btn" style="font-size:15px">Імпорт з Excel<input type="file" id="xf" accept=".xlsx,.xls,.csv" hidden></label><button class="btn" id="cp">Копіювати для Excel</button><button class="btn p" id="ad">+ Додати лікаря</button><select id="ff" aria-label="Фільтр за поверхом"><option value="all">Усі поверхи</option>${S.floors.map(f=>`<option value="${h(f.n)}">${h(f.n)} поверх</option>`).join('')}</select><input id="q" placeholder="Пошук лікаря" aria-label="Пошук" style="width:180px"></div>
+ <div class="scroll"><table class="t" style="min-width:1120px"><thead><tr><th></th><th>Спеціальність</th><th>ПІБ</th><th>Каб.</th><th>Поверх</th><th>Пн</th><th>Вт</th><th>Ср</th><th>Чт</th><th>Пт</th><th>Примітка</th><th>Немає прийому</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+ <div class="mute">Формат годин: 08:00–14:00. Поверх визначає, на яких екранах лікар показується. Переклади назв — у розділі «Мови».</div>`;
+ const draw=()=>{const q=($('#q').value||'').toLowerCase(),fv=$('#ff').value;$('#tb').innerHTML=S.doctors.map((d,i)=>((!q||(d.name+d.spec).toLowerCase().includes(q))&&(fv==='all'||String(d.floor)===fv))?`<tr data-i="${i}"><td style="white-space:nowrap"><button class="btn" data-up="${i}" aria-label="Вгору" style="min-height:34px;padding:2px 8px">↑</button><button class="btn" data-dn="${i}" aria-label="Вниз" style="min-height:34px;padding:2px 8px">↓</button></td><td><input data-k="spec" value="${h(d.spec)}" aria-label="Спеціальність" style="width:150px"></td><td><input data-k="name" value="${h(d.name)}" aria-label="ПІБ" style="width:230px"></td><td><input data-k="cab" value="${h(d.cab)}" aria-label="Кабінет" style="width:56px"></td><td><select data-k="floor" aria-label="Поверх">${floorOpts(d.floor)}</select></td>${d.days.map((x,j)=>`<td><input data-k="day" data-j="${j}" value="${h(x)}" aria-label="День ${j+1}" placeholder="—" style="width:104px"></td>`).join('')}<td><input data-k="note" value="${h(d.note)}" placeholder="відпустка до…" aria-label="Примітка" style="width:130px"></td><td style="text-align:center"><input type="checkbox" data-k="off" ${d.off?'checked':''} aria-label="Немає прийому" style="width:20px;height:20px"></td><td><button class="btn d" data-del="${i}" aria-label="Видалити">✕</button></td></tr>`:'').join('')};
+ draw();$('#q').oninput=draw;$('#ff').onchange=draw;
+ const tb=$('#tb');
+ const edit=el=>{const d=S.doctors[el.closest('tr').dataset.i],k=el.dataset.k;if(!k)return;if(k==='day')d.days[el.dataset.j]=el.value;else if(k==='off')d.off=el.checked;else if(k==='floor')d.floor=Number(el.value);else d[k]=el.value;touch('Змінено розклад: '+d.name)};
+ tb.addEventListener('input',e=>{if(e.target.type!=='checkbox'&&e.target.tagName!=='SELECT')edit(e.target)});
+ tb.addEventListener('change',e=>{if(e.target.type==='checkbox'||e.target.tagName==='SELECT'){edit(e.target)}});
+ tb.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=S.doctors;if(b.dataset.del){const d=D.splice(+b.dataset.del,1)[0];save('Видалено лікаря: '+d.name)}else if(b.dataset.up&&+b.dataset.up>0){const i=+b.dataset.up;[D[i-1],D[i]]=[D[i],D[i-1]];save('Змінено порядок')}else if(b.dataset.dn&&+b.dataset.dn<D.length-1){const i=+b.dataset.dn;[D[i+1],D[i]]=[D[i],D[i+1]];save('Змінено порядок')}});
+ $('#ad').onclick=()=>{const fv=$('#ff').value;S.doctors.push({id:uid(),spec:'Новий лікар',name:'Прізвище Ім’я По батькові',cab:'',floor:fv==='all'?(S.floors[0]?S.floors[0].n:1):Number(fv),days:['','','','',''],off:false,note:'',tr:{}});save('Додано лікаря')};
+ $('#cp').onclick=async()=>{const tsv=['Лікар\tПІБ\t№ каб.\tПоверх\tПн\tВт\tСр\tЧт\tПт\tПримітка',...S.doctors.map(d=>[d.spec,d.name,d.cab,d.floor,...d.days,d.off?'немає прийому':d.note].join('\t'))].join('\n');toast(await copyText(tsv)?'Скопійовано — вставте в Excel (Ctrl+V)':'Не вдалося скопіювати')};
+ $('#xf').onchange=e=>{const f=e.target.files[0];if(!f)return;if(!window.XLSX){toast('Бібліотека Excel не завантажилась');return}const rd=new FileReader();rd.onload=()=>{try{const wb=XLSX.read(rd.result,{type:'array'});const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});const hi=rows.findIndex(x=>x.some(c=>/піб|фио/i.test(String(c))));if(hi<0)throw 0;const hdr=rows[hi].map(c=>String(c).toLowerCase());const fc=hdr.findIndex(c=>/поверх|этаж/.test(c));const cl=v=>String(v).replace(/\s*-\s*\n\s*/g,'-').replace(/\s+/g,' ').trim();const tm=v=>{v=cl(v).replace(/\s*-\s*/,'–');return /^0?0:00–0?0:00$/.test(v)?'':v};const sh=fc>=0?1:0;const out=rows.slice(hi+1).filter(x=>cl(x[1])).map(x=>({id:uid(),spec:cl(x[0]),name:cl(x[1]),cab:cl(x[2]),floor:fc>=0?(Number(x[fc])||1):1,days:[3,4,5,6,7].map(j=>tm(x[j+sh])),off:false,note:cl(x[8+sh]).replace(/^0?0:00\s*-\s*0?0:00$/,''),tr:{en:{name:translit(cl(x[1]))}}}));if(!out.length)throw 0;S.doctors=out;save('Імпорт з Excel: '+out.length+' лікарів');toast('Імпортовано лікарів: '+out.length+'. Поверх за замовчуванням — 1, змініть у таблиці')}catch(err){toast('Не вдалося прочитати файл: потрібні колонки Лікар, ПІБ, № каб., (Поверх), Пн–Пт')}};rd.readAsArrayBuffer(f)};
+}
+function tFloors(p){
+ p.innerHTML=`<div class="mute">Кожен екран показує лікарів свого поверху. Адреса укриття виводиться на екранах цього поверху під час тривоги.</div>
+ <div id="fl" style="display:flex;flex-direction:column;gap:10px">${S.floors.map((f,i)=>{const n=S.doctors.filter(d=>String(d.floor)===String(f.n)).length;return `<div class="card" data-i="${i}" style="display:flex;flex-direction:column;gap:8px"><div class="row" style="justify-content:space-between"><b style="font-size:17px">${h(f.n)} поверх</b><span class="mute">Лікарів: ${n} · екранів: ${S.screens.filter(s=>String(s.floor)===String(f.n)).length}</span></div><div class="f"><label>Найближче укриття для цього поверху</label><input data-k="shelter" value="${h(f.shelter)}" placeholder="Адреса або опис шляху до укриття"></div>${n?'':`<button class="btn d" data-del="${i}" style="align-self:flex-start">Видалити поверх</button>`}</div>`}).join('')}</div>
+ <button class="btn p" id="af" style="align-self:flex-start">+ Додати поверх</button>`;
+ $('#fl').addEventListener('input',e=>{const c=e.target.closest('[data-i]');S.floors[c.dataset.i].shelter=e.target.value;touch('Змінено укриття')});
+ $('#fl').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){const f=S.floors.splice(+b.dataset.del,1)[0];save('Видалено поверх '+f.n)}});
+ $('#af').onclick=()=>{const n=Math.max(0,...S.floors.map(f=>f.n))+1;S.floors.push({n,shelter:S.floors[0]?S.floors[0].shelter:'',tr:{}});save('Додано поверх '+n)};
+}
+function tAlerts(p){
+ const A=S.alertStatus||{},C=S.alertsCfg,ed=me.role!=='viewer',ad=me.role==='admin';
+ const lvl=A.level?(A.level==='red'?['Червоний рівень','#b42318','#fff']:['Жовтий рівень','#fdb022','#1d1d1d']):['Тривоги немає','#12805c','#fff'];
+ const src=A.test?'тестовий режим':A.source==='api'?(A.error?'помилка: '+A.error:'alerts.in.ua, оновлено '+(A.updated?hm(new Date(A.updated)):'—')):'токен не задано — дані не надходять';
+ p.innerHTML=`<div class="row" style="justify-content:space-between"><div style="background:${lvl[1]};color:${lvl[2]};padding:10px 16px;border-radius:10px;font-weight:800;font-size:18px">${lvl[0]}${A.test?' · тест':''}</div><div class="mute">${h(OBL[C.oblast][0])}${C.oblast===9||C.oblast===18?'':' область'} · ${h(src)}</div></div>
+ <div style="max-width:620px">${mapSVG('uk',true)}</div>${legend('uk','13px')}
+ <div class="mute">Карта: @svg-maps/ukraine (Olesia Ladanai, CC BY 4.0). Дані: alerts.in.ua, оновлення кожні 30 с.</div>
+ ${ed?`<div class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Перевірка без реальної тривоги</h2><div class="mute">Увімкне попередження на всіх екранах. На табло натисніть «Увімкнути звук», щоб чути сирену.</div><div class="row"><button class="btn yel" data-test="yellow">Тест: жовтий рівень</button><button class="btn red" data-test="red">Тест: червоний рівень</button><button class="btn" data-test="" ${A.test?'':'disabled'}>Зупинити тест (відбій)</button><button class="btn" id="rf">Оновити зараз</button></div></div>`:''}
+ ${ad?`<div class="card" style="display:flex;flex-direction:column;gap:12px"><h2>Налаштування</h2><div class="grid"><div class="f"><label for="ob">Регіон закладу</label><select id="ob">${OBL.map((o,i)=>`<option value="${i}" ${i===C.oblast?'selected':''}>${h(o[0])}</option>`).join('')}</select></div><div class="f"><label for="hu">UID громади або району (необов’язково)</label><input id="hu" value="${h(C.hromadaUid)}" inputmode="numeric" placeholder="напр. 564"></div></div>
+ <label class="row" style="color:var(--ink);font-size:15px;font-weight:500"><input type="checkbox" id="pa" ${C.partialAsYellow?'checked':''} style="width:20px;height:20px"> Часткова тривога в області (без UID громади) — показувати як жовтий рівень</label>
+ <label class="row" style="color:var(--ink);font-size:15px;font-weight:500"><input type="checkbox" id="sr" ${C.siren?'checked':''} style="width:20px;height:20px"> Сирена на табло на початку тривоги</label>
+ <form class="row" id="tf"><input id="tk" type="password" placeholder="${S.secretsSet&&S.secretsSet.alertsToken?'Токен збережено — введіть новий, щоб замінити':'Токен alerts.in.ua'}" aria-label="Токен alerts.in.ua" style="flex:1;min-width:220px" autocomplete="off"><button class="btn p">Зберегти токен</button>${S.secretsSet&&S.secretsSet.alertsToken?'<button class="btn d" type="button" id="td">Видалити</button>':''}</form>
+ <div class="mute">Токен видає alerts.in.ua безкоштовно за <a href="https://devs.alerts.in.ua/" target="_blank" rel="noopener">формою на devs.alerts.in.ua</a>. Він зберігається лише на сервері. UID громади — там само, у довіднику регіонів; з ним рівень тривоги визначається саме для вашої громади.</div></div>`:''}`;
+ p.querySelectorAll('[data-test]').forEach(b=>b.onclick=async()=>{try{await api('POST','/api/alerts/test',{level:b.dataset.test||null});toast(b.dataset.test?'Тестова тривога на всіх екранах':'Тест зупинено — на екранах «Відбій»')}catch(e){toast(e.message)}});
+ const rf=$('#rf');if(rf)rf.onclick=async()=>{try{await api('POST','/api/alerts/refresh');toast('Оновлено')}catch(e){toast(e.message)}};
+ if(!ad)return;
+ $('#ob').onchange=e=>{C.oblast=+e.target.value;save('Регіон: '+OBL[C.oblast][0])};
+ $('#hu').oninput=e=>{C.hromadaUid=e.target.value.replace(/\D/g,'');live('UID громади: '+C.hromadaUid)};
+ $('#pa').onchange=e=>{C.partialAsYellow=e.target.checked;save('Налаштування тривог')};
+ $('#sr').onchange=e=>{C.siren=e.target.checked;save('Сирена: '+(C.siren?'увімкнено':'вимкнено'))};
+ $('#tf').onsubmit=async e=>{e.preventDefault();const v=$('#tk').value.trim();if(!v){toast('Введіть токен');return}try{const r=await api('POST','/api/secret',{kind:'alerts',value:v});toast(r.alert&&r.alert.error?'Токен збережено, але: '+r.alert.error:'Токен збережено, дані надходять')}catch(err){toast(err.message)}};
+ const td=$('#td');if(td)td.onclick=async()=>{try{await api('POST','/api/secret',{kind:'alerts',value:''});toast('Токен видалено')}catch(e){toast(e.message)}};
+}
+let editLang='en';
+function tLangs(p){
+ if(!S.langs.some(l=>l.code===editLang&&l.code!=='uk'))editLang=(S.langs.find(l=>l.code!=='uk')||{}).code||'';
+ const show=S.langMode.show,L=editLang;
+ p.innerHTML=`<div class="mute">Табло по черзі показує всі увімкнені мови. Українська — основна; англійська вбудована; можна додати інші.</div>
+ <table class="t"><thead><tr><th>Мова</th><th>Код</th><th>На табло</th><th></th></tr></thead><tbody>${S.langs.map((l,i)=>`<tr><td><b>${h(l.name)}</b>${l.builtin?' <span class="mute">вбудована</span>':''}</td><td>${h(l.code)}</td><td><input type="checkbox" data-show="${h(l.code)}" ${show.includes(l.code)?'checked':''} style="width:20px;height:20px" aria-label="Показувати ${h(l.name)}"></td><td>${l.builtin?'':`<button class="btn d" data-dl="${i}">Видалити</button>`}</td></tr>`).join('')}</tbody></table>
+ <form class="row" id="lf2"><input id="lc" placeholder="Код, напр. pl" aria-label="Код мови" style="width:120px" maxlength="8"><input id="ln" placeholder="Назва, напр. Polski" aria-label="Назва мови"><button class="btn p">+ Додати мову</button></form>
+ <div class="row"><label for="le2">Змінювати мову кожні</label><select id="le2">${[10,15,20,30,60].map(v=>`<option value="${v}" ${v===S.langMode.every?'selected':''}>${v} с</option>`).join('')}</select></div>
+ ${L?`<div class="card" style="display:flex;flex-direction:column;gap:12px"><div class="row" style="justify-content:space-between"><h2>Переклад</h2><select id="el" aria-label="Мова для перекладу">${S.langs.filter(l=>l.code!=='uk').map(l=>`<option value="${h(l.code)}" ${l.code===L?'selected':''}>${h(l.name)}</option>`).join('')}</select></div>
+ <div class="grid"><div class="f"><label>Назва закладу</label><input data-org="name" value="${h(((S.org.tr||{})[L]||{}).name||'')}" placeholder="${h(S.org.name)}"></div><div class="f"><label>Підзаголовок</label><input data-org="sub" value="${h(((S.org.tr||{})[L]||{}).sub||'')}" placeholder="${h(S.org.sub)}"></div></div>
+ <div class="row" style="justify-content:space-between"><h2>Лікарі</h2><button class="btn" id="tl">Транслітерувати ПІБ (латиницею)</button></div>
+ <div class="scroll"><table class="t" style="min-width:760px"><thead><tr><th>Українською</th><th>Спеціальність</th><th>ПІБ</th><th>Примітка</th></tr></thead><tbody id="dt">${S.doctors.map((d,i)=>{const x=(d.tr||{})[L]||{};return `<tr data-i="${i}"><td class="mute">${h(d.spec)} · ${h(d.name)}</td><td><input data-f="spec" value="${h(x.spec||'')}" placeholder="${h(d.spec)}" aria-label="Спеціальність"></td><td><input data-f="name" value="${h(x.name||'')}" placeholder="${h(d.name)}" aria-label="ПІБ"></td><td><input data-f="note" value="${h(x.note||'')}" placeholder="${h(d.note)}" aria-label="Примітка"></td></tr>`}).join('')}</tbody></table></div>
+ <h2>Укриття</h2>${S.floors.map((f,i)=>`<div class="f"><label>${h(f.n)} поверх — ${h(f.shelter)}</label><input data-fl="${i}" value="${h(((f.tr||{})[L]||{}).shelter||'')}" placeholder="Переклад адреси укриття"></div>`).join('')}
+ <h2>Тексти табло</h2><div class="scroll"><table class="t"><thead><tr><th>Українською</th><th>Переклад</th></tr></thead><tbody id="st">${['locale',...SKEYS].map(k=>`<tr><td class="mute">${k==='locale'?'Формат дати (напр. pl-PL)':h(BASE.uk[k])}</td><td><input data-s="${k}" value="${h(t(k,L))}" aria-label="${h(k)}" style="width:100%"></td></tr>`).join('')}</tbody></table></div></div>`:''}`;
+ p.querySelectorAll('[data-show]').forEach(c=>c.onchange=()=>{const v=c.dataset.show;S.langMode.show=c.checked?[...new Set([...S.langMode.show,v])]:S.langMode.show.filter(x=>x!==v);if(!S.langMode.show.length){S.langMode.show=['uk'];toast('Хоча б одна мова має показуватись')}save('Мови на табло: '+S.langMode.show.join(', '))});
+ p.querySelectorAll('[data-dl]').forEach(b=>b.onclick=()=>{const l=S.langs.splice(+b.dataset.dl,1)[0];S.langMode.show=S.langMode.show.filter(x=>x!==l.code);save('Видалено мову '+l.name)});
+ $('#lf2').onsubmit=e=>{e.preventDefault();const c=$('#lc').value.trim().toLowerCase(),n=$('#ln').value.trim();if(!/^[a-z]{2,3}(-[a-z0-9]{2,4})?$/.test(c)){toast('Код мови: 2–3 латинські літери, напр. pl, de, ka');return}if(!n){toast('Введіть назву мови');return}if(S.langs.some(l=>l.code===c)){toast('Така мова вже є');return}S.langs.push({code:c,name:n});S.strings[c]={...BASE.en,locale:c};S.langMode.show=[...S.langMode.show,c];editLang=c;save('Додано мову '+n);toast('Мову додано: заповніть переклад нижче (зараз підставлено англійські тексти)')};
+ $('#le2').onchange=e=>{S.langMode.every=+e.target.value;save('Інтервал мов')};
+ if(!L)return;
+ $('#el').onchange=e=>{editLang=e.target.value;render()};
+ p.querySelectorAll('[data-org]').forEach(i=>i.oninput=()=>{S.org.tr=S.org.tr||{};S.org.tr[L]=S.org.tr[L]||{};S.org.tr[L][i.dataset.org]=i.value;touch('Переклад назви закладу')});
+ $('#dt').addEventListener('input',e=>{const d=S.doctors[e.target.closest('tr').dataset.i];d.tr=d.tr||{};d.tr[L]=d.tr[L]||{};d.tr[L][e.target.dataset.f]=e.target.value;touch('Переклад: '+d.name)});
+ p.querySelectorAll('[data-fl]').forEach(i=>i.oninput=()=>{const f=S.floors[i.dataset.fl];f.tr=f.tr||{};f.tr[L]=f.tr[L]||{};f.tr[L].shelter=i.value;touch('Переклад укриття')});
+ $('#st').addEventListener('input',e=>{S.strings[L]=S.strings[L]||{};S.strings[L][e.target.dataset.s]=e.target.value;touch('Переклад текстів табло')});
+ $('#tl').onclick=()=>{S.doctors.forEach(d=>{d.tr=d.tr||{};d.tr[L]=d.tr[L]||{};d.tr[L].name=translit(d.name)});save('Транслітеровано ПІБ ('+L+')');toast('ПІБ транслітеровано за офіційними правилами (КМУ №55)')};
+}
+function tScreens(p){
+ const on=id=>(presence.online||[]).includes(id),ed=me.role!=='viewer';
+ p.innerHTML=`<div class="mute">Відкрийте табло на телевізорі — у кутку з’явиться 6-значний код. Введіть його тут і виберіть поверх.</div>
+ ${info.ips.length?`<div class="card" style="padding:12px"><b>Адреса для телевізорів у цій мережі:</b> ${info.ips.map(ip=>`<code>http://${h(ip)}:${h(info.port)}/#board</code>`).join(' або ')}</div>`:''}
+ ${ed?`<form class="row" id="sf"><input id="pc" inputmode="numeric" placeholder="Код з екрана" aria-label="Код з екрана" style="width:140px"><input id="pn" placeholder="Назва, напр. Хол біля ліфта" aria-label="Назва екрана" style="flex:1"><select id="pfl" aria-label="Поверх"><option value="all">Усі поверхи</option>${S.floors.map(f=>`<option value="${h(f.n)}">${h(f.n)} поверх</option>`).join('')}</select><button class="btn p">Підключити екран</button></form>`:''}
+ <div class="scroll"><table class="t"><thead><tr><th>Екран</th><th>Поверх</th><th>Код</th><th>Статус</th><th></th></tr></thead><tbody id="sb">${S.screens.map((s,i)=>`<tr data-i="${i}"><td style="font-weight:600">${h(s.name)}</td><td>${ed?`<select data-k="floor" aria-label="Поверх"><option value="all" ${s.floor==='all'?'selected':''}>Усі</option>${floorOpts(s.floor)}</select>`:h(s.floor)}</td><td class="mute">${h(s.code)}</td><td>${on(s.id)?'<span class="pill" style="color:var(--ok)"><span class="dot" style="background:var(--ok)"></span>Онлайн</span>':'<span class="pill" style="color:var(--warn)"><span class="dot" style="background:var(--warn)"></span>Немає зв’язку</span>'}</td><td>${ed?`<button class="btn d" data-del="${i}">Відключити</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="mute">Екранів ще немає</td></tr>'}</tbody></table></div>`;
+ const sf=$('#sf');if(sf)sf.onsubmit=e=>{e.preventDefault();const c=$('#pc').value.replace(/\D/g,'');if(c.length!==6){toast('Код має 6 цифр');return}if(S.screens.some(s=>s.code===c)){toast('Цей екран уже підключено');return}const fv=$('#pfl').value;S.screens.push({id:uid(),name:$('#pn').value.trim()||'Новий екран',code:c,floor:fv==='all'?'all':Number(fv)});save('Підключено екран '+c);toast('Екран підключено')};
+ $('#sb').addEventListener('change',e=>{if(e.target.dataset.k!=='floor')return;const s=S.screens[e.target.closest('tr').dataset.i];s.floor=e.target.value==='all'?'all':Number(e.target.value);save('Екран «'+s.name+'»: поверх '+s.floor)});
+ $('#sb').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(b){const s=S.screens.splice(+b.dataset.del,1)[0];save('Відключено екран '+s.name)}});
+ clearTimeout(tScreens.t);tScreens.t=setTimeout(function again(){if(location.hash!=='#admin'||tab!=='screens')return;if(focused()){tScreens.t=setTimeout(again,3000);return}render()},6000);
+}
+function tLook(p){
+ p.innerHTML=`<div class="grid"><div class="f"><label for="on">Назва закладу</label><input id="on" value="${h(S.org.name)}"></div><div class="f"><label for="os">Підзаголовок</label><input id="os" value="${h(S.org.sub)}"></div>
+ <div class="f"><label for="pp">Рядків на сторінці: <b id="ppv">${S.look.per}</b></label><input id="pp" type="range" min="4" max="12" value="${S.look.per}"></div>
+ <div class="f"><label for="iv">Гортати сторінки кожні</label><select id="iv">${[5,8,12,20].map(v=>`<option value="${v}" ${v===S.look.interval?'selected':''}>${v} секунд</option>`).join('')}</select></div></div>
+ <div class="f"><label>Колірна тема</label><div class="row">${Object.entries(THEMES).map(([k,x])=>`<button class="btn" data-th="${k}" style="${S.look.theme===k?'border:2px solid var(--acc)':''}"><span style="background:${x.head};width:16px;height:16px;border-radius:4px;display:inline-block"></span> ${x.n}</button>`).join('')}</div></div>
+ <label class="row" style="color:var(--ink);font-size:15px;font-weight:500"><input type="checkbox" id="up" ${S.look.upper?'checked':''} style="width:20px;height:20px"> ВЕЛИКІ ЛІТЕРИ (краще читається здалеку)</label>
+ <label class="row" style="color:var(--ink);font-size:15px;font-weight:500"><input type="checkbox" id="mp" ${S.look.map?'checked':''} style="width:20px;height:20px"> Карта повітряних тривог збоку від розкладу</label>
+ <div class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Демо-дані</h2><div class="mute">Повернути початковий розклад, поверхи, мови й налаштування. Користувачі й токени залишаться.</div><button class="btn d" id="rs" style="align-self:flex-start">Скинути демо</button><div id="rsc"></div></div>`;
+ $('#on').oninput=e=>{S.org.name=e.target.value;touch('Назва закладу')};$('#os').oninput=e=>{S.org.sub=e.target.value;touch('Підзаголовок')};
+ $('#pp').oninput=e=>{S.look.per=+e.target.value;$('#ppv').textContent=e.target.value;touch('Рядків на сторінці')};
+ $('#iv').onchange=e=>{S.look.interval=+e.target.value;save('Інтервал гортання')};
+ p.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{S.look.theme=b.dataset.th;save('Тема: '+THEMES[b.dataset.th].n)});
+ $('#up').onchange=e=>{S.look.upper=e.target.checked;save('Великі літери')};$('#mp').onchange=e=>{S.look.map=e.target.checked;save('Карта тривог на табло: '+(S.look.map?'так':'ні'))};
+ $('#rs').onclick=()=>{$('#rsc').innerHTML='<div class="row"><span>Усі зміни буде втрачено.</span><button class="btn d" id="rsy">Так, скинути</button></div>';$('#rsy').onclick=async()=>{try{await api('POST','/api/reset');toast('Демо-дані відновлено')}catch(e){toast(e.message)}}};
+}
+function tQueue(p){
+ const c=S.queueCfg,Q=S.queueStatus||{};
+ p.innerHTML=`<div class="mute">Якщо в закладі вже є система електронної черги, МедТабло може показувати її виклики: «Запрошуємо А-012 → каб. 31» збоку від розкладу і номер талона біля кабінету.</div>
+ <label class="row" style="color:var(--ink);font-size:15px;font-weight:600"><input type="checkbox" id="qo" ${c.on?'checked':''} style="width:20px;height:20px"> Підключити систему черги</label>
+ <div class="grid"><div class="f"><label for="qu">Адреса API (GET, JSON)</label><input id="qu" value="${h(c.url)}" placeholder="https://черга.заклад.ua/api/calls"></div><div class="f"><label for="qi">Опитувати кожні</label><select id="qi">${[5,10,15,30].map(v=>`<option value="${v}" ${v===+c.interval?'selected':''}>${v} с</option>`).join('')}</select></div>
+ <div class="f"><label for="ql">Поле зі списком викликів</label><input id="ql" value="${h(c.listField)}" placeholder="авто: масив, calls, items, data"></div><div class="f"><label for="qt">Поле номера талона</label><input id="qt" value="${h(c.ticketField)}"></div><div class="f"><label for="qc">Поле кабінету</label><input id="qc" value="${h(c.cabField)}"></div></div>
+ <form class="row" id="kf"><input id="qk" type="password" autocomplete="off" placeholder="${S.secretsSet&&S.secretsSet.queueKey?'Ключ збережено — введіть новий, щоб замінити':'API-ключ (якщо потрібен)'}" aria-label="API-ключ" style="flex:1;min-width:220px"><button class="btn">Зберегти ключ</button></form>
+ <div class="row"><button class="btn p" id="qtst">Перевірити зараз</button><button class="btn" id="qd">Використати демо-джерело</button></div>
+ <div class="card" style="padding:12px">${!c.on?'<span class="mute">Вимкнено</span>':Q.ok?`<span class="pill" style="color:var(--ok)"><span class="dot" style="background:var(--ok)"></span>Підключено · оновлено ${Q.updated?hm(new Date(Q.updated)):'—'}</span><div style="margin-top:6px">Останні виклики: ${Q.calls.slice(0,5).map(x=>`<b>${h(x.ticket)}</b> → каб. ${h(x.cab)}`).join(' · ')||'немає'}</div>`:`<span class="pill" style="color:var(--bad)"><span class="dot" style="background:var(--bad)"></span>${h(Q.error||'Очікування даних…')}</span>`}</div>
+ <details><summary style="cursor:pointer;font-weight:600">Формат відповіді</summary><pre style="background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto">{ "calls": [ { "ticket": "А-012", "cabinet": "31" }, { "ticket": "А-011", "cabinet": "12" } ] }</pre><div class="mute">Перший у списку — найновіший виклик. Ключ передається як <code>Authorization: Bearer …</code>. Назви полів можна змінити вище.</div></details>`;
+ const upd=(k,v,msg)=>{c[k]=v;live(msg||'Налаштування черги')};
+ $('#qo').onchange=e=>{c.on=e.target.checked;save('Система черги: '+(c.on?'увімкнено':'вимкнено'))};
+ $('#qu').oninput=e=>upd('url',e.target.value.trim());$('#qi').onchange=e=>{c.interval=+e.target.value;save('Інтервал черги')};
+ $('#ql').oninput=e=>upd('listField',e.target.value.trim());$('#qt').oninput=e=>upd('ticketField',e.target.value.trim());$('#qc').oninput=e=>upd('cabField',e.target.value.trim());
+ $('#kf').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/secret',{kind:'queue',value:$('#qk').value.trim()});toast('Ключ збережено')}catch(err){toast(err.message)}};
+ $('#qtst').onclick=async()=>{if(saveT){clearTimeout(saveT);await flush()}try{const r=await api('POST','/api/queue/test');toast(r.ok?'Працює: отримано викликів — '+r.calls.length:'Помилка: '+r.error)}catch(e){toast(e.message)}};
+ $('#qd').onclick=async()=>{c.on=true;c.url='http://127.0.0.1:'+(info.port||3000)+'/api/demo-queue';c.listField='calls';c.ticketField='ticket';c.cabField='cabinet';save('Підключено демо-джерело черги');setTimeout(async()=>{try{await api('POST','/api/queue/test')}catch(e){}},400)};
+}
+function tUsers(p){
+ p.innerHTML=`<h2>Користувачі</h2><div class="scroll"><table class="t"><thead><tr><th>Ім’я</th><th>Логін</th><th>Роль</th><th></th></tr></thead><tbody>${S.users.map((u,i)=>`<tr><td>${h(u.name)}</td><td>${h(u.login)}</td><td>${ROLES[u.role]}</td><td>${u.login!==me.login?`<button class="btn d" data-del="${i}">Видалити</button>`:'<span class="mute">це ви</span>'}</td></tr>`).join('')}</tbody></table></div>
+ <form class="row" id="uf"><input id="un" placeholder="Ім’я" aria-label="Ім’я" required><input id="ul" placeholder="Логін" aria-label="Логін" required style="width:130px"><input id="up2" type="password" placeholder="Пароль" aria-label="Пароль" required style="width:130px"><select id="ur" aria-label="Роль">${Object.entries(ROLES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><button class="btn p">Додати</button></form>
+ <h2>Журнал дій</h2><div class="scroll" style="max-height:420px;overflow-y:auto"><table class="t"><thead><tr><th>Час</th><th>Хто</th><th>Дія</th></tr></thead><tbody>${S.log.slice(0,100).map(l=>`<tr><td style="white-space:nowrap">${h(new Date(l.t).toLocaleString('uk-UA',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}</td><td>${h(l.u)}</td><td>${h(l.a)}</td></tr>`).join('')||'<tr><td colspan="3" class="mute">Порожньо</td></tr>'}</tbody></table></div>`;
+ $('#uf').onsubmit=async e=>{e.preventDefault();try{await api('POST','/api/users',{name:$('#un').value.trim(),login:$('#ul').value.trim(),pass:$('#up2').value,role:$('#ur').value});toast('Користувача додано')}catch(err){toast(err.message)}};
+ p.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{try{await api('DELETE','/api/users/'+encodeURIComponent(S.users[+b.dataset.del].login))}catch(e){toast(e.message)}});
+}
+render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Read", "Edit", "Write", "Glob", "Grep",
+      "Bash(npm *)", "Bash(npx *)", "Bash(node *)",
+      "Bash(git *)", "Bash(docker *)", "Bash(docker compose *)",
+      "Bash(ls *)", "Bash(cat *)", "Bash(mkdir *)", "Bash(cp *)", "Bash(mv *)",
+      "Bash(curl http://localhost*)", "Bash(./gradlew *)", "Bash(gradle *)",
+      "Bash(psql *)", "Bash(pg_dump *)"
+    ],
+    "deny": [
+      "Read(./.env)", "Read(./.env.*)",
+      "Bash(rm -rf /*)", "Bash(git push --force*)", "Bash(ssh *)"
+    ]
+  }
+}

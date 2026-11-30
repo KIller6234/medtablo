@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+.env
+.env.*
+!.env.example
+*.log
+coverage/
+playwright-report/
+test-results/
+apps/android/app/build/
+apps/android/.gradle/
+*.keystore
+backups/
