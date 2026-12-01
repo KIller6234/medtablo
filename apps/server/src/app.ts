@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { createAuditWriter, registerAudit } from './audit/index.js';
 import { registerAuditRoutes } from './audit/routes.js';
 import { registerAuth, type AuthOptions } from './auth/index.js';
+import { registerDoctorImportRoutes, type ImportRateLimit } from './doctors/import-routes.js';
 import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
 import type { Config } from './config.js';
@@ -56,6 +57,8 @@ export interface BuildAppOptions {
   db?: PrismaClient;
   /** Auth tuning and the audit hook (task 1.5). */
   auth?: AuthOptions;
+  /** Per-user limit of the Excel import routes (tests); default 10 per minute. */
+  importRateLimit?: ImportRateLimit;
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -118,6 +121,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   await registerAuditRoutes(app, db);
   await registerFloorRoutes(app, db);
+  await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
 
   // Realtime: `await app.register(websocket)` from

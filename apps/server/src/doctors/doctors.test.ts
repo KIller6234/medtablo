@@ -7,7 +7,9 @@ import { createPrisma } from '../db.js';
 
 const ORIGIN = 'https://admin.example.org';
 const PASSWORD = 'correct horse battery staple';
-const db = createPrisma();
+// Roomy pool and a long maxWait: parallel-write tests must not hit P2028/P2024 (503) from the
+// test harness itself under machine load.
+const db = createPrisma(undefined, { poolMax: 30, maxWaitMs: 15_000 });
 const ids = { org: '', other: '', f1: '', f2: '', otherFloor: '' };
 const L = {
   admin: 'doc-t-admin',
@@ -487,6 +489,36 @@ describe('reorder', () => {
     });
     expect(after.map((d) => d.sortOrder)).toEqual(before.map((d) => d.sortOrder));
   });
+});
+
+describe('concurrent writes never return 500', () => {
+  it('5 parallel creates on one floor: all 201, no duplicates', async () => {
+    const res = await Promise.all(
+      Array.from({ length: 5 }, (_v, i) =>
+        call('POST', '/api/doctors', 'admin', mk({ name: `Паралельний ${i}` })),
+      ),
+    );
+    expect(res.map((r) => r.statusCode)).toEqual(Array(5).fill(201));
+    expect(new Set((await list()).map((d) => d.name)).size).toBe(5);
+  }, 60_000);
+
+  it('opposite-order parallel reorders: only 200/204 or 409, final order is one of them', async () => {
+    const ds = [];
+    for (let i = 0; i < 6; i++) ds.push(await seedDoctor({ name: `Р${i}`, sortOrder: i }));
+    const fwd = ds.map((d) => d.id);
+    const rev = [...fwd].reverse();
+    const res = await Promise.all(
+      Array.from({ length: 8 }, (_v, i) =>
+        call('POST', '/api/doctors/reorder', 'admin', {
+          floorId: ids.f1,
+          ids: i % 2 ? rev : fwd,
+        }),
+      ),
+    );
+    for (const r of res) expect([204, 409]).toContain(r.statusCode);
+    const order = (await list()).map((d) => d.id);
+    expect([fwd, rev]).toContainEqual(order);
+  }, 60_000);
 });
 
 describe('audit', () => {
