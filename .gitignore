@@ -15,3 +15,6 @@ backups/
 
 .data/
 .vite/
+
+# Prisma generated client (npm run db:generate / postinstall)
+apps/server/src/generated/

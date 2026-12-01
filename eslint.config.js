@@ -7,6 +7,7 @@ export default tseslint.config(
       '**/dist/**',
       '**/build/**',
       '**/coverage/**',
+      'apps/server/src/generated/**',
       '.data/**',
       'reference/**',
       'apps/android/**',

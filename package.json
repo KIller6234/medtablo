@@ -25,8 +25,11 @@
     "db:start": "node scripts/db.mjs start",
     "db:stop": "node scripts/db.mjs stop",
     "db:status": "node scripts/db.mjs status",
-    "db:migrate": "node scripts/not-ready.mjs db:migrate",
-    "db:seed": "node scripts/not-ready.mjs db:seed"
+    "db:migrate": "node scripts/prisma.mjs migrate dev",
+    "db:reset": "node scripts/prisma.mjs migrate reset --force",
+    "db:generate": "node scripts/prisma.mjs generate",
+    "db:seed": "node --env-file-if-exists=.env --import tsx apps/server/src/seed-cli.ts",
+    "postinstall": "node scripts/prisma.mjs generate"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -40,6 +43,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
     "prettier": "^3.10.1",
+    "prisma": "7.10.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
