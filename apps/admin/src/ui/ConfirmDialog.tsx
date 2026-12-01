@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useFocusTrap } from '../app/hooks/useFocusTrap.js';
 import { t } from '../i18n/uk.js';
 import styles from './ConfirmDialog.module.css';
@@ -15,6 +15,8 @@ interface Props {
   cancelLabel?: string;
   /** Error of the last attempt, shown inside the dialog. */
   error?: string | null;
+  /** Informational variant: only the neutral button stays (nothing to confirm). */
+  hideConfirm?: boolean;
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -33,6 +35,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   error,
+  hideConfirm,
   busy,
   onConfirm,
   onCancel,
@@ -49,6 +52,11 @@ export function ConfirmDialog({
     },
   });
 
+  // The confirm button that had the focus disappears: the neutral one takes it over.
+  useEffect(() => {
+    if (hideConfirm) cancelRef.current?.focus();
+  }, [hideConfirm]);
+
   return (
     <div className={styles.overlay}>
       <div
@@ -62,7 +70,7 @@ export function ConfirmDialog({
         <h2 id={titleId} className={styles.title}>
           {title}
         </h2>
-        <div id={textId} className={styles.body}>
+        <div id={textId} className={styles.body} aria-live="polite">
           <p className={styles.text}>{text}</p>
           {children}
           {warning ? <p className={styles.warning}>{warning}</p> : null}
@@ -84,16 +92,18 @@ export function ConfirmDialog({
           >
             {cancelLabel ?? t('common.cancel')}
           </button>
-          <button
-            type="button"
-            className={styles.danger}
-            onClick={() => {
-              if (!busy) onConfirm();
-            }}
-            aria-disabled={busy || undefined}
-          >
-            {confirmLabel}
-          </button>
+          {hideConfirm ? null : (
+            <button
+              type="button"
+              className={styles.danger}
+              onClick={() => {
+                if (!busy) onConfirm();
+              }}
+              aria-disabled={busy || undefined}
+            >
+              {confirmLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>

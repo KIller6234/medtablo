@@ -1,11 +1,9 @@
 import {
   doctorListResponseSchema,
   doctorSchema,
-  floorListResponseSchema,
   type Doctor,
   type DoctorCreate,
   type DoctorPatch,
-  type Floor,
 } from '@medtablo/shared';
 import { request } from './client.js';
 
@@ -37,11 +35,3 @@ export const deleteDoctor = (id: string): Promise<void> =>
 
 export const reorderDoctors = (floorId: string, ids: string[]): Promise<void> =>
   request('POST', '/api/doctors/reorder', { body: { floorId, ids } });
-
-export async function listFloors(signal?: AbortSignal): Promise<Floor[]> {
-  const res = await request('GET', '/api/floors', {
-    schema: floorListResponseSchema,
-    ...(signal ? { signal } : {}),
-  });
-  return res.items;
-}

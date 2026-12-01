@@ -16,7 +16,7 @@ interface Deps {
   /** The list is being (re)loaded: its rows may not belong to `floorFilter` yet. */
   loading: boolean;
   reload: () => void;
-  announce: (text: string) => void;
+  announce: (text: string, opts?: { quiet?: boolean }) => void;
   focusAfter: (selectors: string[], afterReload?: boolean) => void;
 }
 
@@ -41,7 +41,7 @@ export function useScheduleActions({
   const [actionError, setActionError] = useState<string | null>(null);
 
   function startAdd() {
-    announce(t('schedule.newDoctorStatus'));
+    announce(t('schedule.newDoctorStatus'), { quiet: true });
     setActionError(null);
     setEditingId(NEW);
   }

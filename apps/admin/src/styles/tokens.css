@@ -38,4 +38,6 @@
   --fs-h1: 24px;
   --fs-h2: 20px;
   --touch: 44px;
+  /* Narrowest width at which a table keeps its columns; below it the table scrolls or becomes cards. */
+  --table-min: 720px;
 }

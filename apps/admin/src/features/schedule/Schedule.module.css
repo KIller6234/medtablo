@@ -86,11 +86,12 @@
 .field input,
 .field select,
 .editField input,
-.editField select {
+.editField select,
+.editField textarea {
   min-height: var(--touch);
   width: 100%;
   border: 1px solid var(--mute);
-  background: #fff;
+  background: var(--card);
   border-radius: var(--radius-field);
   padding: var(--space-1) 9px;
 }
@@ -361,7 +362,8 @@
 }
 
 .editField input[aria-invalid='true'],
-.editField select[aria-invalid='true'] {
+.editField select[aria-invalid='true'],
+.editField textarea[aria-invalid='true'] {
   border: 2px solid var(--bad);
   background: var(--bad-bg);
 }

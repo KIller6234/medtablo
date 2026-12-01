@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { buildExportMatrix, toTsv } from '@medtablo/shared';
-import { listDoctors, listFloors } from '../../api/doctors.js';
+import { listDoctors } from '../../api/doctors.js';
+import { listFloors } from '../../api/floors.js';
 import { ApiError } from '../../api/errors.js';
 import { t, tf } from '../../i18n/uk.js';
 

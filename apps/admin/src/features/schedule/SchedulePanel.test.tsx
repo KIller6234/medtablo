@@ -9,8 +9,8 @@ import ScheduleTab from './ScheduleTab.js';
 import { SchedulePanel } from './SchedulePanel.js';
 
 const FLOORS: Floor[] = [
-  { id: 'f1', number: 1, name: 'Перший', shelter: '' },
-  { id: 'f2', number: 2, name: '', shelter: '' },
+  { id: 'f1', number: 1, name: 'Перший', shelter: '', doctors: 0, screens: 0 },
+  { id: 'f2', number: 2, name: '', shelter: '', doctors: 0, screens: 0 },
 ];
 const off5 = ['', '', '', '', ''];
 const doc = (id: string, over: Partial<Doctor>): Doctor => ({
@@ -658,7 +658,7 @@ describe('SchedulePanel: table semantics', () => {
   });
 
   it('does not repeat the number when the floor name equals it', async () => {
-    floors = [{ id: 'f1', number: 1, name: '1', shelter: '' }, FLOORS[1]!];
+    floors = [{ id: 'f1', number: 1, name: '1', shelter: '', doctors: 0, screens: 0 }, FLOORS[1]!];
     renderPanel();
     await screen.findByText('Калинічев Станіслав');
     const options = within(screen.getByLabelText('Поверх'))

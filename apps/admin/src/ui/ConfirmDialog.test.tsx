@@ -34,6 +34,35 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('button', { name: 'Ні' })).toBeTruthy();
   });
 
+  it('hideConfirm leaves a single neutral button and focuses it, also when switched on later', () => {
+    const onCancel = vi.fn();
+    const { rerender } = render(
+      <ConfirmDialog
+        title="T"
+        text="X"
+        confirmLabel="Видалити"
+        cancelLabel="Зрозуміло"
+        onConfirm={() => {}}
+        onCancel={onCancel}
+      />,
+    );
+    const confirm = screen.getByRole('button', { name: 'Видалити' });
+    confirm.focus();
+    rerender(
+      <ConfirmDialog
+        title="T"
+        text="X"
+        confirmLabel="Видалити"
+        cancelLabel="Зрозуміло"
+        hideConfirm
+        onConfirm={() => {}}
+        onCancel={onCancel}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Видалити' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Зрозуміло' }));
+  });
+
   it('Escape works from anywhere on the document', async () => {
     const { onCancel } = setup();
     screen.getByRole('button', { name: 'outside' }).focus();

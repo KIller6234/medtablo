@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { DoctorImportResult, Floor } from '@medtablo/shared';
-import { listDoctors, listFloors } from '../../api/doctors.js';
+import { listDoctors } from '../../api/doctors.js';
+import { listFloors } from '../../api/floors.js';
 import { useAnnouncer } from '../../app/hooks/useAnnouncer.js';
 import { useAsync } from '../../app/hooks/useAsync.js';
 import { useFocusAfterLoad } from '../../app/hooks/useFocusAfterLoad.js';
@@ -52,7 +53,7 @@ export function SchedulePanel({ canEdit }: { canEdit: boolean }) {
     [floorFilter, q],
   );
   const rootRef = useRef<HTMLDivElement>(null);
-  const { message, announce } = useAnnouncer();
+  const { message, quiet, announce } = useAnnouncer();
   const focusAfter = useFocusAfterLoad(rootRef, doctorsState.settled, doctorsState.loading);
   const importBtnRef = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -236,7 +237,9 @@ export function SchedulePanel({ canEdit }: { canEdit: boolean }) {
       {/* The result box shows the import result; the live region then only announces it. */}
       <p
         role="status"
-        className={message !== '' && message === importResult ? 'sr-only' : styles.status}
+        className={
+          quiet || (message !== '' && message === importResult) ? 'sr-only' : styles.status
+        }
       >
         {message}
       </p>

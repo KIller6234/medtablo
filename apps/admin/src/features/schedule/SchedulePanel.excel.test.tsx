@@ -100,7 +100,9 @@ beforeEach(() => {
       calls.push({ method, url, body });
       const path = url.split('?')[0];
       if (method === 'GET' && path === '/api/floors')
-        return json(200, { items: [{ id: 'f1', number: 1, name: 'Перший', shelter: '' }] });
+        return json(200, {
+          items: [{ id: 'f1', number: 1, name: 'Перший', shelter: '', doctors: 0, screens: 0 }],
+        });
       if (method === 'GET' && path === '/api/doctors') return json(200, { items: doctors });
       if (method === 'POST' && path === '/api/doctors/import/preview') return previewAnswer(body);
       if (method === 'POST' && path === '/api/doctors/import') return commitAnswer(body);
