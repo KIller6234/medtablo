@@ -32,6 +32,8 @@ async function open(role: Role) {
     // The schedule tab (first tab for staff) loads these.
     'GET /api/floors': () => json(200, { items: [] }),
     'GET /api/doctors': () => json(200, { items: [] }),
+    // The screens tab (first tab for a viewer) loads this.
+    'GET /api/screens': () => json(200, { items: [], serverTime: '2026-01-05T12:00:00.000Z' }),
   });
   render(<App />);
   return screen.findByRole('navigation', { name: 'Розділи' });
@@ -81,7 +83,7 @@ describe('Shell', () => {
 
   it('shows the stub and moves focus to main on tab change', async () => {
     const nav = await open('admin');
-    await userEvent.click(within(nav).getByRole('link', { name: 'Екрани' }));
+    await userEvent.click(within(nav).getByRole('link', { name: 'Мови' }));
     await screen.findByText('Розділ у розробці');
     await userEvent.click(within(nav).getByRole('link', { name: 'Журнал' }));
     await waitFor(() =>

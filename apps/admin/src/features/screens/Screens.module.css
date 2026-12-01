@@ -1,0 +1,79 @@
+/* The table reuses the primitives of the schedule styles; only the screen-specific parts are here. */
+.table {
+  min-width: var(--table-min);
+}
+
+.nameCell {
+  overflow-wrap: anywhere;
+}
+
+.note {
+  flex: 1 1 280px;
+  align-self: center;
+}
+
+.summary {
+  margin: 0;
+  font-weight: 600;
+  align-self: center;
+}
+
+.alertNote {
+  margin: 0;
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.statusBox {
+  min-width: 0;
+  flex: 1;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+}
+
+.status svg {
+  flex: none;
+}
+
+/* Colour is a hint only: the text and the icon shape carry the meaning. */
+.online {
+  color: var(--ok);
+}
+
+.offline {
+  color: var(--bad);
+}
+
+.never {
+  color: var(--mute);
+}
+
+.seen {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.editGrid {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.5fr) minmax(180px, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .table {
+    min-width: 0;
+  }
+
+  .editGrid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,105 @@
+// In-memory stand-in for the screens/floors API used by the component tests (not a test file).
+import { vi } from 'vitest';
+import type { Floor, Screen, ScreenPairPreview } from '@medtablo/shared';
+import { errBody, json } from '../../test/helpers.js';
+
+export const NOW = '2026-01-05T12:00:00.000Z';
+
+export const screenOf = (id: string, over: Partial<Screen> = {}): Screen => ({
+  id,
+  name: `Екран ${id}`,
+  floorId: null,
+  status: 'online',
+  lastSeenAt: NOW,
+  mode: 'schedule',
+  playerVersion: '1.0.0',
+  client: 'browser',
+  createdAt: NOW,
+  ...over,
+});
+
+export const floorOf = (id: string, number: number, name = ''): Floor => ({
+  id,
+  number,
+  name,
+  shelter: '',
+  doctors: 0,
+  screens: 0,
+});
+
+export const PREVIEW: ScreenPairPreview = {
+  ageSec: 125,
+  expiresAt: NOW,
+  client: 'android',
+  playerVersion: '2.1.0',
+  sameNetwork: false,
+};
+
+export interface Call {
+  method: string;
+  url: string;
+  body: unknown;
+}
+
+export interface Api {
+  calls: Call[];
+  screens: Screen[];
+  floors: Floor[];
+  /** `METHOD url` -> forced response. */
+  fail: Record<string, () => Response>;
+  mutations(): Call[];
+}
+
+/** Same contract as the server for the routes the screens tab uses. */
+export function installApi(init: Partial<Pick<Api, 'screens' | 'floors'>> = {}): Api {
+  const api: Api = {
+    calls: [],
+    screens: init.screens ?? [],
+    floors: init.floors ?? [],
+    fail: {},
+    mutations: () => api.calls.filter((c) => c.method !== 'GET'),
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(init.body as string) : undefined;
+      api.calls.push({ method, url, body });
+      const forced = api.fail[`${method} ${url}`];
+      if (forced) return forced();
+      if (method === 'GET' && url === '/api/floors') return json(200, { items: api.floors });
+      if (method === 'GET' && url === '/api/screens') {
+        return json(200, { items: api.screens, serverTime: NOW });
+      }
+      if (url === '/api/screens/pair/preview') return json(200, PREVIEW);
+      if (url === '/api/screens/pair') {
+        const created = screenOf(`n${api.screens.length + 1}`, {
+          name: body.name,
+          floorId: body.floorId,
+          status: 'never',
+          lastSeenAt: null,
+          mode: null,
+        });
+        api.screens = [...api.screens, created];
+        return json(201, created);
+      }
+      const m = /^\/api\/screens\/([^/]+)$/.exec(url);
+      if (m && method === 'PATCH') {
+        api.screens = api.screens.map((s) => (s.id === m[1] ? { ...s, ...body } : s));
+        return json(
+          200,
+          api.screens.find((s) => s.id === m[1]),
+        );
+      }
+      if (m && method === 'DELETE') {
+        api.screens = api.screens.filter((s) => s.id !== m[1]);
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unmocked request: ${method} ${url}`);
+    }),
+  );
+  return api;
+}
+
+export const invalidCode = () =>
+  json(404, errBody('pair_code_invalid', 'Код не знайдено або застарів. Перевірте код на екрані.'));

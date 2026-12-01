@@ -10,6 +10,7 @@
 }
 
 .dialog {
+  /* Narrower than the connect dialog (520px): one sentence and two buttons, no form. */
   width: min(100%, 420px);
   max-height: calc(100dvh - 2 * var(--space-4));
   overflow-y: auto;
@@ -61,6 +62,7 @@
   min-height: var(--touch);
   padding: 0 var(--space-4);
   border-radius: var(--radius-btn);
+  font: inherit;
   font-weight: 600;
   border: 1px solid var(--mute);
   background: var(--card);
@@ -69,7 +71,7 @@
 .danger {
   border-color: var(--bad);
   background: var(--bad);
-  color: #fff;
+  color: var(--on-acc);
 }
 
 .cancel:hover {
@@ -80,7 +82,8 @@
   background: var(--bad-dark);
 }
 
-button[aria-disabled='true'] {
+.cancel[aria-disabled='true'],
+.danger[aria-disabled='true'] {
   opacity: 0.6;
   cursor: default;
 }
