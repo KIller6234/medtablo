@@ -4,6 +4,8 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { createAuditWriter, registerAudit } from './audit/index.js';
 import { registerAuditRoutes } from './audit/routes.js';
 import { registerAuth, type AuthOptions } from './auth/index.js';
+import { registerDoctorRoutes } from './doctors/routes.js';
+import { registerFloorRoutes } from './floors/routes.js';
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
 import { registerErrorHandling } from './http-errors.js';
@@ -115,6 +117,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   await registerAuditRoutes(app, db);
+  await registerFloorRoutes(app, db);
+  await registerDoctorRoutes(app, db);
 
   // Realtime: `await app.register(websocket)` from
   // @fastify/websocket goes here, before routes (added with the first WS route).
