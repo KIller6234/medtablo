@@ -240,9 +240,10 @@ export async function seedDatabase(db: PrismaClient, opts: SeedOptions = {}): Pr
     });
   }
 
-  const existing = await db.user.findUnique({
-    where: { organizationId_login: { organizationId, login: 'admin' } },
-  });
+  // `login` is globally unique: an `admin` that belongs to another organization blocks creation.
+  const existing = await db.user.findUnique({ where: { login: 'admin' } });
+  if (existing && existing.organizationId !== organizationId)
+    throw new Error("Login 'admin' is already used by another organization");
   if (!existing) {
     if (!opts.adminPassword)
       throw new Error('SEED_ADMIN_PASSWORD is required to create the admin user');

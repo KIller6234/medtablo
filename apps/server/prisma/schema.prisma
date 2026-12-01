@@ -136,7 +136,8 @@ model Screen {
 model User {
   id             String    @id @default(cuid())
   organizationId String
-  login          String
+  /// Globally unique (sign-in has no organization field) and always lower case.
+  login          String    @unique
   /// argon2id hash.
   passwordHash   String
   name           String    @default("")
@@ -149,7 +150,6 @@ model User {
   organization Organization @relation(fields: [organizationId], references: [id])
   sessions     Session[]
 
-  @@unique([organizationId, login])
   @@index([organizationId])
 }
 
