@@ -1,5 +1,6 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z, type ZodType } from 'zod';
+import { isPoolExhausted, isTransactionConflict } from './tx-errors.js';
 
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
@@ -64,6 +65,23 @@ export function validate(req: FastifyRequest) {
 
 export function registerErrorHandling(app: FastifyInstance): void {
   app.setErrorHandler((err: FastifyError | AppError, req: FastifyRequest, reply: FastifyReply) => {
+    // Concurrent-write conflicts are the caller's to retry (409), never an internal error; the
+    // pg driver adapter reports them as a DriverAdapterError without a statusCode.
+    if (!(err instanceof AppError)) {
+      if (isPoolExhausted(err)) {
+        req.log.error({ err }, 'database overloaded');
+        return reply
+          .status(503)
+          .header('retry-after', '2')
+          .send(errorBody('busy', 'Сервер перевантажений, спробуйте за кілька секунд'));
+      }
+      if (isTransactionConflict(err)) {
+        req.log.warn({ code: 'write_conflict', url: req.routeOptions.url }, 'write conflict');
+        return reply
+          .status(409)
+          .send(errorBody('write_conflict', 'Дані змінилися одночасно, повторіть дію'));
+      }
+    }
     const status = err.statusCode;
     if (status !== undefined && status >= 500) {
       // Keep the status, but never expose message/details/stack of server-side failures.

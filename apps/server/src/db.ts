@@ -2,8 +2,21 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { resolveDatabaseUrl } from './database-url.js';
 import { PrismaClient } from './generated/prisma/client.js';
 
-export function createPrisma(connectionString = resolveDatabaseUrl()): PrismaClient {
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+export interface PrismaTuning {
+  /** Max pooled connections (pg default 10). */
+  poolMax?: number;
+  /** Prisma `maxWait` (ms) for starting an interactive transaction (default 2000). */
+  maxWaitMs?: number;
+}
+
+export function createPrisma(
+  connectionString = resolveDatabaseUrl(),
+  tuning: PrismaTuning = {},
+): PrismaClient {
+  return new PrismaClient({
+    adapter: new PrismaPg({ connectionString, ...(tuning.poolMax ? { max: tuning.poolMax } : {}) }),
+    ...(tuning.maxWaitMs ? { transactionOptions: { maxWait: tuning.maxWaitMs } } : {}),
+  });
 }
 
 export type { PrismaClient };
