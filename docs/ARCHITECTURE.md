@@ -36,7 +36,7 @@ Every table has `organizationId`; all queries go through a Prisma extension that
 ## Environments
 
 - Dev/tests: embedded PostgreSQL 16 (ADR 0002). Prod: Nginx -> systemd Node service -> PostgreSQL 16, daily `pg_dump`, 14-day rotation.
-- See ADR 0001 (tooling), 0002 (database).
+- See ADR 0001 (tooling), 0002 (database), 0003 (admin app: hash router, fetch client with shared Zod schemas, Vite proxy, folder layout).
 
 ## Cross-tenant references
 
