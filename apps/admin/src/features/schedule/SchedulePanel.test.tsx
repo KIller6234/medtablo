@@ -435,7 +435,11 @@ describe('SchedulePanel: viewer', () => {
     await screen.findByText('Калинічев Станіслав');
     await userEvent.selectOptions(screen.getByLabelText('Поверх'), 'f1');
     await waitFor(() => expect(screen.queryByText('Волкова Тетяна')).toBeNull());
-    expect(screen.queryAllByRole('button')).toEqual([]);
+    // Only the read-only Excel actions remain (export / copy); nothing that changes data.
+    expect(screen.queryAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Експорт в Excel',
+      'Копіювати для Excel',
+    ]);
     expect(screen.queryByRole('columnheader', { name: 'Дії' })).toBeNull();
   });
 });

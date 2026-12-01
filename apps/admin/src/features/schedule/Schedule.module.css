@@ -12,6 +12,63 @@
   gap: var(--space-3);
 }
 
+.excelBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.emptyActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.resultBox {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--ok);
+  border-left-width: 6px;
+  border-radius: var(--radius-field);
+  background: #ecf8f0;
+  color: #0f5a30;
+  font-weight: 600;
+}
+
+.resultBox p {
+  margin: 0;
+  flex: 1;
+}
+
+.resultIcon {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.resultClose {
+  flex: none;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 24px;
+  line-height: 1;
+  border-radius: var(--radius-btn);
+}
+
+.resultClose:hover {
+  background: rgb(15 90 48 / 12%);
+}
+
+.excelBar:empty {
+  display: none;
+}
+
 .field {
   display: flex;
   flex-direction: column;

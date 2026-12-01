@@ -70,8 +70,10 @@ export function ScheduleContent(p: Props) {
     return (
       <EmptyState
         title={t('schedule.emptyTitle')}
-        text={p.canEdit ? t('schedule.emptyText') : t('schedule.emptyReadOnly')}
-        action={p.addButton ? <span>{p.addButton}</span> : undefined}
+        text={p.canEdit ? t('schedule.emptyTextImport') : t('schedule.emptyReadOnly')}
+        action={
+          p.addButton ? <span className={styles.emptyActions}>{p.addButton}</span> : undefined
+        }
       />
     );
   }

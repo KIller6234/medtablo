@@ -1,11 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { Floor } from '@medtablo/shared';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import type { DoctorImportResult, Floor } from '@medtablo/shared';
 import { listDoctors, listFloors } from '../../api/doctors.js';
 import { useAnnouncer } from '../../app/hooks/useAnnouncer.js';
 import { useAsync } from '../../app/hooks/useAsync.js';
 import { useFocusAfterLoad } from '../../app/hooks/useFocusAfterLoad.js';
 import { t, tf } from '../../i18n/uk.js';
 import { ConfirmDialog } from '../../ui/ConfirmDialog.js';
+import { ImportDialog } from './import/ImportDialog.js';
+import { useExcelTransfer } from './useExcelTransfer.js';
 import { floorOptionLabel } from './labels.js';
 import { ScheduleContent } from './ScheduleContent.js';
 import { useScheduleActions } from './useScheduleActions.js';
@@ -52,6 +54,12 @@ export function SchedulePanel({ canEdit }: { canEdit: boolean }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const { message, announce } = useAnnouncer();
   const focusAfter = useFocusAfterLoad(rootRef, doctorsState.settled, doctorsState.loading);
+  const importBtnRef = useRef<HTMLButtonElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importResult, setImportResult] = useState<string | null>(null);
+  const returnFocus = useRef(false);
+  const transfer = useExcelTransfer(announce);
   const searchId = useId();
   const floorId = useId();
 
@@ -89,6 +97,48 @@ export function SchedulePanel({ canEdit }: { canEdit: boolean }) {
     announce(foundText(items.length));
   });
 
+  // Focus goes back to the import button only after the dialog is unmounted and the page is no
+  // longer inert (a focus() call on an inert element is silently ignored by the browser).
+  useEffect(() => {
+    if (importFile === null && returnFocus.current) {
+      returnFocus.current = false;
+      importBtnRef.current?.focus();
+    }
+  }, [importFile]);
+
+  function pickFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // the same file can be chosen again after a fix
+    if (file) {
+      setImportResult(null);
+      setImportFile(file);
+    }
+  }
+  function closeImport() {
+    returnFocus.current = true;
+    setImportFile(null);
+  }
+  function pickAnother() {
+    // If the user cancels the file chooser, nothing else would move the focus off <body>.
+    // Choosing a file mounts a new dialog, which takes the focus itself.
+    returnFocus.current = true;
+    setImportFile(null);
+    fileRef.current?.click();
+  }
+  function closeResult() {
+    importBtnRef.current?.focus(); // the box is about to disappear
+    setImportResult(null);
+    announce('');
+  }
+  function importDone(r: DoctorImportResult) {
+    returnFocus.current = true;
+    setImportFile(null);
+    const text = tf('schedule.import.done', { ...r });
+    announce(text);
+    setImportResult(text);
+    reload();
+  }
+
   const addButton =
     canEdit && floors.length > 0 ? (
       <button
@@ -96,7 +146,10 @@ export function SchedulePanel({ canEdit }: { canEdit: boolean }) {
         className={styles.primary}
         data-add
         disabled={actions.editingId !== null}
-        onClick={actions.startAdd}
+        onClick={() => {
+          setImportResult(null);
+          actions.startAdd();
+        }}
       >
         {t('schedule.add')}
       </button>
@@ -113,12 +166,22 @@ export function SchedulePanel({ canEdit }: { canEdit: boolean }) {
             value={search}
             placeholder={t('schedule.searchPlaceholder')}
             maxLength={100}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setImportResult(null);
+              setSearch(e.target.value);
+            }}
           />
         </div>
         <div className={styles.field}>
           <label htmlFor={floorId}>{t('schedule.floorFilter')}</label>
-          <select id={floorId} value={floorFilter} onChange={(e) => setFloorFilter(e.target.value)}>
+          <select
+            id={floorId}
+            value={floorFilter}
+            onChange={(e) => {
+              setImportResult(null);
+              setFloorFilter(e.target.value);
+            }}
+          >
             <option value="">{t('schedule.allFloors')}</option>
             {floors.map((f) => (
               <option key={f.id} value={f.id}>
@@ -129,12 +192,75 @@ export function SchedulePanel({ canEdit }: { canEdit: boolean }) {
         </div>
         {addButton}
       </div>
+      <div className={styles.excelBar} role="group" aria-label={t('schedule.excel.group')}>
+        {canEdit ? (
+          <>
+            <button
+              type="button"
+              ref={importBtnRef}
+              className={styles.btn}
+              onClick={() => fileRef.current?.click()}
+            >
+              {t('schedule.excel.import')}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".xlsx"
+              hidden
+              aria-label={t('schedule.excel.importFile')}
+              onChange={pickFile}
+            />
+          </>
+        ) : null}
+        <button
+          type="button"
+          className={styles.btn}
+          aria-disabled={transfer.busy || undefined}
+          onClick={() => void transfer.exportXlsx()}
+        >
+          {t('schedule.excel.export')}
+        </button>
+        <button
+          type="button"
+          className={styles.btn}
+          aria-disabled={transfer.busy || undefined}
+          onClick={() => void transfer.copyTsv()}
+        >
+          {t('schedule.excel.copy')}
+        </button>
+      </div>
       {canEdit && !canMove && items && items.length > 1 ? (
         <p className={styles.muted}>{t('schedule.moveHint')}</p>
       ) : null}
-      <p role="status" className={styles.status}>
+      {/* The result box shows the import result; the live region then only announces it. */}
+      <p
+        role="status"
+        className={message !== '' && message === importResult ? 'sr-only' : styles.status}
+      >
         {message}
       </p>
+      {importResult ? (
+        <div className={styles.resultBox}>
+          <span aria-hidden="true" className={styles.resultIcon}>
+            ✓
+          </span>
+          <p>{importResult}</p>
+          <button
+            type="button"
+            className={styles.resultClose}
+            aria-label={t('schedule.excel.closeResult')}
+            onClick={closeResult}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+      ) : null}
+      {transfer.error ? (
+        <p role="alert" className={styles.error}>
+          {transfer.error}
+        </p>
+      ) : null}
       {actions.actionError ? (
         <p role="alert" className={styles.error}>
           {actions.actionError}
@@ -168,6 +294,14 @@ export function SchedulePanel({ canEdit }: { canEdit: boolean }) {
           setFloorFilter('');
         }}
       />
+      {importFile ? (
+        <ImportDialog
+          file={importFile}
+          onClose={closeImport}
+          onDone={importDone}
+          onPickAnother={pickAnother}
+        />
+      ) : null}
       {actions.toDelete ? (
         <ConfirmDialog
           title={t('schedule.confirmTitle')}

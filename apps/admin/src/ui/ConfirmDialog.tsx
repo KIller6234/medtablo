@@ -1,10 +1,15 @@
-import { useEffect, useId, useRef } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
+import { useFocusTrap } from '../app/hooks/useFocusTrap.js';
 import { t } from '../i18n/uk.js';
 import styles from './ConfirmDialog.module.css';
 
 interface Props {
   title: string;
   text: string;
+  /** Extra content under the text, e.g. a list of names. */
+  children?: ReactNode;
+  /** Bold last line, e.g. "This cannot be undone". */
+  warning?: string;
   confirmLabel: string;
   /** Defaults to the common "Скасувати". */
   cancelLabel?: string;
@@ -15,16 +20,16 @@ interface Props {
   onCancel: () => void;
 }
 
-// Busy buttons are aria-disabled (not disabled), so they stay focusable and focus is never lost.
-const FOCUSABLE = 'button';
-
 /**
  * Modal confirmation (role=alertdialog): focus starts on the safe "cancel" button, Tab is trapped,
- * Esc cancels, focus returns to the element that opened it.
+ * Esc cancels, the page behind is inert, focus returns to the element that opened it. `children`
+ * (a list of names, say) and `warning` (a bold last line) are part of the dialog description.
  */
 export function ConfirmDialog({
   title,
   text,
+  children,
+  warning,
   confirmLabel,
   cancelLabel,
   error,
@@ -36,45 +41,13 @@ export function ConfirmDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const textId = useId();
-
-  const busyRef = useRef(busy);
-  busyRef.current = busy;
-  const onCancelRef = useRef(onCancel);
-  onCancelRef.current = onCancel;
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    cancelRef.current?.focus();
-    // On the document, so Esc and the Tab trap work wherever the focus happens to be.
-    const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        if (!busyRef.current) onCancelRef.current();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const items = Array.from(ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (!first || !last) return;
-      const active = document.activeElement;
-      if (!ref.current?.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      } else if (e.shiftKey && active === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
+  // Busy buttons are aria-disabled (not disabled), so they stay focusable and focus is never lost.
+  useFocusTrap(ref, {
+    initialFocus: cancelRef,
+    onEscape: () => {
+      if (!busy) onCancel();
+    },
+  });
 
   return (
     <div className={styles.overlay}>
@@ -89,9 +62,11 @@ export function ConfirmDialog({
         <h2 id={titleId} className={styles.title}>
           {title}
         </h2>
-        <p id={textId} className={styles.text}>
-          {text}
-        </p>
+        <div id={textId} className={styles.body}>
+          <p className={styles.text}>{text}</p>
+          {children}
+          {warning ? <p className={styles.warning}>{warning}</p> : null}
+        </div>
         {error ? (
           <p role="alert" className={styles.error}>
             {error}
