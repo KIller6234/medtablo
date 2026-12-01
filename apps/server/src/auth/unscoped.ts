@@ -1,6 +1,6 @@
 // UNSCOPED queries. These are the only ones issued before the organizationId is known (session by
-// token hash, user by login at sign-in), the global housekeeping delete, and the failed-attempt
-// slot reservation, which is keyed by a user id already resolved here. They use the plain client on
+// token hash, screen by token hash, user by login at sign-in), the global housekeeping delete, and
+// the failed-attempt slot reservation, which is keyed by a user id already resolved here. They use the plain client on
 // purpose; every other query must go through forOrganization(db, organizationId). Do not add
 // anything else here.
 import type { PrismaClient } from '../db.js';
@@ -61,6 +61,19 @@ export function unscopedAuthRepo(db: PrismaClient) {
           user: {
             select: { id: true, organizationId: true, login: true, name: true, role: true },
           },
+          organization: { select: { deletedAt: true } },
+        },
+      });
+    },
+    /** Device authentication (task 2.5): the screen token is the only thing a player has. */
+    findScreenByTokenHash(tokenHash: string) {
+      return db.screen.findUnique({
+        where: { tokenHash },
+        select: {
+          id: true,
+          organizationId: true,
+          floorId: true,
+          name: true,
           organization: { select: { deletedAt: true } },
         },
       });

@@ -18,6 +18,12 @@ export class AppError extends Error {
   }
 }
 
+/**
+ * An AppError whose code and message are safe to show even with a 5xx status (e.g. 503 "try again
+ * later"). Plain 5xx AppErrors are masked as `internal_error`.
+ */
+export class PublicAppError extends AppError {}
+
 const INTERNAL_MESSAGE = 'Внутрішня помилка сервера';
 
 const MESSAGES: Record<number, { code: string; message: string }> = {
@@ -83,12 +89,15 @@ export function registerErrorHandling(app: FastifyInstance): void {
       }
     }
     const status = err.statusCode;
-    if (status !== undefined && status >= 500) {
+    if (status !== undefined && status >= 500 && !(err instanceof PublicAppError)) {
       // Keep the status, but never expose message/details/stack of server-side failures.
       req.log.error({ err }, 'unhandled error');
       return reply.status(status).send(errorBody('internal_error', INTERNAL_MESSAGE));
     }
     if (err instanceof AppError) {
+      // Throttling errors carry the wait time in `details.retryAfterSec`; mirror it as a header.
+      const wait = (err.details as { retryAfterSec?: unknown } | undefined)?.retryAfterSec;
+      if (typeof wait === 'number') reply.header('retry-after', String(wait));
       return reply.status(err.statusCode).send(errorBody(err.code, err.message, err.details));
     }
     if (status !== undefined && status >= 400) {

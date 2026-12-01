@@ -15,6 +15,8 @@ export interface AuditInfo {
   action?: string;
   entityId?: string;
   details?: Record<string, unknown>;
+  /** Do not journal this request (a read-only POST such as a preview). */
+  skip?: boolean;
 }
 
 declare module 'fastify' {
@@ -151,6 +153,7 @@ export function registerAudit(app: FastifyInstance, deps: { writer: AuditWriter 
     if (!verb || !route || !route.startsWith('/api/') || route.startsWith('/api/auth/')) return;
     if (reply.statusCode >= 400 || !req.auth) return; // only successful, authenticated changes
     const info = req.audit;
+    if (info?.skip) return;
     const params = (req.params ?? {}) as Record<string, unknown>;
     const idParam = typeof params.id === 'string' ? params.id : undefined;
     const user = req.auth.user;

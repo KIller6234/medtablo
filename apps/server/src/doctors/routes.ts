@@ -11,7 +11,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
-import { isForeignKeyViolation } from '../tx-errors.js';
+import { assertFloor, floorGone } from '../floors/lookup.js';
 
 const idParam = z.object({ id: z.string().min(1).max(64) });
 
@@ -28,22 +28,9 @@ const SELECT = {
 } as const;
 
 const notFound = () => new AppError(404, 'not_found', 'Лікаря не знайдено');
-const floorNotFound = () => new AppError(400, 'floor_not_found', 'Поверх не знайдено');
-/** `.catch` handler: a floor deleted between the check and the write is a foreign-key violation -> 400, not 500. */
-const floorGone = (e: unknown): never => {
-  if (isForeignKeyViolation(e)) throw floorNotFound();
-  throw e;
-};
-
 type Db = ReturnType<typeof tenantDb>;
 /** The scoped client or the one handed to an interactive transaction: both expose `doctor`. */
 type DoctorDb = Pick<Db, 'doctor'>;
-
-/** The floor must belong to the caller's organization (the tenant extension does not check FKs). */
-async function assertFloor(scoped: Pick<Db, 'floor'>, floorId: string): Promise<void> {
-  const floor = await scoped.floor.findFirst({ where: { id: floorId }, select: { id: true } });
-  if (!floor) throw floorNotFound();
-}
 
 async function nextSortOrder(scoped: DoctorDb, floorId: string): Promise<number> {
   const max = await scoped.doctor.aggregate({ where: { floorId }, _max: { sortOrder: true } });
