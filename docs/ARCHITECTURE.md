@@ -37,3 +37,7 @@ Every table has `organizationId`; all queries go through a Prisma extension that
 
 - Dev/tests: embedded PostgreSQL 16 (ADR 0002). Prod: Nginx -> systemd Node service -> PostgreSQL 16, daily `pg_dump`, 14-day rotation.
 - See ADR 0001 (tooling), 0002 (database).
+
+## Cross-tenant references
+
+The tenant extension scopes queries but does not validate foreign keys in payloads. The `repo/` layer must verify that any referenced `floorId` (doctors, screens, Excel import, tasks 1.4/2.x) belongs to the same organization before writing.
