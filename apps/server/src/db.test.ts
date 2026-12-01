@@ -1,0 +1,197 @@
+import argon2 from 'argon2';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createPrisma, type PrismaClient } from './db.js';
+import { DEMO_ORG_ID, seedDatabase } from './seed.js';
+import { forOrganization } from './tenant.js';
+
+const db = createPrisma();
+const PASSWORD = 'test-only-password-1!';
+
+beforeAll(async () => {
+  await seedDatabase(db, { adminPassword: PASSWORD });
+});
+afterAll(async () => {
+  await db.$disconnect();
+});
+
+describe('seed', () => {
+  it('creates 13 doctors on 3 floors, uk+en, settings and an admin', async () => {
+    expect(await db.doctor.count({ where: { organizationId: DEMO_ORG_ID } })).toBe(13);
+    expect(await db.floor.count({ where: { organizationId: DEMO_ORG_ID } })).toBe(3);
+    const langs = await db.language.findMany({ where: { organizationId: DEMO_ORG_ID } });
+    expect(langs.map((l) => l.code).sort()).toEqual(['en', 'uk']);
+    expect(await db.settings.count({ where: { organizationId: DEMO_ORG_ID } })).toBe(1);
+    const doctor = await db.doctor.findFirstOrThrow({
+      where: { name: { startsWith: 'Калинічев' } },
+    });
+    expect(doctor.hours).toEqual([
+      '08:00–14:00',
+      '14:00–18:00',
+      '08:00–14:00',
+      '14:00–18:00',
+      '08:00–14:00',
+    ]);
+    expect(doctor.translations).toMatchObject({ en: { name: 'Kalynichev Stanislav Yevhenovych' } });
+  });
+
+  it('stores the admin password as an argon2id hash', async () => {
+    const admin = await db.user.findFirstOrThrow({ where: { login: 'admin' } });
+    expect(admin.role).toBe('admin');
+    expect(admin.passwordHash.startsWith('$argon2id$')).toBe(true);
+    expect(admin.passwordHash).not.toContain(PASSWORD);
+    expect(await argon2.verify(admin.passwordHash, PASSWORD)).toBe(true);
+  });
+
+  it('is idempotent and does not need a password on re-run', async () => {
+    await seedDatabase(db);
+    await seedDatabase(db);
+    expect(await db.doctor.count()).toBe(13);
+    expect(await db.floor.count()).toBe(3);
+    expect(await db.language.count()).toBe(2);
+    expect(await db.user.count()).toBe(1);
+    expect(await db.organization.count()).toBe(1);
+  });
+});
+
+describe('constraints', () => {
+  it('keeps screen pairing codes globally unique', async () => {
+    const other = await db.organization.create({ data: { name: 'Other clinic' } });
+    await db.screen.create({
+      data: { organizationId: DEMO_ORG_ID, name: 'S1', pairCode: '123456' },
+    });
+    await expect(
+      db.screen.create({ data: { organizationId: other.id, name: 'S2', pairCode: '123456' } }),
+    ).rejects.toThrow();
+    // Paired screens have no code; many NULLs are allowed.
+    await db.screen.create({ data: { organizationId: DEMO_ORG_ID, name: 'S3' } });
+    await db.screen.create({ data: { organizationId: DEMO_ORG_ID, name: 'S4' } });
+  });
+
+  it('keeps language codes unique per organization, not globally', async () => {
+    await expect(
+      db.language.create({ data: { organizationId: DEMO_ORG_ID, code: 'uk', name: 'dup' } }),
+    ).rejects.toThrow();
+    const other = await db.organization.create({ data: { name: 'Lang clinic' } });
+    await expect(
+      db.language.create({ data: { organizationId: other.id, code: 'uk', name: 'Українська' } }),
+    ).resolves.toBeTruthy();
+  });
+
+  it('sets doctors floorId to null when their floor is deleted', async () => {
+    const org = await db.organization.create({ data: { name: 'Floor clinic' } });
+    const floor = await db.floor.create({ data: { organizationId: org.id, number: 1 } });
+    const doc = await db.doctor.create({
+      data: {
+        organizationId: org.id,
+        floorId: floor.id,
+        spec: 's',
+        name: 'n',
+        hours: ['', '', '', '', ''],
+      },
+    });
+    await db.floor.delete({ where: { id: floor.id } });
+    expect((await db.doctor.findUniqueOrThrow({ where: { id: doc.id } })).floorId).toBeNull();
+  });
+});
+
+describe('tenant isolation', () => {
+  it('does not show one organization data to another', async () => {
+    const other = await db.organization.create({ data: { name: 'Isolated clinic' } });
+    const demo = forOrganization(db, DEMO_ORG_ID);
+    const isolated = forOrganization(db, other.id);
+
+    await isolated.doctor.create({
+      data: { spec: 'x', name: 'Only Other', hours: ['', '', '', '', ''] } as never,
+    });
+    await isolated.auditLog.create({ data: { actor: 'x', action: 'test' } as never });
+
+    expect(await demo.doctor.count()).toBe(13);
+    expect(await isolated.doctor.count()).toBe(1);
+    expect(await demo.doctor.findMany({ where: { name: 'Only Other' } })).toHaveLength(0);
+    expect(await demo.auditLog.count()).toBe(0);
+    expect(await isolated.floor.findMany()).toHaveLength(0);
+    expect(await isolated.user.findMany()).toHaveLength(0);
+
+    // Cross-tenant access by id must not match.
+    const foreign = await db.doctor.findFirstOrThrow({ where: { organizationId: DEMO_ORG_ID } });
+    expect(await isolated.doctor.findUnique({ where: { id: foreign.id } })).toBeNull();
+    expect(
+      (await isolated.doctor.updateMany({ where: { id: foreign.id }, data: { note: 'hacked' } }))
+        .count,
+    ).toBe(0);
+    expect((await isolated.doctor.deleteMany({ where: { id: foreign.id } })).count).toBe(0);
+    expect((await db.doctor.findUniqueOrThrow({ where: { id: foreign.id } })).note).toBe('');
+  });
+
+  it('forces organizationId on create even if the caller passes another one', async () => {
+    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const other = await db.organization.create({ data: { name: 'Spoof clinic' } });
+    const row = await scoped.auditLog.create({
+      data: { actor: 'a', action: 'b', organizationId: other.id } as never,
+    });
+    expect(row.organizationId).toBe(DEMO_ORG_ID);
+  });
+});
+
+describe('check constraints', () => {
+  it('rejects region outside 0..26', async () => {
+    await expect(
+      db.organization.create({ data: { name: 'Bad region', region: 27 } }),
+    ).rejects.toThrow();
+    await expect(
+      db.organization.create({ data: { name: 'Good region', region: 26 } }),
+    ).resolves.toBeTruthy();
+  });
+
+  it('rejects a pairCode that is not 6 digits', async () => {
+    for (const pairCode of ['12ab', '12345', '1234567']) {
+      await expect(
+        db.screen.create({ data: { organizationId: DEMO_ORG_ID, name: 'bad', pairCode } }),
+      ).rejects.toThrow();
+    }
+  });
+});
+
+describe('tenant extension branches', () => {
+  it('scopes upsert and createMany', async () => {
+    const org = await db.organization.create({ data: { name: 'Branch clinic' } });
+    const scoped = forOrganization(db, org.id);
+    const row = await scoped.settings.upsert({
+      where: { organizationId: org.id },
+      update: {},
+      create: { langRotation: {}, alerts: {}, queue: {} } as never,
+    });
+    expect(row.organizationId).toBe(org.id);
+    await scoped.floor.createMany({ data: [{ number: 1 }, { number: 2 }] as never });
+    expect(await scoped.floor.count()).toBe(2);
+    expect(await forOrganization(db, DEMO_ORG_ID).floor.count()).toBe(3);
+  });
+
+  it('rejects operations outside the allow-list', async () => {
+    const scoped = forOrganization(db, DEMO_ORG_ID);
+    await expect(
+      scoped.doctor.createManyAndReturn({ data: [{ spec: 's', name: 'n', hours: [] }] as never }),
+    ).rejects.toThrow(/not allowed/);
+  });
+
+  it('requires an organizationId', () => {
+    expect(() => forOrganization(db, '')).toThrow();
+  });
+
+  it('seed without a password on an empty database throws', async () => {
+    const fresh = createPrisma(process.env.DATABASE_URL);
+    try {
+      await fresh
+        .$transaction(async (tx) => {
+          await tx.user.deleteMany();
+          await expect(seedDatabase(tx as unknown as PrismaClient)).rejects.toThrow(
+            'SEED_ADMIN_PASSWORD is required',
+          );
+          throw new Error('rollback');
+        })
+        .catch((e: Error) => expect(e.message).toBe('rollback'));
+    } finally {
+      await fresh.$disconnect();
+    }
+  });
+});
