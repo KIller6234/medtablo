@@ -101,6 +101,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   const all = [ids.org, ids.other, ...extraOrgIds];
+  await db.auditLog.deleteMany({ where: { organizationId: { in: all } } });
   await db.session.deleteMany({ where: { organizationId: { in: all } } });
   await db.user.deleteMany({ where: { organizationId: { in: all } } });
   await db.organization.deleteMany({ where: { id: { in: all } } });

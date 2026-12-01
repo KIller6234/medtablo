@@ -1,6 +1,8 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { createAuditWriter, registerAudit } from './audit/index.js';
+import { registerAuditRoutes } from './audit/routes.js';
 import { registerAuth, type AuthOptions } from './auth/index.js';
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
@@ -92,14 +94,27 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     }
   });
 
+  // Imported lazily so that tests which inject their own client (or mock the DB check) never
+  // load the generated Prisma client or open a connection pool.
+  const db = opts.db ?? (await import('./db.js')).prisma();
+  const audit = createAuditWriter(db, app.log, opts.auth?.lockMs);
+  registerAudit(app, { writer: audit });
+
   await registerAuth(app, {
     config,
-    // Imported lazily so that tests which inject their own client (or mock the DB check) never
-    // load the generated Prisma client or open a connection pool.
-    db: opts.db ?? (await import('./db.js')).prisma(),
+    db,
     // With a mocked DB check and no injected client there is no database to purge.
-    options: { purgeOnStart: !(opts.checkDb && !opts.db), ...opts.auth },
+    options: {
+      purgeOnStart: !(opts.checkDb && !opts.db),
+      ...opts.auth,
+      onEvent: async (e) => {
+        await audit.onAuthEvent(e);
+        await opts.auth?.onEvent?.(e);
+      },
+    },
   });
+
+  await registerAuditRoutes(app, db);
 
   // Realtime: `await app.register(websocket)` from
   // @fastify/websocket goes here, before routes (added with the first WS route).

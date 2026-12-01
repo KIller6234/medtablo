@@ -28,6 +28,8 @@ const SCOPED_READ_WRITE = new Set([
   'deleteMany',
 ]);
 
+const APPEND_ONLY_BLOCKED = new Set(['update', 'updateMany', 'delete', 'deleteMany', 'upsert']);
+
 // Organization is the tenant root: through a scoped client it only ever sees its own row.
 const ORG_ALLOWED = new Set([
   'findMany',
@@ -89,6 +91,10 @@ export function forOrganization(client: PrismaClient, organizationId: string) {
             return query(a as typeof args);
           }
           if (!TENANT_MODELS.has(model)) return query(args);
+          if (model === 'AuditLog' && APPEND_ONLY_BLOCKED.has(operation)) {
+            // Append-only; retention cleanup uses the plain (unscoped) client explicitly.
+            throw new Error(`Operation ${operation} is not allowed on AuditLog (append-only)`);
+          }
           if (operation === 'update' || operation === 'updateMany') {
             assertNoTenantChange(a.data, ['organizationId', 'organization']);
           }
