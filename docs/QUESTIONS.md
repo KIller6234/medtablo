@@ -9,13 +9,24 @@ Claude записує сюди все, що блокує роботу (секр�
 - [ ] (не блокує) Продуктивність: проєкт лежить на `/mnt/d` (9p/drvfs), через це `npm run check` ≈ 3 хв, холодний старт сервера ≈ 40 с. Заміри test-engineer: на Linux-ФС (`~/medtablo`) у 10–18 разів швидше. Рекомендація: перенести робочу копію в `~/medtablo` (`git clone` + `npm ci`), а `/mnt/d` лишити для бекапу. Скажіть, чи переносити; до відповіді працюємо на `/mnt/d`.
 
 <!-- tooling-approvals:start -->
-- [ ] **Зовнішні скіли й агенти, що чекають підтвердження** (`/wire-skills`, 2026-12-01). Автоматично НЕ вмикались. Напишіть, які дозволити (хоча б перегляньте теку з `SKILL.md` перед згодою):
-  - `superpowers:brainstorming` (plugin:superpowers, `~/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/brainstorming/SKILL.md`): Брейншторм перед новим модулем; має скрипти. Підтвердження потрібне: має скрипти або хуки.
-  - `superpowers:finishing-a-development-branch` (plugin:superpowers, `~/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/finishing-a-development-branch/SKILL.md`): Злиття/PR гілки; конфліктує з git-committer. Підтвердження потрібне: видалення/примусові дії, коміти/гілки/злиття.
-  - `superpowers:systematic-debugging` (plugin:superpowers, `~/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/systematic-debugging/SKILL.md`): Метод пошуку першопричини перед виправленням. Підтвердження потрібне: має скрипти або хуки.
-  - `superpowers:using-git-worktrees` (plugin:superpowers, `~/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/using-git-worktrees/SKILL.md`): Створює worktree і гілки; не поєднується з процесом гілок днів. Підтвердження потрібне: коміти/гілки/злиття.
-  - `superpowers:writing-plans` (plugin:superpowers, `~/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/writing-plans/SKILL.md`): Як розбивати завдання на кроки; допоміжний для docs/PLAN.md. Підтвердження потрібне: коміти/гілки/злиття.
-  - `api-design-principles` (user, `~/.claude/skills/api-design-principles/SKILL.md`): Принципи REST (коди статусів, пагінація, помилки) для API адмінки. Підтвердження потрібне: має скрипти або хуки.
-  - `ui-ux-pro-max` (user, `~/.claude/skills/ui-ux-pro-max/SKILL.md`): Бази палітр, шрифтів і UX-правил для адмінки й тем табло. Підтвердження потрібне: має скрипти або хуки, видалення/примусові дії.
-  - `webapp-testing` (user, `~/.claude/skills/webapp-testing/SKILL.md`): Playwright-тулкіт зі скриптами для перевірки локального вебдодатку. Підтвердження потрібне: має скрипти або хуки.
+- [x] Зовнішні скіли й агенти: усі рішення людини застосовано (реєстр `docs/TOOLING.md`). Дозволено: `superpowers:systematic-debugging` (developer, test-engineer); `api-design-principles` (architect, developer); `ui-ux-pro-max` (тільки ui-designer, лише як довідник (без скриптів встановлення/видалення)); `webapp-testing` (test-engineer, ui-designer). Заборонено: `superpowers:brainstorming`, `superpowers:finishing-a-development-branch`, `superpowers:using-git-worktrees`, `superpowers:writing-plans`.
 <!-- tooling-approvals:end -->
+
+ВІДПОВІДІ (2026-12-01):
+
+1. origin — додав: https://github.com/<логін>/medtablo.git. Готово.
+
+2. .env.example — перевірив, секретів немає. Deny-правило в settings.json звужено, файл тепер читається. git-committer, додай його в git. Готово.
+
+3. Переносимо: робоча копія тепер ~/medtablo (WSL). /mnt/d більше не використовуємо. Готово.
+
+4. Зовнішні скіли:
+   ДОЗВОЛЕНО:
+   - superpowers:systematic-debugging → developer, test-engineer
+   - webapp-testing → test-engineer, ui-designer
+   - api-design-principles → architect, developer
+   - ui-ux-pro-max → тільки ui-designer, лише як довідник; не запускати скрипти встановлення/видалення; правила skill ui-design проєкту важливіші
+   ЗАБОРОНЕНО (прибрати з реєстру):
+   - superpowers:brainstorming, superpowers:writing-plans — план уже є
+   - superpowers:finishing-a-development-branch, superpowers:using-git-worktrees — конфлікт з git-committer і гілками днів
+   Онови docs/TOOLING.md і розділи «Додаткові скіли» в агентів відповідно. Готово.
