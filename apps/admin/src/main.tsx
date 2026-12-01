@@ -1,10 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { formatMinutes } from '@medtablo/shared';
-
-function App() {
-  return <h1>MedTablo admin {formatMinutes(0)}</h1>;
-}
+import './styles/tokens.css';
+import './styles/base.css';
+import { App } from './app/App.js';
 
 const root = document.getElementById('root');
 if (root)

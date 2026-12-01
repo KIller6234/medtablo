@@ -1,0 +1,22 @@
+.box {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.text {
+  margin: var(--space-2) 0 0;
+  color: var(--mute);
+}
+
+.action {
+  margin-top: var(--space-4);
+}

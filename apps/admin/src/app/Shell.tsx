@@ -1,0 +1,121 @@
+import { Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { PublicUser } from '@medtablo/shared';
+import { t } from '../i18n/uk.js';
+import { useAuth } from './AuthProvider.js';
+import { useRoute } from './router.js';
+import { tabsFor } from './tabs.js';
+import { Logo } from '../ui/Logo.js';
+import styles from './Shell.module.css';
+
+export function Shell({ user }: { user: PublicUser }) {
+  const { logout } = useAuth();
+  const tabs = useMemo(() => tabsFor(user.role), [user.role]);
+  const current = useRoute(tabs.map((tab) => tab.id));
+  const active = tabs.find((tab) => tab.id === current) ?? tabs[0];
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const shown = useRef(current);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const titleId = useId();
+  const navId = useId();
+  const title = active ? t(active.labelKey) : '';
+
+  // Move focus to the tab's <h1> when the tab changes (not on first render, so the skip link stays
+  // first). A screen reader then reads the new title; <main> itself is not focusable.
+  useEffect(() => {
+    setMenuOpen(false);
+    // Compare with the tab shown before (not a "first render" flag: StrictMode runs effects twice).
+    if (shown.current === current) return;
+    shown.current = current;
+    titleRef.current?.focus();
+  }, [current]);
+
+  useEffect(() => {
+    if (title) document.title = `${title} — ${t('shell.documentTitle')}`;
+  }, [title]);
+
+  function onSideKeyDown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && menuOpen) {
+      setMenuOpen(false);
+      menuRef.current?.focus();
+    }
+  }
+
+  if (!active) return null;
+  const Active = active.component;
+
+  return (
+    <div className={styles.shell}>
+      <a
+        className={styles.skip}
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          titleRef.current?.focus();
+        }}
+      >
+        {t('shell.skipLink')}
+      </a>
+      <aside className={styles.side} onKeyDown={onSideKeyDown}>
+        <div className={styles.head}>
+          <div className={styles.logo}>
+            <Logo />
+            <div className={styles.brand}>
+              <strong>{t('app.title')}</strong>
+              <span className={styles.muted}>{t('app.subtitle')}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            ref={menuRef}
+            className={styles.menuBtn}
+            aria-expanded={menuOpen}
+            aria-controls={navId}
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            {t('shell.menu')}
+          </button>
+        </div>
+        <nav
+          id={navId}
+          aria-label={t('shell.navLabel')}
+          className={menuOpen ? `${styles.nav} ${styles.open}` : styles.nav}
+        >
+          <ul className={styles.list}>
+            {tabs.map((tab) => (
+              <li key={tab.id}>
+                <a
+                  className={styles.link}
+                  href={`#/${tab.id}`}
+                  onClick={() => setMenuOpen(false)}
+                  aria-current={tab.id === current ? 'page' : undefined}
+                >
+                  {t(tab.labelKey)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </aside>
+      <div className={styles.body}>
+        <header className={styles.top}>
+          <div className={styles.user}>
+            <span className={styles.name}>{user.name}</span>
+            <span className={styles.role}>{t(`roles.${user.role}`)}</span>
+          </div>
+          <button type="button" className={styles.logout} onClick={() => void logout()}>
+            {t('shell.logout')}
+          </button>
+        </header>
+        <main id="main" aria-labelledby={titleId} className={styles.main}>
+          <h1 id={titleId} ref={titleRef} tabIndex={-1} className={styles.title}>
+            {title}
+          </h1>
+          <Suspense fallback={<p role="status">{t('shell.loadingTab')}</p>}>
+            <Active />
+          </Suspense>
+        </main>
+      </div>
+    </div>
+  );
+}

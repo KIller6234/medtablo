@@ -1,0 +1,83 @@
+import { apiErrorSchema } from '@medtablo/shared';
+import type { z } from 'zod';
+import { t } from '../i18n/uk.js';
+import { ApiError } from './errors.js';
+
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export interface RequestOptions<S extends z.ZodType | undefined = undefined> {
+  body?: unknown;
+  schema?: S;
+  signal?: AbortSignal;
+  /** Startup probe (`auth/me`): 401 means "anonymous", not "session expired". */
+  quiet401?: boolean;
+}
+
+type Listener = () => void;
+const unauthorizedListeners = new Set<Listener>();
+
+/** Subscribe to "session is gone" (401 on any call except auth/login). Returns unsubscribe. */
+export function onUnauthorized(listener: Listener): () => void {
+  unauthorizedListeners.add(listener);
+  return () => unauthorizedListeners.delete(listener);
+}
+
+const LOGIN_PATH = '/api/auth/login';
+
+async function readError(res: Response): Promise<ApiError> {
+  try {
+    const parsed = apiErrorSchema.parse(await res.json());
+    const { code, message, details } = parsed.error;
+    // 403 text is ours, not the server's: the UI contract is one fixed Ukrainian message.
+    return new ApiError(
+      res.status,
+      code,
+      res.status === 403 ? t('common.forbidden') : message,
+      details,
+    );
+  } catch {
+    return new ApiError(res.status, 'unknown', t('common.error'));
+  }
+}
+
+/**
+ * One entry point for the API: same-origin relative URL, cookie session, JSON in/out.
+ * The browser sets Origin itself; nothing secret is handled in JS.
+ */
+export async function request<S extends z.ZodType | undefined = undefined>(
+  method: Method,
+  path: string,
+  options: RequestOptions<S> = {},
+): Promise<S extends z.ZodType ? z.infer<S> : undefined> {
+  const headers = new Headers({ Accept: 'application/json' });
+  const init: RequestInit = { method, headers, credentials: 'include' };
+  if (method === 'GET') init.cache = 'no-store';
+  if (options.body !== undefined) {
+    headers.set('Content-Type', 'application/json');
+    init.body = JSON.stringify(options.body);
+  }
+  if (options.signal) init.signal = options.signal;
+
+  let res: Response;
+  try {
+    res = await fetch(path, init);
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new ApiError(0, 'network', t('common.network'));
+  }
+
+  if (!res.ok) {
+    const err = await readError(res);
+    if (res.status === 401 && path !== LOGIN_PATH && !options.quiet401)
+      unauthorizedListeners.forEach((l) => l());
+    throw err;
+  }
+  if (res.status === 204) return undefined as never;
+  try {
+    const data: unknown = await res.json();
+    return (options.schema ? options.schema.parse(data) : data) as never;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new ApiError(res.status, 'bad_response', t('common.error'));
+  }
+}
