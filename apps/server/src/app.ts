@@ -7,6 +7,7 @@ import { registerAuth, type AuthOptions } from './auth/index.js';
 import { registerDoctorImportRoutes, type ImportRateLimit } from './doctors/import-routes.js';
 import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
+import { registerScreens, type ScreensOptions } from './screens/index.js';
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
 import { registerErrorHandling } from './http-errors.js';
@@ -59,6 +60,10 @@ export interface BuildAppOptions {
   auth?: AuthOptions;
   /** Per-user limit of the Excel import routes (tests); default 10 per minute. */
   importRateLimit?: ImportRateLimit;
+  /** Clock of the screens module (pairing TTL, throttles, online status); default `Date.now`. */
+  clock?: () => number;
+  /** Throttle overrides of the screens module (tests). */
+  screens?: ScreensOptions;
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -123,6 +128,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await registerFloorRoutes(app, db);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
+  await registerScreens(app, {
+    db,
+    clock: opts.clock ?? Date.now,
+    log: app.log,
+    ...(opts.screens ? { options: opts.screens } : {}),
+  });
 
   // Realtime: `await app.register(websocket)` from
   // @fastify/websocket goes here, before routes (added with the first WS route).
