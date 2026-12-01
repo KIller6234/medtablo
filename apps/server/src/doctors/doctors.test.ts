@@ -418,7 +418,14 @@ describe('tenant isolation', () => {
       'Перший',
       'Другий',
     ]);
-    expect(Object.keys(r.json().items[0]).sort()).toEqual(['id', 'name', 'number', 'shelter']);
+    expect(Object.keys(r.json().items[0]).sort()).toEqual([
+      'doctors',
+      'id',
+      'name',
+      'number',
+      'screens',
+      'shelter',
+    ]);
   });
 });
 

@@ -62,3 +62,30 @@ export function isPoolExhausted(e: unknown): boolean {
   }
   return false;
 }
+
+const UNIQUE_PRISMA_CODES = new Set(['P2002']);
+const UNIQUE_PG_CODES = new Set(['23505']);
+const FK_PRISMA_CODES = new Set(['P2003']);
+const FK_PG_CODES = new Set(['23503']);
+
+/**
+ * Constraint violations. With the pg driver adapter (Prisma 7) they are NOT P2002/P2003: the
+ * error is a `DriverAdapterError` whose `cause` has `{ kind, originalCode: '23505' | '23503' }`.
+ * Both shapes are recognised, so route code never inspects `code` itself.
+ */
+function matches(e: unknown, prisma: Set<string>, pg: Set<string>, kind: string): boolean {
+  for (const s of chain(e)) {
+    if (isCode(s.code, prisma) || isCode(s.code, pg)) return true;
+    if (isCode(s.originalCode, pg)) return true;
+    if (s.kind === kind) return true;
+  }
+  return false;
+}
+
+/** A unique index/constraint was violated (SQLSTATE 23505). */
+export const isUniqueViolation = (e: unknown): boolean =>
+  matches(e, UNIQUE_PRISMA_CODES, UNIQUE_PG_CODES, 'UniqueConstraintViolation');
+
+/** A foreign key was violated (SQLSTATE 23503): referenced row missing, or still referenced. */
+export const isForeignKeyViolation = (e: unknown): boolean =>
+  matches(e, FK_PRISMA_CODES, FK_PG_CODES, 'ForeignKeyConstraintViolation');

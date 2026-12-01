@@ -11,6 +11,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
+import { isForeignKeyViolation } from '../tx-errors.js';
 
 const idParam = z.object({ id: z.string().min(1).max(64) });
 
@@ -28,6 +29,11 @@ const SELECT = {
 
 const notFound = () => new AppError(404, 'not_found', 'Лікаря не знайдено');
 const floorNotFound = () => new AppError(400, 'floor_not_found', 'Поверх не знайдено');
+/** `.catch` handler: a floor deleted between the check and the write is a foreign-key violation -> 400, not 500. */
+const floorGone = (e: unknown): never => {
+  if (isForeignKeyViolation(e)) throw floorNotFound();
+  throw e;
+};
 
 type Db = ReturnType<typeof tenantDb>;
 /** The scoped client or the one handed to an interactive transaction: both expose `doctor`. */
@@ -72,17 +78,19 @@ export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClien
     await assertFloor(scoped, body.floorId);
     // Known limit (docs/ARCHITECTURE.md): two concurrent creates can get the same sortOrder; the
     // list order stays deterministic because it falls back to `id`.
-    const doctor = await scoped.$transaction(async (tx) => {
-      if ((await tx.doctor.count()) >= DOCTOR_LIMITS.perOrganization) {
-        throw new AppError(409, 'doctor_limit', 'Досягнуто ліміт кількості лікарів закладу');
-      }
-      const data: Prisma.DoctorUncheckedCreateInput = {
-        ...body,
-        organizationId: '', // overwritten by the tenant extension
-        sortOrder: await nextSortOrder(tx, body.floorId),
-      };
-      return tx.doctor.create({ data, select: SELECT });
-    });
+    const doctor = await scoped
+      .$transaction(async (tx) => {
+        if ((await tx.doctor.count()) >= DOCTOR_LIMITS.perOrganization) {
+          throw new AppError(409, 'doctor_limit', 'Досягнуто ліміт кількості лікарів закладу');
+        }
+        const data: Prisma.DoctorUncheckedCreateInput = {
+          ...body,
+          organizationId: '', // overwritten by the tenant extension
+          sortOrder: await nextSortOrder(tx, body.floorId),
+        };
+        return tx.doctor.create({ data, select: SELECT });
+      })
+      .catch(floorGone);
     req.audit = { entity: 'doctor', entityId: doctor.id, details: { floorId: body.floorId } };
     return reply.status(201).send(doctor);
   });
@@ -112,11 +120,7 @@ export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClien
         if (result.count === 0) throw notFound();
         return tx.doctor.findFirstOrThrow({ where: { id }, select: SELECT });
       })
-      .catch((e: unknown) => {
-        // A floor deleted between the check and the write: FK violation -> 400, not 500.
-        if ((e as { code?: string } | null)?.code === 'P2003') throw floorNotFound();
-        throw e;
-      });
+      .catch(floorGone);
     // Field names only: names, notes and hours are personal/free text and stay out of the journal.
     req.audit = { entity: 'doctor', entityId: id, details: { fields: Object.keys(body).sort() } };
     return doctor;

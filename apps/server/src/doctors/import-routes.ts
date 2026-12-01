@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { requireRole, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
-import { isTransactionConflict } from '../tx-errors.js';
+import { isForeignKeyViolation, isTransactionConflict } from '../tx-errors.js';
 import { applyPlan, planImport, summarize, toPreview } from './import-service.js';
 
 export interface ImportRateLimit {
@@ -33,7 +33,8 @@ function createLimiter({ max, windowMs }: ImportRateLimit) {
  * token mismatch. Anything else is rethrown as is.
  */
 export function toCommitError(e: unknown): unknown {
-  if (isTransactionConflict(e)) {
+  // A floor deleted after planning is just as stale as a changed one.
+  if (isTransactionConflict(e) || isForeignKeyViolation(e)) {
     return new AppError(409, 'import_stale', 'Розклад змінився, повторіть імпорт');
   }
   return e;

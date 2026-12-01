@@ -1,7 +1,12 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import { registerErrorHandling } from './http-errors.js';
-import { isPoolExhausted, isTransactionConflict } from './tx-errors.js';
+import {
+  isForeignKeyViolation,
+  isPoolExhausted,
+  isTransactionConflict,
+  isUniqueViolation,
+} from './tx-errors.js';
 
 /** The real shape thrown by @prisma/adapter-pg on SQLSTATE 40001 (captured from a failing run). */
 const adapterError = (originalCode: string) =>
@@ -141,5 +146,27 @@ describe('global error handler', () => {
     const res = await run(new Error('secret detail'));
     expect(res.statusCode).toBe(500);
     expect(res.body).not.toContain('secret detail');
+  });
+});
+
+describe('constraint violation classification', () => {
+  const adapter = (originalCode: string, kind: string) =>
+    Object.assign(new Error(kind), {
+      name: 'DriverAdapterError',
+      cause: { originalCode, kind },
+    });
+  it('recognises the driver-adapter and Prisma shapes', () => {
+    expect(isUniqueViolation(adapter('23505', 'UniqueConstraintViolation'))).toBe(true);
+    expect(isUniqueViolation(Object.assign(new Error('x'), { code: 'P2002' }))).toBe(true);
+    expect(isUniqueViolation(new Error('x', { cause: adapter('23505', 'x') }))).toBe(true);
+    expect(isForeignKeyViolation(adapter('23503', 'ForeignKeyConstraintViolation'))).toBe(true);
+    expect(isForeignKeyViolation(Object.assign(new Error('x'), { code: 'P2003' }))).toBe(true);
+  });
+  it('does not mix them up or match noise', () => {
+    expect(isUniqueViolation(adapter('23503', 'ForeignKeyConstraintViolation'))).toBe(false);
+    expect(isForeignKeyViolation(adapter('23505', 'UniqueConstraintViolation'))).toBe(false);
+    expect(isUniqueViolation(null)).toBe(false);
+    expect(isForeignKeyViolation(new Error('boom'))).toBe(false);
+    expect(isTransactionConflict(adapter('23505', 'UniqueConstraintViolation'))).toBe(false);
   });
 });
