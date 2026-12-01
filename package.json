@@ -29,7 +29,8 @@
     "db:reset": "node scripts/prisma.mjs migrate reset --force",
     "db:generate": "node scripts/prisma.mjs generate",
     "db:seed": "node --env-file-if-exists=.env --import tsx apps/server/src/seed-cli.ts",
-    "postinstall": "node scripts/prisma.mjs generate"
+    "postinstall": "node scripts/prisma.mjs generate",
+    "check:bundles": "node scripts/check-player-bundle.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -49,5 +50,8 @@
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "effect": "^3.22.1"
   }
 }
