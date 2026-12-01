@@ -177,7 +177,14 @@ model AuditLog {
   organizationId String
   /// Login snapshot, kept even if the user is removed.
   actor          String
+  /// Acting user id; null for failed sign-ins. Plain column (no FK): the row outlives the user.
+  userId         String?
   action         String
+  entity         String?
+  entityId       String?
+  /// Client IP; only ever returned to admins.
+  ip             String?
+  /// Short, redacted facts (route, method, status); never a request body.
   details        Json?
   createdAt      DateTime @default(now())
 
@@ -185,6 +192,8 @@ model AuditLog {
 
   @@index([organizationId])
   @@index([organizationId, createdAt])
+  @@index([organizationId, userId, createdAt])
+  @@index([organizationId, action, createdAt])
 }
 
 /// One row per organization. Secrets (ALERTS_TOKEN, queue key) are NOT stored here.
