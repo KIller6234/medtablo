@@ -1,0 +1,15 @@
+# Official DB path for prod and machines with Docker. Same DATABASE_URL as `npm run db:start`.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: medtablo
+      POSTGRES_PASSWORD: medtablo
+      POSTGRES_DB: medtablo
+    ports:
+      - '127.0.0.1:54329:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
