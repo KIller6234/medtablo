@@ -7,7 +7,7 @@
 
 ## День 1 — каркас, база, авторизація
 
-- [ ] 1.1 Монорепо: npm workspaces, `apps/server`, `apps/admin`, `apps/player`, `packages/shared`; TypeScript strict, ESLint, Prettier, Vitest; скрипти `dev`, `check`, `build`, `test:e2e`. `.gitignore`, `.env.example`, `docker-compose.yml` (PostgreSQL 16).
+- [x] 1.1 Монорепо: npm workspaces, `apps/server`, `apps/admin`, `apps/player`, `packages/shared`; TypeScript strict, ESLint, Prettier, Vitest; скрипти `dev`, `check`, `build`, `test:e2e`. `.gitignore`, `.env.example`, `docker-compose.yml` (PostgreSQL 16).
 - [ ] 1.2 Prisma-схема за розділом «Структура даних» у `CLAUDE.md`; перша міграція; `db:seed` з 13 лікарями на 3 поверхах (з `reference/prototype/server.js`), мовами `uk`/`en`, адмін `admin` / пароль з `.env` (`SEED_ADMIN_PASSWORD`).
 - [ ] 1.3 Fastify-сервер: health-check `/api/health`, Zod-валідація, обробник помилок, логування (pino), CORS лише для своїх доменів.
 - [ ] 1.4 Авторизація: вхід/вихід, сесії в cookie, argon2id, ролі `admin/editor/viewer`, блокування після 5 спроб на 5 хв, rate limit. Тести на всі сценарії.
