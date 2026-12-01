@@ -16,7 +16,7 @@ const withFrontmatter = process.argv.includes('--skills-frontmatter');
 // Names are the Skill-tool names; every skill must be `use: yes` in the inventory (checked below).
 const AGENTS = {
   architect: {
-    skills: ['architecture-designer', 'api-and-interface-design'],
+    skills: ['architecture-designer', 'api-and-interface-design', 'api-design-principles'],
     helpers: [
       [
         'code-modernization:architecture-critic',
@@ -28,11 +28,11 @@ const AGENTS = {
     skills: [
       'fastify',
       'nodejs-backend-patterns',
-      'api-and-interface-design',
+      'api-design-principles',
       'react-best-practices',
       'frontend-ui-engineering',
       'superpowers:test-driven-development',
-      'engineering:debug',
+      'superpowers:systematic-debugging',
       'superpowers:verification-before-completion',
     ],
     helpers: [],
@@ -48,8 +48,13 @@ const AGENTS = {
       'typography',
       'frontend-ui-engineering',
       'design:accessibility-review',
+      'webapp-testing',
+      'ui-ux-pro-max',
     ],
     helpers: [],
+    notes: [
+      '`ui-ux-pro-max` — лише як довідник: не запускай його скрипти встановлення/видалення; правила скіла `ui-design` проєкту важливіші.',
+    ],
   },
   'i18n-specialist': { skills: ['superpowers:test-driven-development', 'typography'], helpers: [] },
   'integrations-engineer': {
@@ -89,9 +94,10 @@ const AGENTS = {
   'test-engineer': {
     skills: [
       'playwright-best-practices',
+      'webapp-testing',
       'superpowers:test-driven-development',
       'engineering:testing-strategy',
-      'engineering:debug',
+      'superpowers:systematic-debugging',
       'superpowers:verification-before-completion',
     ],
     helpers: [],
@@ -157,7 +163,8 @@ for (const file of readdirSync(agentsDir).filter((f) => f.endsWith('.md'))) {
   const helpersLine = cfg.helpers.length
     ? `Помічники (за потреби): ${cfg.helpers.map(([a, why]) => `\`${a}\` — ${why}`).join('; ')}.`
     : 'Помічники (за потреби): немає.';
-  text += `\n${MARK}\n${skillsLine}\n${helpersLine}\nСкіли проєкту (\`.claude/skills/*\`) і CLAUDE.md важливіші за зовнішні; реєстр: \`docs/TOOLING.md\`.\n`;
+  const notesLine = cfg.notes?.length ? `${cfg.notes.join(' ')}\n` : '';
+  text += `\n${MARK}\n${skillsLine}\n${helpersLine}\n${notesLine}Скіли проєкту (\`.claude/skills/*\`) і CLAUDE.md важливіші за зовнішні; реєстр: \`docs/TOOLING.md\`.\n`;
   if (withFrontmatter) {
     text = text.replace(
       /^(---\r?\n[\s\S]*?)(\r?\n)skills:[^\n]*(\n {2}- [^\n]*)*(?=\r?\n---)/,
@@ -234,9 +241,17 @@ for (const n of used) {
   md += `| \`${n}\` | ${path ? `\`${path}\`` : 'вбудований (через тімліда)'} |\n`;
 }
 
-md += `\n## Чекають підтвердження людини\n\nНе вмикати автоматично (скрипти, git-дії, мережа); список і причини — у \`docs/QUESTIONS.md\`: ${pending.map((r) => `\`${r.invoke || r.name}\``).join(', ')}.\n`;
+md += pending.length
+  ? `\n## Чекають підтвердження людини\n\nНе вмикати автоматично (скрипти, git-дії, мережа); список і причини — у \`docs/QUESTIONS.md\`: ${pending.map((r) => `\`${r.invoke || r.name}\``).join(', ')}.\n`
+  : `\n## Рішення людини\n\nДозволено (2026-12-01): ${inv
+      .filter((r) => r.approvedBy)
+      .map((r) => `\`${r.invoke || r.name}\` — ${r.approvedBy.replace(/^людина, [\d-]+: /, '')}`)
+      .join('; ')}. Заборонено: ${inv
+      .filter((r) => r.reason.startsWith('Заборонено людиною'))
+      .map((r) => `\`${r.invoke || r.name}\``)
+      .join(', ')}.\n`;
 
-md += `\n## Рішення при конфліктах\n\n- \`test-driven-development\`: беремо \`superpowers:test-driven-development\`; особисті \`test-driven-development\` і \`tdd\` — дублікати, skip.\n- Рев'ю коду: проєктний \`code-review\` важливіший за \`engineering:code-review\`; зовнішній дає лише чекліст безпеки/продуктивності.\n- Архітектура: проєктний \`architecture\` важливіший; \`architecture-designer\` вужчий за тематикою (ADR), тож \`engineering:architecture\` і \`engineering:system-design\` лишаються у maybe.\n- \`frontend-design\` (особистий і плагінний дубль) — maybe лише для адмінки; вигляд табло визначає прототип.\n- Скіли, що радять \`git commit\`/гілки (\`writing-plans\`, \`using-git-worktrees\`, \`finishing-a-development-branch\`), не вмикаються: комітить лише \`git-committer\`.\n`;
+md += `\n## Рішення при конфліктах\n\n- \`test-driven-development\`: беремо \`superpowers:test-driven-development\`; особисті \`test-driven-development\` і \`tdd\` — дублікати, skip.\n- Рев'ю коду: проєктний \`code-review\` важливіший за \`engineering:code-review\`; зовнішній дає лише чекліст безпеки/продуктивності.\n- Архітектура: проєктний \`architecture\` важливіший; \`architecture-designer\` вужчий за тематикою (ADR), тож \`engineering:architecture\` і \`engineering:system-design\` лишаються у maybe.\n- \`api-and-interface-design\` (межі модулів, контракти) і \`api-design-principles\` (REST): обидва в \`architect\`; у \`developer\` лише \`api-design-principles\` (ліміт 8 скілів).\n- \`engineering:debug\` і \`superpowers:systematic-debugging\`: де схвалено systematic-debugging (\`developer\`, \`test-engineer\`), беремо його; \`engineering:debug\` лишається в інших агентів.\n- \`frontend-design\` (особистий і плагінний дубль) — maybe лише для адмінки; вигляд табло визначає прототип.\n- Скіли, що радять \`git commit\`/гілки (\`writing-plans\`, \`using-git-worktrees\`, \`finishing-a-development-branch\`), не вмикаються: комітить лише \`git-committer\`.\n`;
 
 md += `\n## maybe (розглянуто, не прописано агентам)\n\n`;
 for (const area of AREAS) {
@@ -269,9 +284,16 @@ const why = (r) => {
     bits.push('коміти/гілки/злиття');
   return bits.join(', ') || 'потребує перевірки';
 };
-let q = `${START}\n- [ ] **Зовнішні скіли й агенти, що чекають підтвердження** (\`/wire-skills\`, ${new Date().toISOString().slice(0, 10)}). Автоматично НЕ вмикались. Напишіть, які дозволити (хоча б перегляньте теку з \`SKILL.md\` перед згодою):\n`;
-for (const r of pending)
-  q += `  - \`${r.invoke || r.name}\` (${r.source}, \`${r.path}\`): ${r.reason.replace(/\s*\(Немає.*$/, '')} Підтвердження потрібне: ${why(r)}.\n`;
+const approved = inv.filter((r) => r.approvedBy);
+const denied = inv.filter((r) => r.reason.startsWith('Заборонено людиною'));
+let q;
+if (pending.length) {
+  q = `${START}\n- [ ] **Зовнішні скіли й агенти, що чекають підтвердження** (\`/wire-skills\`, ${new Date().toISOString().slice(0, 10)}). Автоматично НЕ вмикались. Напишіть, які дозволити (хоча б перегляньте теку з \`SKILL.md\` перед згодою):\n`;
+  for (const r of pending)
+    q += `  - \`${r.invoke || r.name}\` (${r.source}, \`${r.path}\`): ${r.reason.replace(/\s*\(Немає.*$/, '')} Підтвердження потрібне: ${why(r)}.\n`;
+} else {
+  q = `${START}\n- [x] Зовнішні скіли й агенти: усі рішення людини застосовано (реєстр \`docs/TOOLING.md\`). Дозволено: ${approved.map((r) => `\`${r.invoke || r.name}\` (${r.approvedBy.replace(/^людина, [\d-]+: /, '')})`).join('; ') || '—'}. Заборонено: ${denied.map((r) => `\`${r.invoke || r.name}\``).join(', ') || '—'}.\n`;
+}
 q += `${END}\n`;
 let qt = existsSync(qPath) ? readFileSync(qPath, 'utf8') : '# Питання до людини\n';
 const a = qt.indexOf(START),

@@ -19,6 +19,6 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 Не роби більше, ніж просить завдання. Не вимикай тести. Не чіпай `.env`. Якщо бракує секрету чи доступу — запиши в `docs/QUESTIONS.md`, познач `[?]` і поверни звіт.
 
 ## Додаткові скіли
-Перед роботою завантаж через Skill: `fastify`, `nodejs-backend-patterns`, `api-and-interface-design`, `react-best-practices`, `frontend-ui-engineering`, `superpowers:test-driven-development`, `engineering:debug`, `superpowers:verification-before-completion`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
+Перед роботою завантаж через Skill: `fastify`, `nodejs-backend-patterns`, `api-design-principles`, `react-best-practices`, `frontend-ui-engineering`, `superpowers:test-driven-development`, `superpowers:systematic-debugging`, `superpowers:verification-before-completion`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
 Помічники (за потреби): немає.
 Скіли проєкту (`.claude/skills/*`) і CLAUDE.md важливіші за зовнішні; реєстр: `docs/TOOLING.md`.

@@ -532,6 +532,21 @@ const FORCE_APPROVAL = new Set([
   'using-git-worktrees@plugin:superpowers',
 ]);
 
+// Human decisions (docs/QUESTIONS.md, answers of 2026-12-01). They override the safety downgrade below.
+const HUMAN_APPROVED = {
+  'systematic-debugging@plugin:superpowers': 'developer, test-engineer',
+  'webapp-testing@user': 'test-engineer, ui-designer',
+  'api-design-principles@user': 'architect, developer',
+  'ui-ux-pro-max@user':
+    'тільки ui-designer, лише як довідник (без скриптів встановлення/видалення)',
+};
+const HUMAN_DENIED = {
+  'brainstorming@plugin:superpowers': 'План уже є (docs/PLAN.md).',
+  'writing-plans@plugin:superpowers': 'План уже є (docs/PLAN.md).',
+  'finishing-a-development-branch@plugin:superpowers': 'Конфлікт з git-committer і гілками днів.',
+  'using-git-worktrees@plugin:superpowers': 'Конфлікт з git-committer і гілками днів.',
+};
+
 const unmatched = [];
 for (const r of inv.items) {
   let c;
@@ -569,6 +584,17 @@ for (const r of inv.items) {
   } else if (r.source !== 'project' && r.area === 'git' && r.use !== 'skip') {
     r.needsApproval = true;
   } else delete r.needsApproval;
+
+  const key = `${r.name}@${r.source}`;
+  if (HUMAN_APPROVED[key]) {
+    r.use = 'yes';
+    r.approvedBy = `людина, 2026-12-01: ${HUMAN_APPROVED[key]}`;
+    delete r.needsApproval;
+  } else if (HUMAN_DENIED[key]) {
+    r.use = 'skip';
+    r.reason = `Заборонено людиною (2026-12-01): ${HUMAN_DENIED[key]}`;
+    delete r.needsApproval;
+  }
 }
 
 writeFileSync(file, JSON.stringify(inv, null, 2) + '\n');

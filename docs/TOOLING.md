@@ -8,17 +8,17 @@
 
 | Агент | Зовнішні скіли (завантажити через Skill, найкорисніші першими) | Помічники |
 |---|---|---|
-| `architect` | `architecture-designer`, `api-and-interface-design` | `code-modernization:architecture-critic` (незалежне адверсарне рев'ю запропонованої архітектури (maybe)) |
-| `developer` | `fastify`, `nodejs-backend-patterns`, `api-and-interface-design`, `react-best-practices`, `frontend-ui-engineering`, `superpowers:test-driven-development`, `engineering:debug`, `superpowers:verification-before-completion` | — |
+| `architect` | `architecture-designer`, `api-and-interface-design`, `api-design-principles` | `code-modernization:architecture-critic` (незалежне адверсарне рев'ю запропонованої архітектури (maybe)) |
+| `developer` | `fastify`, `nodejs-backend-patterns`, `api-design-principles`, `react-best-practices`, `frontend-ui-engineering`, `superpowers:test-driven-development`, `superpowers:systematic-debugging`, `superpowers:verification-before-completion` | — |
 | `database-engineer` | `nodejs-backend-patterns`, `engineering:testing-strategy` | — |
-| `ui-designer` | `design-audit`, `web-design-guidelines`, `typography`, `frontend-ui-engineering`, `design:accessibility-review` | — |
+| `ui-designer` | `design-audit`, `web-design-guidelines`, `typography`, `frontend-ui-engineering`, `design:accessibility-review`, `webapp-testing`, `ui-ux-pro-max` | — |
 | `i18n-specialist` | `superpowers:test-driven-development`, `typography` | — |
 | `integrations-engineer` | `api-and-interface-design`, `nodejs-backend-patterns`, `fastify`, `superpowers:test-driven-development`, `engineering:debug` | — |
 | `android-developer` | `mobile-android-design`, `superpowers:test-driven-development`, `engineering:debug`, `superpowers:verification-before-completion` | — |
 | `devops-engineer` | `engineering:deploy-checklist`, `nodejs-backend-patterns` | — |
 | `technical-writer` | `engineering:documentation` | — |
 | `code-reviewer` | `engineering:code-review`, `superpowers:receiving-code-review`, `superpowers:requesting-code-review`, `react-best-practices`, `fastify` | — |
-| `test-engineer` | `playwright-best-practices`, `superpowers:test-driven-development`, `engineering:testing-strategy`, `engineering:debug`, `superpowers:verification-before-completion` | — |
+| `test-engineer` | `playwright-best-practices`, `webapp-testing`, `superpowers:test-driven-development`, `engineering:testing-strategy`, `superpowers:systematic-debugging`, `superpowers:verification-before-completion` | — |
 | `security-auditor` | `security-review`, `engineering:code-review` | `code-modernization:security-auditor` (додатковий OWASP/CWE-прохід перед Milestone (maybe)) |
 | `performance-engineer` | `web-perf`, `react-best-practices`, `engineering:debug` | — |
 | `accessibility-auditor` | `design:accessibility-review`, `web-design-guidelines`, `frontend-ui-engineering`, `design-audit` | — |
@@ -30,16 +30,16 @@
 | Область | Увімкнено (yes) | За потреби (maybe) |
 |---|---|---|
 | architecture | `architecture` (проєкт), `architecture-designer` | агент `code-modernization:architecture-critic`, `engineering:architecture`, `engineering:system-design`, агент `code-architect`, агент `code-explorer` |
-| backend | `feature-dev` (проєкт), `api-and-interface-design`, `fastify`, `nodejs-backend-patterns` | — |
+| backend | `feature-dev` (проєкт), `api-and-interface-design`, `api-design-principles`, `fastify`, `nodejs-backend-patterns` | — |
 | database | `database` (проєкт) | — |
 | frontend | `frontend-ui-engineering`, `react-best-practices` | `frontend-design`, `composition-patterns` |
-| ui-design | `ui-design` (проєкт), `design-audit`, `typography`, `web-design-guidelines` | `design:design-critique`, `design:design-system`, `design:ux-copy`, `bencium-controlled-ux-designer`, `image-to-code` |
+| ui-design | `ui-design` (проєкт), `design-audit`, `typography`, `ui-ux-pro-max`, `web-design-guidelines` | `design:design-critique`, `design:design-system`, `design:ux-copy`, `bencium-controlled-ux-designer`, `image-to-code` |
 | accessibility | `accessibility` (проєкт), `design:accessibility-review` | — |
 | i18n | `i18n` (проєкт) | — |
 | integrations | `integrations` (проєкт) | — |
 | android | `android-tv` (проєкт), `mobile-android-design` | — |
-| testing | `testing` (проєкт), `engineering:testing-strategy`, `superpowers:test-driven-development`, `playwright-best-practices` | агент `pr-test-analyzer`, `playwright-cli` |
-| debugging | `engineering:debug` | — |
+| testing | `testing` (проєкт), `engineering:testing-strategy`, `superpowers:test-driven-development`, `playwright-best-practices`, `webapp-testing` | агент `pr-test-analyzer`, `playwright-cli` |
+| debugging | `engineering:debug`, `superpowers:systematic-debugging` | — |
 | code-review | `code-review` (проєкт), `engineering:code-review`, `superpowers:receiving-code-review`, `superpowers:requesting-code-review` | агент `code-simplifier`, агент `code-reviewer`, агент `code-reviewer`, агент `code-simplifier`, агент `comment-analyzer`, агент `silent-failure-hunter`, агент `type-design-analyzer`, `simplify` |
 | security | `security` (проєкт), `security-review` | `attack-surface-analysis`, `threat-model`, агент `code-modernization:security-auditor` |
 | performance | `performance` (проєкт), `web-perf` | — |
@@ -56,18 +56,22 @@
 |---|---|
 | `architecture-designer` | `/home/yusig/.claude/skills/architecture-designer/SKILL.md` |
 | `api-and-interface-design` | `/home/yusig/.claude/skills/api-and-interface-design/SKILL.md` |
+| `api-design-principles` | `/home/yusig/.claude/skills/api-design-principles/SKILL.md` |
 | `fastify` | `/home/yusig/.claude/skills/fastify/SKILL.md` |
 | `nodejs-backend-patterns` | `/home/yusig/.claude/skills/nodejs-backend-patterns/SKILL.md` |
 | `react-best-practices` | `/home/yusig/.claude/skills/react-best-practices/SKILL.md` |
 | `frontend-ui-engineering` | `/home/yusig/.claude/skills/frontend-ui-engineering/SKILL.md` |
 | `superpowers:test-driven-development` | `/home/yusig/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/test-driven-development/SKILL.md` |
-| `engineering:debug` | `/home/yusig/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/2da0c8d9-1e96-4394-b0f4-3249613186f8/skills/debug/SKILL.md` |
+| `superpowers:systematic-debugging` | `/home/yusig/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/systematic-debugging/SKILL.md` |
 | `superpowers:verification-before-completion` | `/home/yusig/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/6ba53849-2ee0-4cf0-957e-31c122ea1dd1/skills/verification-before-completion/SKILL.md` |
 | `engineering:testing-strategy` | `/home/yusig/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/2da0c8d9-1e96-4394-b0f4-3249613186f8/skills/testing-strategy/SKILL.md` |
 | `design-audit` | `/home/yusig/.claude/skills/design-audit/SKILL.md` |
 | `web-design-guidelines` | `/home/yusig/.claude/skills/web-design-guidelines/SKILL.md` |
 | `typography` | `/home/yusig/.claude/skills/typography/SKILL.md` |
 | `design:accessibility-review` | `/home/yusig/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/afe29730-8d0c-470c-801a-a52a510c0510/skills/accessibility-review/SKILL.md` |
+| `webapp-testing` | `/home/yusig/.claude/skills/webapp-testing/SKILL.md` |
+| `ui-ux-pro-max` | `/home/yusig/.claude/skills/ui-ux-pro-max/SKILL.md` |
+| `engineering:debug` | `/home/yusig/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/2da0c8d9-1e96-4394-b0f4-3249613186f8/skills/debug/SKILL.md` |
 | `mobile-android-design` | `/home/yusig/.claude/skills/mobile-android-design/SKILL.md` |
 | `engineering:deploy-checklist` | `/home/yusig/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/2da0c8d9-1e96-4394-b0f4-3249613186f8/skills/deploy-checklist/SKILL.md` |
 | `engineering:documentation` | `/home/yusig/.claude/plugins/synced/024682b7-51a4-4856-b8a3-6b8ea20b0cbd_2b6bb7b0-5d43-4c58-8ca9-8a632956aeec/2da0c8d9-1e96-4394-b0f4-3249613186f8/skills/documentation/SKILL.md` |
@@ -78,32 +82,31 @@
 | `security-review` | вбудований (через тімліда) |
 | `web-perf` | `/home/yusig/.claude/skills/web-perf/SKILL.md` |
 
-## Чекають підтвердження людини
+## Рішення людини
 
-Не вмикати автоматично (скрипти, git-дії, мережа); список і причини — у `docs/QUESTIONS.md`: `superpowers:brainstorming`, `superpowers:finishing-a-development-branch`, `superpowers:systematic-debugging`, `superpowers:using-git-worktrees`, `superpowers:writing-plans`, `api-design-principles`, `ui-ux-pro-max`, `webapp-testing`.
+Дозволено (2026-12-01): `superpowers:systematic-debugging` — developer, test-engineer; `api-design-principles` — architect, developer; `ui-ux-pro-max` — тільки ui-designer, лише як довідник (без скриптів встановлення/видалення); `webapp-testing` — test-engineer, ui-designer. Заборонено: `superpowers:brainstorming`, `superpowers:finishing-a-development-branch`, `superpowers:using-git-worktrees`, `superpowers:writing-plans`.
 
 ## Рішення при конфліктах
 
 - `test-driven-development`: беремо `superpowers:test-driven-development`; особисті `test-driven-development` і `tdd` — дублікати, skip.
 - Рев'ю коду: проєктний `code-review` важливіший за `engineering:code-review`; зовнішній дає лише чекліст безпеки/продуктивності.
 - Архітектура: проєктний `architecture` важливіший; `architecture-designer` вужчий за тематикою (ADR), тож `engineering:architecture` і `engineering:system-design` лишаються у maybe.
+- `api-and-interface-design` (межі модулів, контракти) і `api-design-principles` (REST): обидва в `architect`; у `developer` лише `api-design-principles` (ліміт 8 скілів).
+- `engineering:debug` і `superpowers:systematic-debugging`: де схвалено systematic-debugging (`developer`, `test-engineer`), беремо його; `engineering:debug` лишається в інших агентів.
 - `frontend-design` (особистий і плагінний дубль) — maybe лише для адмінки; вигляд табло визначає прототип.
 - Скіли, що радять `git commit`/гілки (`writing-plans`, `using-git-worktrees`, `finishing-a-development-branch`), не вмикаються: комітить лише `git-committer`.
 
 ## maybe (розглянуто, не прописано агентам)
 
 - architecture: code-modernization:architecture-critic, engineering:architecture, engineering:system-design, code-architect, code-explorer
-- backend: api-design-principles
 - frontend: frontend-design, composition-patterns
-- ui-design: design:design-critique, design:design-system, design:ux-copy, bencium-controlled-ux-designer, image-to-code, ui-ux-pro-max
-- testing: pr-test-analyzer, playwright-cli, webapp-testing
-- debugging: superpowers:systematic-debugging
+- ui-design: design:design-critique, design:design-system, design:ux-copy, bencium-controlled-ux-designer, image-to-code
+- testing: pr-test-analyzer, playwright-cli
 - code-review: code-simplifier, code-reviewer, code-reviewer, code-simplifier, comment-analyzer, silent-failure-hunter, type-design-analyzer, simplify
 - security: attack-surface-analysis, threat-model, code-modernization:security-auditor
 - devops: engineering:incident-response
 - docs: claude-md-improver, doc-coauthoring, writing-guidelines
-- git: superpowers:finishing-a-development-branch, superpowers:using-git-worktrees
-- planning: engineering:tech-debt, superpowers:brainstorming, superpowers:executing-plans, superpowers:subagent-driven-development, superpowers:writing-plans
+- planning: engineering:tech-debt, superpowers:executing-plans, superpowers:subagent-driven-development
 
 ## skip (розглянуто, не потрібні)
 
@@ -144,7 +147,7 @@
 - plugin:searchfit-seo (17): /create-content, /create-topic, /generate-schema, /keyword-cluster, /seo-check, /translate-content, ai-visibility, broken-links, content-brief, content-strategy, content-translation, internal-linking, keyword-clustering, on-page-seo, schema-markup, seo-audit, technical-seo
 - plugin:session-report (1): session-report
 - plugin:skill-creator (4): агент analyzer, агент comparator, агент grader, skill-creator
-- plugin:superpowers (3): diagnosing-superpowers, using-superpowers, writing-skills
+- plugin:superpowers (7): brainstorming, diagnosing-superpowers, finishing-a-development-branch, using-git-worktrees, using-superpowers, writing-plans, writing-skills
 - plugin:telegram (2): access, configure
 - plugin:unity (33): 2d-pixel-perfect, asset-transformer-toolkit, audio-setup-mixers, build-gtk, build-live-game, craft-game-floors, create-2d-physics, create-tile-palette-or-rule-tiles, generate-editor-search-query, implement-in-app-purchases, initialize-ai-navigation, levelplay-unity-integration, localization, manage-sprite-atlas, migrate-birp-to-urp, new-unity-project, optimize-audio, optimize-text-mesh-pro, optimize-web, physics-3d-collision, setup-multiplayer-services, setup-vivox-voice-chat, shader-graph-create-custom-node, sprite-editor, sprite-segment-3x3grid, ui, ui-imgui, ui-ugui, ui-uitk, unity-cli, unity-package-management, urp-postprocessing, validate-urp-render-graph-renderer-feature
 - plugin:zoom-plugin (57): build-zoom-bot, build-zoom-contact-center-app, build-zoom-meeting-app, build-zoom-meeting-sdk-app, build-zoom-phone-integration, build-zoom-rest-api-app, build-zoom-team-chat-app, build-zoom-video-sdk-app, build-zoom-virtual-agent, choose-zoom-approach, contact-center/android, contact-center/ios, contact-center/web, debug-zoom, debug-zoom-integration, design-mcp-workflow, meeting-sdk/linux, plan-zoom-integration, plan-zoom-product, probe-sdk, rivet-sdk, scribe, setup-zoom-mcp, setup-zoom-oauth, setup-zoom-webhooks, setup-zoom-websockets, start, ui-toolkit/web, video-sdk/linux, video-sdk/web, video-sdk/windows, virtual-agent/android, virtual-agent/ios, virtual-agent/web, zoom-apps-sdk, zoom-cobrowse-sdk, zoom-general, zoom-mcp, zoom-mcp/whiteboard, zoom-meeting-sdk-android, zoom-meeting-sdk-electron, zoom-meeting-sdk-ios, zoom-meeting-sdk-macos, zoom-meeting-sdk-react-native, zoom-meeting-sdk-unreal, zoom-meeting-sdk-web, zoom-meeting-sdk-web-client-view, zoom-meeting-sdk-web-component-view, zoom-meeting-sdk-windows, zoom-oauth, zoom-rtms, zoom-video-sdk-android, zoom-video-sdk-flutter, zoom-video-sdk-ios, zoom-video-sdk-macos, zoom-video-sdk-react-native, zoom-video-sdk-unity

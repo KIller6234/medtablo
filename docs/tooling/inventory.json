@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T13:01:49.341Z",
+  "generatedAt": "2026-12-01T13:21:27.988Z",
   "count": 531,
   "items": [
     {
@@ -3096,10 +3096,9 @@
       "hasScripts": true,
       "riskFlags": [],
       "area": "planning",
-      "use": "maybe",
-      "reason": "Брейншторм перед новим модулем; має скрипти.",
-      "invoke": "superpowers:brainstorming",
-      "needsApproval": true
+      "use": "skip",
+      "reason": "Заборонено людиною (2026-12-01): План уже є (docs/PLAN.md).",
+      "invoke": "superpowers:brainstorming"
     },
     {
       "name": "diagnosing-superpowers",
@@ -3154,10 +3153,9 @@
         "destructive"
       ],
       "area": "git",
-      "use": "maybe",
-      "reason": "Злиття/PR гілки; конфліктує з git-committer.",
-      "invoke": "superpowers:finishing-a-development-branch",
-      "needsApproval": true
+      "use": "skip",
+      "reason": "Заборонено людиною (2026-12-01): Конфлікт з git-committer і гілками днів.",
+      "invoke": "superpowers:finishing-a-development-branch"
     },
     {
       "name": "receiving-code-review",
@@ -3211,10 +3209,10 @@
       "hasScripts": true,
       "riskFlags": [],
       "area": "debugging",
-      "use": "maybe",
+      "use": "yes",
       "reason": "Метод пошуку першопричини перед виправленням.",
       "invoke": "superpowers:systematic-debugging",
-      "needsApproval": true
+      "approvedBy": "людина, 2026-12-01: developer, test-engineer"
     },
     {
       "name": "test-driven-development",
@@ -3238,10 +3236,9 @@
       "hasScripts": false,
       "riskFlags": [],
       "area": "git",
-      "use": "maybe",
-      "reason": "Створює worktree і гілки; не поєднується з процесом гілок днів.",
-      "invoke": "superpowers:using-git-worktrees",
-      "needsApproval": true
+      "use": "skip",
+      "reason": "Заборонено людиною (2026-12-01): Конфлікт з git-committer і гілками днів.",
+      "invoke": "superpowers:using-git-worktrees"
     },
     {
       "name": "using-superpowers",
@@ -3280,10 +3277,9 @@
         "gitWrite"
       ],
       "area": "planning",
-      "use": "maybe",
-      "reason": "Як розбивати завдання на кроки; допоміжний для docs/PLAN.md.",
-      "invoke": "superpowers:writing-plans",
-      "needsApproval": true
+      "use": "skip",
+      "reason": "Заборонено людиною (2026-12-01): План уже є (docs/PLAN.md).",
+      "invoke": "superpowers:writing-plans"
     },
     {
       "name": "writing-skills",
@@ -5539,10 +5535,10 @@
       "hasScripts": true,
       "riskFlags": [],
       "area": "backend",
-      "use": "maybe",
+      "use": "yes",
       "reason": "Принципи REST (коди статусів, пагінація, помилки) для API адмінки.",
       "invoke": "api-design-principles",
-      "needsApproval": true
+      "approvedBy": "людина, 2026-12-01: architect, developer"
     },
     {
       "name": "architecture-designer",
@@ -6871,10 +6867,10 @@
         "destructive"
       ],
       "area": "ui-design",
-      "use": "maybe",
+      "use": "yes",
       "reason": "Бази палітр, шрифтів і UX-правил для адмінки й тем табло.",
       "invoke": "ui-ux-pro-max",
-      "needsApproval": true
+      "approvedBy": "людина, 2026-12-01: тільки ui-designer, лише як довідник (без скриптів встановлення/видалення)"
     },
     {
       "name": "vanity-engineering-review",
@@ -7017,10 +7013,10 @@
       "hasScripts": true,
       "riskFlags": [],
       "area": "testing",
-      "use": "maybe",
+      "use": "yes",
       "reason": "Playwright-тулкіт зі скриптами для перевірки локального вебдодатку.",
       "invoke": "webapp-testing",
-      "needsApproval": true
+      "approvedBy": "людина, 2026-12-01: test-engineer, ui-designer"
     },
     {
       "name": "writing-guidelines",
