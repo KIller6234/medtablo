@@ -126,3 +126,6 @@ Checked OK: admin-only (routes.ts:207 requireRole), tenant scope via tenantDb fo
 - Fixed: `SECRET_KEY` rewritten (no bare `key`; adds pairCode/pass/pwd/pin/credential/bearer/session/apiKey/queueKey); details size cap ~2 KB and 200-char strings; foreign `cursor` -> 400; `AuditLog` append-only in the scoped client. Redaction is by key only: values under innocent keys are not scanned.
 - Deliberate / deferred: 401/403 rejections are not journaled. The write is after the response and non-transactional (a crash can lose a row). Sessionless changes (future `/api/screens/pair`) are not journaled automatically; use an explicit write.
 - DEFERRED before production (does not block 1.5): rate limit on non-GET `/api/*`; retention cleanup of the journal after 1 year (cron, plain client). IP in `AuditLog` is personal data: state the legal basis (security/accountability of changes) in the privacy note and keep the 1-year retention.
+
+## Text safety of doctor fields
+- The same unsafe-text rule (`\p{Cc}\p{Cf}\p{Zl}\p{Zp}`, `UNSAFE_TEXT_RE` in `packages/shared`) must apply to translation fields (spec/name/note per language) in 4.x.
