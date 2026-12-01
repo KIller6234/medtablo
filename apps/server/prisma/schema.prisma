@@ -67,7 +67,8 @@ model Floor {
 model Doctor {
   id             String  @id @default(cuid())
   organizationId String
-  /// Deleting a floor must NOT delete doctors: they become floorId = null.
+  /// A floor that still has doctors cannot be deleted (Restrict; the API answers 409 floor_in_use).
+  /// floorId stays nullable for legacy/imported rows only.
   floorId        String?
   spec           String
   name           String
@@ -85,7 +86,7 @@ model Doctor {
   updatedAt      DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
-  floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: Restrict)
 
   @@index([organizationId])
   @@index([organizationId, floorId])
@@ -127,7 +128,7 @@ model Screen {
   updatedAt      DateTime  @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
-  floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: Restrict)
 
   @@index([organizationId])
   @@index([organizationId, floorId])

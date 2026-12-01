@@ -77,7 +77,7 @@ describe('constraints', () => {
     ).resolves.toBeTruthy();
   });
 
-  it('sets doctors floorId to null when their floor is deleted', async () => {
+  it('refuses to delete a floor that still has doctors or screens', async () => {
     const org = await db.organization.create({ data: { name: 'Floor clinic' } });
     const floor = await db.floor.create({ data: { organizationId: org.id, number: 1 } });
     const doc = await db.doctor.create({
@@ -89,8 +89,10 @@ describe('constraints', () => {
         hours: ['', '', '', '', ''],
       },
     });
+    await expect(db.floor.delete({ where: { id: floor.id } })).rejects.toThrow();
+    expect((await db.doctor.findUniqueOrThrow({ where: { id: doc.id } })).floorId).toBe(floor.id);
+    await db.doctor.delete({ where: { id: doc.id } });
     await db.floor.delete({ where: { id: floor.id } });
-    expect((await db.doctor.findUniqueOrThrow({ where: { id: doc.id } })).floorId).toBeNull();
   });
 });
 
