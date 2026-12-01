@@ -5,3 +5,5 @@ Claude записує сюди все, що блокує роботу (секр�
 - origin is not configured; push skipped (add a remote to enable backups).
 
 - [ ] `.env.example` (переписаний у 1.1, без значень секретів за словами developer) лишається untracked: його читання заблоковане deny-правилом, тож агенти не можуть його перевірити. Перегляньте файл, і якщо там немає секретів, закомітьте: `git add .env.example && git commit -m "build(root): add .env.example"`. Або напишіть «готово» тут, і git-committer додасть його.
+
+- [ ] (не блокує) Продуктивність: проєкт лежить на `/mnt/d` (9p/drvfs), через це `npm run check` ≈ 3 хв, холодний старт сервера ≈ 40 с. Заміри test-engineer: на Linux-ФС (`~/medtablo`) у 10–18 разів швидше. Рекомендація: перенести робочу копію в `~/medtablo` (`git clone` + `npm ci`), а `/mnt/d` лишити для бекапу. Скажіть, чи переносити; до відповіді працюємо на `/mnt/d`.
