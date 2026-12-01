@@ -1,4 +1,5 @@
 import { IMPORT_LIMITS, type ImportIssue, type ImportRow } from '../schemas/doctor-import.js';
+import { FLOOR_LIMITS } from '../schemas/floor.js';
 import { DAYS_COUNT } from '../schemas/doctor.js';
 import { cleanCell, cleanHours, cleanNote, parseFloorCell } from './clean.js';
 import { COLUMN_NAMES, issue } from './messages.js';
@@ -123,7 +124,7 @@ function buildRow(cleaned: string[], sheetRow: number, layout: Layout): RowBuild
         error: issue(
           'floor_invalid',
           sheetRow,
-          `поверх має бути цілим числом від ${IMPORT_LIMITS.floorMin} до ${IMPORT_LIMITS.floorMax}, наприклад 2`,
+          `поверх має бути цілим числом від ${FLOOR_LIMITS.floorMin} до ${FLOOR_LIMITS.floorMax}, наприклад 2`,
           'floor',
         ),
       };

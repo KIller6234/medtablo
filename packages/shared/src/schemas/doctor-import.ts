@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DAYS_COUNT } from './doctor.js';
+import { FLOOR_LIMITS } from './floor.js';
 
 /** Limits of the Excel import (ADR 0004); the client checks them early, the server enforces them. */
 export const IMPORT_LIMITS = {
@@ -18,9 +19,6 @@ export const IMPORT_LIMITS = {
   /** Entries above `zipRatioFromBytes` may not inflate more than `zipRatio` times. */
   zipRatio: 100,
   zipRatioFromBytes: 256 * 1024,
-  /** Floor number written in a file (one range for the client cleaner and the server schema). */
-  floorMin: -99,
-  floorMax: 999,
   /** Issues listed in a response. */
   issues: 100,
   /** Doctors listed as "will be removed". */
@@ -57,7 +55,7 @@ export const importRowSchema = z
     name: cellText,
     cabinet: cellText,
     /** Floor number as written in the file; null = no value. */
-    floor: z.number().int().min(IMPORT_LIMITS.floorMin).max(IMPORT_LIMITS.floorMax).nullable(),
+    floor: z.number().int().min(FLOOR_LIMITS.floorMin).max(FLOOR_LIMITS.floorMax).nullable(),
     hours: z.array(cellText).length(DAYS_COUNT),
     note: cellText,
     /** true = the "немає прийому" marker was present; null = not stated. */

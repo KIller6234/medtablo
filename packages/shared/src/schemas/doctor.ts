@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
 
 /** Mon..Fri. */
 export const DAYS_COUNT = 5;
@@ -55,9 +56,6 @@ export const dayHoursSchema = z
 
 export const doctorHoursSchema = z.array(dayHoursSchema).length(DAYS_COUNT);
 
-/** Control, format (bidi marks/overrides, zero-width, BOM, soft hyphen) and line/paragraph separators: text spoofing on the screens. */
-const UNSAFE_TEXT_RE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
-export const UNSAFE_TEXT_ERROR = 'Текст містить недопустимі керівні символи';
 const safeText = (max: number, min = 0) =>
   z
     .string()

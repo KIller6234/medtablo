@@ -1,4 +1,5 @@
 import { IMPORT_LIMITS } from '../schemas/doctor-import.js';
+import { FLOOR_LIMITS } from '../schemas/floor.js';
 
 export type CleanResult =
   { ok: true; value: string } | { ok: false; reason: 'invalid_cell' | 'cell_too_long' };
@@ -50,6 +51,6 @@ export function parseFloorCell(value: string): { ok: true; value: number | null 
   if (value === '') return { ok: true, value: null };
   if (!FLOOR_RE.test(value)) return { ok: false };
   const n = Number(value) || 0;
-  if (n < IMPORT_LIMITS.floorMin || n > IMPORT_LIMITS.floorMax) return { ok: false };
+  if (n < FLOOR_LIMITS.floorMin || n > FLOOR_LIMITS.floorMax) return { ok: false };
   return { ok: true, value: n };
 }
