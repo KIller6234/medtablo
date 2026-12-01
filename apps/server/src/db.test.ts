@@ -133,6 +133,75 @@ describe('tenant isolation', () => {
   });
 });
 
+describe('tenant-root protections', () => {
+  it('rejects update data that moves a row to another organization', async () => {
+    const other = await db.organization.create({ data: { name: 'Mover target' } });
+    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const doc = await db.doctor.findFirstOrThrow({ where: { organizationId: DEMO_ORG_ID } });
+    await expect(
+      scoped.doctor.update({ where: { id: doc.id }, data: { organizationId: other.id } as never }),
+    ).rejects.toThrow(/not allowed/);
+    await expect(
+      scoped.doctor.updateMany({ data: { organization: { connect: { id: other.id } } } as never }),
+    ).rejects.toThrow(/not allowed/);
+    await expect(
+      scoped.settings.upsert({
+        where: { organizationId: DEMO_ORG_ID },
+        update: { organizationId: other.id } as never,
+        create: {} as never,
+      }),
+    ).rejects.toThrow(/not allowed/);
+    expect((await db.doctor.findUniqueOrThrow({ where: { id: doc.id } })).organizationId).toBe(
+      DEMO_ORG_ID,
+    );
+  });
+
+  it('scopes Organization to the current one and forbids create/delete/upsert', async () => {
+    const other = await db.organization.create({ data: { name: 'Hidden clinic' } });
+    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const all = await scoped.organization.findMany();
+    expect(all.map((o) => o.id)).toEqual([DEMO_ORG_ID]);
+    expect(await scoped.organization.findUnique({ where: { id: other.id } })).toBeNull();
+    expect(await scoped.organization.count()).toBe(1);
+    expect(
+      (await scoped.organization.updateMany({ where: { id: other.id }, data: { name: 'x' } }))
+        .count,
+    ).toBe(0);
+    await expect(scoped.organization.delete({ where: { id: DEMO_ORG_ID } })).rejects.toThrow(
+      /not allowed/,
+    );
+    await expect(scoped.organization.deleteMany()).rejects.toThrow(/not allowed/);
+    await expect(scoped.organization.create({ data: { name: 'new' } })).rejects.toThrow(
+      /not allowed/,
+    );
+    await expect(
+      scoped.organization.update({ where: { id: DEMO_ORG_ID }, data: { id: other.id } }),
+    ).rejects.toThrow(/not allowed/);
+    expect((await db.organization.findUniqueOrThrow({ where: { id: other.id } })).name).toBe(
+      'Hidden clinic',
+    );
+  });
+});
+
+describe('seed password rules', () => {
+  it('rejects a short admin password', async () => {
+    const fresh = createPrisma(process.env.DATABASE_URL);
+    try {
+      await fresh
+        .$transaction(async (tx) => {
+          await tx.user.deleteMany();
+          await expect(
+            seedDatabase(tx as unknown as PrismaClient, { adminPassword: 'short' }),
+          ).rejects.toThrow('at least 10');
+          throw new Error('rollback');
+        })
+        .catch((e: Error) => expect(e.message).toBe('rollback'));
+    } finally {
+      await fresh.$disconnect();
+    }
+  });
+});
+
 describe('check constraints', () => {
   it('rejects region outside 0..26', async () => {
     await expect(

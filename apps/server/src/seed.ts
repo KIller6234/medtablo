@@ -1,4 +1,13 @@
 import argon2 from 'argon2';
+
+const MIN_ADMIN_PASSWORD_LENGTH = 10;
+/** Explicit argon2id parameters (OWASP minimum: m >= 19 MiB, t >= 2, p = 1). */
+const ARGON2_OPTIONS = {
+  type: argon2.argon2id,
+  memoryCost: 19456,
+  timeCost: 2,
+  parallelism: 1,
+} as const;
 import type { PrismaClient } from './generated/prisma/client.js';
 
 // Demo data from reference/prototype/server.js -> seed(). Idempotent: safe to run repeatedly.
@@ -237,13 +246,17 @@ export async function seedDatabase(db: PrismaClient, opts: SeedOptions = {}): Pr
   if (!existing) {
     if (!opts.adminPassword)
       throw new Error('SEED_ADMIN_PASSWORD is required to create the admin user');
+    if (opts.adminPassword.length < MIN_ADMIN_PASSWORD_LENGTH)
+      throw new Error(
+        `SEED_ADMIN_PASSWORD must be at least ${MIN_ADMIN_PASSWORD_LENGTH} characters`,
+      );
     await db.user.create({
       data: {
         organizationId,
         login: 'admin',
         name: 'Адміністратор закладу',
         role: 'admin',
-        passwordHash: await argon2.hash(opts.adminPassword, { type: argon2.argon2id }),
+        passwordHash: await argon2.hash(opts.adminPassword, ARGON2_OPTIONS),
       },
     });
   }
