@@ -27,7 +27,12 @@ const expected: Record<Role, string[]> = {
 const first: Record<Role, string> = { admin: 'Розклад', editor: 'Розклад', viewer: 'Екрани' };
 
 async function open(role: Role) {
-  mockApi({ 'GET /api/auth/me': () => json(200, { user: makeUser(role) }) });
+  mockApi({
+    'GET /api/auth/me': () => json(200, { user: makeUser(role) }),
+    // The schedule tab (first tab for staff) loads these.
+    'GET /api/floors': () => json(200, { items: [] }),
+    'GET /api/doctors': () => json(200, { items: [] }),
+  });
   render(<App />);
   return screen.findByRole('navigation', { name: 'Розділи' });
 }
@@ -76,6 +81,7 @@ describe('Shell', () => {
 
   it('shows the stub and moves focus to main on tab change', async () => {
     const nav = await open('admin');
+    await userEvent.click(within(nav).getByRole('link', { name: 'Поверхи' }));
     await screen.findByText('Розділ у розробці');
     await userEvent.click(within(nav).getByRole('link', { name: 'Журнал' }));
     await waitFor(() =>

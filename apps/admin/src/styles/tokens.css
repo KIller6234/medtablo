@@ -11,6 +11,10 @@
   --ok: #1a7f45;
   --warn: #b45309;
   --bad: #b42318;
+  --bad-dark: #8f1c12;
+  --bad-bg: #fdecea;
+  --acc-dark: #093f6f;
+  --overlay: rgb(16 36 58 / 55%);
   /*
    * Focus ring (WCAG 1.4.11, needs >= 3:1 against what is next to it). Ring = 3px --focus outline
    * with a 2px white halo (see base.css), so it works on every background, even on --acc fills:
@@ -32,5 +36,6 @@
   --fs-sm: 13px;
   --fs-base: 15px;
   --fs-h1: 24px;
+  --fs-h2: 20px;
   --touch: 44px;
 }
