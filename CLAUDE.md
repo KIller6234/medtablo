@@ -66,7 +66,7 @@
 
 - **Монорепо** на npm workspaces: `apps/server`, `apps/admin`, `apps/player`, `packages/shared`, `apps/android`.
 - **Server:** Node.js 20 LTS, TypeScript, Fastify, `@fastify/websocket`, Zod для валідації, Prisma + PostgreSQL 16.
-- **Admin і Player:** React 18 + Vite + TypeScript. Стилі — CSS-модулі або звичайний CSS зі змінними, без важких UI-бібліотек. SheetJS (`xlsx`) для Excel.
+- **Admin і Player:** React 18 + Vite + TypeScript. Стилі — CSS-модулі або звичайний CSS зі змінними, без важких UI-бібліотек. `read-excel-file` + `write-excel-file` для Excel (замість SheetJS: CVE в npm-версії `xlsx`, причини в `docs/adr/0004-excel-import-export.md`).
 - **Player** — окремий легкий бандл, один на обидва способи показу: (а) звичайний браузер на ПК (Chrome, Edge, Firefox): табло відкривається як сайт за адресою, без режиму кіоску й скриптів запуску; (б) застосунок Android TV (APK) — лише обгортка над тією ж сторінкою. Браузери самих телевізорів (Samsung Tizen, LG webOS) не підтримуємо. Service Worker + IndexedDB для офлайн-кешу.
 - **Android:** Kotlin, один `WebView`-Activity, без Capacitor.
 - **Тести:** Vitest (unit/integration), Playwright (e2e: адмінка + табло).
