@@ -9,8 +9,9 @@
       "Bash(psql *)", "Bash(pg_dump *)"
     ],
     "deny": [
-      "Read(./.env)", "Read(./.env.*)",
-      "Bash(rm -rf /*)", "Bash(git push --force*)", "Bash(ssh *)"
-    ]
+  "Read(./.env)", "Read(./.env.local)", "Read(./.env.production)",
+  "Read(./.env.development)", "Read(./.env.test)",
+  "Bash(rm -rf /*)", "Bash(git push --force*)", "Bash(ssh *)"
+]
   }
 }
