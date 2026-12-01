@@ -14,3 +14,8 @@ tools: Read, Grep, Glob, Bash
 4. Поверни список `[MUST|SHOULD|NIT] файл:рядок — проблема — як виправити` і вердикт: **APPROVE** (немає MUST) або **CHANGES REQUESTED**.
 
 Нічого не редагуєш.
+
+## Додаткові скіли
+Перед роботою завантаж через Skill: `engineering:code-review`, `superpowers:receiving-code-review`, `superpowers:requesting-code-review`, `react-best-practices`, `fastify`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
+Помічники (за потреби): немає.
+Скіли проєкту (`.claude/skills/*`) і CLAUDE.md важливіші за зовнішні; реєстр: `docs/TOOLING.md`.

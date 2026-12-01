@@ -16,3 +16,8 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 Поверни: що створено, як перевірено, що має зробити людина.
 
 Не комітиш і не змінюєш гілки — коміти робить лише `git-committer`.
+
+## Додаткові скіли
+Перед роботою завантаж через Skill: `engineering:deploy-checklist`, `nodejs-backend-patterns`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
+Помічники (за потреби): немає.
+Скіли проєкту (`.claude/skills/*`) і CLAUDE.md важливіші за зовнішні; реєстр: `docs/TOOLING.md`.
