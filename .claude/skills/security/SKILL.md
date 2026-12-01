@@ -41,8 +41,9 @@ description: Чекліст безпеки МедТабло (авторизац�
 
 - [ ] `@fastify/helmet`: CSP (`default-src 'self'`; без inline-скриптів), `frame-ancestors 'none'`, HSTS.
 - [ ] CORS — лише власні домени.
-- [ ] Nginx: тільки 80/443 назовні, редирект на HTTPS, `client_max_body_size 5m`, gzip, приховати версію.
-- [ ] VPS: SSH лише за ключем, вхід root заборонено, `ufw` (22, 80, 443), `fail2ban`, автооновлення безпеки.
+- [ ] Реверс-проксі (FastPanel): тільки 80/443 назовні, редирект на HTTPS, `client_max_body_size 5m`, gzip, приховати версію.
+- [ ] Cloudflare перед сервером: реальна IP клієнта лише з `CF-Connecting-IP` і лише коли з'єднання прийшло з діапазонів Cloudflare (інакше заголовок ігнорувати: підробка обходить rate limit і брехня в журналі); сервер приймає трафік лише від Cloudflare (firewall на діапазони CF або Authenticated Origin Pulls) — без прямого доступу в обхід; режим SSL «Full (strict)»; `/api/*`, `/ws`, `index.html`, `sw.js` не кешуються, хешовані ассети кешуються; WebSocket `/ws` працює через Cloudflare, heartbeat ≤ 30 с; `Origin`-перевірка (CSRF) і `PUBLIC_URL` на домені .com.
+- [ ] VPS Contabo: SSH лише за ключем, вхід root заборонено, `ufw` (22, 80, 443), `fail2ban`, автооновлення безпеки; доступ до панелі FastPanel — сильний пароль, 2FA, за можливості лише з довірених IP.
 - [ ] PostgreSQL слухає лише localhost; окремий користувач БД з мінімальними правами.
 - [ ] Бекап `pg_dump` щодня, 14 копій, перевірене відновлення.
 

@@ -67,11 +67,11 @@
 - **Монорепо** на npm workspaces: `apps/server`, `apps/admin`, `apps/player`, `packages/shared`, `apps/android`.
 - **Server:** Node.js 20 LTS, TypeScript, Fastify, `@fastify/websocket`, Zod для валідації, Prisma + PostgreSQL 16.
 - **Admin і Player:** React 18 + Vite + TypeScript. Стилі — CSS-модулі або звичайний CSS зі змінними, без важких UI-бібліотек. SheetJS (`xlsx`) для Excel.
-- **Player** — окремий легкий бандл: працює в браузері в режимі кіоску і в Android TV WebView. Service Worker + IndexedDB для офлайн-кешу.
+- **Player** — окремий легкий бандл, один на обидва способи показу: (а) звичайний браузер на ПК (Chrome, Edge, Firefox): табло відкривається як сайт за адресою, без режиму кіоску й скриптів запуску; (б) застосунок Android TV (APK) — лише обгортка над тією ж сторінкою. Браузери самих телевізорів (Samsung Tizen, LG webOS) не підтримуємо. Service Worker + IndexedDB для офлайн-кешу.
 - **Android:** Kotlin, один `WebView`-Activity, без Capacitor.
 - **Тести:** Vitest (unit/integration), Playwright (e2e: адмінка + табло).
 - **Локальна БД:** `docker compose up -d db` (файл `docker-compose.yml` створи сам). Якщо Docker недоступний — встанови PostgreSQL локально.
-- **Прод:** Hostpro SSD VPS, Ubuntu 22.04, Nginx (reverse proxy + статика), systemd-сервіс, Let's Encrypt (certbot), щоденний `pg_dump` з ротацією 14 днів.
+- **Прод:** VPS Contabo, Ubuntu 22.04, панель FastPanel (Node.js-застосунок за реверс-проксі FastPanel + systemd або PM2, SSL через FastPanel / Let's Encrypt), PostgreSQL 16 ставимо самі, щоденний `pg_dump` з ротацією 14 днів. Сервер розгортає замовник. Перед сервером Cloudflare (домен .com): реальна IP клієнта — з `CF-Connecting-IP`, довіряти лише діапазонам Cloudflare (rate limit, журнал); `/api/*`, `/ws`, `index.html`, `sw.js` не кешуються, хешовані ассети кешуються; WebSocket `/ws` з heartbeat ≤ 30 с.
 
 ## Команди (тримай їх робочими)
 
@@ -101,7 +101,7 @@ npm run db:seed      # демо-дані: 13 лікарів на 3 поверх�
 
 **Поверхи.** Екран прив'язаний до поверху і показує тільки лікарів свого поверху. Екран без поверху показує всіх із колонкою «Пов.».
 
-**Мови.** Табло чергує вибрані мови кожні N секунд (10–60). Якщо перекладу поля немає — показуй українською. ПІБ англійською — транслітерація за постановою КМУ № 55 (функція `translit` у `reference/prototype/public/index.html`; перенеси в `packages/shared` і покрий тестами: «Щербина» → «Shcherbyna», «Згурський» → «Zghurskyi», «Юлія» → «Yuliia», «Калиничев» → «Kalynychev»).
+**Мови.** Табло чергує вибрані мови кожні N секунд (10–60). Якщо перекладу поля немає — показуй українською. Переклади інтерфейсу табло зберігаються також файлами `locales/<код>/*.json` (`uk` і `en` вбудовані): нова мова = нова папка з файлами АБО додавання в адмінці (адмінка пише в БД; є експорт/імпорт у формат папок). ПІБ англійською — транслітерація за постановою КМУ № 55 (функція `translit` у `reference/prototype/public/index.html`; перенеси в `packages/shared` і покрий тестами: «Щербина» → «Shcherbyna», «Згурський» → «Zghurskyi», «Юлія» → «Yuliia», «Калиничев» → «Kalynychev»).
 
 **Повітряні тривоги** (деталі — `docs/ALERTS.md`):
 - Сервер раз на 30 с опитує alerts.in.ua (ліміт ~12 запитів/хв з однієї IP — ніколи частіше). Клієнти (табло) напряму в alerts.in.ua не ходять.
