@@ -89,6 +89,16 @@ export type Doctor = z.infer<typeof doctorSchema>;
 export const doctorListResponseSchema = z.object({ items: z.array(doctorSchema) });
 export type DoctorListResponse = z.infer<typeof doctorListResponseSchema>;
 
+/** The editable text fields of one doctor, as the Excel import validates each row. */
+export const doctorImportFieldsSchema = z.object({
+  spec,
+  name,
+  cabinet,
+  hours: doctorHoursSchema,
+  note,
+});
+export type DoctorImportFields = z.infer<typeof doctorImportFieldsSchema>;
+
 /** Only known fields: `translations` (and anything else) is rejected, never silently stored. */
 export const doctorCreateSchema = z
   .object({
