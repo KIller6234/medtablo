@@ -1,0 +1,79 @@
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { Config } from '../config.js';
+import type { PrismaClient } from '../db.js';
+import { AppError } from '../http-errors.js';
+import { forOrganization } from '../tenant.js';
+import { SESSION_COOKIE } from './cookies.js';
+import { csrfOriginGuard } from './csrf.js';
+import { authRoutes } from './routes.js';
+import { createAuthService, type AuthOptions, type AuthService, type AuthUser } from './service.js';
+
+export interface RequestAuth {
+  user: AuthUser;
+  sessionId: string;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    authService: AuthService;
+    authConfig: Config;
+  }
+  interface FastifyRequest {
+    /** Set by requireAuth/requireRole. */
+    auth: RequestAuth | null;
+  }
+}
+
+/** Tenant-scoped client for the signed-in user: the only way handlers should reach org data. */
+export function tenantDb(req: FastifyRequest, db: PrismaClient) {
+  if (!req.auth) throw new Error('tenantDb() requires requireAuth');
+  return forOrganization(db, req.auth.user.organizationId);
+}
+
+const MINUTE = 60_000;
+
+export async function registerAuth(
+  app: FastifyInstance,
+  deps: { config: Config; db: PrismaClient; options?: AuthOptions },
+): Promise<void> {
+  const { config, db, options = {} } = deps;
+  const service = createAuthService(db, options);
+  app.decorate('authService', service);
+  app.decorate('authConfig', config);
+  app.decorateRequest('auth', null);
+
+  await app.register(cookie); // unsigned cookie: the value is a random token checked against the DB
+
+  // CSRF: every unsafe request must come from an allowed Origin (see csrf.ts).
+  const allowed = new Set([...config.corsOrigins, ...(config.publicUrl ? [config.publicUrl] : [])]);
+  app.addHook('onRequest', csrfOriginGuard(allowed, SESSION_COOKIE));
+
+  // Expired sessions are also removed lazily on use; this sweeps abandoned ones.
+  const sweep = () =>
+    void service.purgeExpired().catch((err) => app.log.error({ err }, 'session purge failed'));
+  if (options.purgeOnStart !== false) sweep();
+  const timer = setInterval(sweep, 60 * MINUTE);
+  timer.unref();
+  app.addHook('onClose', async () => clearInterval(timer));
+
+  await app.register(
+    async (scope) => {
+      const login = options.loginRateLimit ?? { max: 10, timeWindowMs: MINUTE };
+      const all = options.authRateLimit ?? { max: 60, timeWindowMs: MINUTE };
+      await scope.register(rateLimit, {
+        max: all.max,
+        timeWindow: all.timeWindowMs,
+        keyGenerator: (req) => req.ip, // trustProxy-aware (loopback only in production)
+        errorResponseBuilder: () =>
+          new AppError(429, 'too_many_requests', 'Забагато запитів, спробуйте пізніше'),
+      });
+      await scope.register(authRoutes, { config, loginLimit: login });
+    },
+    { prefix: '/api/auth' },
+  );
+}
+
+export { requireAuth, requireRole } from './guards.js';
+export type { AuthEvent, AuthOptions, AuthUser, Role } from './service.js';

@@ -1,7 +1,9 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { registerAuth, type AuthOptions } from './auth/index.js';
 import type { Config } from './config.js';
+import type { PrismaClient } from './db.js';
 import { registerErrorHandling } from './http-errors.js';
 import { healthRoutes, type DbCheck } from './routes/health.js';
 
@@ -46,6 +48,10 @@ export interface BuildAppOptions {
   checkDb?: DbCheck;
   /** Max time for the health DB probe, ms (default 2500). */
   dbCheckTimeoutMs?: number;
+  /** Database client for auth; defaults to the shared lazily-created one. */
+  db?: PrismaClient;
+  /** Auth tuning and the audit hook (task 1.5). */
+  auth?: AuthOptions;
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -86,7 +92,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     }
   });
 
-  // Task 1.4+: cookie sessions, rate limit. Realtime: `await app.register(websocket)` from
+  await registerAuth(app, {
+    config,
+    // Imported lazily so that tests which inject their own client (or mock the DB check) never
+    // load the generated Prisma client or open a connection pool.
+    db: opts.db ?? (await import('./db.js')).prisma(),
+    // With a mocked DB check and no injected client there is no database to purge.
+    options: { purgeOnStart: !(opts.checkDb && !opts.db), ...opts.auth },
+  });
+
+  // Realtime: `await app.register(websocket)` from
   // @fastify/websocket goes here, before routes (added with the first WS route).
 
   const checkDb = opts.checkDb ?? (await defaultDbCheck());

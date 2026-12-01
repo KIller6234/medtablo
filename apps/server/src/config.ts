@@ -29,6 +29,8 @@ const schema = z.object({
     .string()
     .min(MIN_SECRET_LENGTH, `SESSION_SECRET must be at least ${MIN_SECRET_LENGTH} characters`)
     .optional(),
+  // Public origin of the admin UI (same-origin deployments); also accepted by the CSRF Origin check.
+  PUBLIC_URL: origin.optional(),
   // Comma-separated list of exact origins. Wildcards are rejected.
   CORS_ORIGINS: z
     .string()
@@ -53,6 +55,8 @@ export interface Config {
   /** True when no SESSION_SECRET was given and a random per-process one is in use (dev only). */
   sessionSecretIsEphemeral: boolean;
   corsOrigins: string[];
+  /** Public origin of the app, if configured. */
+  publicUrl: string | undefined;
 }
 
 /** Validates the environment. Throws a readable error (never prints secret values). */
@@ -69,7 +73,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const e = parsed.data;
   const isProduction = e.NODE_ENV === 'production';
   if (isProduction) {
-    const missing = (['DATABASE_URL', 'SESSION_SECRET'] as const).filter((k) => !e[k]);
+    const missing = (['DATABASE_URL', 'SESSION_SECRET', 'PUBLIC_URL'] as const).filter(
+      (k) => !e[k],
+    );
     if (missing.length > 0) {
       throw new Error(
         `Missing required environment variables in production: ${missing.join(', ')}`,
@@ -89,5 +95,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionSecret: e.SESSION_SECRET ?? randomBytes(32).toString('hex'),
     sessionSecretIsEphemeral: !e.SESSION_SECRET,
     corsOrigins: e.CORS_ORIGINS,
+    publicUrl: e.PUBLIC_URL,
   };
 }

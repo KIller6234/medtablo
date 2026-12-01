@@ -5,6 +5,8 @@ export default defineConfig({
     include: ['{apps,packages}/*/src/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
     globalSetup: ['./tests/global-setup.ts'],
     environment: 'node',
+    // Test files share one database (counts in db.test.ts are global): run them one at a time.
+    fileParallelism: false,
     testTimeout: 30_000,
   },
 });

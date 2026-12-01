@@ -236,6 +236,7 @@ describe('loadConfig', () => {
     NODE_ENV: 'production',
     DATABASE_URL: 'postgresql://u:p@db:5432/x',
     SESSION_SECRET: 'x'.repeat(32),
+    PUBLIC_URL: 'https://tablo.example.org',
   };
 
   it('accepts a complete production environment', () => {
@@ -252,6 +253,13 @@ describe('loadConfig', () => {
   it('fails in production without DATABASE_URL or SESSION_SECRET', () => {
     expect(() => loadConfig({ ...prod, DATABASE_URL: undefined })).toThrow(/DATABASE_URL/);
     expect(() => loadConfig({ ...prod, SESSION_SECRET: undefined })).toThrow(/SESSION_SECRET/);
+  });
+
+  it('fails in production without PUBLIC_URL (CSRF Origin check needs it)', () => {
+    expect(() => loadConfig({ ...prod, PUBLIC_URL: undefined })).toThrow(/PUBLIC_URL/);
+    expect(() =>
+      loadConfig({ ...prod, PUBLIC_URL: undefined, CORS_ORIGINS: 'https://a.example' }),
+    ).toThrow(/PUBLIC_URL/);
   });
 
   it('rejects a short SESSION_SECRET without echoing it', () => {
