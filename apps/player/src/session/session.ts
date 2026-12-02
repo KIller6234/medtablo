@@ -76,7 +76,7 @@ export function createPlayerSession({ api, store, now = Date.now }: Deps): Playe
     store.clear();
     stateAt = null;
     stateFailing = false;
-    set({ state: null });
+    set({ state: null, phase: 'loading', code: null });
     void newCode(cancel(), 0);
   }
 

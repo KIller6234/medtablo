@@ -143,6 +143,37 @@ describe('board', () => {
     expect(screen.getByText(/Усі поверхи/)).toBeTruthy();
   });
 
+  it('an admin floor change reaches the open board: column and header switch without a reload', () => {
+    const f = fakeSession(boardSnap(state(2, { floor: { number: 2, name: 'Хірургія' } })));
+    render(<App session={f.session} />);
+    expect(screen.getByText(/2 поверх · Хірургія/)).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'Пов.' })).toBeNull();
+    f.push(
+      boardSnap(
+        state(2, {
+          floor: null,
+          doctors: [doc(1, { floorNumber: 1 }), doc(2, { floorNumber: 3 })],
+        }),
+      ),
+    );
+    expect(screen.getByRole('columnheader', { name: 'Пов.' })).toBeTruthy();
+    expect(screen.getByText(/Усі поверхи/)).toBeTruthy();
+    expect(screen.queryByText(/Хірургія/)).toBeNull();
+    const cells = screen.getAllByRole('row').map((r) => r.querySelector('.c-floor')?.textContent);
+    expect(cells.slice(1)).toEqual(['1', '3']);
+    f.push(boardSnap(state(2, { floor: { number: 3, name: '' } })));
+    expect(screen.queryByRole('columnheader', { name: 'Пов.' })).toBeNull();
+    expect(screen.getByText(/3 поверх/)).toBeTruthy();
+  });
+
+  it('shows a dash in the floor column for a doctor without a floor number', () => {
+    const f = fakeSession(
+      boardSnap(state(1, { floor: null, doctors: [doc(1, { floorNumber: null })] })),
+    );
+    render(<App session={f.session} />);
+    expect(screen.getByText('—', { selector: '.c-floor' })).toBeTruthy();
+  });
+
   it('pages through the doctors on a timer and wraps around', () => {
     const n = ROWS_PER_PAGE + 3;
     const { session } = fakeSession(boardSnap(state(n)));

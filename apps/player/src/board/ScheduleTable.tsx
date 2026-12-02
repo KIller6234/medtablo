@@ -6,7 +6,7 @@ interface Props {
   /** Mon..Fri column of today in the clinic zone, null on weekends. */
   today: number | null;
   perPage: number;
-  /** Show the floor column (a screen bound to all floors; zone logic is task 3.2). */
+  /** Show the floor column (a screen bound to all floors). */
   showFloor: boolean;
 }
 

@@ -109,6 +109,22 @@ describe('pairing', () => {
     expect(snap).toMatchObject({ phase: 'pairing', code: '222222' });
   });
 
+  it('after a revoked token the board is replaced by loading until the new code arrives', async () => {
+    store.set(TOKEN);
+    api.pairStatus.mockResolvedValue(paired());
+    start();
+    await flush();
+    expect(snap.phase).toBe('board');
+    let release: (r: ReturnType<typeof pairing>) => void = () => {};
+    api.requestPair.mockReturnValueOnce(new Promise((res) => (release = res)));
+    api.state.mockResolvedValueOnce(fail(401, 'invalid_screen_token'));
+    await flush(30_000);
+    expect(snap).toMatchObject({ phase: 'loading', code: null, state: null });
+    release(pairing(TOKEN2, '777777'));
+    await flush();
+    expect(snap).toMatchObject({ phase: 'pairing', code: '777777' });
+  });
+
   it('an already paired token goes straight to the schedule without a new code', async () => {
     store.set(TOKEN);
     api.pairStatus.mockResolvedValueOnce(paired());
