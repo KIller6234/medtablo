@@ -7,7 +7,14 @@ import { tabsFor } from './tabs.js';
 import { Logo } from '../ui/Logo.js';
 import styles from './Shell.module.css';
 
-export function Shell({ user }: { user: PublicUser }) {
+export function Shell({
+  user,
+  focusTitleOnMount = false,
+}: {
+  user: PublicUser;
+  /** After a login the focus would be lost with the removed form: put it on the <h1>. */
+  focusTitleOnMount?: boolean;
+}) {
   const { logout } = useAuth();
   const tabs = useMemo(() => tabsFor(user.role), [user.role]);
   const current = useRoute(tabs.map((tab) => tab.id));
@@ -19,6 +26,11 @@ export function Shell({ user }: { user: PublicUser }) {
   const titleId = useId();
   const navId = useId();
   const title = active ? t(active.labelKey) : '';
+
+  // Only right after a login (the focused form field is gone); on a reload the skip link stays first.
+  useEffect(() => {
+    if (focusTitleOnMount) titleRef.current?.focus();
+  }, [focusTitleOnMount]);
 
   // Move focus to the tab's <h1> when the tab changes (not on first render, so the skip link stays
   // first). A screen reader then reads the new title; <main> itself is not focusable.

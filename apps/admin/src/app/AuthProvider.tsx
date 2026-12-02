@@ -20,6 +20,8 @@ interface AuthState {
   user: PublicUser | null;
   /** Message for the login screen (e.g. session expired). */
   notice: string | null;
+  /** True when the current session started with a login in this page (not a reload). */
+  freshLogin: boolean;
   login: (login: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -30,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [notice, setNotice] = useState<string | null>(null);
+  const [freshLogin, setFreshLogin] = useState(false);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -51,6 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onUnauthorized(() => {
+        setFreshLogin(false);
         setUser(null);
         setStatus('anonymous');
         setNotice(t('login.sessionExpired'));
@@ -61,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (loginName: string, password: string) => {
     const u = await authApi.login({ login: loginName, password });
     setNotice(null);
+    setFreshLogin(true);
     setUser(u);
     setStatus('authenticated');
   }, []);
@@ -72,13 +77,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.error(e);
     }
     setNotice(null);
+    setFreshLogin(false);
     setUser(null);
     setStatus('anonymous');
   }, []);
 
   const value = useMemo(
-    () => ({ status, user, notice, login, logout }),
-    [status, user, notice, login, logout],
+    () => ({ status, user, notice, freshLogin, login, logout }),
+    [status, user, notice, freshLogin, login, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

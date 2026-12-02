@@ -39,6 +39,10 @@ export function LoginPage() {
   const passwordRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
 
+  useEffect(() => {
+    document.title = t('login.documentTitle');
+  }, []);
+
   // Focus after the error is rendered, so the field is not disabled/replaced under the user.
   useEffect(() => {
     if (!problem) return;

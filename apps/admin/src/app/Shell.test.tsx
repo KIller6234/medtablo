@@ -125,6 +125,44 @@ describe('Shell', () => {
     await waitFor(() => expect(document.title).toBe('Мови — МедТабло'));
   });
 
+  describe('login focus and title', () => {
+    const loginRoutes = {
+      'POST /api/auth/login': () => json(200, { user: makeUser('admin') }),
+      'GET /api/floors': () => json(200, { items: [] }),
+      'GET /api/doctors': () => json(200, { items: [] }),
+    };
+
+    it('login page title is "Вхід — МедТабло"', async () => {
+      document.title = 'Розклад — МедТабло';
+      mockApi({
+        'GET /api/auth/me': () => json(401, errBody('unauthorized', 'x')),
+        ...loginRoutes,
+      });
+      render(<App />);
+      await screen.findByLabelText('Логін');
+      expect(document.title).toBe('Вхід — МедТабло');
+    });
+
+    it('focuses the <h1> after a login, not after a page reload with a live session', async () => {
+      mockApi({
+        'GET /api/auth/me': () => json(401, errBody('unauthorized', 'x')),
+        ...loginRoutes,
+      });
+      render(<App />);
+      await userEvent.type(await screen.findByLabelText('Логін'), 'admin');
+      await userEvent.type(screen.getByLabelText('Пароль'), 'secret');
+      await userEvent.click(screen.getByRole('button', { name: 'Увійти' }));
+      const h1 = await screen.findByRole('heading', { level: 1, name: 'Розклад' });
+      await waitFor(() => expect(document.activeElement).toBe(h1));
+    });
+
+    it('keeps the skip link first in Tab order on a reload with a live session', async () => {
+      await open('admin');
+      await screen.findByRole('heading', { level: 1, name: 'Розклад' });
+      expect(document.activeElement).toBe(document.body);
+    });
+  });
+
   describe('mobile menu', () => {
     const menuButton = () => screen.getByRole('button', { name: 'Меню' });
 

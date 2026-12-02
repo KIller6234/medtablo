@@ -32,6 +32,7 @@ export const uk = {
   },
   login: {
     title: 'Вхід до адмін-панелі',
+    documentTitle: 'Вхід — МедТабло',
     login: 'Логін',
     password: 'Пароль',
     submit: 'Увійти',
