@@ -110,15 +110,15 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
    * Bearer-token routes: per-token limit and the unknown-token throttle run BEFORE the database;
    * only a failed lookup of a token nobody knew is counted (after the fact, not before).
    */
-  const tokenHooks = (perToken: WindowLimiter, bodyless = false) => ({
-    ...(bodyless ? {} : { bodyLimit: BODY_LIMIT }),
+  const tokenHooks = (perToken: WindowLimiter, { body }: { body: boolean }) => ({
+    ...(body ? { bodyLimit: BODY_LIMIT } : {}),
     onRequest: async (req: FastifyRequest) => {
       const token = bearerToken(req);
       const ip = clientIp(req);
       if (token && !d.known.has(hashScreenToken(token))) {
         const u = unknownVerdict(ip);
         if (!u.ok) {
-          req.log.warn({ ipKey: ip }, 'heartbeat with unknown tokens throttled');
+          req.log.warn({ ipKey: ip }, 'requests with unknown tokens throttled');
           throw throttled(u.retryAfterSec);
         }
       }
@@ -140,14 +140,14 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     },
   });
 
-  app.get('/api/player/state', tokenHooks(stateByToken, true), async (req) => {
+  app.get('/api/player/state', tokenHooks(stateByToken, { body: false }), async (req) => {
     const s = req.screen!;
     // A successful read is also a sign of life (ADR 0005 section 3).
     await d.liveness.touch(s.id, s.organizationId, null);
     return buildPlayerState(d.db, s, clock());
   });
 
-  app.post('/api/player/heartbeat', tokenHooks(beatByToken), async (req) => {
+  app.post('/api/player/heartbeat', tokenHooks(beatByToken, { body: true }), async (req) => {
     const beat = validate(req).body(heartbeatSchema);
     const s = req.screen!;
     await d.liveness.touch(s.id, s.organizationId, beat);

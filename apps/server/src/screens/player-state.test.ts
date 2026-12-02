@@ -98,6 +98,67 @@ describe('GET /api/player/state', () => {
     expect(playerStateSchema.parse((await state(s.token)).json()).doctors[0]!.name).toBe('Двійка');
   });
 
+  it('a floor screen ignores a same-numbered floor and its doctors in another organization', async () => {
+    const mine = await k.floor(1);
+    const foreign = await k.floor(1, k.ids.other);
+    await doctor(mine, 'Свій');
+    await doctor(foreign, 'Чужий', k.ids.other);
+    const s = await k.pairScreen('Поверх 1', mine);
+    const r = await state(s.token);
+    expect(playerStateSchema.parse(r.json()).doctors.map((d) => d.name)).toEqual(['Свій']);
+    expect(r.body).not.toContain('Чужий');
+  });
+
+  it('orders an all-floors screen by floor NUMBER (not creation order or text), then sortOrder', async () => {
+    const f10 = await k.floor(10);
+    const f2 = await k.floor(2);
+    const f1 = await k.floor(1);
+    await doctor(f10, 'D10', k.ids.org, 0);
+    await doctor(f2, 'D2b', k.ids.org, 1);
+    await doctor(f1, 'D1', k.ids.org, 0);
+    await doctor(f2, 'D2a', k.ids.org, 0);
+    const s = await k.pairScreen('Усі', null);
+    const body = playerStateSchema.parse((await state(s.token)).json());
+    expect(body.doctors.map((d) => d.name)).toEqual(['D1', 'D2a', 'D2b', 'D10']);
+  });
+
+  it('switches mode both ways at the next call: floor -> all floors -> another floor', async () => {
+    const f1 = await k.floor(1);
+    const f2 = await k.floor(2);
+    await doctor(f1, 'Одиниця');
+    await doctor(f2, 'Двійка');
+    const s = await k.pairScreen('Тест', f1);
+    const names = async () => {
+      const b = playerStateSchema.parse((await state(s.token)).json());
+      return { floor: b.floor?.number ?? null, names: b.doctors.map((d) => d.name) };
+    };
+    expect(await names()).toEqual({ floor: 1, names: ['Одиниця'] });
+    await k.call('PATCH', `/api/screens/${s.id}`, 'admin', { floorId: null });
+    expect(await names()).toEqual({ floor: null, names: ['Одиниця', 'Двійка'] });
+    await k.call('PATCH', `/api/screens/${s.id}`, 'admin', { floorId: f2 });
+    expect(await names()).toEqual({ floor: 2, names: ['Двійка'] });
+  });
+
+  it('a floor with a bound screen cannot be deleted, and the screen keeps working', async () => {
+    const f1 = await k.floor(1);
+    await doctor(f1, 'Одиниця');
+    const s = await k.pairScreen('Тест', f1);
+    const del = await k.call('DELETE', `/api/floors/${f1}`, 'admin');
+    expect(del.statusCode).toBe(409);
+    expect(errCode(del)).toBe('floor_in_use');
+    expect((await state(s.token)).statusCode).toBe(200);
+  });
+
+  it('a floor screen with no doctors gets an empty list, not all floors', async () => {
+    const f1 = await k.floor(1);
+    const f2 = await k.floor(2);
+    await doctor(f2, 'Двійка');
+    const s = await k.pairScreen('Порожній', f1);
+    const body = playerStateSchema.parse((await state(s.token)).json());
+    expect(body.floor).toEqual({ number: 1, name: '' });
+    expect(body.doctors).toEqual([]);
+  });
+
   it('is rate limited per token', async () => {
     const s = await k.pairScreen();
     let last = 200;

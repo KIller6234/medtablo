@@ -66,7 +66,7 @@ describe('a revoked token', () => {
     const limit = DEFAULT_LIMITS.heartbeatUnknownPerMin;
     for (let i = 0; i < limit - 1; i++) expect((await beat(randomToken())).statusCode).toBe(401);
   }
-  const throttledLog = () => k.logs.join('\n').includes('heartbeat with unknown tokens throttled');
+  const throttledLog = () => k.logs.join('\n').includes('requests with unknown tokens throttled');
 
   it('after DELETE and the first 401 it counts as unknown again (heartbeat)', async () => {
     const s = await k.pairScreen();
