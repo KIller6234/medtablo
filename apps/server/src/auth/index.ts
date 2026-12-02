@@ -37,10 +37,9 @@ const MINUTE = 60_000;
 
 export async function registerAuth(
   app: FastifyInstance,
-  deps: { config: Config; db: PrismaClient; options?: AuthOptions; clientIp?: ClientIpResolver },
+  deps: { config: Config; db: PrismaClient; options?: AuthOptions; clientIp: ClientIpResolver },
 ): Promise<void> {
-  const { config, db, options = {} } = deps;
-  const clientIp = deps.clientIp ?? ((req: FastifyRequest) => req.ip);
+  const { config, db, options = {}, clientIp } = deps;
   const service = createAuthService(db, options);
   app.decorate('authService', service);
   app.decorate('authConfig', config);

@@ -7,21 +7,7 @@ export const ipBucketKey = bucketKey;
 
 export type ClientIpResolver = (req: FastifyRequest) => string;
 
-/**
- * The one place that decides which IP a request is attributed to (rate-limit buckets,
- * "same network" hint, audit journal, request logs).
- *
- * - Baseline is `req.ip`. Fastify resolves it with `trustProxy` (`'loopback'` in production,
- *   so the same-host Nginx is the only trusted hop). When traffic reaches Nginx through
- *   Cloudflare, that resolved address is the Cloudflare edge address.
- * - With `enabled` (CLOUDFLARE_MODE=true) and only when that trusted hop falls inside the
- *   Cloudflare CIDR list, the `CF-Connecting-IP` header (set only by Cloudflare) is
- *   authoritative and is returned instead, so limits and the journal see the real client.
- * - A header from any non-Cloudflare peer is ignored: the hop is not in the list, so the
- *   resolver falls back to `req.ip` (forged-header protection). A missing or malformed
- *   header falls back the same way. Failure always closes toward the trusted hop, never
- *   toward an attacker-chosen value.
- */
+/** Options of `createClientIpResolver`. */
 export interface ResolverOptions {
   /** True behind Cloudflare; dev / FastPanel without Cloudflare keep it false. */
   enabled: boolean;
@@ -38,6 +24,21 @@ export function createCloudflareMatcher(cidrs?: string[]): CidrMatcher {
   return compileCidrMatcher(cidrs?.length ? cidrs : CLOUDFLARE_CIDRS);
 }
 
+/**
+ * The one place that decides which IP a request is attributed to (rate-limit buckets,
+ * "same network" hint, audit journal, request logs).
+ *
+ * - Baseline is `req.ip`. Fastify resolves it with `trustProxy` (`'loopback'` in production,
+ *   so the same-host Nginx is the only trusted hop). When traffic reaches Nginx through
+ *   Cloudflare, that resolved address is the Cloudflare edge address.
+ * - With `enabled` (CLOUDFLARE_MODE=true) and only when that trusted hop falls inside the
+ *   Cloudflare CIDR list, the `CF-Connecting-IP` header (set only by Cloudflare) is
+ *   authoritative and is returned instead, so limits and the journal see the real client.
+ * - A header from any non-Cloudflare peer is ignored: the hop is not in the list, so the
+ *   resolver falls back to `req.ip` (forged-header protection). A missing or malformed
+ *   header falls back the same way. Failure always closes toward the trusted hop, never
+ *   toward an attacker-chosen value.
+ */
 export function createClientIpResolver(opts: ResolverOptions): ClientIpResolver {
   const cidrs = opts.cidrs?.length ? opts.cidrs : CLOUDFLARE_CIDRS;
   const match = opts.match ?? compileCidrMatcher(cidrs);
