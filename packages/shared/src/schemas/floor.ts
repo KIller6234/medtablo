@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
+import { nfc, UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
 
 /** Field limits shared by the schema, the admin inputs and the error texts. */
 export const FLOOR_LIMITS = {
@@ -38,16 +38,18 @@ const number = z
   .min(FLOOR_LIMITS.floorMin, FLOOR_NUMBER_ERROR)
   .max(FLOOR_LIMITS.floorMax, FLOOR_NUMBER_ERROR);
 
-const name = z
-  .string()
-  .trim()
-  .max(FLOOR_LIMITS.name)
-  .refine((v) => !UNSAFE_TEXT_RE.test(v), { message: UNSAFE_TEXT_ERROR });
+const name = nfc(
+  z
+    .string()
+    .trim()
+    .max(FLOOR_LIMITS.name)
+    .refine((v) => !UNSAFE_TEXT_RE.test(v), { message: UNSAFE_TEXT_ERROR }),
+);
 
 /** Multi-line text: CRLF becomes LF, line feeds are allowed, every other control/format char is not. */
 const shelter = z
   .string()
-  .transform((v) => v.replace(/\r\n?/g, '\n').trim())
+  .transform((v) => v.normalize('NFC').replace(/\r\n?/g, '\n').trim())
   .pipe(
     z
       .string()

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
+import { nfc, UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
 
 /** Mon..Fri. */
 export const DAYS_COUNT = 5;
@@ -57,12 +57,14 @@ export const dayHoursSchema = z
 export const doctorHoursSchema = z.array(dayHoursSchema).length(DAYS_COUNT);
 
 const safeText = (max: number, min = 0) =>
-  z
-    .string()
-    .trim()
-    .min(min)
-    .max(max)
-    .refine((v) => !UNSAFE_TEXT_RE.test(v), { message: UNSAFE_TEXT_ERROR });
+  nfc(
+    z
+      .string()
+      .trim()
+      .min(min)
+      .max(max)
+      .refine((v) => !UNSAFE_TEXT_RE.test(v), { message: UNSAFE_TEXT_ERROR }),
+  );
 
 const id = z.string().min(1).max(64);
 const spec = safeText(DOCTOR_LIMITS.spec, 1);

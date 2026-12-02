@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
+import { nfc, UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
 
 /** Screens and pairing (task 2.5, ADR 0005): limits shared by the server, the admin and the player. */
 export const SCREEN_LIMITS = {
@@ -67,12 +67,14 @@ export type Heartbeat = z.infer<typeof heartbeatSchema>;
 
 export const heartbeatResponseSchema = z.object({ serverTime: z.string() });
 
-export const screenNameSchema = z
-  .string()
-  .trim()
-  .min(1, 'Вкажіть назву екрана')
-  .max(SCREEN_LIMITS.nameMax)
-  .refine((v) => !UNSAFE_TEXT_RE.test(v), { message: UNSAFE_TEXT_ERROR });
+export const screenNameSchema = nfc(
+  z
+    .string()
+    .trim()
+    .min(1, 'Вкажіть назву екрана')
+    .max(SCREEN_LIMITS.nameMax)
+    .refine((v) => !UNSAFE_TEXT_RE.test(v), { message: UNSAFE_TEXT_ERROR }),
+);
 const floorId = z.string().min(1).max(64).nullable();
 
 /** Screen as the admin API returns it (never the token, its hash or the organization). */
