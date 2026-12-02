@@ -1,0 +1,62 @@
+# systemd unit for the MedTablo server. Install:
+#   sudo cp deploy/medtablo.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now medtablo
+# Paths: code in /opt/medtablo/current (symlink to a release), variables in /etc/medtablo/medtablo.env.
+# The hardening options below are checked only with `systemd-analyze verify` (syntax). Check the real
+# effect on the VPS: `systemd-analyze security medtablo` and a start without errors in `journalctl -u medtablo`.
+[Unit]
+Description=MedTablo server (Fastify)
+After=network-online.target postgresql.service
+Wants=network-online.target
+# No start-rate limit: after a crash it keeps coming back instead of giving up.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=medtablo
+Group=medtablo
+WorkingDirectory=/opt/medtablo/current
+# systemd reads the file as root before dropping privileges, so it can be root:medtablo 640.
+EnvironmentFile=/etc/medtablo/medtablo.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node apps/server/dist/index.js
+Restart=on-failure
+RestartSec=3
+# The server closes connections on SIGTERM within 10 s (apps/server/src/index.ts).
+TimeoutStopSec=15
+KillSignal=SIGTERM
+SyslogIdentifier=medtablo
+
+# Resource limits (a runaway process must not take the whole VPS down).
+MemoryMax=768M
+TasksMax=256
+LimitNOFILE=8192
+
+# Isolation. The app writes nothing to disk (logs go to journald), so no ReadWritePaths are needed.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectProc=invisible
+ProcSubset=pid
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+UMask=0077
+# MemoryDenyWriteExecute is deliberately NOT enabled: the V8 JIT needs executable memory.
+
+[Install]
+WantedBy=multi-user.target

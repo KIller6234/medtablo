@@ -1,0 +1,14 @@
+# Daily backup at 03:15 server time. Persistent: if the server was off, it runs after boot.
+# Install (together with medtablo-backup.service):
+#   sudo cp deploy/medtablo-backup.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now medtablo-backup.timer
+[Unit]
+Description=Run MedTablo database backup daily
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target
