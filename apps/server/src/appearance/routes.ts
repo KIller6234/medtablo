@@ -1,4 +1,4 @@
-import { appearanceUpdateSchema, toLook } from '@medtablo/shared';
+import { appearanceUpdateSchema, organizationProfileUpdateSchema, toLook } from '@medtablo/shared';
 import type { FastifyInstance } from 'fastify';
 import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
@@ -22,27 +22,62 @@ export async function registerAppearanceRoutes(
   app.put('/api/appearance', { preHandler: requireRole('admin') }, async (req, reply) => {
     const body = validate(req).body(appearanceUpdateSchema);
     // Read and write in one transaction, so the journal compares against what was overwritten.
-    const was = await tenantDb(req, db).$transaction(async (tx) => {
+    const { old, changed } = await tenantDb(req, db).$transaction(async (tx) => {
       const before = await tx.organization.findFirst({ select: SELECT });
       if (!before) throw notFound();
-      const old = toLook(before);
+      const prev = toLook(before);
       // Saving the same values changes nothing: no write, no updatedAt bump, no journal row.
-      if (old.theme !== body.theme || old.largeText !== body.largeText) {
+      const diff = prev.theme !== body.theme || prev.largeText !== body.largeText;
+      if (diff) {
         const { count } = await tx.organization.updateMany({ where: {}, data: body });
         if (count === 0) throw notFound();
       }
-      return old;
+      return { old: prev, changed: diff };
     });
-    const changed = was.theme !== body.theme || was.largeText !== body.largeText;
     req.audit = changed
       ? {
           entity: 'appearance',
           details: {
-            theme: { from: was.theme, to: body.theme },
-            largeText: { from: was.largeText, to: body.largeText },
+            theme: { from: old.theme, to: body.theme },
+            largeText: { from: old.largeText, to: body.largeText },
           },
         }
       : { skip: true };
+    reply.header('cache-control', 'no-store');
+    return body;
+  });
+
+  const PROFILE = { name: true, subtitle: true } as const;
+
+  app.get('/api/organization', { preHandler: requireAuth }, async (req, reply) => {
+    const org = await tenantDb(req, db).organization.findFirst({ select: PROFILE });
+    if (!org) throw notFound();
+    reply.header('cache-control', 'no-store');
+    return org;
+  });
+
+  /** Name and subtitle of the board header (SPEC 6.1.1); the logo upload waits for the customer. */
+  app.put('/api/organization', { preHandler: requireRole('admin') }, async (req, reply) => {
+    const body = validate(req).body(organizationProfileUpdateSchema);
+    const { old, changed } = await tenantDb(req, db).$transaction(async (tx) => {
+      const prev = await tx.organization.findFirst({ select: PROFILE });
+      if (!prev) throw notFound();
+      const diff = prev.name !== body.name || prev.subtitle !== body.subtitle;
+      if (diff) {
+        const { count } = await tx.organization.updateMany({ where: {}, data: body });
+        if (count === 0) throw notFound();
+      }
+      return { old: prev, changed: diff };
+    });
+    if (changed) {
+      const details: Record<string, { from: string; to: string }> = {};
+      if (old.name !== body.name) details.name = { from: old.name, to: body.name };
+      if (old.subtitle !== body.subtitle)
+        details.subtitle = { from: old.subtitle, to: body.subtitle };
+      req.audit = { entity: 'organization', details };
+    } else {
+      req.audit = { skip: true };
+    }
     reply.header('cache-control', 'no-store');
     return body;
   });
