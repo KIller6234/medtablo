@@ -7,3 +7,5 @@ export * from './schemas/screen.js';
 export * from './schemas/player-state.js';
 export * from './schemas/doctor-import.js';
 export * from './excel/index.js';
+export * from './schemas/appearance.js';
+export * from './appearance/index.js';

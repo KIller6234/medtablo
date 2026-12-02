@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_THEME, themeSchema } from './appearance.js';
 import { DAYS_COUNT } from './doctor.js';
 
 /**
@@ -27,6 +28,8 @@ export const playerStateSchema = z.object({
   }),
   /** The floor this screen is bound to; null = all floors. */
   floor: z.object({ number: z.number().int(), name: z.string() }).nullable(),
+  /** Board look: only what the player needs to draw (no ids, no other settings). */
+  look: z.object({ theme: themeSchema.catch(DEFAULT_THEME), largeText: z.boolean() }),
   doctors: z.array(playerDoctorSchema),
 });
 export type PlayerState = z.infer<typeof playerStateSchema>;
