@@ -20,8 +20,8 @@ const ALL = [
 
 const expected: Record<Role, string[]> = {
   admin: ALL,
-  editor: ['Розклад', 'Поверхи', 'Екрани', 'Тривоги'],
-  viewer: ['Екрани', 'Тривоги'],
+  editor: ['Розклад', 'Поверхи', 'Екрани', 'Тривоги', 'Вигляд'],
+  viewer: ['Екрани', 'Тривоги', 'Вигляд'],
 };
 
 const first: Record<Role, string> = { admin: 'Розклад', editor: 'Розклад', viewer: 'Екрани' };

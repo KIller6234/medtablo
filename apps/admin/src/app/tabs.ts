@@ -69,7 +69,7 @@ export const TABS: readonly TabDef[] = [
   {
     id: 'appearance',
     labelKey: 'tabs.appearance',
-    roles: ADMIN,
+    roles: ALL,
     component: lazyTab(() => import('../features/appearance/AppearanceTab.js')),
   },
   {

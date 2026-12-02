@@ -1,0 +1,193 @@
+.form {
+  max-width: 980px;
+}
+
+.fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+}
+
+.themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: var(--space-3);
+}
+
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-3);
+  border: 2px solid var(--mute);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.card:hover {
+  border-color: var(--ink);
+}
+
+.cardOn {
+  border-color: var(--acc);
+  background: var(--acc2);
+}
+
+/* The radio stays a real, visible control; the whole card is its label. */
+.radio {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--acc);
+}
+
+.card:has(.radio:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.radio:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.cardTitle {
+  font-size: var(--fs-h2);
+  font-weight: 700;
+}
+
+.cardHint {
+  grid-column: 1 / -1;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
+.large {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.check input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--acc);
+}
+
+.previewBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.previewTitle {
+  margin: 0;
+  font-size: var(--fs-h2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Miniature board. Its colours come from inline CSS variables of the chosen theme. */
+.mini {
+  width: 100%;
+  max-width: 560px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.miniUpper .miniBody,
+.miniUpper .miniHead span:nth-child(2) {
+  text-transform: uppercase;
+}
+
+.miniSmall {
+  grid-column: 1 / -1;
+  max-width: none;
+  font-size: 11px;
+}
+
+.miniHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 10px;
+  background: var(--head);
+  color: var(--head-text);
+  font-weight: 800;
+}
+
+.miniDot {
+  width: 1.2em;
+  height: 1.2em;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.miniClock {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.miniBody {
+  display: flex;
+  flex-direction: column;
+}
+
+.miniRow {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr auto;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--row-a);
+}
+
+.miniRowB {
+  background: var(--row-b);
+}
+
+.miniSpec {
+  font-weight: 700;
+}
+
+.miniToday {
+  padding: 0 6px;
+  background: var(--today);
+  font-weight: 700;
+}
+
+.current {
+  margin: 0;
+  font-size: var(--fs-h2);
+  font-weight: 700;
+}
