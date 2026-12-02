@@ -51,3 +51,67 @@ Claude додає сюди 1–3 рядки після кожного завда
 - 2026-12-02 3.5 E2E MVP (not marked [x], not committed): `e2e/support/stack.ts` starts, in Playwright `globalSetup` (`e2e/global-setup.ts`), an embedded Postgres (temp dir, free port), `prisma migrate deploy`, the seed without doctors (`e2e/support/seed-empty.ts`), the API server and the admin/player Vite dev servers on free loopback ports with a clean env (no `.env`); teardown stops the processes and deletes the DB. Vite proxies read `MEDTABLO_API_ORIGIN` (default unchanged). `e2e/mvp.spec.ts`: login -> import of an .xlsx built with write-excel-file (`e2e/support/schedule-xlsx.ts`, 6 doctors on floors 1-3) -> two players in separate contexts show codes -> admin pairs them to floors 1 and 2 -> each board shows only its own doctors (row count + absence of the others). axe (`@axe-core/playwright`, wcag2a/aa/21aa) on the admin schedule and the player board: 0 violations.
 - 3.5 verified: `npm run test:e2e` 4 runs in a row green (~23 s each), no leftover processes; `npm run check` green (978 tests). Environment note: Chromium here lacked libnspr4/libnss3/libasound2; libs were unpacked from debs into a scratchpad and passed via LD_LIBRARY_PATH (nothing in the repo).
 - 3.5 notes: e2e is now self-contained (`E2E_BASE_URL` removed; the placeholder smoke test is replaced by the MVP scenario). It runs against Vite dev servers, so the production build, Service Worker and IndexedDB are not covered. Chromium needs system libs (`npx playwright install --with-deps` in CI).
+
+## Milestone день 3 «MVP» — приймання product-owner (2026-12-02)
+
+Перевірено: `npm run test:e2e` (1 passed: вхід, імпорт .xlsx, два екрани, кожен показує лише свій поверх), скріншоти `docs/screenshots/player-*`, код `apps/player`, звірка з SPEC і прототипом. Вердикт: **APPROVE із застереженням (1 MUST, нижче)**. Відкладене на пізніші дні не враховується як недолік.
+
+| Вимога ТЗ | Стан | Коментар |
+|---|---|---|
+| 6.1.1 Шапка: логотип, назва, поверх, дата й час | Частково | Усе є, час за Києвом. Логотип і назву закладу з адмінки змінити не можна (лише сід), див. MUST-1. Мова дати лише українська (дні 4–5) |
+| 6.1.2 Таблиця поверху | Є | Лікар, ПІБ, каб., Пн–Пт, примітка під ПІБ, «Прийому немає» на весь рядок. Бічна карта тривог: день 7 |
+| 6.1.3 Підсвічування дня, автогортання | Є | Колонка дня: колір + стрілка + рамка; вихідні без підсвітки; 7 рядків, 10 с, «Сторінка N з M». Не налаштовується (відхилення від прототипу, нижче) |
+| 6.1.4 3 теми, великі літери, Full HD/4K | Є | Блакитна, зелена, контрастна; однакова картинка на 1080p і 4K. Великі літери = регістр, як у прототипі |
+| 6.2.1 Колонки таблиці | Є | Поверх лише для екрана «усі поверхи» (як у прототипі) |
+| 6.2.2 Редагування: додати, видалити, порядок, пошук, фільтр | Є | День 2, вкладка «Розклад» |
+| 6.2.3 Імпорт Excel, копіювання | Є | Реальний шаблон: 13 лікарів без правок, експорт, TSV, перегляд і підтвердження перед записом |
+| 6.2.4 Поверхи й укриття | Є | Видалення поверху з лікарями/екранами заблоковано (безпечніше за прототип) |
+| 6.2.5 Зони поверхів, «усі поверхи» | Є | Фільтр на сервері на кожен запит; e2e це підтверджує |
+| 6.6.1 Код із 6 цифр, вибір поверху, онлайн / немає зв'язку | Є | Великий код, прив'язка зберігається після перезавантаження, відключення в адмінці дає новий код |
+| 6.6.3 Ролі | Є | Тему змінює лише admin (рішення за 6.7.3, питання у QUESTIONS) |
+| 6.3, 6.4, 6.5, 6.6.2, 6.7 | Відкладено | Мови 4.x, тривоги 6.x–7.x, WS 5.1 (поки оновлення до 30 с), офлайн 5.2, черга. Для MVP це допустимо |
+| Розгортання (SPEC 1.5) | Не перевірено | 3.4 лишається `[?]`: скрипти не запускались на VPS |
+
+Відхилення від прототипу: (1) рядків на сторінку й період гортання зафіксовані (в прототипі налаштовуються; ТЗ 6.1 цього не вимагає, питання в QUESTIONS); (2) у режимі «Великі літери» години переносяться на два рядки («08:00–/14:00»), читається гірше, ніж у прототипі, де години в один рядок; (3) мало місця для довгих ПІБ в звичайному режимі переноситься на 2 рядки: прийнятно.
+
+MUST (для закриття Milestone):
+1. Назва закладу, підзаголовок і логотип редагуються в адмінці (вкладка «Вигляд», admin) і одразу видні на табло. Без цього заклад не може отримати «своє» табло (SPEC 6.1.1, розділ 10). Додати завдання в PLAN до дня 4, якщо не робити зараз.
+
+Покращення з погляду користувача (в межах ТЗ, за пріоритетом):
+1. Редагування назви/логотипу закладу (MUST-1).
+2. Години у «Великих літерах» в один рядок (або менший кегль годин), щоб дивитись здалеку було зручніше.
+3. Показати в адмінці вкладку «Екрани» з попереднім переглядом табло конкретного поверху (як `#board-N` у прототипі), щоб реєстратор бачив результат до підходу до екрана.
+4. Налаштування рядків на сторінку й періоду гортання (якщо замовник підтвердить, QUESTIONS).
+5. Перевірити на реальному 43" екрані читабельність з 5 м і перевірити 3.4 на VPS (єдина невиконана умова показу MVP за SPEC 9, пункт 1.5).
+- 2026-12-02 Milestone 3 (MVP) acceptance, test-engineer:
+  - Milestone 3: розклад імпортується з Excel без ручних правок — OK — `e2e/schedule-import.spec.ts` (real admin UI, real `reference/schedule-template.xlsx`): preview "додано 13, помилок 0", import, doctors visible; broken files (empty, garbage, truncated zip, .txt) give clear Ukrainian errors with no import button and nothing imported. Note: the template has no "Поверх" column, so all 13 land on floor 1 (warning shown); all hours are `00:00 - 00:00` = "немає прийому". The prototype has no data file (only the seed in server.js).
+  - Milestone 3: екран поверху показує лише свій поверх — OK — `e2e/mvp.spec.ts` (two contexts, floors 1 and 2: row count, cabinets and names of other floors absent) on Vite dev servers.
+  - Milestone 3: табло за адресою через HTTPS — NOT VERIFIABLE (3.4 is [?]): no VPS, domain or nginx here; the Node server does not serve the SPA (nginx does, `deploy/nginx-site.conf`). Only `npm run build` + `check:bundles` verified.
+  - Milestone 3: `npm run check` (978 tests) and `npm run test:e2e` (3 tests) — OK; `npm run build` and `npm run check:bundles` — OK.
+- 2026-12-02 3.6 done: `GET/PUT /api/organization` (admin writes, all roles read; zod `.strict()`, trim, name 1-120, subtitle 0-120, no control chars; tenant-scoped; one transaction computes `changed` once, no write/audit when unchanged; audit `organization` with old/new of changed fields only), form on tab «Вигляд» (read-only text for editor/viewer). The same `changed`-once pattern applied to `PUT /api/appearance`. The player state already carries `organization.name/subtitle`: no player change needed (a server test checks it). Verified: server `organization.test.ts`, shared schema tests, admin `OrganizationForm.test.tsx` all green. Logo upload not done (QUESTIONS.md). E2E line NOT added: Playwright chromium cannot start in this sandbox (missing libnspr4), so it could not be run.
+- 2026-12-02 Admin a11y: `<h1>` focused only right after a login (`freshLogin` in AuthProvider; a reload keeps the skip link first); login page `document.title` = «Вхід — МедТабло»; row action buttons `min-width/min-height: 44px` below 760px (shared `.icon` class: schedule, floors, screens). Unit tests in Shell.test.tsx; the CSS was NOT measured in a browser (none available here).
+- 2026-12-02 deploy.sh: a failed `switch_to` (restart command error) goes through the same rollback branch as a failed healthcheck; a failed FIRST deploy removes `current` and stops the service (`STOP_CMD`; sudoers now allows `systemctl stop medtablo`, README/SECURITY updated) or says loudly to stop it by hand. Re-run in a scratch dir with fake npm/curl/restart/stop: healthy first deploy, bad-release rollback, restart-failure rollback, first deploy with bad health / failed restart / failed stop: all as expected. `bash -n` ok; shellcheck is not installed here.
+- 2026-12-02 NITs: `registerAuth` requires `clientIp`; doc comment moved to `createClientIpResolver`; `restore.sh --target-db` rejects uppercase names; e2e stack shows migrate stderr (with `cause`). Skipped: the player session loop try/catch (not mine). `npm run check` is red ONLY because of apps/player work in progress (lint: rule `react-hooks/exhaustive-deps` not defined in `useFitPages.ts`; 4 failing board tests in `apps/player/src/App.test.tsx`); all other files pass.
+- Milestone 3 final SHOULD fixes: `useFitPages` forgets `last` on every "no measurement" path (new test: measured -> empty -> same list again, jsdom with mocked layout); the hidden measuring table is a memoized `MeasureTable` (no reconcile on page flip); `LONG_ORG_NAME_CHARS` in config; `td` is `position: relative`; free-text hours wrap (`overflow-wrap: anywhere` on `.c-day`), e2e `board-worst-data` now has Friday free text and asserts no clipped day cell (fails without the CSS, passes with it, 1920 only). Checked: `npm run check` green (1020 tests), `check:bundles` ok, e2e `mvp organization` 2/2, `board-worst-data -g 1920` 1/1. 1366 and 1024 of that spec were not re-run; no new screenshot taken.
+- OrganizationForm: focus moves to the name input on a validation error, the error clears (with aria-invalid and aria-describedby) on edit, shared `Panel` wrapper; Shell login-focus effect moved above its own comment; skip link `min-height: 44px`. Shared text schemas: `\p{Co}`/`\p{Cn}` added to the unsafe regexp and every text field is NFC-normalised before validation (`nfc()` in `text.ts`, tests in `text.test.ts`). `deploy.sh` header and `deploy/README.md` warn that RESTART_CMD/STOP_CMD must never come from an untrusted source. Not done: one `sr-only` per empty row (left as is, to keep it simple); the new focus and error-clearing behaviour has unit tests only, no browser check.
+
+## Milestone день 3 «MVP»: зведення знахідок (2026-12-02)
+
+| Перевіряльник | Раунд 1 | Що виправлено | Раунд 2 |
+|---|---|---|---|
+| test-engineer | OK; пункт «HTTPS за адресою» перевірити неможливо (3.4 `[?]`) | додано e2e імпорту реального шаблону, worst-data табло, 3.6 | PASS (check, build, e2e 7/7 двічі, бандл плеєра 74,7 КБ gzip, мутація пагінації ловиться) |
+| code-reviewer | APPROVE, 2 SHOULD (deploy.sh) | `switch_to` через rollback, `STOP_CMD` для першого деплою; NIT | APPROVE; 3 SHOULD (`useFitPages`, мемо копії) виправлено в пакеті 3 |
+| security-auditor | OK, 0 CRITICAL/HIGH; 3 MEDIUM відкриті | NFC і `\p{Co}\p{Cn}`, застереження для `RESTART_CMD` | OK, 3 LOW |
+| architect | OK; ADR 0006-0010 написано | ARCHITECTURE.md узгоджено з кодом | — |
+| product-owner | APPROVE, 1 MUST: назва закладу не редагується | завдання 3.6 (назва й підзаголовок; логотип чекає замовника) | перевірено e2e `organization.spec.ts` |
+| ui-designer | 2 MUST: рядки й футер за екраном, години розриваються | пагінація від виміряної висоти, години двома рядками | APPROVE |
+| accessibility-auditor | 1 MUST: код підключення без імені | `role=img`, фокус після входу, title, 44 px | APPROVE; 3 SHOULD виправлено в пакеті 3 |
+
+**Відкрито (не блокує код):**
+- MEDIUM, security: глобальний ліміт на `/api/*` і чистка `AuditLog` (до публічного деплою).
+- Закриття origin для Cloudflare й усе з `deploy/` не перевірено на реальному VPS/домені (3.4, 3.4a).
+- Пункт приймання MVP «табло відкривається за адресою через HTTPS» не перевірено: чекає VPS.
+- «Великі літери» = лише верхній регістр (як прототип). Скіл `ui-design` каже ×1.25, потрібне рішення (QUESTIONS).
+- Логотип закладу: чекає відповіді замовника.
+- Скіл `architecture` досі згадує шар `repo/`, якого в коді немає.
+- Підсумок: `npm run check` зелений (58 файлів), `check:bundles` OK; worst-data e2e на 1366 і 1024 після останніх правок не перезапускали.

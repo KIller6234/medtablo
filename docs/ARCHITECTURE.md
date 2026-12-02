@@ -10,7 +10,9 @@
 | `apps/player`     | Light React SPA for screens, Service Worker + IndexedDB                                                                     | shared     |
 | `apps/android`    | Kotlin WebView wrapper around the player                                                                                    | -          |
 
-Rules: no imports between apps; no business logic in routes; only `repo/` touches Prisma; no cycles (`npx madge --circular`).
+Rules: no imports between apps; no business logic in routes; no cycles (`npx madge --circular --exclude generated`).
+
+Actual layout (amended at Milestone day 3): the server is organised by feature folders (`auth/`, `doctors/`, `floors/`, `screens/`, `audit/`, `appearance/`), each with `routes.ts` (HTTP + Zod) and, when logic grows, a `*-service.ts` without Fastify. There is no separate `repo/` layer: the single data-access rule is that every tenant table is reached through `tenantDb(req, db)` / `forOrganization(db, orgId)` (`tenant.ts`); pre-tenant lookups only in `auth/unscoped.ts`; `db.ts`/seed/tests may use the plain client. Routes with non-trivial logic (floors, appearance, doctors CRUD) still contain it inline; move it into a service when a second caller appears (WS publish, 4.x).
 
 ## Data flow
 
@@ -36,7 +38,7 @@ Every table has `organizationId`; all queries go through a Prisma extension that
 ## Environments
 
 - Dev/tests: embedded PostgreSQL 16 (ADR 0002). Prod (customer meeting 2026-12-01): Cloudflare -> FastPanel reverse proxy on a Contabo VPS (Ubuntu 22.04) -> systemd (or PM2) Node service -> PostgreSQL 16, daily `pg_dump`, 14-day rotation. Client IP comes from `CF-Connecting-IP`, trusted only from Cloudflare ranges (task 3.4a). The player is one bundle for two display modes: a regular desktop browser and an Android TV WebView app.
-- See ADR 0001 (tooling), 0002 (database), 0003 (admin app: hash router, fetch client with shared Zod schemas, Vite proxy, folder layout). 0004 (Excel import/export: client-side parse with `read-excel-file`/`write-excel-file`, server gets JSON only, preview + one-transaction commit, merge by default; deviates from SheetJS in CLAUDE.md). 0005 (screens: pairing by 6-digit code kept in process memory, token-first device token with SHA-256 only in DB, Bearer-only `/api/player/*`, server-computed online status with throttled `lastSeenAt` writes; no migration).
+- See ADR 0001 (tooling), 0002 (database), 0003 (admin app: hash router, fetch client with shared Zod schemas, Vite proxy, folder layout). 0004 (Excel import/export: client-side parse with `read-excel-file`/`write-excel-file`, server gets JSON only, preview + one-transaction commit, merge by default; deviates from SheetJS in CLAUDE.md). 0006 (player session, floor filtering on the server, bundle budget), 0007 (appearance columns on Organization), 0008 (Cloudflare IP trust, FastPanel deploy), 0009 (E2E harness), 0010 (extension points for days 4-6: PlayerState growth, alerts, WebSocket, locales). 0005 (screens: pairing by 6-digit code kept in process memory, token-first device token with SHA-256 only in DB, Bearer-only `/api/player/*`, server-computed online status with throttled `lastSeenAt` writes; no migration).
 
 ## Cross-tenant references
 
