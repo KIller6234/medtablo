@@ -23,6 +23,8 @@ async function openUnpairedPlayer(browser: Browser) {
   const label = await page.locator('.pair-code').getAttribute('aria-label');
   const code = (label ?? '').replace(/\s/g, '');
   expect(code).toMatch(/^\d{6}$/);
+  // The pairing screen is read from a distance and by assistive tech: the code needs a name.
+  await expectNoAxeViolations(page);
   return { context, page, code };
 }
 
@@ -89,7 +91,7 @@ test('MVP: login, Excel import, two screens each show only their floor', async (
       await expect(p.page.getByRole('heading', { level: 1 })).toHaveText('Дитяча поліклініка');
       // Cabinets do not depend on the board language; names are kept as a second signal.
       // Positive checks come first, so the absence checks below cannot pass on an empty board.
-      await expect(p.page.locator('tbody tr')).toHaveCount(own.length);
+      await expect(p.page.locator('table.sched:not(.measure) tbody tr')).toHaveCount(own.length);
       for (const d of own) {
         await expect(cabinets.filter({ hasText: new RegExp(`^${d.cabinet}$`) })).toHaveCount(1);
         await expect(p.page.getByText(d.name, { exact: true })).toBeVisible();

@@ -15,6 +15,7 @@ export const ADMIN_PASSWORD = 'e2e-Password-12345';
 export interface Stack {
   adminUrl: string;
   playerUrl: string;
+  databaseUrl: string;
   stop: () => Promise<void>;
 }
 
@@ -110,11 +111,19 @@ export async function startStack(): Promise<Stack> {
       LOG_LEVEL: 'warn',
     };
 
-    execFileSync(
-      process.execPath,
-      [path.join(root, 'node_modules/prisma/build/index.js'), 'migrate', 'deploy'],
-      { cwd: root, stdio: 'ignore', env: baseEnv },
-    );
+    try {
+      execFileSync(
+        process.execPath,
+        [path.join(root, 'node_modules/prisma/build/index.js'), 'migrate', 'deploy'],
+        { cwd: root, stdio: ['ignore', 'ignore', 'pipe'], env: baseEnv },
+      );
+    } catch (err) {
+      // Show why the migration failed (the stdio is piped, so the error carries stderr).
+      const stderr = (err as { stderr?: Buffer }).stderr?.toString().trim();
+      throw new Error(`prisma migrate deploy failed in the e2e stack:\n${stderr ?? String(err)}`, {
+        cause: err,
+      });
+    }
     execFileSync(process.execPath, ['--import', 'tsx', 'e2e/support/seed-empty.ts'], {
       cwd: root,
       stdio: 'inherit',
@@ -167,7 +176,7 @@ export async function startStack(): Promise<Stack> {
       waitFor(adminUrl, admin, 'admin dev server'),
       waitFor(playerUrl, player, 'player dev server'),
     ]);
-    return { adminUrl, playerUrl, stop };
+    return { adminUrl, playerUrl, databaseUrl, stop };
   } catch (err) {
     await stop();
     throw err;
