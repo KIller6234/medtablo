@@ -1,0 +1,254 @@
+/* Blue theme tokens of the prototype; 3.3 adds the other themes and the large-letters mode. */
+:root {
+  color-scheme: light;
+  --head: #0b4f8a;
+  --bg: #f4f7fb;
+  --row-a: #fff;
+  --row-b: #e8f0fa;
+  --text: #10243a;
+  --th: #d5e3f3;
+  --today: #fff1c2;
+  --today-head: #ffd666;
+  --today-head-text: #10243a;
+  --mute: #4a5b6d;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #000;
+  overflow: hidden;
+  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  cursor: none;
+}
+
+/* A 16:9 stage that fits any window; every size inside is in cqw, so Full HD, 4K and a small
+   preview look the same. */
+#root {
+  display: grid;
+  place-items: center;
+}
+
+.stage {
+  width: min(100vw, calc(100vh * 16 / 9));
+  aspect-ratio: 16 / 9;
+  container-type: inline-size;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 1.4cqw;
+  line-height: 1.25;
+}
+
+.board {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bh {
+  display: flex;
+  align-items: center;
+  gap: 1.6cqw;
+  padding: 1.1cqw 2cqw;
+  background: var(--head);
+  color: #fff;
+}
+
+.logo {
+  width: 4.3cqw;
+  height: 4.3cqw;
+  flex: none;
+  object-fit: contain;
+}
+
+.bh-title {
+  flex: 1;
+}
+
+.org {
+  margin: 0;
+  font-size: 2.6cqw;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.sub {
+  font-size: 1.4cqw;
+}
+
+.clock {
+  text-align: right;
+}
+
+.clock-time {
+  display: block;
+  font-size: 3cqw;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-date::first-letter {
+  text-transform: uppercase;
+}
+
+.clock-date {
+  font-size: 1.3cqw;
+}
+
+.bbody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 1.1cqw;
+}
+
+.sched {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.sched th,
+.sched td {
+  padding: 0.3cqw 0.7cqw;
+  text-align: left;
+  font-weight: 400;
+  vertical-align: middle;
+}
+
+.sched thead th {
+  background: var(--th);
+  font-size: 1.15cqw;
+  font-weight: 700;
+  text-transform: uppercase;
+  height: 3.2cqw;
+}
+
+.sched tbody tr {
+  height: 5.6cqw;
+  background: var(--row-a);
+}
+
+.sched tbody tr:nth-child(even) {
+  background: var(--row-b);
+}
+
+.sched tbody th {
+  font-weight: 700;
+}
+
+.c-spec {
+  width: 17%;
+}
+.c-name {
+  width: 27%;
+}
+.c-cab,
+.c-floor {
+  width: 6%;
+  text-align: center !important;
+  font-weight: 700;
+}
+.c-day {
+  text-align: center !important;
+  font-size: 1.1cqw;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sched td.c-day.today {
+  background: var(--today);
+  font-weight: 700;
+}
+
+.sched thead th.today {
+  background: var(--today-head);
+  color: var(--today-head-text);
+}
+
+.note {
+  font-size: 1.1cqw;
+  color: var(--mute);
+}
+
+.off {
+  text-align: center !important;
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.pager {
+  margin-top: auto;
+  text-align: right;
+  font-size: 1.1cqw;
+  color: var(--mute);
+}
+
+.empty,
+.boot {
+  margin: auto;
+  font-size: 2cqw;
+  color: var(--mute);
+}
+
+/* Pairing screen */
+.pair {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5cqw;
+  background: var(--head);
+  color: #fff;
+  text-align: center;
+}
+
+.pair h1 {
+  margin: 0;
+  font-size: 3cqw;
+}
+
+.pair-code,
+.pair-wait {
+  margin: 0;
+  font-size: 13cqw;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pair-wait {
+  font-size: 4cqw;
+  letter-spacing: 0;
+}
+
+.pair-step {
+  margin: 0;
+  max-width: 70cqw;
+  font-size: 2.2cqw;
+}
+
+.pair-state {
+  margin: 0;
+  min-height: 2cqw;
+  font-size: 1.6cqw;
+}

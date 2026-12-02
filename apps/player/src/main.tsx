@@ -1,10 +1,11 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { formatMinutes } from '@medtablo/shared';
+import { z } from 'zod';
+import { App } from './App.js';
+import './styles.css';
 
-function App() {
-  return <h1>MedTablo player {formatMinutes(0)}</h1>;
-}
+// Avoid zod's `new Function` probe, which a strict CSP reports as a violation.
+z.config({ jitless: true });
 
 const root = document.getElementById('root');
 if (root)

@@ -1,0 +1,17 @@
+import { SCREEN_LIMITS } from '@medtablo/shared';
+
+/** Player build version, sent with heartbeats and pairing requests (no free text). */
+export const PLAYER_VERSION = '0.1.0';
+export const CLIENT_KIND = 'browser' as const;
+
+export const TOKEN_KEY = 'medtablo.screenToken';
+export const HEARTBEAT_MS = SCREEN_LIMITS.heartbeatIntervalMs;
+/** Schedule refresh until the WebSocket of 5.1 replaces it. */
+export const STATE_REFRESH_MS = 30_000;
+/** Pairing retries after an error: 5 s doubling up to 60 s (ADR 0005 section 1). */
+export const BACKOFF_START_MS = 5_000;
+export const BACKOFF_MAX_MS = 60_000;
+
+/** Rows of the schedule per page and the page time; the "Вигляд" settings (3.3) will override. */
+export const ROWS_PER_PAGE = 7;
+export const PAGE_SECONDS = 10;
