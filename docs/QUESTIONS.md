@@ -129,3 +129,7 @@ docs/PLAN.md (3.4 під FastPanel, нове 3.4a Cloudflare, 4.1/4.3 locales, 6
 6. Перший адмін: наразі лише через `db:seed` (створює демо-заклад і демо-розклад). Чи потрібен окремий скрипт створення порожнього закладу й адміна (поза планом, лише за рішенням тімліда)?
 7. Перший прогін робимо разом: фіксуємо розбіжності, потім знімаємо `[?]` із 3.4. Без Cloudflare публічно не відкривати (SECURITY.md, 3.4a).
 8. Node.js 20 LTS вийшов із підтримки в квітні 2026. Чи переходимо на Node 22 LTS (зміна `engines`, CI, NodeSource `setup_22.x`, перевірка argon2/Prisma)? Стек у CLAUDE.md не змінено; рішення за тімлідом і замовником.
+
+### 3.4a: що лишилось перевірити на реальному домені (2026-12-02)
+
+Код і тести готові. Разом із першим прогоном 3.4 перевірити за `deploy/cloudflare.md` (розділи 4 і 6): `curl -sI` (CSP, HSTS, `Cache-Control` для `/api/*`, `index.html`, `sw.js`, `cf-cache-status`), SSL Full (strict), вимкнені Rocket Loader / Web Analytics / email obfuscation, закриття origin (ufw + Authenticated Origin Pulls + 444), чи Bot Fight / Browser Integrity Check не блокує WebView ТВ, `/ws` через Cloudflare (heartbeat ≤ 30 с — завдання 5.1), актуальність списку діапазонів Cloudflare.
