@@ -44,7 +44,7 @@ The tenant extension scopes queries but does not validate foreign keys in payloa
 
 ## Server runtime and database notes (task 1.3 hardening)
 
-- `NODE_ENV=production` must be set explicitly (systemd unit / `.env`). Without it the server runs in dev mode: random per-process `SESSION_SECRET` (with a WARN), dev DB fallback, no HSTS. In production `DATABASE_URL` and `SESSION_SECRET` (>= 32 chars) are mandatory, `HOST` defaults to `127.0.0.1` (Nginx proxies), `trustProxy` is `loopback` only.
+- `NODE_ENV=production` must be set explicitly (systemd unit / `.env`). Without it the server runs in dev mode: random per-process `SESSION_SECRET` (with a WARN), dev DB fallback, no HSTS. In production `DATABASE_URL` and `SESSION_SECRET` (>= 32 chars) are mandatory, `HOST` defaults to `127.0.0.1` (the FastPanel nginx reverse proxy on the same host), `trustProxy` is `loopback` only.
 - One `resolveDatabaseUrl()` (`apps/server/src/database-url.ts`) is shared by `db.ts` and `prisma.config.ts`.
 - `docker-compose.yml` has no default DB password: set `POSTGRES_PASSWORD` in the environment/`.env` and use the same user/password in `DATABASE_URL` (`postgresql://medtablo:<password>@127.0.0.1:54329/medtablo`). Local dev without Docker uses `npm run db:start` (embedded Postgres, dev-only password, loopback). Still TODO for deploy (9.3): a separate low-privilege app DB role instead of the container superuser.
 - Tenant extension: update/updateMany/upsert.update reject `organizationId`/`organization` in data; `Organization` through a scoped client only sees its own row and cannot be created/deleted/upserted (do that with the plain client in seed/admin tooling).
