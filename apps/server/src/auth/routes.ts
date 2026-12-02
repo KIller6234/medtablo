@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import type { ClientIpResolver } from '../client-ip.js';
 import type { Config } from '../config.js';
 import { AppError, validate } from '../http-errors.js';
 import { requireAuth } from './guards.js';
@@ -25,7 +26,8 @@ const publicUser = (u: { id: string; login: string; name: string; role: string }
 export const authRoutes: FastifyPluginAsync<{
   config: Config;
   loginLimit: { max: number; timeWindowMs: number };
-}> = async (app, { config, loginLimit }) => {
+  clientIp: ClientIpResolver;
+}> = async (app, { config, loginLimit, clientIp }) => {
   const service = app.authService;
 
   app.post(
@@ -33,7 +35,8 @@ export const authRoutes: FastifyPluginAsync<{
     { config: { rateLimit: { max: loginLimit.max, timeWindow: loginLimit.timeWindowMs } } },
     async (req, reply) => {
       const { login, password } = validate(req).body(loginBody);
-      const { token, user } = await service.login(login, password, req.ip);
+      // The attributed IP goes into the audit journal of the auth events.
+      const { token, user } = await service.login(login, password, clientIp(req));
       setSessionCookie(reply, config, token, service.maxAgeSec);
       reply.header('cache-control', 'no-store');
       return { user: publicUser(user) };
@@ -42,7 +45,7 @@ export const authRoutes: FastifyPluginAsync<{
 
   app.post('/logout', async (req, reply) => {
     const token = req.cookies[SESSION_COOKIE];
-    if (token) await service.logout(token, req.ip);
+    if (token) await service.logout(token, clientIp(req));
     clearSessionCookie(reply, config);
     return reply.status(204).send();
   });

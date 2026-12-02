@@ -1,6 +1,7 @@
 // Screens: pairing by code, device token, heartbeat (task 2.5, ADR 0005).
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { SCREEN_LIMITS } from '@medtablo/shared';
+import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
 import { forOrganization } from '../tenant.js';
 import { createAttempts } from './attempts.js';
@@ -17,9 +18,15 @@ export type { ScreensOptions } from './limits.js';
 
 export async function registerScreens(
   app: FastifyInstance,
-  deps: { db: PrismaClient; clock: () => number; log: FastifyBaseLogger; options?: ScreensOptions },
+  deps: {
+    db: PrismaClient;
+    clock: () => number;
+    log: FastifyBaseLogger;
+    clientIp: ClientIpResolver;
+    options?: ScreensOptions;
+  },
 ): Promise<void> {
-  const { db, clock, log } = deps;
+  const { db, clock, log, clientIp } = deps;
   const limits = { ...DEFAULT_LIMITS, ...deps.options?.limits };
   app.decorateRequest('screen', null);
 
@@ -52,7 +59,7 @@ export async function registerScreens(
     scope.addHook('onSend', async (_req, reply) => {
       reply.header('cache-control', 'no-store');
     });
-    registerScreenAdminRoutes(scope, { db, service, liveness, clock });
+    registerScreenAdminRoutes(scope, { db, service, liveness, clock, clientIp });
     registerPlayerRoutes(scope, {
       db,
       service,
@@ -61,6 +68,7 @@ export async function registerScreens(
       requireScreen: createRequireScreen(db, known),
       limits,
       clock,
+      clientIp,
     });
   });
 

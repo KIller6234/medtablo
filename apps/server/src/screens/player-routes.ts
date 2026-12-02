@@ -6,7 +6,7 @@ import {
 } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { PrismaClient } from '../db.js';
-import { clientIp } from '../client-ip.js';
+import type { ClientIpResolver } from '../client-ip.js';
 import { AppError, validate } from '../http-errors.js';
 import {
   bearerToken,
@@ -32,6 +32,7 @@ export interface PlayerRouteDeps {
   requireScreen: ReturnType<typeof createRequireScreen>;
   limits: ScreenLimits;
   clock: () => number;
+  clientIp: ClientIpResolver;
 }
 
 const throttled = (retryAfterSec: number) =>
@@ -56,7 +57,7 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     {
       bodyLimit: BODY_LIMIT,
       onRequest: async (req: FastifyRequest) => {
-        const ip = clientIp(req);
+        const ip = d.clientIp(req);
         const v = perIp.hit(ip);
         const g = v.ok ? global.hit('all') : v;
         if (!g.ok) {
@@ -67,7 +68,7 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     },
     async (req, reply) => {
       const hints = validate(req).body(pairRequestSchema);
-      const r = d.service.requestPair(hints, clientIp(req));
+      const r = d.service.requestPair(hints, d.clientIp(req));
       const body: PairRequestResponse = {
         code: r.code,
         token: r.token,
@@ -79,7 +80,7 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
   );
 
   app.get('/api/player/pair/status', async (req) => {
-    const ip = clientIp(req);
+    const ip = d.clientIp(req);
     const token = bearerToken(req);
     const hash = token ? hashScreenToken(token) : null;
     // A token this process knows (pending or paired) never counts as garbage and is never blocked
@@ -114,7 +115,7 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     ...(body ? { bodyLimit: BODY_LIMIT } : {}),
     onRequest: async (req: FastifyRequest) => {
       const token = bearerToken(req);
-      const ip = clientIp(req);
+      const ip = d.clientIp(req);
       if (token && !d.known.has(hashScreenToken(token))) {
         const u = unknownVerdict(ip);
         if (!u.ok) {
@@ -132,7 +133,7 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
         await d.requireScreen(req);
       } catch (e) {
         if (token && !wasKnown) {
-          beatUnknownByIp.record(clientIp(req));
+          beatUnknownByIp.record(d.clientIp(req));
           beatUnknownGlobal.record('all');
         }
         throw e;

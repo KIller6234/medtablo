@@ -1,6 +1,7 @@
 // Audit journal (task 1.5): who changed what. See docs/ARCHITECTURE.md "Audit journal".
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { AuthEvent } from '../auth/service.js';
+import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
 import { forOrganization } from '../tenant.js';
 import { sanitizeDetails } from './redact.js';
@@ -144,7 +145,11 @@ const VERB: Record<string, string> = {
 };
 
 /** Change hook (the read route is `registerAuditRoutes`). `/api/auth/*` is skipped: sign-in/out are recorded through onEvent. */
-export function registerAudit(app: FastifyInstance, deps: { writer: AuditWriter }) {
+export function registerAudit(
+  app: FastifyInstance,
+  deps: { writer: AuditWriter; clientIp: ClientIpResolver },
+) {
+  const { writer, clientIp } = deps;
   app.decorateRequest('audit', null);
 
   app.addHook('onResponse', async (req, reply) => {
@@ -157,11 +162,12 @@ export function registerAudit(app: FastifyInstance, deps: { writer: AuditWriter 
     const params = (req.params ?? {}) as Record<string, unknown>;
     const idParam = typeof params.id === 'string' ? params.id : undefined;
     const user = req.auth.user;
-    await deps.writer.write({
+    await writer.write({
       organizationId: user.organizationId,
       userId: user.id,
       actor: user.login,
-      ip: req.ip,
+      // The attributed client IP: the real client behind Cloudflare, the trusted hop otherwise.
+      ip: clientIp(req),
       action: info?.action ?? verb,
       entity: info?.entity ?? entityFromRoute(route),
       entityId: info?.entityId ?? idParam,

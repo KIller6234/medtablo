@@ -7,7 +7,7 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
-import { clientIp } from '../client-ip.js';
+import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import type { Liveness } from './liveness.js';
@@ -22,6 +22,7 @@ export interface AdminRouteDeps {
   service: PairService;
   liveness: Liveness;
   clock: () => number;
+  clientIp: ClientIpResolver;
 }
 
 /**
@@ -69,7 +70,7 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
   app.post('/api/screens/pair/preview', write, async (req) => {
     const { code } = validate(req).body(screenPairPreviewSchema);
     req.audit = { skip: true }; // a read: the code is not consumed
-    return logRejected(req, () => d.service.preview(actor(req), code, clientIp(req)));
+    return logRejected(req, () => d.service.preview(actor(req), code, d.clientIp(req)));
   });
 
   app.post('/api/screens/pair', write, async (req, reply) => {

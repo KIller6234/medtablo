@@ -2,6 +2,7 @@ import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Config } from '../config.js';
+import { ipBucketKey, type ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
 import { forOrganization } from '../tenant.js';
@@ -36,9 +37,10 @@ const MINUTE = 60_000;
 
 export async function registerAuth(
   app: FastifyInstance,
-  deps: { config: Config; db: PrismaClient; options?: AuthOptions },
+  deps: { config: Config; db: PrismaClient; options?: AuthOptions; clientIp?: ClientIpResolver },
 ): Promise<void> {
   const { config, db, options = {} } = deps;
+  const clientIp = deps.clientIp ?? ((req: FastifyRequest) => req.ip);
   const service = createAuthService(db, options);
   app.decorate('authService', service);
   app.decorate('authConfig', config);
@@ -65,11 +67,12 @@ export async function registerAuth(
       await scope.register(rateLimit, {
         max: all.max,
         timeWindow: all.timeWindowMs,
-        keyGenerator: (req) => req.ip, // trustProxy-aware (loopback only in production)
+        // Attributed client IP: the real client behind Cloudflare, the trusted hop otherwise.
+        keyGenerator: (req) => ipBucketKey(clientIp(req)),
         errorResponseBuilder: () =>
           new AppError(429, 'too_many_requests', 'Забагато запитів, спробуйте пізніше'),
       });
-      await scope.register(authRoutes, { config, loginLimit: login });
+      await scope.register(authRoutes, { config, loginLimit: login, clientIp });
     },
     { prefix: '/api/auth' },
   );

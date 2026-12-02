@@ -19,6 +19,13 @@ const origin = z
     'must be a bare http(s) origin (scheme://host[:port], no path, no wildcard)',
   );
 
+const boolEnv = z
+  .string()
+  .default('')
+  .transform((v) => v.trim().toLowerCase())
+  .pipe(z.enum(['', 'true', 'false'], { message: 'must be "true" or "false"' }))
+  .transform((v) => v === 'true');
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -42,6 +49,21 @@ const schema = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(origin)),
+  // Cloudflare in front of the origin (task 3.4a): trust `CF-Connecting-IP` only when the
+  // connection comes from a Cloudflare range. `false` everywhere except behind Cloudflare.
+  CLOUDFLARE_MODE: boolEnv.optional(),
+  // Optional comma-separated CIDR override of the embedded Cloudflare list (see
+  // cloudflare-ranges.ts). Empty/unset = use the embedded, versioned default.
+  CLOUDFLARE_CIDRS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().min(1))),
 });
 
 export interface Config {
@@ -57,6 +79,10 @@ export interface Config {
   corsOrigins: string[];
   /** Public origin of the app, if configured. */
   publicUrl: string | undefined;
+  /** True when the origin is behind Cloudflare and `CF-Connecting-IP` must be trusted. */
+  cloudflareMode: boolean;
+  /** CIDR override of the Cloudflare list; empty = the embedded default list. */
+  cloudflareCidrs: string[];
 }
 
 /** Validates the environment. Throws a readable error (never prints secret values). */
@@ -96,5 +122,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionSecretIsEphemeral: !e.SESSION_SECRET,
     corsOrigins: e.CORS_ORIGINS,
     publicUrl: e.PUBLIC_URL,
+    cloudflareMode: e.CLOUDFLARE_MODE ?? false,
+    cloudflareCidrs: e.CLOUDFLARE_CIDRS,
   };
 }

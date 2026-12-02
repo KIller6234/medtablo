@@ -293,3 +293,92 @@ describe('loadConfig', () => {
     expect(c.corsOrigins).toEqual([]);
   });
 });
+
+describe('Cloudflare client IP (3.4a)', () => {
+  async function loggedIp(cloudflareMode: boolean, peer: string, headers: Record<string, string>) {
+    const lines: string[] = [];
+    const a = await make({
+      config: baseConfig({ logLevel: 'info', cloudflareMode }),
+      logStream: { write: (m) => lines.push(m) },
+    });
+    await a.inject({ url: '/api/health', remoteAddress: peer, headers });
+    const rec = lines.map((l) => JSON.parse(l)).find((r) => r.req?.url === '/api/health');
+    return rec.req.remoteAddress as string;
+  }
+
+  it('uses CF-Connecting-IP when the peer is a Cloudflare edge', async () => {
+    expect(await loggedIp(true, '173.245.48.7', { 'cf-connecting-ip': '203.0.113.9' })).toBe(
+      '203.0.113.9',
+    );
+  });
+
+  it('ignores a forged CF-Connecting-IP from a non-Cloudflare peer', async () => {
+    expect(await loggedIp(true, '198.51.100.7', { 'cf-connecting-ip': '203.0.113.9' })).toBe(
+      '198.51.100.7',
+    );
+  });
+
+  it('ignores the header when Cloudflare mode is off', async () => {
+    expect(await loggedIp(false, '173.245.48.7', { 'cf-connecting-ip': '203.0.113.9' })).toBe(
+      '173.245.48.7',
+    );
+  });
+});
+
+describe('Cloudflare config', () => {
+  it('defaults to off and parses the flag and a CIDR override', () => {
+    expect(loadConfig({ NODE_ENV: 'test' }).cloudflareMode).toBe(false);
+    const c = loadConfig({
+      NODE_ENV: 'test',
+      CLOUDFLARE_MODE: 'true',
+      CLOUDFLARE_CIDRS: '1.2.3.0/24, 2001:db8::/32',
+    });
+    expect(c.cloudflareMode).toBe(true);
+    expect(c.cloudflareCidrs).toEqual(['1.2.3.0/24', '2001:db8::/32']);
+  });
+});
+
+describe('Cloudflare config strictness', () => {
+  it('fails on a typo in CLOUDFLARE_MODE and accepts only true/false', () => {
+    expect(() => loadConfig({ NODE_ENV: 'test', CLOUDFLARE_MODE: 'ture' })).toThrow();
+    expect(() => loadConfig({ NODE_ENV: 'test', CLOUDFLARE_MODE: '1' })).toThrow();
+    expect(loadConfig({ NODE_ENV: 'test', CLOUDFLARE_MODE: 'false' }).cloudflareMode).toBe(false);
+    expect(loadConfig({ NODE_ENV: 'test', CLOUDFLARE_MODE: '' }).cloudflareMode).toBe(false);
+  });
+
+  it('warns once when a Cloudflare peer arrives with the mode off in production', async () => {
+    const lines: string[] = [];
+    const a = await make({
+      config: baseConfig({ logLevel: 'warn', cloudflareMode: false, isProduction: true }),
+      logStream: { write: (m) => lines.push(m) },
+    });
+    for (let i = 0; i < 3; i++) {
+      await a.inject({ url: '/api/health', remoteAddress: '173.245.48.7' });
+    }
+    expect(lines.filter((l) => l.includes('from a Cloudflare address')).length).toBe(1);
+  });
+
+  it('warns at startup about a production run without Cloudflare mode and about a CIDR override', async () => {
+    const lines: string[] = [];
+    await make({
+      config: baseConfig({
+        logLevel: 'warn',
+        isProduction: true,
+        cloudflareMode: true,
+        cloudflareCidrs: ['173.245.48.0/20'],
+      }),
+      logStream: { write: (m) => lines.push(m) },
+    });
+    expect(lines.some((l) => l.includes('CLOUDFLARE_CIDRS'))).toBe(true);
+  });
+});
+
+describe('Cache-Control on /api/*', () => {
+  it('sends no-store on every /api/* answer, including errors and 404', async () => {
+    const a = await make();
+    for (const url of ['/api/health', '/api/nope', '/api/auth/me']) {
+      const res = await a.inject(url);
+      expect(res.headers['cache-control'], url).toBe('no-store');
+    }
+  });
+});
