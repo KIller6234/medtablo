@@ -18,7 +18,7 @@ WorkingDirectory=/opt/medtablo/current
 # systemd reads the file as root before dropping privileges, so it can be root:medtablo 640.
 EnvironmentFile=/etc/medtablo/medtablo.env
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/node apps/server/dist/index.js
+ExecStart=/usr/bin/node --enable-source-maps apps/server/dist/index.js
 Restart=on-failure
 RestartSec=3
 # The server closes connections on SIGTERM within 10 s (apps/server/src/index.ts).

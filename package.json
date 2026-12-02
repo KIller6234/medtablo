@@ -30,7 +30,7 @@
     "db:generate": "node scripts/prisma.mjs generate",
     "db:seed": "node --env-file-if-exists=.env --import tsx apps/server/src/seed-cli.ts",
     "postinstall": "node scripts/prisma.mjs generate",
-    "check:bundles": "node scripts/check-player-bundle.mjs"
+    "check:bundles": "node scripts/check-player-bundle.mjs && node scripts/check-server-bundle.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

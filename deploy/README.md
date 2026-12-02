@@ -139,7 +139,7 @@ sudo -u medtablo /opt/medtablo/src/deploy/deploy.sh --ref origin/main
 ```
 
 Скрипт: збирає реліз у `/opt/medtablo/releases/<час>-<коміт>` (`npm ci --ignore-scripts`, потім явне `npm rebuild` лише для
-argon2, esbuild, prisma), робить бекап БД (крім першого розгортання), застосовує міграції (`prisma migrate deploy`), перемикає `current`,
+argon2, esbuild, prisma), збирає сервер в один файл `apps/server/dist/index.js` (`apps/server/build.mjs`: код `@medtablo/shared` вбудовано, у `node_modules` лишаються лише залежності сервера) поруч лежить `index.js.map` (для читабельних стеків; сервіс запускається з `--enable-source-maps`; карта лишається в `apps/server/dist/`, у `www/` копіюються лише збірки табло й адмінки, nginx її не віддає) і запускає його смоук-тест (`scripts/check-server-bundle.mjs`), залежності для розробки (`devDependencies`) у релізі навмисно лишаються: `prisma migrate deploy` потребує Prisma CLI; робить бекап БД (крім першого розгортання), застосовує міграції (`prisma migrate deploy`), перемикає `current`,
 перезапускає сервіс і перевіряє `/api/health`. Якщо перевірка не пройшла, повертає попередній реліз, а зламаний видаляє.
 Повторний запуск на тому самому коміті нічого не робить, лише якщо цей коміт активний і сервіс здоровий (`--force`: зробити знову).
 

@@ -10,7 +10,7 @@ module.exports = {
       name: 'medtablo',
       cwd: '/opt/medtablo/current',
       script: 'apps/server/dist/index.js',
-      node_args: '--env-file=/etc/medtablo/medtablo.env',
+      node_args: '--enable-source-maps --env-file=/etc/medtablo/medtablo.env',
       env: { NODE_ENV: 'production' },
       autorestart: true,
       restart_delay: 3000,
