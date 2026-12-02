@@ -12,11 +12,14 @@ const FFLATE_SYNC = fileURLToPath(
   new URL('./src/features/schedule/excel/fflate-sync.ts', import.meta.url),
 );
 
+// API_ORIGIN: where the dev proxy sends /api and /ws (the E2E harness points it at a temporary server).
+const API_ORIGIN = process.env.MEDTABLO_API_ORIGIN ?? 'http://localhost:3000';
+
 export default defineConfig({
   base,
   plugins: [react()],
   resolve: { alias: [{ find: /^fflate$/, replacement: FFLATE_SYNC }] },
   server: {
-    proxy: { '/api': 'http://localhost:3000', '/ws': { target: 'ws://localhost:3000', ws: true } },
+    proxy: { '/api': API_ORIGIN, '/ws': { target: API_ORIGIN.replace(/^http/, 'ws'), ws: true } },
   },
 });
