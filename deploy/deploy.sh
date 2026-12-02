@@ -15,10 +15,14 @@
 #   -> DB backup -> prisma migrate deploy -> switch current -> restart -> health check
 #   -> automatic rollback to the previous release if the check fails.
 # `previous` is written ONLY after a successful health check, so a failed deploy never
-# makes --rollback a no-op. A failed release directory is deleted.
+# makes --rollback a no-op. A failed release directory is deleted. A failed switch (restart command
+# error) is handled like a failed health check. A failed FIRST deploy stops the service (STOP_CMD).
 # Idempotency: a deploy is skipped only when the commit is already active AND healthy.
 # NOTE: rollback restores CODE only. Migrations are not reverted; write them compatible with the
 # previous release (add, do not drop). To get the data back use restore.sh from the predeploy backup.
+# SECURITY: RESTART_CMD and STOP_CMD are run unquoted (word-split) as the deploy user. They must
+# NEVER come from an untrusted source (user input, a repository file, a web form, a CI variable
+# an outsider can edit): set them only in the operator's own shell or in a root-owned file.
 # Secrets: DATABASE_URL is read from ENV_FILE and never printed; `set -x` is never used.
 set -euo pipefail
 
@@ -33,6 +37,8 @@ CURRENT="$BASE/current"
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
 # Restart command. Needs a sudoers rule for exactly this command (see deploy/README.md).
 RESTART_CMD="${RESTART_CMD:-sudo -n /usr/bin/systemctl restart medtablo}"
+# Stop command: used only when the FIRST deploy fails (nothing to roll back to). Same sudoers note.
+STOP_CMD="${STOP_CMD:-sudo -n /usr/bin/systemctl stop medtablo}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3000/api/health}"
 # URL prefix the admin is served under (Vite base). The board is served at the root.
 ADMIN_BASE="${ADMIN_BASE:-/admin/}"
@@ -45,6 +51,12 @@ switch_to() {
   mv -T "$CURRENT.new" "$CURRENT"
   # shellcheck disable=SC2086  # RESTART_CMD is split into words on purpose
   $RESTART_CMD
+}
+
+# stop_service: stops the service after a failed first deploy; never fails the caller.
+stop_service() {
+  # shellcheck disable=SC2086  # STOP_CMD is split into words on purpose
+  $STOP_CMD
 }
 
 healthy() { "$HERE/healthcheck.sh" --retries "${HEALTH_RETRIES:-15}" --delay "${HEALTH_DELAY:-2}" "$HEALTH_URL" >/dev/null 2>&1; }
@@ -184,22 +196,33 @@ main() {
   # 6. Release ready: move it out of .building and switch.
   mv "$building" "$new"
   trap - EXIT
-  switch_to "$id"
-
-  # 7. Health check. On failure: restore the previous release and drop the broken one.
-  #    `previous` is untouched until success, so --rollback still points at a good release.
-  if healthy; then
+  # 7. Switch + health check. A failed switch (the restart command itself fails after `current`
+  #    already points at the new release) takes the same road as a failed health check:
+  #    restore the previous release and drop the broken one. `previous` is untouched until
+  #    success, so --rollback still points at a good release.
+  local switched=0
+  if switch_to "$id"; then switched=1; else log "перемикання на $id не вдалося (перезапуск сервісу завершився помилкою)"; fi
+  if [ "$switched" = 1 ] && healthy; then
     if [ "$cur_ok" = 1 ]; then echo "$cur" > "$BASE/previous"; fi
     log "розгорнуто: $id, сервіс здоровий"
   else
-    log "healthcheck НЕ пройшов"
+    if [ "$switched" = 1 ]; then log "healthcheck НЕ пройшов"; fi
     if [ -n "$cur" ] && [ -d "$REL_DIR/$cur" ]; then
       log "автовідкат на $cur"
-      switch_to "$cur"
-      if healthy; then log "відкат успішний, сервіс здоровий"; else log "УВАГА: і після відкату healthcheck не пройшов"; fi
+      if switch_to "$cur" && healthy; then
+        log "відкат успішний, сервіс здоровий"
+      else
+        log "УВАГА: і після відкату сервіс не здоровий: дивіться journalctl -u medtablo"
+      fi
     else
-      log "попереднього релізу немає, відкочуватись нікуди"
+      # First deploy: there is no release to go back to. Never leave the service running against
+      # a missing `current` (it would look alive while serving a deleted release).
       rm -f "$CURRENT"
+      if stop_service; then
+        log "ПЕРШЕ розгортання не вдалося: сервіс ЗУПИНЕНО, current прибрано (відкочуватись нікуди)"
+      else
+        log "УВАГА: ПЕРШЕ розгортання не вдалося, а зупинити сервіс не вдалося: виконайте вручну sudo systemctl stop medtablo"
+      fi
     fi
     rm -rf "${new:?}"
     die "розгортання $id не вдалося (міграції БД залишилися застосованими); журнал: journalctl -u medtablo"

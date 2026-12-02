@@ -26,6 +26,9 @@ while [ $# -gt 0 ]; do
     --target-db)
       [ -z "$mode" ] || die "режими --target-db, --production, --verify-only взаємовиключні"
       [ -n "${2:-}" ] || die "після --target-db потрібна назва бази"
+      # Names are compared with the production DB in lower case: an uppercase name is refused, not
+      # silently lowercased (it could be a different, quoted database than the one the user meant).
+      [[ "$2" != *[[:upper:]]* ]] || die "назва бази '$2' містить великі літери: вкажіть її малими літерами"
       mode="test"; target="$2"; shift 2 ;;
     --production)
       [ -z "$mode" ] || die "режими --target-db, --production, --verify-only взаємовиключні"

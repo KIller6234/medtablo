@@ -114,10 +114,10 @@ sudo -u medtablo git clone git@<хост>:<організація>/<репози
 він не змінює: після оновлення порівняйте `diff /opt/medtablo/src/deploy/medtablo.service /etc/systemd/system/medtablo.service`
 і за потреби скопіюйте заново та виконайте `sudo systemctl daemon-reload`.
 
-Дозвіл на перезапуск без пароля (лише одна команда; файл спершу перевіряється):
+Дозвіл на перезапуск і зупинку без пароля (лише ці дві команди; файл спершу перевіряється; зупинка потрібна, щоб невдале ПЕРШЕ розгортання не лишало сервіс працювати без `current`):
 
 ```bash
-echo 'medtablo ALL=(root) NOPASSWD: /usr/bin/systemctl restart medtablo' | sudo tee /root/medtablo.sudoers.tmp >/dev/null
+echo 'medtablo ALL=(root) NOPASSWD: /usr/bin/systemctl restart medtablo, /usr/bin/systemctl stop medtablo' | sudo tee /root/medtablo.sudoers.tmp >/dev/null
 sudo visudo -cf /root/medtablo.sudoers.tmp && sudo install -m 440 -o root -g root /root/medtablo.sudoers.tmp /etc/sudoers.d/medtablo
 sudo rm -f /root/medtablo.sudoers.tmp
 ```
@@ -246,12 +246,15 @@ sudo -u medtablo /opt/medtablo/current/deploy/deploy.sh --rollback    # наза
 
 Відкат НЕ скасовує міграції БД. Якщо оновлення зіпсувало дані, відновіть із `medtablo-predeploy-*.dump` (розділ 9).
 Невдале розгортання саме повертає попередній реліз і не псує `--rollback`; повторний `--rollback` повертає назад.
+Так само обробляється збій самої команди перезапуску. Якщо невдало вперше (попереднього релізу немає), скрипт прибирає `current` і ЗУПИНЯЄ сервіс (`STOP_CMD`), а в журналі пише про це; якщо зупинити не вдалося, він просить зупинити вручну: `sudo systemctl stop medtablo`.
 Старі релізи (5 останніх) лежать у `/opt/medtablo/releases`.
 
 ## 11. PM2 замість systemd (лише якщо потрібно)
 
 `sudo npm i -g pm2`, потім від `medtablo`: `pm2 start /opt/medtablo/current/deploy/ecosystem.config.cjs && pm2 save`, `pm2 startup`
-(виконайте команду, яку він надрукує). Тоді в `deploy.sh` задайте `RESTART_CMD="pm2 restart medtablo"`, а `medtablo.service` не вмикайте.
+(виконайте команду, яку він надрукує). Тоді в `deploy.sh` задайте `RESTART_CMD="pm2 restart medtablo"` і `STOP_CMD="pm2 stop medtablo"`, а `medtablo.service` не вмикайте.
+
+> Безпека: `RESTART_CMD` і `STOP_CMD` виконуються як є (розбиваються на слова) від імені користувача розгортання. Вони ніколи не повинні надходити з недовіреного джерела (введення користувача, файл із репозиторію, змінна CI, яку можуть змінити сторонні): задавайте їх лише в оболонці оператора або у файлі, який належить root.
 
 ## Що поки не перевірено на сервері
 
