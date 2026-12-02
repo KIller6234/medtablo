@@ -23,7 +23,10 @@ model Organization {
   name         String
   subtitle     String    @default("")
   logoUrl      String?
+  /// Board colour theme: blue | green | contrast (validated by Zod, unknown value = blue).
   theme        String    @default("blue")
+  /// Large-letters mode of the board: upper case on doctor rows and the organization name.
+  largeText    Boolean   @default(false)
   /// Region index 0..26 (alerts.in.ua oblast list), validated by Zod.
   region       Int       @default(0)
   hromadaUid   String?
