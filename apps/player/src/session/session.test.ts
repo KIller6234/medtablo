@@ -16,6 +16,7 @@ const STATE: PlayerState = {
   floor: { number: 1, name: '' },
   look: { theme: 'blue', largeText: false },
   doctors: [],
+  languages: [],
 };
 const pairing = (token = TOKEN, code = '123456') =>
   ok({ code, token, expiresAt: '2026-01-05T10:15:00.000Z', pollSec: 5 });

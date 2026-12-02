@@ -148,12 +148,6 @@ const SHELTER_23 = [
   'Main building basement, stairs next to the lift (demo)',
 ];
 
-// Minimal UI strings; the full dictionary arrives with task 4.1.
-const STRINGS = {
-  uk: { schedule: 'Розклад прийому лікарів', doctor: 'Лікар', cabinet: 'Кабінет', floor: 'Пов.' },
-  en: { schedule: 'Doctors’ schedule', doctor: 'Doctor', cabinet: 'Room', floor: 'Fl.' },
-};
-
 export interface SeedOptions {
   /** Plain admin password; required only when the admin user does not exist yet. */
   adminPassword?: string | undefined;
@@ -202,7 +196,16 @@ export async function seedDatabase(db: PrismaClient, opts: SeedOptions = {}): Pr
     await db.language.upsert({
       where: { organizationId_code: { organizationId, code } },
       update: {},
-      create: { organizationId, code, name, builtin: true, enabled: true, strings: STRINGS[code] },
+      create: {
+        organizationId,
+        code,
+        name,
+        builtin: true,
+        enabled: true,
+        // A built-in row only holds overrides; the catalogue in packages/shared/locales covers the rest,
+        // so a later edit of locales/*.json reaches already seeded databases.
+        strings: {},
+      },
     });
   }
 

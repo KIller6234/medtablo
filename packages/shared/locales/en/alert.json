@@ -1,0 +1,16 @@
+{
+  "alarmTitle": "ATTENTION! AIR RAID ALERT",
+  "red": "RED DANGER LEVEL",
+  "yellow": "YELLOW DANGER LEVEL",
+  "go": "PLEASE PROCEED TO THE NEAREST SHELTER",
+  "shelter": "Nearest shelter:",
+  "clear": "ALL CLEAR",
+  "clearSub": "You may return to the queue",
+  "mapTitle": "Air raid alerts",
+  "lRed": "Alert",
+  "lYellow": "Threat",
+  "lPart": "Partial",
+  "lNone": "No alert",
+  "noData": "No alert data",
+  "region": "Your region"
+}

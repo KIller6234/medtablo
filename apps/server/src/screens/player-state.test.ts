@@ -1,4 +1,4 @@
-import { playerStateSchema } from '@medtablo/shared';
+import { BUILTIN_STRINGS, playerStateSchema } from '@medtablo/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { errCode, makeKit, type Kit } from './test-kit.js';
 
@@ -8,13 +8,17 @@ beforeAll(async () => {
 }, 600_000);
 beforeEach(async () => {
   await k.db.doctor.deleteMany({ where: { organizationId: { in: [k.ids.org, k.ids.other] } } });
+  await wipeLanguages();
   await k.reset();
 });
 afterAll(async () => {
+  await wipeLanguages();
   await k.db.doctor.deleteMany({ where: { organizationId: { in: [k.ids.org, k.ids.other] } } });
   await k.close();
 });
 
+const wipeLanguages = () =>
+  k.db.language.deleteMany({ where: { organizationId: { in: [k.ids.org, k.ids.other] } } });
 const state = (token?: string) => k.player('GET', '/api/player/state', token ? { token } : {});
 const hours = ['08:00–14:00', '', '', '', ''];
 async function doctor(floorId: string, name: string, organizationId = k.ids.org, sortOrder = 0) {
@@ -170,5 +174,99 @@ describe('GET /api/player/state', () => {
     const s = await k.pairScreen();
     expect((await k.call('DELETE', `/api/screens/${s.id}`, 'admin')).statusCode).toBeLessThan(300);
     expect((await state(s.token)).statusCode).toBe(401);
+  });
+});
+
+describe('GET /api/player/state: languages', () => {
+  const lang = (code: string, extra: Record<string, unknown> = {}, org = k.ids.org) =>
+    k.db.language.create({ data: { organizationId: org, code, name: code, ...extra } });
+
+  it('always starts with a synthetic uk, even with no language rows at all', async () => {
+    const s = await k.pairScreen('Т', null);
+    expect(playerStateSchema.parse((await state(s.token)).json()).languages).toEqual([
+      { code: 'uk', name: 'Українська', strings: {} },
+    ]);
+  });
+
+  it('puts uk first and adds the synthetic one when only other languages exist', async () => {
+    await lang('en', { name: 'English' });
+    const s = await k.pairScreen('Т', null);
+    const body = playerStateSchema.parse((await state(s.token)).json());
+    expect(body.languages.map((l) => l.code)).toEqual(['uk', 'en']);
+  });
+
+  it('with 35 languages the stored uk row (and its overrides) is never cut off', async () => {
+    await lang('uk', { name: 'Українська', builtin: true, strings: { none: 'Не приймає' } });
+    for (let i = 0; i < 35; i++)
+      await lang(String.fromCharCode(97 + (i % 26), 98 + Math.floor(i / 26)));
+    const s = await k.pairScreen('Т', null);
+    const body = playerStateSchema.parse((await state(s.token)).json());
+    expect(body.languages).toHaveLength(30);
+    expect(body.languages[0]).toMatchObject({ code: 'uk', strings: { none: 'Не приймає' } });
+  });
+
+  it('drops invalid rows (long name, legacy code) instead of failing the whole state', async () => {
+    await lang('en', { name: 'English' });
+    await lang('de', { name: 'D'.repeat(81) });
+    await lang('pl', { name: 'Polski', strings: { doctor: 'x'.repeat(501) } });
+    await k.db
+      .$executeRawUnsafe(
+        `INSERT INTO "Language"("id","organizationId","code","name","updatedAt") VALUES ('legacy-bad', '${k.ids.org}', 'Deutsch!', 'Bad', now())`,
+      )
+      .catch(() => undefined); // refused by the DB CHECK on a migrated database: fine either way
+    const s = await k.pairScreen('Т', null);
+    const r = await state(s.token);
+    expect(r.statusCode).toBe(200);
+    expect(playerStateSchema.parse(r.json()).languages.map((l) => l.code)).toEqual(['uk', 'en']);
+  });
+
+  it('a legacy row that survived the NOT VALID code check (bad pattern, 36 chars, upper case) is dropped, state stays 200', async () => {
+    await lang('en', { name: 'English' });
+    // Simulate a database migrated with NOT VALID: the legacy rows exist, new ones are refused.
+    await k.db.$executeRawUnsafe('ALTER TABLE "Language" DROP CONSTRAINT "Language_code_check"');
+    try {
+      for (const [id, code] of [
+        ['lg1', '!!'],
+        ['lg2', 'a'.repeat(36)],
+        ['lg3', 'CS'],
+        ['lg4', 'Deutsch!'],
+      ]) {
+        await k.db.$executeRawUnsafe(
+          `INSERT INTO "Language"("id","organizationId","code","name","updatedAt") VALUES ('${id}', '${k.ids.org}', '${code}', 'Legacy', now())`,
+        );
+      }
+      const s = await k.pairScreen('Т', null);
+      const r = await state(s.token);
+      expect(r.statusCode).toBe(200);
+      expect(playerStateSchema.parse(r.json()).languages.map((l) => l.code)).toEqual(['uk', 'en']);
+    } finally {
+      await wipeLanguages();
+      await k.db.$executeRawUnsafe(
+        `ALTER TABLE "Language" ADD CONSTRAINT "Language_code_check" CHECK ("code" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$' AND length("code") <= 35) NOT VALID`,
+      );
+    }
+  });
+
+  it('sends enabled languages, Ukrainian first, known string keys only', async () => {
+    await lang('en', { name: 'English', strings: { doctor: 'Physician', schedule: 'junk' } });
+    await lang('de', { name: 'Deutsch', strings: { doctor: 'Arzt', name: '' } });
+    await lang('fr', { name: 'Français', enabled: false, strings: { doctor: 'Médecin' } });
+    await lang('uk', { name: 'Українська', builtin: true, strings: BUILTIN_STRINGS.uk });
+    await lang('pl', { name: 'Polski' }, k.ids.other);
+    const s = await k.pairScreen('Т', null);
+    const body = playerStateSchema.parse((await state(s.token)).json());
+    expect(body.languages.map((l) => l.code)).toEqual(['uk', 'en', 'de']);
+    expect(body.languages[1]!.strings).toEqual({ doctor: 'Physician' });
+    expect(body.languages[2]!.strings).toEqual({ doctor: 'Arzt' });
+    expect(body.languages[0]!.strings).toEqual(BUILTIN_STRINGS.uk);
+    expect(JSON.stringify(body)).not.toContain('junk');
+  });
+
+  it('keeps the state small: all built-in strings of 5 languages stay far below 50 KB', async () => {
+    for (const code of ['uk', 'en', 'de', 'pl', 'cs']) {
+      await lang(code, { strings: BUILTIN_STRINGS.uk });
+    }
+    const s = await k.pairScreen('Т', null);
+    expect((await state(s.token)).body.length).toBeLessThan(10_000);
   });
 });

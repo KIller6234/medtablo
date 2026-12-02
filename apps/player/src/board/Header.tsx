@@ -1,7 +1,7 @@
 import type { PlayerState } from '@medtablo/shared';
 import { useState } from 'react';
 import { LONG_ORG_NAME_CHARS } from '../config.js';
-import { uk } from '../i18n.js';
+import { useI18n } from '../i18n.js';
 import { Clock } from './Clock.js';
 
 function Cross() {
@@ -14,13 +14,19 @@ function Cross() {
 }
 
 export function Header({ state, now }: { state: PlayerState; now: () => Date }) {
+  const { t } = useI18n();
   const [broken, setBroken] = useState(false);
   const { organization: org, floor } = state;
-  const where = floor ? uk.floor(floor.number) : uk.allFloors;
+  const where = floor ? t('floorTitle', { n: floor.number }) : t('allFloors');
   return (
     <header className="bh">
       {org.logoUrl && !broken ? (
-        <img className="logo" src={org.logoUrl} alt={uk.logoAlt} onError={() => setBroken(true)} />
+        <img
+          className="logo"
+          src={org.logoUrl}
+          alt={t('logoAlt')}
+          onError={() => setBroken(true)}
+        />
       ) : (
         <Cross />
       )}

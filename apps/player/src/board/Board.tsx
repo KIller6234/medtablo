@@ -1,7 +1,7 @@
 import type { PlayerState } from '@medtablo/shared';
 import { memo, useCallback, useRef, type Ref } from 'react';
 import { PAGE_SECONDS, ROWS_PER_PAGE } from '../config.js';
-import { uk } from '../i18n.js';
+import { useI18n } from '../i18n.js';
 import { Header } from './Header.js';
 import { ScheduleTable } from './ScheduleTable.js';
 import { pageSlice } from './paginate.js';
@@ -26,6 +26,7 @@ const MeasureTable = memo(function MeasureTable({
 });
 
 export function Board({ state, now = () => new Date() }: { state: PlayerState; now?: () => Date }) {
+  const { t } = useI18n();
   const area = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLTableElement>(null);
   const showFloor = state.floor === null;
@@ -58,9 +59,9 @@ export function Board({ state, now = () => new Date() }: { state: PlayerState; n
             )}
           </div>
         ) : (
-          <p className="empty">{uk.empty}</p>
+          <p className="empty">{t('empty')}</p>
         )}
-        <footer className="pager">{uk.page((page % pages) + 1, pages)}</footer>
+        <footer className="pager">{t('page', { p: (page % pages) + 1, n: pages })}</footer>
       </main>
     </div>
   );

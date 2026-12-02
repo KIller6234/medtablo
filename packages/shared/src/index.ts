@@ -1,4 +1,5 @@
 export * from './time.js';
+export * from './i18n/index.js';
 export * from './schemas/auth.js';
 export * from './schemas/text.js';
 export * from './schemas/doctor.js';

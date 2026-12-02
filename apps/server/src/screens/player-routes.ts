@@ -145,7 +145,7 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     const s = req.screen!;
     // A successful read is also a sign of life (ADR 0005 section 3).
     await d.liveness.touch(s.id, s.organizationId, null);
-    return buildPlayerState(d.db, s, clock());
+    return buildPlayerState(d.db, s, clock(), (msg) => req.log.warn(msg));
   });
 
   app.post('/api/player/heartbeat', tokenHooks(beatByToken, { body: true }), async (req) => {

@@ -1,4 +1,12 @@
-import { toLook, type PlayerState } from '@medtablo/shared';
+import {
+  cleanStrings,
+  FALLBACK_LANG,
+  LANGUAGE_CODE_PATTERN,
+  MAX_PLAYER_LANGUAGES,
+  playerLanguageSchema,
+  toLook,
+  type PlayerState,
+} from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
 import { forOrganization } from '../tenant.js';
@@ -9,6 +17,29 @@ const asHours = (v: unknown): string[] => {
   return Array.from({ length: 5 }, (_, i) => a[i] ?? '');
 };
 
+const UK_NAME = 'Українська';
+
+/** Ukrainian first, always: a synthetic row (built-in catalogue, no overrides) when none is stored. */
+function withUkFirst(
+  rows: { code: string; name: string; strings: unknown }[],
+  warn: (msg: string) => void,
+) {
+  // One bad stored row must never fail the whole state in the zod parse of the player: drop it.
+  const list = rows
+    .map((l) => ({ code: l.code, name: l.name, strings: cleanStrings(l.strings) }))
+    .filter((l) => {
+      const ok = LANGUAGE_CODE_PATTERN.test(l.code) && playerLanguageSchema.safeParse(l).success;
+      if (!ok) warn('language row dropped from the player state: invalid code, name or strings');
+      return ok;
+    });
+  const uk = list.find((l) => l.code === FALLBACK_LANG) ?? {
+    code: FALLBACK_LANG,
+    name: UK_NAME,
+    strings: {},
+  };
+  return [uk, ...list.filter((l) => l.code !== FALLBACK_LANG)].slice(0, MAX_PLAYER_LANGUAGES);
+}
+
 /**
  * The schedule a screen may show (ADR 0005 section 2: explicit allow-list). The floor comes from
  * the screen row read by `requireScreen` on this very request, so an admin change applies at once.
@@ -18,9 +49,10 @@ export async function buildPlayerState(
   db: PrismaClient,
   screen: ScreenIdentity,
   now: number,
+  warn: (msg: string) => void = () => undefined,
 ): Promise<PlayerState> {
   const scoped = forOrganization(db, screen.organizationId);
-  const [org, floor, rows] = await Promise.all([
+  const [org, floor, rows, ukRow, others] = await Promise.all([
     scoped.organization.findFirst({
       select: { name: true, subtitle: true, logoUrl: true, theme: true, largeText: true },
     }),
@@ -44,6 +76,17 @@ export async function buildPlayerState(
         floor: { select: { number: true } },
       },
     }),
+    // Ukrainian is fetched on its own (never cut off by `take`); its row is shown even if disabled.
+    scoped.language.findFirst({
+      where: { code: FALLBACK_LANG },
+      select: { code: true, name: true, strings: true },
+    }),
+    scoped.language.findMany({
+      where: { enabled: true, code: { not: FALLBACK_LANG } },
+      orderBy: [{ createdAt: 'asc' }, { code: 'asc' }],
+      select: { code: true, name: true, strings: true },
+      take: MAX_PLAYER_LANGUAGES,
+    }),
   ]);
   if (!org)
     throw new AppError(401, 'invalid_screen_token', 'Екран не підключено або токен відкликано');
@@ -65,5 +108,6 @@ export async function buildPlayerState(
       note: d.note,
       isOff: d.isOff,
     })),
+    languages: withUkFirst(ukRow ? [ukRow, ...others] : others, warn),
   };
 }

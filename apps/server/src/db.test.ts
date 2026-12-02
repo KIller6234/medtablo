@@ -34,6 +34,16 @@ describe('seed', () => {
     expect(doctor.translations).toMatchObject({ en: { name: 'Kalynichev Stanislav Yevhenovych' } });
   });
 
+  it('seeds uk and en as built-in, enabled rows holding no overrides (the catalogue covers them)', async () => {
+    for (const code of ['uk', 'en'] as const) {
+      const row = await db.language.findFirstOrThrow({
+        where: { organizationId: DEMO_ORG_ID, code },
+      });
+      expect(row).toMatchObject({ builtin: true, enabled: true });
+      expect(row.strings).toEqual({});
+    }
+  });
+
   it('stores the admin password as an argon2id hash', async () => {
     const admin = await db.user.findFirstOrThrow({ where: { login: 'admin' } });
     expect(admin.role).toBe('admin');
@@ -54,6 +64,24 @@ describe('seed', () => {
 });
 
 describe('constraints', () => {
+  it('guards languages: code format, uk always enabled, only uk/en built in', async () => {
+    const make = (data: { code: string; enabled?: boolean; builtin?: boolean }) =>
+      db.language.create({ data: { organizationId: DEMO_ORG_ID, name: 'x', ...data } });
+    await expect(make({ code: 'DE' })).rejects.toThrow();
+    await expect(make({ code: 'german' })).rejects.toThrow();
+    await expect(make({ code: 'de', builtin: true })).rejects.toThrow();
+    await expect(
+      db.language.update({
+        where: { organizationId_code: { organizationId: DEMO_ORG_ID, code: 'uk' } },
+        data: { enabled: false },
+      }),
+    ).rejects.toThrow();
+    const de = await make({ code: 'de', enabled: false });
+    await make({ code: 'pt-BR' });
+    await db.language.deleteMany({ where: { id: { in: [de.id] } } });
+    await db.language.deleteMany({ where: { organizationId: DEMO_ORG_ID, code: 'pt-BR' } });
+  });
+
   it('keeps screen pairing codes globally unique', async () => {
     const other = await db.organization.create({ data: { name: 'Other clinic' } });
     await db.screen.create({

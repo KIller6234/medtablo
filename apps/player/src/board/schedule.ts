@@ -30,16 +30,16 @@ export function pageRows<T>(items: readonly T[], page: number, perPage: number):
   return items.slice(p * per, p * per + per);
 }
 
-export const timeText = (d: Date, tz: string = CLINIC_TZ) =>
-  new Intl.DateTimeFormat('uk-UA', {
+export const timeText = (d: Date, tz: string = CLINIC_TZ, locale = 'uk-UA') =>
+  new Intl.DateTimeFormat(locale, {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
     timeZone: tz,
   }).format(d);
 
-export const dateText = (d: Date, tz: string = CLINIC_TZ) =>
-  new Intl.DateTimeFormat('uk-UA', {
+export const dateText = (d: Date, tz: string = CLINIC_TZ, locale = 'uk-UA') =>
+  new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',

@@ -1,6 +1,6 @@
 import type { PlayerDoctor } from '@medtablo/shared';
 import type { Ref } from 'react';
-import { uk } from '../i18n.js';
+import { useI18n } from '../i18n.js';
 
 interface Props {
   rows: readonly PlayerDoctor[];
@@ -29,6 +29,7 @@ function Hours({ value, silent }: { value: string; silent?: boolean }) {
 }
 
 export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
+  const { t, days } = useI18n();
   // The hidden measuring copy draws its text from data-t (CSS generated content): it wraps exactly
   // like real text, but the words are not in the DOM a second time (tests, screen readers, search).
   const T = (v: string) => (measureRef ? <span className="gen" data-t={v} /> : v);
@@ -42,20 +43,20 @@ export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
       <thead>
         <tr>
           <th scope="col" className="c-spec">
-            {uk.doctor}
+            {t('doctor')}
           </th>
           <th scope="col" className="c-name">
-            {uk.name}
+            {t('name')}
           </th>
           <th scope="col" className="c-cab">
-            {uk.cabinet}
+            {t('cab')}
           </th>
           {showFloor && (
             <th scope="col" className="c-floor">
-              {uk.floorCol}
+              {t('floorCol')}
             </th>
           )}
-          {uk.days.map((d, j) => (
+          {days.map((d, j) => (
             <th
               key={d}
               scope="col"
@@ -80,18 +81,18 @@ export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
             <td className="c-cab">{T(d.cabinet)}</td>
             {showFloor && <td className="c-floor">{T(String(d.floorNumber ?? '—'))}</td>}
             {d.isOff ? (
-              <td className="off" colSpan={uk.days.length}>
-                {T(uk.none)}
+              <td className="off" colSpan={days.length}>
+                {T(t('none'))}
               </td>
             ) : (
-              uk.days.map((day, j) => (
+              days.map((day, j) => (
                 <td key={day} className={`c-day ${cur(j) ?? ''}`}>
                   {d.hours[j] ? (
                     <Hours value={d.hours[j]} silent={!!measureRef} />
                   ) : (
                     <>
                       <span aria-hidden="true">{T('—')}</span>
-                      {!measureRef && <span className="sr-only">{uk.noHours}</span>}
+                      {!measureRef && <span className="sr-only">{t('noHours')}</span>}
                     </>
                   )}
                 </td>
