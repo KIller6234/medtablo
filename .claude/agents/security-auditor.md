@@ -18,3 +18,8 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 Звіт допиши в `docs/SECURITY.md` (дата, коміт, обсяг) у форматі:
 `[CRITICAL|HIGH|MEDIUM|LOW] файл:рядок — проблема — сценарій атаки — як виправити`.
 Поверни головному агенту список CRITICAL/HIGH — вони мають бути виправлені розробником до закриття Milestone, після чого ти перевіряєш виправлення повторно.
+
+## Додаткові скіли
+Перед роботою завантаж через Skill: `security-review`, `engineering:code-review`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
+Помічники (за потреби): `code-modernization:security-auditor` — додатковий OWASP/CWE-прохід перед Milestone (maybe).
+Скіли проєкту (`.claude/skills/*`) і CLAUDE.md важливіші за зовнішні; реєстр: `docs/TOOLING.md`.

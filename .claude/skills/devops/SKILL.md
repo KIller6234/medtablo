@@ -1,43 +1,57 @@
 ---
 name: devops
-description: Деплой і експлуатація МедТабло на Hostpro VPS (Ubuntu 22.04, Nginx, systemd, certbot, бекапи, CI) — використовуй для всього, що стосується сервера, збірки, CI/CD і моніторингу.
+description: Деплой і експлуатація МедТабло на VPS Contabo (Ubuntu 22.04, панель FastPanel, systemd або PM2, Let's Encrypt через FastPanel, бекапи, CI) — використовуй для всього, що стосується сервера, збірки, CI/CD і моніторингу.
 ---
 
 # DevOps МедТабло
 
-## Що створити в репозиторії
+Прод: VPS Contabo, Ubuntu 22.04, панель FastPanel (її nginx — реверс-проксі й статика, SSL Let's Encrypt випускає FastPanel).
+Node.js 20-застосунок під systemd (альтернатива PM2), PostgreSQL 16 ставимо самі. Перед сервером Cloudflare (завдання 3.4a,
+окремо: `CF-Connecting-IP`, правила кешу, Full (strict)). Сервер розгортає замовник.
+
+## Що є в репозиторії
 
 ```
 deploy/
-  setup.sh             разове налаштування чистого VPS (ідемпотентний)
-  deploy.sh            оновлення: git pull → npm ci → build → migrate deploy → restart → health-check → відкат при помилці
-  nginx/medtablo.conf  reverse proxy + статика admin/player + WebSocket upgrade
-  systemd/medtablo.service
-  backup.sh            pg_dump | gzip, 14 копій, перевірка розміру
-  restore.md           як відновити з бекапу (перевірено!)
-.github/workflows/ci.yml   npm ci → check → build → e2e (Postgres service) на кожен push/PR
+  README.md              покрокова інструкція для замовника (крок за кроком від чистого VPS до перевірки health)
+  lib.sh                 спільні функції (читання ENV_FILE без source, розбір DATABASE_URL у PG*-змінні)
+  deploy.sh              git fetch+checkout у src і re-exec -> git archive -> npm ci --ignore-scripts + rebuild -> build -> www/ -> backup predeploy -> prisma migrate deploy -> перемикання current -> restart -> healthcheck -> автовідкат; `previous` пишеться лише після успішного health; --rollback, --dry-run (нічого не створює), --force
+  backup.sh              pg_dump -Fc, перевірка (pg_restore --list), права 600, .sha256, flock, ротація за кількістю (14 daily, 5 predeploy/prerestore)
+  restore.sh             --verify-only | --target-db <тестова, лише [a-z0-9_]> | --production (застосунок зупинено, підтвердження назвою бази, страхувальна копія prerestore, відхиляє чужий дамп)
+  healthcheck.sh         GET /api/health (200 + "status":"ok"), --retries/--delay
+  medtablo.service       systemd-юніт з hardening; medtablo-backup.{service,timer}
+  ecosystem.config.cjs   PM2 як альтернатива
+  nginx-site.conf        фрагмент для сайту у FastPanel (заголовки, /api, /ws, кеш статики)
+.github/workflows/ci.yml (ПЛАНУЄТЬСЯ в завданні 9.3, ще не існує): npm ci -> check -> build -> e2e (Postgres service) на кожен push/PR
 ```
 
-## setup.sh (Ubuntu 22.04)
-
-Користувач `medtablo` без sudo · Node 20 (NodeSource) · PostgreSQL 16, слухає localhost · Nginx · certbot `--nginx` · `ufw allow 22,80,443` · `fail2ban` · `unattended-upgrades` · SSH: `PasswordAuthentication no`, `PermitRootLogin no` · cron: бекап 03:00, перевірка сертифіката.
-
-## Nginx
-
-- `admin.<домен>` або `<домен>/admin` → статика `apps/admin/dist`; `/player` → `apps/player/dist` з `Cache-Control: no-cache` для `index.html` і `sw.js`, довгий кеш для хешованих ассетів.
-- `/api` і `/ws` → `127.0.0.1:3000`, `proxy_set_header Upgrade/Connection` для WS, `proxy_read_timeout 1h`.
-- `client_max_body_size 5m`, `server_tokens off`, HSTS.
-
-## systemd
-
-`Restart=always`, `RestartSec=3`, `EnvironmentFile=/etc/medtablo.env` (права 600), `NoNewPrivileges=true`, `ProtectSystem=strict`, `ReadWritePaths=` тільки потрібні.
-
-## Моніторинг (мінімум)
-
-`/api/health` (БД + вік останнього опитування тривог < 2 хв) · зовнішній пінг (UptimeRobot безкоштовно) · логи `journalctl -u medtablo` з ротацією.
+Схема на сервері: `/opt/medtablo/{src,releases/<id>,current,previous}`, змінні `/etc/medtablo/medtablo.env` (root:medtablo 640),
+бекапи `/var/backups/medtablo` (700). Користувач `medtablo` без входу (`/usr/sbin/nologin`) і без sudo, крім однієї команди `systemctl restart medtablo` (sudoers, перевіряється `visudo -cf`). Доступ до репозиторію — deploy key, не токен в URL.
+Статика: `current/www` (табло в корені, адмінка в `/admin/`, збірка адмінки з `ADMIN_BASE=/admin/`). Сервер статику сам не віддає.
 
 ## Правила
 
-- Агент **не має SSH-доступу**: готує скрипти й інструкцію, людина запускає. Записати в QUESTIONS.md, що потрібно від людини (IP, домен, DNS-записи).
-- Скрипти — `set -euo pipefail`, ідемпотентні, з поясненнями українською в коментарях.
-- Перед продом — прогін `deploy.sh` у Docker-контейнері Ubuntu 22.04 локально.
+- Агент **не має SSH-доступу**: готує скрипти й інструкцію, людина запускає. Усе, чого не перевірено на сервері, чесно позначати
+  «не перевірено на VPS» (README, PROGRESS). Питання до замовника (IP, домен, DNS, доступ) — у `docs/QUESTIONS.md`.
+- Скрипти: `set -euo pipefail`, ідемпотентні, коментарі в коді АНГЛІЙСЬКОЮ (CLAUDE.md), повідомлення оператору й README українською, shellcheck запускати й показувати вивід (не стверджувати без запуску), без `set -x`, секрети не друкуються й не
+  передаються аргументами (пароль БД лише через змінні середовища процесу).
+- Ротація бекапів за кількістю, не за віком; видаляти лише після успішного нового бекапу.
+- Відкат повертає код, не міграції БД: міграції сумісні з попереднім релізом; дані відновлюються з predeploy-бекапу.
+- Не вигадувати інтерфейс FastPanel і ендпоінти: перевіряти за кодом (`/api/health` у `apps/server/src/routes/health.ts`).
+- Локальна перевірка: `bash -n`, shellcheck, `systemd-analyze verify`, dry-run, тимчасова БД (`npm run db:start`, прибрати після), контейнер
+  `ubuntu:22.04`, якщо є Docker. Нічого не запускати проти реальних серверів.
+
+## systemd
+
+`Restart=on-failure`, `RestartSec=3`, `StartLimitIntervalSec=0`, `EnvironmentFile`, `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`,
+`PrivateTmp`, порожній `CapabilityBoundingSet`, без `MemoryDenyWriteExecute` (потрібен V8 JIT). Застосунок нічого не пише на диск.
+
+## HTTP (nginx FastPanel)
+
+CSP як у helmet (`apps/server/src/app.ts`), на `/api/` заголовки безпеки не дублюються (`proxy_hide_header`). `/api/` і `/ws` на `127.0.0.1:3000`, `X-Forwarded-For $remote_addr` (сервер довіряє лише loopback), `proxy_read_timeout 1h` для WS,
+`client_max_body_size 5m`, `server_tokens off`, CSP `default-src 'self'`, HSTS. Кеш: `index.html`, `sw.js` без кешу, хешовані ассети надовго
+(`expires -1` для no-cache; для `immutable` потрібен `add_header`, тож заголовки безпеки повторюються в цьому location, бо add_header у location скасовує серверні).
+
+## Моніторинг (мінімум)
+
+`/api/health` (процес + БД; віку опитування тривог там поки немає) · зовнішній пінг (UptimeRobot) · `journalctl -u medtablo`, ротація journald.

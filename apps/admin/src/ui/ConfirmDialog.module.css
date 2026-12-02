@@ -1,0 +1,89 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: var(--overlay);
+}
+
+.dialog {
+  /* Narrower than the connect dialog (520px): one sentence and two buttons, no form. */
+  width: min(100%, 420px);
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow-y: auto;
+  background: var(--card);
+  border-radius: var(--radius-card);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-h2);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.warning {
+  margin: 0;
+  font-weight: 700;
+  color: var(--bad-dark);
+}
+
+.error {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.cancel,
+.danger {
+  min-height: var(--touch);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-btn);
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--mute);
+  background: var(--card);
+}
+
+.danger {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: var(--on-acc);
+}
+
+.cancel:hover {
+  background: var(--acc2);
+}
+
+.danger:hover {
+  background: var(--bad-dark);
+}
+
+.cancel[aria-disabled='true'],
+.danger[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}

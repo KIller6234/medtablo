@@ -17,3 +17,8 @@ tools: Read, Grep, Glob, Write, Bash
 На Milestone — рев'ю меж модулів: імпорти між apps, логіка в routes, обхід `organizationId`, циклічні залежності (`npx madge --circular`). Знахідки `[MUST|SHOULD]`.
 
 Продакшн-код не пишеш — лише ADR, схеми, скелети інтерфейсів у `packages/shared`.
+
+## Додаткові скіли
+Перед роботою завантаж через Skill: `architecture-designer`, `api-and-interface-design`, `api-design-principles`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
+Помічники (за потреби): `code-modernization:architecture-critic` — незалежне адверсарне рев'ю запропонованої архітектури (maybe).
+Скіли проєкту (`.claude/skills/*`) і CLAUDE.md важливіші за зовнішні; реєстр: `docs/TOOLING.md`.

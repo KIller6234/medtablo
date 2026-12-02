@@ -1,0 +1,26 @@
+{
+  "name": "@medtablo/admin",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@medtablo/shared": "*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "read-excel-file": "9.3.20",
+    "write-excel-file": "4.1.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "fflate": "0.8.3",
+    "jsdom": "^31.0.1"
+  }
+}

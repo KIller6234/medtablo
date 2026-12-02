@@ -1,0 +1,46 @@
+/* Design tokens, taken from reference/prototype. One light theme in the admin (ADR 0003). */
+:root {
+  color-scheme: light;
+  --bg: #f3f6f9;
+  --card: #fff;
+  --ink: #10243a;
+  --mute: #5a6b7d;
+  --line: #dde5ee;
+  --acc: #0b4f8a;
+  --acc2: #e3edf8;
+  --ok: #1a7f45;
+  --warn: #b45309;
+  --bad: #b42318;
+  --bad-dark: #8f1c12;
+  --bad-bg: #fdecea;
+  --acc-dark: #093f6f;
+  /* Text on solid --acc / --bad fills: #fff vs #0b4f8a 8.40:1, vs #b42318 6.5:1. */
+  --on-acc: #fff;
+  --overlay: rgb(16 36 58 / 55%);
+  /*
+   * Focus ring (WCAG 1.4.11, needs >= 3:1 against what is next to it). Ring = 3px --focus outline
+   * with a 2px white halo (see base.css), so it works on every background, even on --acc fills:
+   *   --focus #0b4f8a vs #fff (card, halo) 8.40:1; vs --bg #f3f6f9 7.75:1; vs --acc2 #e3edf8 7.10:1.
+   * Old #6aa5e0 gave only 2.60:1 on white and 2.40:1 on --bg.
+   * Other non-text edges: --mute #5a6b7d vs #fff 5.48:1, vs --bg 5.05:1 (field and button borders).
+   */
+  --focus: #0b4f8a;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --radius-field: 7px;
+  --radius-btn: 8px;
+  --radius-card: 12px;
+  --fs-sm: 13px;
+  --fs-base: 15px;
+  --fs-h1: 24px;
+  --fs-h2: 20px;
+  --touch: 44px;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
+  /* Narrowest width at which a table keeps its columns; below it the table scrolls or becomes cards. */
+  --table-min: 720px;
+}

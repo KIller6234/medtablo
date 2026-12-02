@@ -1,0 +1,157 @@
+import {
+  SCREEN_LIMITS,
+  heartbeatSchema,
+  pairRequestSchema,
+  type PairRequestResponse,
+} from '@medtablo/shared';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { PrismaClient } from '../db.js';
+import type { ClientIpResolver } from '../client-ip.js';
+import { AppError, validate } from '../http-errors.js';
+import {
+  bearerToken,
+  hashScreenToken,
+  invalidScreenToken,
+  type createRequireScreen,
+} from './guards.js';
+import { MINUTE_MS, type ScreenLimits } from './limits.js';
+import type { KnownTokens } from './known-tokens.js';
+import type { Liveness } from './liveness.js';
+import type { PairService } from './pair-service.js';
+import { buildPlayerState } from './player-state.js';
+import { WindowLimiter } from './window-limiter.js';
+
+/** Public bodies and heartbeats are tiny; anything bigger is refused before it is parsed. */
+const BODY_LIMIT = 1024;
+
+export interface PlayerRouteDeps {
+  db: PrismaClient;
+  service: PairService;
+  liveness: Liveness;
+  known: KnownTokens;
+  requireScreen: ReturnType<typeof createRequireScreen>;
+  limits: ScreenLimits;
+  clock: () => number;
+  clientIp: ClientIpResolver;
+}
+
+const throttled = (retryAfterSec: number) =>
+  new AppError(429, 'rate_limited', 'Забагато запитів, спробуйте пізніше', { retryAfterSec });
+
+/** Player side (ADR 0005): the public pairing request and Bearer-token routes. */
+export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): void {
+  const { limits: l, clock } = d;
+  const perIp = new WindowLimiter(l.ipPerMin, MINUTE_MS, clock);
+  const global = new WindowLimiter(l.globalPerMin, MINUTE_MS, clock);
+  const statusByToken = new WindowLimiter(l.statusPerMin, MINUTE_MS, clock);
+  const unknownByIp = new WindowLimiter(l.statusUnknownPerMin, MINUTE_MS, clock);
+  const stateByToken = new WindowLimiter(l.statePerMin, MINUTE_MS, clock);
+  const beatByToken = new WindowLimiter(l.heartbeatPerMin, MINUTE_MS, clock);
+  // Failed lookups of tokens nobody knows (heartbeat): per IP and for the whole process.
+  const beatUnknownByIp = new WindowLimiter(l.heartbeatUnknownPerMin, MINUTE_MS, clock);
+  const beatUnknownGlobal = new WindowLimiter(l.heartbeatUnknownGlobalPerMin, MINUTE_MS, clock);
+
+  // onRequest: runs before the body is read, so anonymous callers cannot make us parse anything.
+  app.post(
+    '/api/player/pair/request',
+    {
+      bodyLimit: BODY_LIMIT,
+      onRequest: async (req: FastifyRequest) => {
+        const ip = d.clientIp(req);
+        const v = perIp.hit(ip);
+        const g = v.ok ? global.hit('all') : v;
+        if (!g.ok) {
+          req.log.warn({ ipKey: ip }, 'pair request throttled');
+          throw throttled(g.retryAfterSec);
+        }
+      },
+    },
+    async (req, reply) => {
+      const hints = validate(req).body(pairRequestSchema);
+      const r = d.service.requestPair(hints, d.clientIp(req));
+      const body: PairRequestResponse = {
+        code: r.code,
+        token: r.token,
+        expiresAt: r.expiresAt.toISOString(),
+        pollSec: SCREEN_LIMITS.pairPollSec,
+      };
+      return reply.status(201).send(body);
+    },
+  );
+
+  app.get('/api/player/pair/status', async (req) => {
+    const ip = d.clientIp(req);
+    const token = bearerToken(req);
+    const hash = token ? hashScreenToken(token) : null;
+    // A token this process knows (pending or paired) never counts as garbage and is never blocked
+    // by garbage from the same address (a NAT shared with 20 other screens).
+    const knownToken = hash !== null && d.service.knows(hash);
+    if (!knownToken) {
+      const garbage = unknownByIp.peek(ip);
+      if (!garbage.ok) throw throttled(garbage.retryAfterSec);
+    }
+    if (!token || hash === null) {
+      unknownByIp.record(ip);
+      throw invalidScreenToken();
+    }
+    const v = statusByToken.hit(hash);
+    if (!v.ok) throw throttled(v.retryAfterSec);
+    const status = await d.service.status(token);
+    if (status.status === 'unknown' && !knownToken) unknownByIp.record(ip);
+    return status;
+  });
+
+  /** Unknown token = not seen succeeding by this process. Peeked BEFORE the database is asked. */
+  const unknownVerdict = (ip: string) => {
+    const a = beatUnknownByIp.peek(ip);
+    return a.ok ? beatUnknownGlobal.peek('all') : a;
+  };
+
+  /**
+   * Bearer-token routes: per-token limit and the unknown-token throttle run BEFORE the database;
+   * only a failed lookup of a token nobody knew is counted (after the fact, not before).
+   */
+  const tokenHooks = (perToken: WindowLimiter, { body }: { body: boolean }) => ({
+    ...(body ? { bodyLimit: BODY_LIMIT } : {}),
+    onRequest: async (req: FastifyRequest) => {
+      const token = bearerToken(req);
+      const ip = d.clientIp(req);
+      if (token && !d.known.has(hashScreenToken(token))) {
+        const u = unknownVerdict(ip);
+        if (!u.ok) {
+          req.log.warn({ ipKey: ip }, 'requests with unknown tokens throttled');
+          throw throttled(u.retryAfterSec);
+        }
+      }
+      const v = perToken.hit(token ? hashScreenToken(token) : `ip:${ip}`);
+      if (!v.ok) throw throttled(v.retryAfterSec);
+    },
+    preHandler: async (req: FastifyRequest) => {
+      const token = bearerToken(req);
+      const wasKnown = token !== null && d.known.has(hashScreenToken(token));
+      try {
+        await d.requireScreen(req);
+      } catch (e) {
+        if (token && !wasKnown) {
+          beatUnknownByIp.record(d.clientIp(req));
+          beatUnknownGlobal.record('all');
+        }
+        throw e;
+      }
+    },
+  });
+
+  app.get('/api/player/state', tokenHooks(stateByToken, { body: false }), async (req) => {
+    const s = req.screen!;
+    // A successful read is also a sign of life (ADR 0005 section 3).
+    await d.liveness.touch(s.id, s.organizationId, null);
+    return buildPlayerState(d.db, s, clock());
+  });
+
+  app.post('/api/player/heartbeat', tokenHooks(beatByToken, { body: true }), async (req) => {
+    const beat = validate(req).body(heartbeatSchema);
+    const s = req.screen!;
+    await d.liveness.touch(s.id, s.organizationId, beat);
+    return { serverTime: new Date(clock()).toISOString() };
+  });
+}

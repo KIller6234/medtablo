@@ -14,3 +14,8 @@ tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch
 4. Поверни: що зроблено, таблиця сценаріїв (нормально / 401 / 429 / таймаут / сміття) і як кожен оброблено.
 
 Не комітиш і не змінюєш гілки — коміти робить лише `git-committer`.
+
+## Додаткові скіли
+Перед роботою завантаж через Skill: `api-and-interface-design`, `nodejs-backend-patterns`, `fastify`, `superpowers:test-driven-development`, `engineering:debug`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
+Помічники (за потреби): немає.
+Скіли проєкту (`.claude/skills/*`) і CLAUDE.md важливіші за зовнішні; реєстр: `docs/TOOLING.md`.

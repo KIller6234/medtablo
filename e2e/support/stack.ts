@@ -1,0 +1,184 @@
+// Temporary full stack for the E2E run: embedded Postgres + API server + admin and player dev
+// servers, all on free loopback ports. Everything is stopped and deleted by `stop()`.
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const HOST = '127.0.0.1';
+export const ADMIN_LOGIN = 'admin';
+export const ADMIN_PASSWORD = 'e2e-Password-12345';
+
+export interface Stack {
+  adminUrl: string;
+  playerUrl: string;
+  databaseUrl: string;
+  stop: () => Promise<void>;
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, HOST, () => {
+      const { port } = srv.address() as net.AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitFor(url: string, child: ChildProcess, what: string): Promise<void> {
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null)
+      throw new Error(`${what} exited (code ${child.exitCode}, signal ${child.signalCode})`);
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(2_000) });
+      if (res.status < 500) return;
+    } catch {
+      // not up yet
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`${what} did not become ready at ${url}`);
+}
+
+function stopChild(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    const kill = setTimeout(() => child.kill('SIGKILL'), 8_000);
+    child.once('exit', () => {
+      clearTimeout(kill);
+      resolve();
+    });
+    child.kill('SIGTERM');
+  });
+}
+
+export async function startStack(): Promise<Stack> {
+  const children: ChildProcess[] = [];
+  const cleanups: (() => Promise<void>)[] = [];
+  const stop = async () => {
+    await Promise.all(children.map(stopChild));
+    for (const c of cleanups.reverse()) await c().catch(() => {});
+  };
+  try {
+    const { default: EmbeddedPostgres } = await import('embedded-postgres');
+    const dir = mkdtempSync(path.join(tmpdir(), 'medtablo-e2e-pg-'));
+    const pgPort = await freePort();
+    const pg = new EmbeddedPostgres({
+      databaseDir: dir,
+      user: 'medtablo',
+      password: 'medtablo',
+      port: pgPort,
+      persistent: false,
+      onLog: () => {},
+      onError: (e) => console.error(String(e)),
+    });
+    let started = false;
+    cleanups.push(async () => {
+      try {
+        if (started) await pg.stop();
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+    await pg.initialise();
+    await pg.start();
+    started = true;
+    await pg.createDatabase('medtablo_e2e');
+    const databaseUrl = `postgresql://medtablo:medtablo@${HOST}:${pgPort}/medtablo_e2e`;
+
+    const [apiPort, adminPort, playerPort] = await Promise.all([
+      freePort(),
+      freePort(),
+      freePort(),
+    ]);
+    const apiUrl = `http://${HOST}:${apiPort}`;
+    const adminUrl = `http://${HOST}:${adminPort}`;
+    const playerUrl = `http://${HOST}:${playerPort}`;
+
+    // A clean environment: nothing from the developer's .env or shell leaks into the stack.
+    const baseEnv: NodeJS.ProcessEnv = {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      NODE_ENV: 'development',
+      DATABASE_URL: databaseUrl,
+      SEED_ADMIN_PASSWORD: ADMIN_PASSWORD,
+      LOG_LEVEL: 'warn',
+    };
+
+    try {
+      execFileSync(
+        process.execPath,
+        [path.join(root, 'node_modules/prisma/build/index.js'), 'migrate', 'deploy'],
+        { cwd: root, stdio: ['ignore', 'ignore', 'pipe'], env: baseEnv },
+      );
+    } catch (err) {
+      // Show why the migration failed (the stdio is piped, so the error carries stderr).
+      const stderr = (err as { stderr?: Buffer }).stderr?.toString().trim();
+      throw new Error(`prisma migrate deploy failed in the e2e stack:\n${stderr ?? String(err)}`, {
+        cause: err,
+      });
+    }
+    execFileSync(process.execPath, ['--import', 'tsx', 'e2e/support/seed-empty.ts'], {
+      cwd: root,
+      stdio: 'inherit',
+      env: baseEnv,
+    });
+
+    const run = (args: string[], env: NodeJS.ProcessEnv) => {
+      const child = spawn(process.execPath, args, {
+        cwd: root,
+        env: { ...baseEnv, ...env },
+        stdio: ['ignore', 'inherit', 'inherit'],
+      });
+      children.push(child);
+      return child;
+    };
+
+    const server = run(['--import', 'tsx', 'apps/server/src/index.ts'], {
+      PORT: String(apiPort),
+      HOST,
+      PUBLIC_URL: adminUrl,
+      CORS_ORIGINS: `${adminUrl},${playerUrl}`,
+      SESSION_SECRET: 'e2e-session-secret-e2e-session-secret-0123456789',
+    });
+    // Vite resolves its config from the cwd, so each app is started from its own folder.
+    const viteIn = (app: string, port: number) => {
+      const child = spawn(
+        process.execPath,
+        [
+          path.join(root, 'node_modules/vite/bin/vite.js'),
+          '--host',
+          HOST,
+          '--port',
+          String(port),
+          '--strictPort',
+        ],
+        {
+          cwd: path.join(root, 'apps', app),
+          env: { ...baseEnv, MEDTABLO_API_ORIGIN: apiUrl },
+          stdio: ['ignore', 'ignore', 'inherit'],
+        },
+      );
+      children.push(child);
+      return child;
+    };
+    const admin = viteIn('admin', adminPort);
+    const player = viteIn('player', playerPort);
+
+    await Promise.all([
+      waitFor(`${apiUrl}/api/health`, server, 'server'),
+      waitFor(adminUrl, admin, 'admin dev server'),
+      waitFor(playerUrl, player, 'player dev server'),
+    ]);
+    return { adminUrl, playerUrl, databaseUrl, stop };
+  } catch (err) {
+    await stop();
+    throw err;
+  }
+}

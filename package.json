@@ -1,0 +1,58 @@
+{
+  "name": "medtablo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "apps/server",
+    "apps/admin",
+    "apps/player",
+    "packages/shared"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,admin,player -c blue,green,magenta \"npm run dev -w @medtablo/server\" \"npm run dev -w @medtablo/admin\" \"npm run dev -w @medtablo/player\"",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
+    "test:e2e": "playwright test",
+    "db:start": "node scripts/db.mjs start",
+    "db:stop": "node scripts/db.mjs stop",
+    "db:status": "node scripts/db.mjs status",
+    "db:migrate": "node scripts/prisma.mjs migrate dev",
+    "db:reset": "node scripts/prisma.mjs migrate reset --force",
+    "db:generate": "node scripts/prisma.mjs generate",
+    "db:seed": "node --env-file-if-exists=.env --import tsx apps/server/src/seed-cli.ts",
+    "postinstall": "node scripts/prisma.mjs generate",
+    "check:bundles": "node scripts/check-player-bundle.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^22.20.7",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.0",
+    "concurrently": "^9.2.5",
+    "embedded-postgres": "16.16.0-beta.19",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.1",
+    "prisma": "7.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "effect": "^3.22.1"
+  }
+}

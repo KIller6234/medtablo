@@ -1,0 +1,120 @@
+import { z } from 'zod';
+import { nfc, UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
+
+/** Screens and pairing (task 2.5, ADR 0005): limits shared by the server, the admin and the player. */
+export const SCREEN_LIMITS = {
+  nameMax: 80,
+  perOrganization: 200,
+  codeLength: 6,
+  /** Absolute lifetime of a pairing code. */
+  pairTtlMs: 15 * 60_000,
+  /** A screen is online while its last heartbeat is at most this old. */
+  onlineWindowMs: 90_000,
+  heartbeatIntervalMs: 30_000,
+  /** How often an unpaired player asks for the pairing status, seconds. */
+  pairPollSec: 5,
+  /** Upper bound of `stateAgeSec` in a heartbeat (24 h of offline cache). */
+  stateAgeMaxSec: 86_400,
+  versionMax: 32,
+} as const;
+
+export const pairCodeSchema = z.string().regex(/^\d{6}$/, 'Код — 6 цифр');
+export const clientKindSchema = z.enum(['browser', 'android']);
+export type ClientKind = z.infer<typeof clientKindSchema>;
+export const playerVersionSchema = z
+  .string()
+  .min(1)
+  .max(SCREEN_LIMITS.versionMax)
+  .regex(/^[A-Za-z0-9._+-]+$/);
+export const screenModeSchema = z.enum(['schedule', 'alert', 'clear', 'stale']);
+export type ScreenMode = z.infer<typeof screenModeSchema>;
+export const screenStatusSchema = z.enum(['online', 'offline', 'never']);
+export type ScreenStatus = z.infer<typeof screenStatusSchema>;
+
+/** Player (unauthenticated) asks for a code; the hints are untrusted display data only. */
+export const pairRequestSchema = z
+  .object({ client: clientKindSchema, v: playerVersionSchema })
+  .strict();
+export type PairRequest = z.infer<typeof pairRequestSchema>;
+
+export const pairRequestResponseSchema = z.object({
+  code: pairCodeSchema,
+  token: z.string(),
+  expiresAt: z.string(),
+  pollSec: z.number().int().positive(),
+});
+export type PairRequestResponse = z.infer<typeof pairRequestResponseSchema>;
+
+export const pairStatusResponseSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('pending'), code: pairCodeSchema, expiresAt: z.string() }),
+  z.object({
+    status: z.literal('paired'),
+    screen: z.object({ id: z.string(), name: z.string(), floorId: z.string().nullable() }),
+  }),
+  z.object({ status: z.literal('unknown') }),
+]);
+export type PairStatusResponse = z.infer<typeof pairStatusResponseSchema>;
+
+export const heartbeatSchema = z
+  .object({
+    v: playerVersionSchema,
+    mode: screenModeSchema,
+    client: clientKindSchema,
+    stateAgeSec: z.number().int().min(0).max(SCREEN_LIMITS.stateAgeMaxSec).optional(),
+  })
+  .strict();
+export type Heartbeat = z.infer<typeof heartbeatSchema>;
+
+export const heartbeatResponseSchema = z.object({ serverTime: z.string() });
+
+export const screenNameSchema = nfc(
+  z
+    .string()
+    .trim()
+    .min(1, 'Вкажіть назву екрана')
+    .max(SCREEN_LIMITS.nameMax)
+    .refine((v) => !UNSAFE_TEXT_RE.test(v), { message: UNSAFE_TEXT_ERROR }),
+);
+const floorId = z.string().min(1).max(64).nullable();
+
+/** Screen as the admin API returns it (never the token, its hash or the organization). */
+export const screenSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  floorId: z.string().nullable(),
+  status: screenStatusSchema,
+  lastSeenAt: z.string().nullable(),
+  mode: screenModeSchema.nullable(),
+  playerVersion: z.string().nullable(),
+  client: clientKindSchema.nullable(),
+  createdAt: z.string(),
+});
+export type Screen = z.infer<typeof screenSchema>;
+
+export const screenListResponseSchema = z.object({
+  items: z.array(screenSchema),
+  serverTime: z.string(),
+});
+export type ScreenListResponse = z.infer<typeof screenListResponseSchema>;
+
+export const screenPairPreviewSchema = z.object({ code: pairCodeSchema }).strict();
+export const screenPairPreviewResponseSchema = z.object({
+  ageSec: z.number().int().min(0),
+  expiresAt: z.string(),
+  client: clientKindSchema,
+  playerVersion: z.string(),
+  sameNetwork: z.boolean(),
+});
+export type ScreenPairPreview = z.infer<typeof screenPairPreviewResponseSchema>;
+
+export const screenPairSchema = z
+  .object({ code: pairCodeSchema, name: screenNameSchema, floorId })
+  .strict();
+export type ScreenPair = z.input<typeof screenPairSchema>;
+
+export const screenPatchSchema = z
+  .object({ name: screenNameSchema, floorId })
+  .partial()
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Немає полів для зміни' });
+export type ScreenPatch = z.input<typeof screenPatchSchema>;

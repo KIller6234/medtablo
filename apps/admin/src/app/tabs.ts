@@ -1,0 +1,89 @@
+import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import type { Role } from '@medtablo/shared';
+import type { MessageKey } from '../i18n/uk.js';
+
+export const TAB_IDS = [
+  'schedule',
+  'floors',
+  'screens',
+  'languages',
+  'alerts',
+  'queue',
+  'appearance',
+  'users',
+  'audit',
+] as const;
+export type TabId = (typeof TAB_IDS)[number];
+
+export interface TabDef {
+  id: TabId;
+  labelKey: MessageKey;
+  /** Visibility only; the server enforces real permissions. */
+  roles: readonly Role[];
+  component: LazyExoticComponent<ComponentType>;
+}
+
+const ALL: readonly Role[] = ['admin', 'editor', 'viewer'];
+const STAFF: readonly Role[] = ['admin', 'editor'];
+const ADMIN: readonly Role[] = ['admin'];
+
+const lazyTab = (load: () => Promise<{ default: ComponentType }>) => lazy(load);
+
+export const TABS: readonly TabDef[] = [
+  {
+    id: 'schedule',
+    labelKey: 'tabs.schedule',
+    roles: STAFF,
+    component: lazyTab(() => import('../features/schedule/ScheduleTab.js')),
+  },
+  {
+    id: 'floors',
+    labelKey: 'tabs.floors',
+    roles: STAFF,
+    component: lazyTab(() => import('../features/floors/FloorsTab.js')),
+  },
+  {
+    id: 'screens',
+    labelKey: 'tabs.screens',
+    roles: ALL,
+    component: lazyTab(() => import('../features/screens/ScreensTab.js')),
+  },
+  {
+    id: 'languages',
+    labelKey: 'tabs.languages',
+    roles: ADMIN,
+    component: lazyTab(() => import('../features/languages/LanguagesTab.js')),
+  },
+  {
+    id: 'alerts',
+    labelKey: 'tabs.alerts',
+    roles: ALL,
+    component: lazyTab(() => import('../features/alerts/AlertsTab.js')),
+  },
+  {
+    id: 'queue',
+    labelKey: 'tabs.queue',
+    roles: ADMIN,
+    component: lazyTab(() => import('../features/queue/QueueTab.js')),
+  },
+  {
+    id: 'appearance',
+    labelKey: 'tabs.appearance',
+    roles: ALL,
+    component: lazyTab(() => import('../features/appearance/AppearanceTab.js')),
+  },
+  {
+    id: 'users',
+    labelKey: 'tabs.users',
+    roles: ADMIN,
+    component: lazyTab(() => import('../features/users/UsersTab.js')),
+  },
+  {
+    id: 'audit',
+    labelKey: 'tabs.audit',
+    roles: ADMIN,
+    component: lazyTab(() => import('../features/audit/AuditTab.js')),
+  },
+];
+
+export const tabsFor = (role: Role): TabDef[] => TABS.filter((tab) => tab.roles.includes(role));

@@ -1,0 +1,30 @@
+# One-shot daily backup (started by medtablo-backup.timer). Hardening is checked only for syntax
+# (`systemd-analyze verify`); confirm on the VPS that the backup still succeeds: `systemctl start medtablo-backup`.
+[Unit]
+Description=MedTablo daily database backup
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=medtablo
+Group=medtablo
+Environment=BACKUP_DIR=/var/backups/medtablo
+ExecStart=/opt/medtablo/current/deploy/backup.sh daily
+SyslogIdentifier=medtablo-backup
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/backups/medtablo
+UMask=0077

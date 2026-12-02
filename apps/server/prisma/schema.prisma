@@ -1,0 +1,217 @@
+// MedTablo data model (task 1.2). See CLAUDE.md "Структура даних" and .claude/skills/database.
+//
+// Multi-tenancy: every table except Organization carries organizationId (indexed).
+// Only repo/ code touches Prisma; organizationId is injected from the session/screen token.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  admin
+  editor
+  viewer
+}
+
+model Organization {
+  id           String    @id @default(cuid())
+  name         String
+  subtitle     String    @default("")
+  logoUrl      String?
+  /// Board colour theme: blue | green | contrast (validated by Zod, unknown value = blue).
+  theme        String    @default("blue")
+  /// Large-letters mode of the board: upper case on doctor rows and the organization name.
+  largeText    Boolean   @default(false)
+  /// Region index 0..26 (alerts.in.ua oblast list), validated by Zod.
+  region       Int       @default(0)
+  hromadaUid   String?
+  /// { [lang]: { name, subtitle } }
+  translations Json      @default("{}")
+  /// Soft delete only.
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  floors    Floor[]
+  doctors   Doctor[]
+  languages Language[]
+  screens   Screen[]
+  users     User[]
+  sessions  Session[]
+  auditLogs AuditLog[]
+  settings  Settings?
+}
+
+model Floor {
+  id             String   @id @default(cuid())
+  organizationId String
+  number         Int
+  name           String   @default("")
+  /// Nearest shelter address/description (uk); other languages in translations.
+  shelter        String   @default("")
+  /// { [lang]: { name, shelter } }
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  doctors      Doctor[]
+  screens      Screen[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId])
+}
+
+model Doctor {
+  id             String  @id @default(cuid())
+  organizationId String
+  /// A floor that still has doctors cannot be deleted (Restrict; the API answers 409 floor_in_use).
+  /// floorId stays nullable for legacy/imported rows only.
+  floorId        String?
+  spec           String
+  name           String
+  cabinet        String  @default("")
+  /// Mon..Fri as a JSON array of exactly 5 strings, e.g. ["08:00–14:00","",...];
+  /// empty string = no appointments. One array (not 5 columns) keeps import/export,
+  /// Zod validation and the player payload trivial; days are never queried individually.
+  hours          Json
+  note           String  @default("")
+  isOff          Boolean @default(false)
+  /// { [lang]: { spec, name, note } }, validated by a Zod schema in packages/shared.
+  translations   Json    @default("{}")
+  sortOrder      Int     @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([organizationId, floorId])
+  @@index([organizationId, floorId, sortOrder])
+}
+
+model Language {
+  id             String   @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  /// Player UI strings (JSON object).
+  strings        Json     @default("{}")
+  enabled        Boolean  @default(true)
+  /// uk and en are built in and cannot be deleted.
+  builtin        Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+}
+
+model Screen {
+  id             String    @id @default(cuid())
+  organizationId String
+  name           String
+  /// null = all floors.
+  floorId        String?
+  /// 6-digit pairing code, globally unique (the player has no organization before pairing).
+  /// Cleared (null) once paired; Postgres allows many NULLs in a unique index.
+  pairCode       String?   @unique
+  /// SHA-256 hash of the screen token (the token itself lives only on the device).
+  tokenHash      String?   @unique
+  lastSeenAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId])
+  @@index([organizationId, floorId])
+}
+
+model User {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// Globally unique (sign-in has no organization field) and always lower case.
+  login          String    @unique
+  /// argon2id hash.
+  passwordHash   String
+  name           String    @default("")
+  role           Role      @default(viewer)
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  sessions     Session[]
+
+  @@index([organizationId])
+}
+
+/// Server-side sessions for the cookie (task 1.4); only a hash of the random id is stored.
+model Session {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  tokenHash      String   @unique
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Append-only: never edited or deleted from the admin UI; retained 1 year (cron cleanup).
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// Login snapshot, kept even if the user is removed.
+  actor          String
+  /// Acting user id; null for failed sign-ins. Plain column (no FK): the row outlives the user.
+  userId         String?
+  action         String
+  entity         String?
+  entityId       String?
+  /// Client IP; only ever returned to admins.
+  ip             String?
+  /// Short, redacted facts (route, method, status); never a request body.
+  details        Json?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, userId, createdAt])
+  @@index([organizationId, action, createdAt])
+}
+
+/// One row per organization. Secrets (ALERTS_TOKEN, queue key) are NOT stored here.
+model Settings {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  /// { langs: string[], seconds: 10..60 }
+  langRotation   Json
+  /// { oblast, hromadaUid, partialAsYellow, siren }
+  alerts         Json
+  /// { enabled, url, intervalSec, listField, ticketField, cabinetField }
+  queue          Json
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+}

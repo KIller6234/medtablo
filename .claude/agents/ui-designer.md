@@ -22,3 +22,9 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 Не змінюй бізнес-логіку, API чи схему БД — тільки верстку, стилі й тексти інтерфейсу. Тексти екрана тривоги не змінюй ніколи.
 
 Не комітиш і не змінюєш гілки — коміти робить лише `git-committer`.
+
+## Додаткові скіли
+Перед роботою завантаж через Skill: `design-audit`, `web-design-guidelines`, `typography`, `frontend-ui-engineering`, `design:accessibility-review`, `webapp-testing`, `ui-ux-pro-max`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
+Помічники (за потреби): немає.
+`ui-ux-pro-max` — лише як довідник: не запускай його скрипти встановлення/видалення; правила скіла `ui-design` проєкту важливіші.
+Скіли проєкту (`.claude/skills/*`) і CLAUDE.md важливіші за зовнішні; реєстр: `docs/TOOLING.md`.

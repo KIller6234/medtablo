@@ -1,0 +1,209 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-3);
+  background: var(--overlay);
+}
+
+.dialog {
+  /* Wider than ConfirmDialog (420px): the code, the device card and a two-field form. */
+  width: min(100%, 520px);
+  max-height: calc(100dvh - 2 * var(--space-3));
+  overflow-y: auto;
+  background: var(--card);
+  border-radius: var(--radius-card);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dialog:focus {
+  outline: none;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-h2);
+}
+
+.step {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field input,
+.field select {
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--mute);
+  border-radius: var(--radius-field);
+  background: var(--card);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--fs-base);
+}
+
+.field [aria-invalid='true'] {
+  border-color: var(--bad);
+  border-width: 2px;
+}
+
+/*
+ * The six digits are typed from a TV across the room: big, spaced, monospace. `.field .code`
+ * (0,2,0) must beat `.field input` (0,1,1), or the field falls back to the small text size.
+ */
+.field .code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-h1);
+  text-align: center;
+  letter-spacing: 0.2em;
+  font-variant-numeric: tabular-nums;
+}
+
+.intro {
+  margin: 0;
+  font-weight: 600;
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.hint {
+  color: var(--mute);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--fs-base);
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.found {
+  padding: var(--space-3);
+  border: 1px solid var(--ok);
+  border-left-width: 6px;
+  border-radius: var(--radius-field);
+  background: var(--bg);
+}
+
+.found p {
+  margin: 0;
+}
+
+.warning {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  padding: var(--space-3);
+  border: 1px solid var(--warn);
+  border-left-width: 6px;
+  border-radius: var(--radius-field);
+  background: var(--bg);
+}
+
+.warning p {
+  margin: 0;
+}
+
+.warning strong {
+  color: var(--warn);
+}
+
+.warnIcon {
+  flex: none;
+  color: var(--warn);
+  margin-top: 2px;
+}
+
+.foundTitle {
+  font-weight: 700;
+  color: var(--ok);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.primary,
+.secondary {
+  min-height: var(--touch);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-btn);
+  font: inherit;
+  font-weight: 600;
+}
+
+.error button {
+  margin-top: var(--space-2);
+  font-size: var(--fs-base); /* not inherited from the smaller error text */
+}
+
+.primary {
+  border: 1px solid var(--acc);
+  background: var(--acc);
+  color: var(--on-acc);
+}
+
+.primary:hover:not([aria-disabled='true']) {
+  background: var(--acc-dark);
+}
+
+.secondary {
+  border: 1px solid var(--mute);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.secondary:hover:not([aria-disabled='true']) {
+  background: var(--acc2);
+}
+
+.primary[aria-disabled='true'],
+.secondary[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+@media (max-width: 760px) {
+  .dialog {
+    padding: var(--space-4);
+  }
+
+  /* Not a token: must stay >= 16px, or iOS Safari zooms into the field on focus. */
+  .field input,
+  .field select {
+    font-size: 16px;
+  }
+
+  .actions > * {
+    flex: 1 1 100%;
+  }
+}

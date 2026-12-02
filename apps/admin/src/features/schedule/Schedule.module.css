@@ -1,0 +1,561 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.excelBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.emptyActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.resultBox {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--ok);
+  border-left-width: 6px;
+  border-radius: var(--radius-field);
+  background: #ecf8f0;
+  color: #0f5a30;
+  font-weight: 600;
+}
+
+.resultBox p {
+  margin: 0;
+  flex: 1;
+}
+
+.resultIcon {
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.resultClose {
+  flex: none;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 24px;
+  line-height: 1;
+  border-radius: var(--radius-btn);
+}
+
+.resultClose:hover {
+  background: rgb(15 90 48 / 12%);
+}
+
+.excelBar:empty {
+  display: none;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+.field label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.field input,
+.field select,
+.editField input,
+.editField select,
+.editField textarea {
+  min-height: var(--touch);
+  width: 100%;
+  border: 1px solid var(--mute);
+  background: var(--card);
+  border-radius: var(--radius-field);
+  padding: var(--space-1) 9px;
+}
+
+.btn,
+.primary,
+.danger,
+.icon {
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-btn);
+  font-weight: 600;
+  border: 1px solid var(--mute);
+  background: var(--card);
+}
+
+/* Row action: icon button, 36px (WCAG 2.5.8 needs 24px); the text shows only in the mobile card. */
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+
+.btnText {
+  display: none;
+}
+
+.primary {
+  border-color: var(--acc);
+  background: var(--acc);
+  color: #fff;
+}
+
+.primary:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--acc-dark);
+}
+
+.btn:hover:not(:disabled):not([aria-disabled='true']),
+.icon:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--acc2);
+}
+
+.danger,
+.dangerIcon {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.danger:hover:not(:disabled),
+.dangerIcon:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--bad-bg);
+}
+
+.panel button:disabled,
+.panel button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.muted {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
+.status {
+  margin: 0;
+  min-height: 1.5em;
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.error {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius-field);
+  background: var(--card);
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.alert p {
+  margin: 0;
+}
+
+/* Safety net for 761-1220px: the table scrolls inside its own region, never the page. */
+.scroll {
+  overflow-x: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+/*
+ * Fixed layout + percentage columns: the same widths for view and edit, nothing jumps.
+ * At 1280px the content area is ~976px; every column but the name has a fixed width.
+ */
+.table {
+  width: 100%;
+  min-width: 900px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.colFloor {
+  width: 68px;
+}
+.colSpec {
+  width: 134px;
+}
+/* The name column takes whatever is left. */
+.colCabinet {
+  width: 66px;
+}
+.colHours {
+  width: 86px;
+}
+.colNote {
+  width: 78px;
+}
+.colActions {
+  width: 78px; /* edit + delete */
+}
+.colActionsWide {
+  width: 160px; /* + up / down (one floor selected) */
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-1);
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: break-word;
+  hyphens: auto; /* only effective with lang="uk" on the table */
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: var(--space-3);
+}
+
+.table thead th {
+  font-size: var(--fs-sm);
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+.nameCell {
+  font-weight: 600;
+  color: inherit;
+  font-size: inherit;
+}
+
+.hoursCell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px; /* 13px+ would squeeze the name column at 1280 */
+  padding-left: 2px;
+  padding-right: var(--space-2);
+}
+
+.noteCell {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+/* "No appointments": muted background and text PLUS the text badge (never colour alone). */
+.off td,
+.off th {
+  background: var(--bg);
+  color: var(--mute);
+}
+
+.badge {
+  display: block;
+  width: fit-content;
+  margin-top: var(--space-1);
+  padding: 1px var(--space-2);
+  border: 1px solid var(--warn);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--warn);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.actionsCell {
+  padding-right: var(--space-2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+
+/* Edit panel: one cell over the whole table. */
+.editRow td {
+  background: var(--acc2);
+  border-bottom: 1px solid var(--line);
+  padding: var(--space-3) var(--space-4);
+}
+
+.editPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.editGrid {
+  display: grid;
+  grid-template-columns: 150px minmax(150px, 1fr) minmax(220px, 1.5fr) 96px;
+  grid-template-areas:
+    'floor spec name cabinet'
+    'hours hours hours hours'
+    'note note note note';
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.floor {
+  grid-area: floor;
+}
+.spec {
+  grid-area: spec;
+}
+.name {
+  grid-area: name;
+}
+.cabinet {
+  grid-area: cabinet;
+}
+.note {
+  grid-area: note;
+}
+.hoursGrid {
+  grid-area: hours;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(104px, 140px));
+  gap: var(--space-3);
+}
+
+.editField {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.editField label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.editField input[aria-invalid='true'],
+.editField select[aria-invalid='true'],
+.editField textarea[aria-invalid='true'] {
+  border: 2px solid var(--bad);
+  background: var(--bad-bg);
+}
+
+.fieldError {
+  color: var(--bad);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.editFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.editFooter .error {
+  flex: 1 1 100%;
+  order: 3;
+}
+
+.editButtons {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.offLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  font-weight: 600;
+}
+
+.offLabel input {
+  width: 20px;
+  height: 20px;
+}
+
+.hint {
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 760px) {
+  .toolbar > * {
+    max-width: none;
+  }
+
+  /* One card per doctor: every cell shows its own label. */
+  .scroll {
+    overflow: visible;
+    background: transparent;
+    border: 0;
+  }
+
+  .table {
+    min-width: 0;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  .table colgroup {
+    display: none;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tr {
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+  }
+
+  .table th,
+  .table td,
+  .table th:first-child,
+  .table td:first-child {
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+
+  .table td[data-label] {
+    display: flex;
+    gap: var(--space-3);
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 124px;
+    font-weight: 600;
+    color: var(--mute);
+  }
+
+  .hoursCell {
+    font-size: var(--fs-base);
+  }
+
+  .nameCell {
+    font-size: 17px;
+  }
+
+  .off td,
+  .off th {
+    background: transparent;
+  }
+
+  .off {
+    background: var(--bg);
+  }
+
+  .actionsCell {
+    padding-top: var(--space-3);
+  }
+
+  .actions {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  /* Below 760px every row action is a full touch target: 44px high and wide (WCAG 2.5.5). */
+  .icon {
+    min-width: var(--touch);
+    min-height: var(--touch);
+    padding: 0 var(--space-3);
+  }
+
+  .btnText {
+    display: inline;
+  }
+
+  .table .editRow {
+    padding: 0;
+    background: var(--acc2);
+  }
+
+  .table .editRow td {
+    padding: var(--space-3);
+  }
+
+  /* The sticky Save/Cancel bar must not cover the last field (the "no appointments" checkbox). */
+  .editPanel {
+    padding-bottom: var(--space-3);
+  }
+
+  .offLabel,
+  .offLabel input {
+    scroll-margin-bottom: 96px;
+  }
+
+  .editGrid {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'floor' 'spec' 'name' 'cabinet' 'hours' 'note';
+  }
+
+  .hoursGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Its children join the panel, so the buttons can stick to the bottom of the whole form. */
+  .editFooter {
+    display: contents;
+  }
+
+  /* Save / Cancel stay in view while the long form is scrolled. */
+  .editButtons {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 0 calc(var(--space-3) * -1) calc(var(--space-3) * -1);
+    padding: var(--space-3);
+    background: var(--acc2);
+    border-top: 1px solid var(--line);
+  }
+
+  .editButtons > * {
+    flex: 1;
+  }
+}

@@ -13,3 +13,8 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 3. Звіт у `docs/A11Y.md`: `[BLOCKER|MAJOR|MINOR] екран/компонент — критерій WCAG — проблема — як виправити`.
 
 Код не редагуєш — пишеш тільки `docs/A11Y.md`; виправлення робить `ui-designer`.
+
+## Додаткові скіли
+Перед роботою завантаж через Skill: `design:accessibility-review`, `web-design-guidelines`, `frontend-ui-engineering`, `design-audit`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
+Помічники (за потреби): немає.
+Скіли проєкту (`.claude/skills/*`) і CLAUDE.md важливіші за зовнішні; реєстр: `docs/TOOLING.md`.

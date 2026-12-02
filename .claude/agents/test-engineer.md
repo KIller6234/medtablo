@@ -22,3 +22,8 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 Можна змінювати лише тести, фікстури, моки й `docs/`.
 
 Не комітиш і не змінюєш гілки — коміти робить лише `git-committer`.
+
+## Додаткові скіли
+Перед роботою завантаж через Skill: `playwright-best-practices`, `webapp-testing`, `superpowers:test-driven-development`, `engineering:testing-strategy`, `superpowers:systematic-debugging`, `superpowers:verification-before-completion`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
+Помічники (за потреби): немає.
+Скіли проєкту (`.claude/skills/*`) і CLAUDE.md важливіші за зовнішні; реєстр: `docs/TOOLING.md`.

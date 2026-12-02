@@ -1,0 +1,13 @@
+node_modules
+dist
+build
+coverage
+.data
+reference
+package-lock.json
+apps/android
+.claude
+CLAUDE.md
+START.md
+docs
+apps/server/src/generated

@@ -1,0 +1,156 @@
+import { createHash } from 'node:crypto';
+import {
+  FLOOR_LIMITS,
+  floorCreateSchema,
+  floorPatchSchema,
+  type FloorPatch,
+} from '@medtablo/shared';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
+import type { PrismaClient } from '../db.js';
+import { AppError, validate } from '../http-errors.js';
+import { isForeignKeyViolation, isUniqueViolation } from '../tx-errors.js';
+
+const idParam = z.object({ id: z.string().min(1).max(64) });
+
+const SELECT = {
+  id: true,
+  number: true,
+  name: true,
+  shelter: true,
+  _count: { select: { doctors: true, screens: true } },
+} as const;
+
+type Row = {
+  id: string;
+  number: number;
+  name: string;
+  shelter: string;
+  _count: { doctors: number; screens: number };
+};
+const present = ({ _count, ...f }: Row) => ({
+  ...f,
+  doctors: _count.doctors,
+  screens: _count.screens,
+});
+
+const digest = (v: string) => createHash('sha256').update(v).digest('hex').slice(0, 16);
+
+/**
+ * Journal details of a PATCH. The shelter text (a safety instruction read during an alert) and
+ * the name stay out of the journal: a changed shelter is recorded as a hash prefix and a length of
+ * the old and the new value, which is enough to see that and when it was changed or cleared.
+ * A shelter sent with its current value is not a change.
+ */
+function patchDetails(body: FloorPatch, before: string, after: string): Record<string, unknown> {
+  const shelterChanged = body.shelter !== undefined && before !== after;
+  const fields = Object.keys(body)
+    .filter((k) => k !== 'shelter' || shelterChanged)
+    .sort();
+  if (!shelterChanged) return { fields };
+  return {
+    fields,
+    shelterHash: { from: digest(before), to: digest(after) },
+    shelterLen: { from: before.length, to: after.length },
+  };
+}
+
+const notFound = () => new AppError(404, 'not_found', 'Поверх не знайдено');
+const numberTaken = () =>
+  new AppError(409, 'floor_number_taken', 'Поверх з таким номером уже існує');
+
+const inUse = (doctors: number, screens: number) =>
+  new AppError(409, 'floor_in_use', 'Поверх використовується: спершу перенесіть лікарів і екрани', {
+    doctors,
+    screens,
+  });
+
+/** Floors of the caller's organization: any role reads, admin/editor write. */
+export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient): Promise<void> {
+  const write = { preHandler: requireRole('admin', 'editor') };
+
+  app.get('/api/floors', { preHandler: requireAuth }, async (req, reply) => {
+    const rows = await tenantDb(req, db).floor.findMany({
+      orderBy: [{ number: 'asc' }, { id: 'asc' }],
+      select: SELECT,
+    });
+    reply.header('cache-control', 'no-store');
+    return { items: rows.map(present) };
+  });
+
+  app.post('/api/floors', write, async (req, reply) => {
+    const body = validate(req).body(floorCreateSchema);
+    const scoped = tenantDb(req, db);
+    // The limit is soft: counted inside the transaction on READ COMMITTED (see ARCHITECTURE.md).
+    const floor = await scoped
+      .$transaction(async (tx) => {
+        if ((await tx.floor.count()) >= FLOOR_LIMITS.perOrganization) {
+          throw new AppError(409, 'floor_limit', 'Досягнуто ліміт кількості поверхів закладу');
+        }
+        return tx.floor.create({ data: { ...body, organizationId: '' }, select: SELECT });
+      })
+      .catch((e: unknown) => {
+        if (isUniqueViolation(e)) throw numberTaken();
+        throw e;
+      });
+    req.audit = { entity: 'floor', entityId: floor.id, details: { number: floor.number } };
+    return reply.status(201).send(present(floor));
+  });
+
+  app.patch('/api/floors/:id', write, async (req) => {
+    const { id } = validate(req).params(idParam);
+    const body = validate(req).body(floorPatchSchema);
+    const scoped = tenantDb(req, db);
+    const { floor, before } = await scoped
+      .$transaction(async (tx) => {
+        // The old shelter is read in the same transaction: the journal compares against it.
+        const old = await tx.floor.findFirst({ where: { id }, select: { shelter: true } });
+        if (!old) throw notFound();
+        // A DELETE that commits between the read and the write leaves nothing to update.
+        const result = await tx.floor.updateMany({ where: { id }, data: body });
+        if (result.count === 0) throw notFound();
+        const row = await tx.floor.findFirstOrThrow({ where: { id }, select: SELECT });
+        return { floor: row, before: old.shelter };
+      })
+      .catch((e: unknown) => {
+        if (isUniqueViolation(e)) throw numberTaken();
+        throw e;
+      });
+    req.audit = {
+      entity: 'floor',
+      entityId: id,
+      details: patchDetails(body, before, floor.shelter),
+    };
+    return present(floor);
+  });
+
+  app.delete('/api/floors/:id', write, async (req, reply) => {
+    const { id } = validate(req).params(idParam);
+    const scoped = tenantDb(req, db);
+    const counts = async (c: Pick<typeof scoped, 'doctor' | 'screen'>) => ({
+      doctors: await c.doctor.count({ where: { floorId: id } }),
+      screens: await c.screen.count({ where: { floorId: id } }),
+    });
+    try {
+      await scoped.$transaction(async (tx) => {
+        if (!(await tx.floor.findFirst({ where: { id }, select: { id: true } }))) throw notFound();
+        const used = await counts(tx);
+        if (used.doctors + used.screens > 0) throw inUse(used.doctors, used.screens);
+        // Doctor/Screen -> Floor is ON DELETE RESTRICT: a row added after the check above makes
+        // this fail with a foreign-key violation instead of being silently detached.
+        // A concurrent DELETE that committed first leaves count 0: answer 404 and journal nothing.
+        const { count } = await tx.floor.deleteMany({ where: { id } });
+        if (count === 0) throw notFound();
+      });
+    } catch (e) {
+      if (!isForeignKeyViolation(e)) throw e;
+      // Best-effort: the counters are read outside the failed transaction, so they can be a moment
+      // stale; they only fill the message.
+      const used = await counts(scoped);
+      throw inUse(used.doctors, used.screens);
+    }
+    req.audit = { entity: 'floor', entityId: id };
+    return reply.status(204).send();
+  });
+}

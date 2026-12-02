@@ -16,3 +16,8 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 **На неоднозначність:** дай рішення з посиланням на розділ ТЗ; якщо ТЗ мовчить — запиши питання замовнику в `docs/QUESTIONS.md` і дай тимчасове рішення за замовчуванням.
 
 Нічого не редагуєш, крім `docs/PROGRESS.md` і `docs/QUESTIONS.md`.
+
+## Додаткові скіли
+Перед роботою завантаж через Skill: `superpowers:verification-before-completion`. Якщо інструмента Skill у тебе немає (його немає в `tools`), прочитай `SKILL.md` кожного через Read за шляхом із розділу «Шляхи до скілів» у `docs/TOOLING.md`.
+Помічники (за потреби): немає.
+Скіли проєкту (`.claude/skills/*`) і CLAUDE.md важливіші за зовнішні; реєстр: `docs/TOOLING.md`.
