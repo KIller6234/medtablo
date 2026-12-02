@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { paletteOf, paletteVars } from '@medtablo/shared';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Board } from './board/Board.js';
 import { PairingScreen } from './pairing/PairingScreen.js';
 import { createApi } from './session/api.js';
@@ -30,8 +31,16 @@ export function App({ session: injected }: { session?: PlayerSession }) {
     };
   }, [session]);
 
+  // The look (theme, large letters) comes with the schedule; before pairing the stage keeps the
+  // blue defaults of styles.css.
+  const look = snap.phase === 'board' ? (snap.state?.look ?? null) : null;
+  const vars = look ? (paletteVars(paletteOf(look.theme)) as CSSProperties) : undefined;
   return (
-    <div className="stage">
+    <div
+      className={look?.largeText ? 'stage upper' : 'stage'}
+      style={vars}
+      data-theme={look?.theme}
+    >
       {snap.phase === 'board' && snap.state ? (
         <Board state={snap.state} />
       ) : snap.phase === 'board' ? (

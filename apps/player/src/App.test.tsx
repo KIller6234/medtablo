@@ -4,6 +4,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.js';
 import { PAGE_SECONDS, ROWS_PER_PAGE } from './config.js';
+import { PALETTES } from '@medtablo/shared';
 import type { PlayerSession, SessionSnapshot } from './session/session.js';
 
 function fakeSession(initial: SessionSnapshot) {
@@ -35,6 +36,7 @@ const state = (n: number, over: Partial<PlayerState> = {}): PlayerState => ({
   serverTime: '2026-01-07T10:00:00.000Z',
   organization: { name: 'Міська лікарня №1', subtitle: 'Поліклініка', logoUrl: null },
   floor: { number: 2, name: '' },
+  look: { theme: 'blue', largeText: false },
   doctors: Array.from({ length: n }, (_, i) => doc(i + 1)),
   ...over,
 });
@@ -213,5 +215,65 @@ describe('board', () => {
     act(() => void img.dispatchEvent(new Event('error')));
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('svg.logo')).toBeTruthy();
+  });
+
+  describe('look from the state', () => {
+    const stage = (c: HTMLElement) => c.querySelector('.stage') as HTMLElement;
+
+    it.each(['blue', 'green', 'contrast'] as const)(
+      'applies the %s palette as CSS variables',
+      (theme) => {
+        const { session } = fakeSession(boardSnap(state(2, { look: { theme, largeText: false } })));
+        const { container } = render(<App session={session} />);
+        const p = PALETTES[theme];
+        const st = stage(container).style;
+        expect(st.getPropertyValue('--head')).toBe(p.head);
+        expect(st.getPropertyValue('--bg')).toBe(p.bg);
+        expect(st.getPropertyValue('--text')).toBe(p.text);
+        expect(st.getPropertyValue('--today-head')).toBe(p.todayHead);
+        expect(stage(container).dataset.theme).toBe(theme);
+      },
+    );
+
+    it('keeps 7 rows per page in both modes', () => {
+      for (const largeText of [false, true]) {
+        const { session } = fakeSession(
+          boardSnap(state(9, { look: { theme: 'blue', largeText } })),
+        );
+        const { unmount } = render(<App session={session} />);
+        expect(screen.getAllByRole('row')).toHaveLength(ROWS_PER_PAGE + 1);
+        expect(screen.getByText('Сторінка 1 з 2')).toBeTruthy();
+        unmount();
+      }
+    });
+
+    it('large letters = upper case class only', () => {
+      const off = fakeSession(boardSnap(state(2)));
+      const a = render(<App session={off.session} />);
+      expect(stage(a.container).className).not.toContain('upper');
+      a.unmount();
+      const on = fakeSession(boardSnap(state(2, { look: { theme: 'blue', largeText: true } })));
+      const b = render(<App session={on.session} />);
+      expect(stage(b.container).className).toContain('upper');
+    });
+
+    it('a new snapshot switches theme and mode without a reload', () => {
+      const f = fakeSession(boardSnap(state(9)));
+      const { container } = render(<App session={f.session} />);
+      f.push(boardSnap(state(9, { look: { theme: 'contrast', largeText: true } })));
+      expect(stage(container).dataset.theme).toBe('contrast');
+      expect(stage(container).className).toContain('upper');
+    });
+
+    it('the pairing screen keeps the default (blue) palette', () => {
+      const { session } = fakeSession({
+        phase: 'pairing',
+        code: '012345',
+        state: null,
+        offline: false,
+      });
+      const { container } = render(<App session={session} />);
+      expect(stage(container).style.getPropertyValue('--head')).toBe('');
+    });
   });
 });

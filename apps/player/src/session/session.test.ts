@@ -14,6 +14,7 @@ const STATE: PlayerState = {
   serverTime: '2026-01-05T10:00:00.000Z',
   organization: { name: 'Клініка', subtitle: '', logoUrl: null },
   floor: { number: 1, name: '' },
+  look: { theme: 'blue', largeText: false },
   doctors: [],
 };
 const pairing = (token = TOKEN, code = '123456') =>

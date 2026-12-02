@@ -1,4 +1,5 @@
-/* Blue theme tokens of the prototype; 3.3 adds the other themes and the large-letters mode. */
+/* Palette defaults = the blue theme. App.tsx overrides the colour variables inline from the theme of
+   /api/player/state (shared PALETTES), and --k / --row-h from the large-letters mode. */
 :root {
   color-scheme: light;
   --head: #0b4f8a;
@@ -10,7 +11,10 @@
   --today: #fff1c2;
   --today-head: #ffd666;
   --today-head-text: #10243a;
-  --mute: #4a5b6d;
+  --mute: #3d4d5e;
+  --head-text: #fff;
+  --cross: #0b4f8a;
+  --row-h: 5.6cqw;
 }
 
 *,
@@ -49,8 +53,8 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font-size: 1.4cqw;
-  line-height: 1.25;
+  font-size: 1.6cqw;
+  line-height: 1.2;
 }
 
 .board {
@@ -66,7 +70,7 @@ body {
   gap: 1.6cqw;
   padding: 1.1cqw 2cqw;
   background: var(--head);
-  color: #fff;
+  color: var(--head-text);
 }
 
 .logo {
@@ -88,7 +92,7 @@ body {
 }
 
 .sub {
-  font-size: 1.4cqw;
+  font-size: 1.6cqw;
 }
 
 .clock {
@@ -108,7 +112,7 @@ body {
 }
 
 .clock-date {
-  font-size: 1.3cqw;
+  font-size: 1.6cqw;
 }
 
 .bbody {
@@ -134,14 +138,14 @@ body {
 
 .sched thead th {
   background: var(--th);
-  font-size: 1.15cqw;
+  font-size: 1.6cqw;
   font-weight: 700;
   text-transform: uppercase;
-  height: 3.2cqw;
+  height: 3.6cqw;
 }
 
 .sched tbody tr {
-  height: 5.6cqw;
+  height: var(--row-h);
   background: var(--row-a);
 }
 
@@ -154,10 +158,12 @@ body {
 }
 
 .c-spec {
-  width: 17%;
+  width: 21%;
+  /* Upper case "ГАСТРОЕНТЕРОЛОГ" is the longest word: never spill into the next column. */
+  overflow-wrap: anywhere;
 }
 .c-name {
-  width: 27%;
+  width: 23%;
 }
 .c-cab,
 .c-floor {
@@ -167,23 +173,41 @@ body {
 }
 .c-day {
   text-align: center !important;
-  font-size: 1.1cqw;
-  white-space: nowrap;
+  font-size: 1.6cqw;
+  /* Hours wrap after the dash (two lines): a day column is too narrow for one line at this size. */
+  white-space: normal;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 
 .sched td.c-day.today {
   background: var(--today);
   font-weight: 700;
+  /* Not colour alone: side rules on the whole column. */
+  border-left: 0.25cqw solid var(--today-head);
+  border-right: 0.25cqw solid var(--today-head);
 }
 
 .sched thead th.today {
   background: var(--today-head);
   color: var(--today-head-text);
+  /* Not colour alone: a thick rule under the current day. */
+  border-bottom: 0.4cqw solid var(--today-head-text);
+}
+
+.sched thead th.today::before {
+  content: '▼ '; /* fallback for browsers without alt-text support in content */
+  content: '▼ ' / '';
+}
+
+/* "Великі літери": upper case on the doctor rows and the organization name (as the prototype). */
+.stage.upper .sched tbody,
+.stage.upper .org {
+  text-transform: uppercase;
 }
 
 .note {
-  font-size: 1.1cqw;
+  font-size: 1.6cqw;
   color: var(--mute);
 }
 
@@ -196,7 +220,7 @@ body {
 .pager {
   margin-top: auto;
   text-align: right;
-  font-size: 1.1cqw;
+  font-size: 1.6cqw;
   color: var(--mute);
 }
 

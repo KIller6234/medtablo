@@ -12,6 +12,6 @@ export const STATE_REFRESH_MS = 30_000;
 export const BACKOFF_START_MS = 5_000;
 export const BACKOFF_MAX_MS = 60_000;
 
-/** Rows of the schedule per page and the page time; the "Вигляд" settings (3.3) will override. */
+/** Rows of the schedule per page (the same in every look; the "Великі літери" mode only changes case). */
 export const ROWS_PER_PAGE = 7;
 export const PAGE_SECONDS = 10;
