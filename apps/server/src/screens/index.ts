@@ -54,6 +54,7 @@ export async function registerScreens(
     });
     registerScreenAdminRoutes(scope, { db, service, liveness, clock });
     registerPlayerRoutes(scope, {
+      db,
       service,
       liveness,
       known,

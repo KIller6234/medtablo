@@ -5,6 +5,7 @@ import {
   type PairRequestResponse,
 } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { PrismaClient } from '../db.js';
 import { clientIp } from '../client-ip.js';
 import { AppError, validate } from '../http-errors.js';
 import {
@@ -17,12 +18,14 @@ import { MINUTE_MS, type ScreenLimits } from './limits.js';
 import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
+import { buildPlayerState } from './player-state.js';
 import { WindowLimiter } from './window-limiter.js';
 
 /** Public bodies and heartbeats are tiny; anything bigger is refused before it is parsed. */
 const BODY_LIMIT = 1024;
 
 export interface PlayerRouteDeps {
+  db: PrismaClient;
   service: PairService;
   liveness: Liveness;
   known: KnownTokens;
@@ -41,6 +44,7 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
   const global = new WindowLimiter(l.globalPerMin, MINUTE_MS, clock);
   const statusByToken = new WindowLimiter(l.statusPerMin, MINUTE_MS, clock);
   const unknownByIp = new WindowLimiter(l.statusUnknownPerMin, MINUTE_MS, clock);
+  const stateByToken = new WindowLimiter(l.statePerMin, MINUTE_MS, clock);
   const beatByToken = new WindowLimiter(l.heartbeatPerMin, MINUTE_MS, clock);
   // Failed lookups of tokens nobody knows (heartbeat): per IP and for the whole process.
   const beatUnknownByIp = new WindowLimiter(l.heartbeatUnknownPerMin, MINUTE_MS, clock);
@@ -102,43 +106,51 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     return a.ok ? beatUnknownGlobal.peek('all') : a;
   };
 
-  app.post(
-    '/api/player/heartbeat',
-    {
-      bodyLimit: BODY_LIMIT,
-      onRequest: async (req: FastifyRequest) => {
-        const token = bearerToken(req);
-        const ip = clientIp(req);
-        if (token && !d.known.has(hashScreenToken(token))) {
-          const u = unknownVerdict(ip);
-          if (!u.ok) {
-            req.log.warn({ ipKey: ip }, 'heartbeat with unknown tokens throttled');
-            throw throttled(u.retryAfterSec);
-          }
+  /**
+   * Bearer-token routes: per-token limit and the unknown-token throttle run BEFORE the database;
+   * only a failed lookup of a token nobody knew is counted (after the fact, not before).
+   */
+  const tokenHooks = (perToken: WindowLimiter, bodyless = false) => ({
+    ...(bodyless ? {} : { bodyLimit: BODY_LIMIT }),
+    onRequest: async (req: FastifyRequest) => {
+      const token = bearerToken(req);
+      const ip = clientIp(req);
+      if (token && !d.known.has(hashScreenToken(token))) {
+        const u = unknownVerdict(ip);
+        if (!u.ok) {
+          req.log.warn({ ipKey: ip }, 'heartbeat with unknown tokens throttled');
+          throw throttled(u.retryAfterSec);
         }
-        const v = beatByToken.hit(token ? hashScreenToken(token) : `ip:${ip}`);
-        if (!v.ok) throw throttled(v.retryAfterSec);
-      },
-      preHandler: async (req: FastifyRequest) => {
-        const token = bearerToken(req);
-        const wasKnown = token !== null && d.known.has(hashScreenToken(token));
-        try {
-          await d.requireScreen(req);
-        } catch (e) {
-          // Only a failed lookup of a token nobody knew is counted (after the fact, not before).
-          if (token && !wasKnown) {
-            beatUnknownByIp.record(clientIp(req));
-            beatUnknownGlobal.record('all');
-          }
-          throw e;
+      }
+      const v = perToken.hit(token ? hashScreenToken(token) : `ip:${ip}`);
+      if (!v.ok) throw throttled(v.retryAfterSec);
+    },
+    preHandler: async (req: FastifyRequest) => {
+      const token = bearerToken(req);
+      const wasKnown = token !== null && d.known.has(hashScreenToken(token));
+      try {
+        await d.requireScreen(req);
+      } catch (e) {
+        if (token && !wasKnown) {
+          beatUnknownByIp.record(clientIp(req));
+          beatUnknownGlobal.record('all');
         }
-      },
+        throw e;
+      }
     },
-    async (req) => {
-      const beat = validate(req).body(heartbeatSchema);
-      const s = req.screen!;
-      await d.liveness.touch(s.id, s.organizationId, beat);
-      return { serverTime: new Date(clock()).toISOString() };
-    },
-  );
+  });
+
+  app.get('/api/player/state', tokenHooks(stateByToken, true), async (req) => {
+    const s = req.screen!;
+    // A successful read is also a sign of life (ADR 0005 section 3).
+    await d.liveness.touch(s.id, s.organizationId, null);
+    return buildPlayerState(d.db, s, clock());
+  });
+
+  app.post('/api/player/heartbeat', tokenHooks(beatByToken), async (req) => {
+    const beat = validate(req).body(heartbeatSchema);
+    const s = req.screen!;
+    await d.liveness.touch(s.id, s.organizationId, beat);
+    return { serverTime: new Date(clock()).toISOString() };
+  });
 }
