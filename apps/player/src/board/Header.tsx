@@ -1,5 +1,6 @@
 import type { PlayerState } from '@medtablo/shared';
 import { useState } from 'react';
+import { LONG_ORG_NAME_CHARS } from '../config.js';
 import { uk } from '../i18n.js';
 import { Clock } from './Clock.js';
 
@@ -24,7 +25,7 @@ export function Header({ state, now }: { state: PlayerState; now: () => Date }) 
         <Cross />
       )}
       <div className="bh-title">
-        <h1 className="org">{org.name}</h1>
+        <h1 className={org.name.length > LONG_ORG_NAME_CHARS ? 'org long' : 'org'}>{org.name}</h1>
         <div className="sub">
           {[
             org.subtitle,

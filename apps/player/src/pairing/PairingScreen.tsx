@@ -8,7 +8,7 @@ export function PairingScreen({ code, offline }: { code: string | null; offline:
     <main className="pair">
       <h1>{uk.pairTitle}</h1>
       {code ? (
-        <p className="pair-code" aria-label={code.split('').join(' ')}>
+        <p className="pair-code" role="img" aria-label={code.split('').join(' ')}>
           <span aria-hidden="true">{groupCode(code)}</span>
         </p>
       ) : (

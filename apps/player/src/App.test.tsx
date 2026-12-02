@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { PlayerDoctor, PlayerState } from '@medtablo/shared';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.js';
 import { PAGE_SECONDS, ROWS_PER_PAGE } from './config.js';
@@ -53,7 +53,10 @@ beforeEach(() => {
   });
   vi.setSystemTime(new Date('2026-01-07T10:00:00Z')); // Wednesday, 12:00 in Kyiv
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('pairing screen', () => {
   it('shows the six digits grouped in big type and the instruction', () => {
@@ -132,6 +135,34 @@ describe('board', () => {
     expect(within(rows[1]!).getByText('08:00–14:00')).toBeTruthy();
     expect(within(rows[2]!).getByText('Прийому немає')).toBeTruthy();
     expect(within(rows[2]!).getByText('У відпустці')).toBeTruthy();
+  });
+
+  it('hours are a start-over-end stack with the full range kept for screen readers; a dash says "no appointment"', () => {
+    const s = state(0, { doctors: [doc(1)] });
+    const { session } = fakeSession(boardSnap(s));
+    const { container, unmount } = render(<App session={session} />);
+    const cell = container.querySelector('tbody td.c-day')!;
+    expect(cell.querySelector('.rng')!.getAttribute('aria-hidden')).toBe('true');
+    expect(cell.querySelector('.rng')!.getAttribute('data-end')).toBe('14:00');
+    expect(cell.querySelector('.sr-only')!.textContent).toBe('08:00–14:00');
+    const dash = [...container.querySelectorAll('tbody td.c-day')].find((c) =>
+      c.textContent?.includes('—'),
+    )!;
+    expect(dash.querySelector('.sr-only')!.textContent).toBe('немає прийому');
+    unmount();
+  });
+
+  it('the pairing code has an accessible name (role img + spaced digits)', () => {
+    const { container } = render(
+      <App
+        session={
+          fakeSession({ phase: 'pairing', code: '123456', state: null, offline: false }).session
+        }
+      />,
+    );
+    const code = container.querySelector('.pair-code')!;
+    expect(code.getAttribute('role')).toBe('img');
+    expect(code.getAttribute('aria-label')).toBe('1 2 3 4 5 6');
   });
 
   it('a floor screen has no floor column; an all-floors screen has one', () => {

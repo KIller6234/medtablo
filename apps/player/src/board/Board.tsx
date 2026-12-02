@@ -1,32 +1,66 @@
 import type { PlayerState } from '@medtablo/shared';
-import { useCallback } from 'react';
+import { memo, useCallback, useRef, type Ref } from 'react';
 import { PAGE_SECONDS, ROWS_PER_PAGE } from '../config.js';
 import { uk } from '../i18n.js';
 import { Header } from './Header.js';
 import { ScheduleTable } from './ScheduleTable.js';
-import { pageCount, pageRows, todayColumn } from './schedule.js';
+import { pageSlice } from './paginate.js';
+import { todayColumn } from './schedule.js';
+import { useFitPages } from './useFitPages.js';
 import { usePage } from './usePage.js';
 
+/** The hidden copy with every row. Memoized: a page flip changes neither its rows nor `today`, so
+ *  React skips reconciling the whole table. */
+const MeasureTable = memo(function MeasureTable({
+  rows,
+  today,
+  showFloor,
+  measureRef,
+}: {
+  rows: PlayerState['doctors'];
+  today: number | null;
+  showFloor: boolean;
+  measureRef: Ref<HTMLTableElement>;
+}) {
+  return <ScheduleTable rows={rows} today={today} showFloor={showFloor} measureRef={measureRef} />;
+});
+
 export function Board({ state, now = () => new Date() }: { state: PlayerState; now?: () => Date }) {
-  const pages = pageCount(state.doctors.length, ROWS_PER_PAGE);
+  const area = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLTableElement>(null);
+  const showFloor = state.floor === null;
+  const counts = useFitPages(state.doctors.length, ROWS_PER_PAGE, area, measure, [
+    state.doctors,
+    showFloor,
+    state.look.largeText,
+  ]);
+  const pages = Math.max(1, counts.length);
   const page = usePage(PAGE_SECONDS, pages);
-  const rows = pageRows(state.doctors, page, ROWS_PER_PAGE);
+  const rows = pageSlice(state.doctors, counts, page);
   const clock = useCallback(now, [now]);
+  const today = todayColumn(clock());
   return (
     <div className="board">
       <Header state={state} now={clock} />
       <main className="bbody">
         {state.doctors.length > 0 ? (
-          <ScheduleTable
-            rows={rows}
-            today={todayColumn(clock())}
-            perPage={ROWS_PER_PAGE}
-            showFloor={state.floor === null}
-          />
+          <div className="tarea" ref={area}>
+            <ScheduleTable rows={rows} today={today} showFloor={showFloor} />
+            {/* Invisible copy with every row: its row heights decide how many rows fit a page.
+                Only where there is a real layout engine (no ResizeObserver = tests: fixed rows). */}
+            {typeof ResizeObserver !== 'undefined' && (
+              <MeasureTable
+                rows={state.doctors}
+                today={today}
+                showFloor={showFloor}
+                measureRef={measure}
+              />
+            )}
+          </div>
         ) : (
           <p className="empty">{uk.empty}</p>
         )}
-        <div className="pager">{uk.page((page % pages) + 1, pages)}</div>
+        <footer className="pager">{uk.page((page % pages) + 1, pages)}</footer>
       </main>
     </div>
   );
