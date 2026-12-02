@@ -1,4 +1,4 @@
-import type { PlayerState } from '@medtablo/shared';
+import { toLook, type PlayerState } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
 import { forOrganization } from '../tenant.js';
@@ -21,7 +21,9 @@ export async function buildPlayerState(
 ): Promise<PlayerState> {
   const scoped = forOrganization(db, screen.organizationId);
   const [org, floor, rows] = await Promise.all([
-    scoped.organization.findFirst({ select: { name: true, subtitle: true, logoUrl: true } }),
+    scoped.organization.findFirst({
+      select: { name: true, subtitle: true, logoUrl: true, theme: true, largeText: true },
+    }),
     screen.floorId
       ? scoped.floor.findFirst({
           where: { id: screen.floorId },
@@ -51,6 +53,7 @@ export async function buildPlayerState(
   return {
     serverTime: new Date(now).toISOString(),
     organization: { name: org.name, subtitle: org.subtitle, logoUrl: org.logoUrl },
+    look: toLook(org),
     floor: floor ? { number: floor.number, name: floor.name } : null,
     doctors: rows.map((d) => ({
       id: d.id,

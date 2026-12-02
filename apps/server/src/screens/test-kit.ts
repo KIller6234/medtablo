@@ -27,7 +27,7 @@ export function makeClock(start = START) {
 }
 export type Clock = ReturnType<typeof makeClock>;
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export interface Kit {
   app: FastifyInstance;
   db: PrismaClient;

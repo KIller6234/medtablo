@@ -2,6 +2,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { createAuditWriter, registerAudit } from './audit/index.js';
+import { registerAppearanceRoutes } from './appearance/routes.js';
 import { registerAuditRoutes } from './audit/routes.js';
 import { registerAuth, type AuthOptions } from './auth/index.js';
 import { registerDoctorImportRoutes, type ImportRateLimit } from './doctors/import-routes.js';
@@ -126,6 +127,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   await registerAuditRoutes(app, db);
   await registerFloorRoutes(app, db);
+  await registerAppearanceRoutes(app, db);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
   await registerScreens(app, {
