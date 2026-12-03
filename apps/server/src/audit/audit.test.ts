@@ -25,6 +25,7 @@ let app: FastifyInstance | undefined;
 async function make(over: Partial<BuildAppOptions> = {}) {
   const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', CORS_ORIGINS: ORIGIN });
   app = await buildApp({
+    apiRateLimit: { read: 1_000_000, write: 1_000_000 }, // the global limit has its own test
     config,
     db,
     checkDb: async () => {},
@@ -92,7 +93,9 @@ const failLogin = (a: FastifyInstance, login: string) =>
     headers: headers(),
   });
 /** The audit write runs in onResponse (after the reply); give it a tick. */
-const settle = () => new Promise((r) => setTimeout(r, 50));
+const settle = async () => {
+  await app?.auditIdle();
+};
 
 beforeAll(async () => {
   await (await make()).close();

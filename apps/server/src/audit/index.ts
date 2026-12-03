@@ -24,6 +24,14 @@ declare module 'fastify' {
   interface FastifyRequest {
     audit: AuditInfo | null;
   }
+  interface FastifyInstance {
+    /**
+     * Resolves when every journal write started by a finished request is done. The row is written
+     * in `onResponse` (after the answer is sent, so a slow journal never delays the client); tests
+     * and graceful shutdown wait here instead of sleeping.
+     */
+    auditIdle(): Promise<void>;
+  }
 }
 
 export const MAX_LOGIN_LENGTH = 64;
@@ -151,6 +159,12 @@ export function registerAudit(
 ) {
   const { writer, clientIp } = deps;
   app.decorateRequest('audit', null);
+  const pending = new Set<Promise<void>>();
+  app.decorate('auditIdle', async () => {
+    // One turn of the event loop lets an `onResponse` hook that has just been triggered start.
+    await new Promise<void>((r) => setImmediate(r));
+    while (pending.size > 0) await Promise.allSettled([...pending]);
+  });
 
   app.addHook('onResponse', async (req, reply) => {
     const verb = VERB[req.method];
@@ -162,7 +176,7 @@ export function registerAudit(
     const params = (req.params ?? {}) as Record<string, unknown>;
     const idParam = typeof params.id === 'string' ? params.id : undefined;
     const user = req.auth.user;
-    await writer.write({
+    const write = writer.write({
       organizationId: user.organizationId,
       userId: user.id,
       actor: user.login,
@@ -178,5 +192,11 @@ export function registerAudit(
         status: reply.statusCode,
       },
     });
+    pending.add(write);
+    try {
+      await write;
+    } finally {
+      pending.delete(write);
+    }
   });
 }
