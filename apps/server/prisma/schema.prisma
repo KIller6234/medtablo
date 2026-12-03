@@ -201,6 +201,8 @@ model AuditLog {
 }
 
 /// One row per organization. Secrets (ALERTS_TOKEN, queue key) are NOT stored here.
+/// Created by `ensureSettings` (apps/server/src/settings/ensure.ts); every writer updates ONLY its
+/// own column (updateMany with just that column), never the whole row.
 model Settings {
   id             String   @id @default(cuid())
   organizationId String   @unique

@@ -1,9 +1,11 @@
 import {
   cleanStrings,
+  effectiveLangs,
   FALLBACK_LANG,
   LANGUAGE_CODE_PATTERN,
   MAX_PLAYER_LANGUAGES,
   playerLanguageSchema,
+  toLangRotation,
   toLook,
   type PlayerState,
 } from '@medtablo/shared';
@@ -41,6 +43,26 @@ function withUkFirst(
 }
 
 /**
+ * Language data for the screen: Ukrainian first (the source of every missing string, shown or
+ * not), then the rotation languages in the chosen order. A chosen code that is not an enabled,
+ * valid row is not in the rotation.
+ */
+function inRotationOrder(
+  rows: { code: string; name: string; strings: unknown }[],
+  chosen: string[],
+  warn: (msg: string) => void,
+) {
+  const all = withUkFirst(rows, warn);
+  const byCode = new Map(all.map((l) => [l.code, l]));
+  const langs = effectiveLangs(chosen, [...byCode.keys()]);
+  const uk = byCode.get(FALLBACK_LANG)!;
+  return {
+    langs,
+    languages: [uk, ...langs.filter((c) => c !== FALLBACK_LANG).map((c) => byCode.get(c)!)],
+  };
+}
+
+/**
  * The schedule a screen may show (ADR 0005 section 2: explicit allow-list). The floor comes from
  * the screen row read by `requireScreen` on this very request, so an admin change applies at once.
  * A screen bound to a floor never receives doctors of other floors.
@@ -52,7 +74,7 @@ export async function buildPlayerState(
   warn: (msg: string) => void = () => undefined,
 ): Promise<PlayerState> {
   const scoped = forOrganization(db, screen.organizationId);
-  const [org, floor, rows, ukRow, others] = await Promise.all([
+  const [org, floor, rows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
       select: { name: true, subtitle: true, logoUrl: true, theme: true, largeText: true },
     }),
@@ -81,18 +103,27 @@ export async function buildPlayerState(
       where: { code: FALLBACK_LANG },
       select: { code: true, name: true, strings: true },
     }),
-    scoped.language.findMany({
-      where: { enabled: true, code: { not: FALLBACK_LANG } },
-      orderBy: [{ createdAt: 'asc' }, { code: 'asc' }],
-      select: { code: true, name: true, strings: true },
-      take: MAX_PLAYER_LANGUAGES,
-    }),
+    scoped.settings.findFirst({ select: { langRotation: true } }),
   ]);
   if (!org)
     throw new AppError(401, 'invalid_screen_token', 'Екран не підключено або токен відкликано');
   if (screen.floorId && !floor) {
     throw new AppError(409, 'screen_floor_missing', 'Поверх екрана не знайдено');
   }
+  const rotation = toLangRotation(settings?.langRotation);
+  // Only the chosen languages are read (bounded by the rotation limit), never the whole table.
+  const chosen = rotation.langs.filter((c) => c !== FALLBACK_LANG);
+  const others = chosen.length
+    ? await scoped.language.findMany({
+        where: { enabled: true, code: { in: chosen } },
+        select: { code: true, name: true, strings: true },
+      })
+    : [];
+  const { langs, languages } = inRotationOrder(
+    ukRow ? [ukRow, ...others] : others,
+    rotation.langs,
+    warn,
+  );
   return {
     serverTime: new Date(now).toISOString(),
     organization: { name: org.name, subtitle: org.subtitle, logoUrl: org.logoUrl },
@@ -108,6 +139,7 @@ export async function buildPlayerState(
       note: d.note,
       isOff: d.isOff,
     })),
-    languages: withUkFirst(ukRow ? [ukRow, ...others] : others, warn),
+    languages,
+    langRotation: { langs, seconds: rotation.seconds },
   };
 }

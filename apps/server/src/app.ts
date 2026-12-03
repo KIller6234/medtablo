@@ -14,6 +14,7 @@ import { registerAuth, type AuthOptions } from './auth/index.js';
 import { registerDoctorImportRoutes, type ImportRateLimit } from './doctors/import-routes.js';
 import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
+import { registerSettingsRoutes } from './settings/routes.js';
 import { registerScreens, type ScreensOptions } from './screens/index.js';
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
@@ -174,6 +175,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await registerAuditRoutes(app, db);
   await registerFloorRoutes(app, db);
   await registerAppearanceRoutes(app, db);
+  await registerSettingsRoutes(app, db);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
   await registerScreens(app, {

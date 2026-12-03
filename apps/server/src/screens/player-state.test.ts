@@ -17,8 +17,16 @@ afterAll(async () => {
   await k.close();
 });
 
-const wipeLanguages = () =>
-  k.db.language.deleteMany({ where: { organizationId: { in: [k.ids.org, k.ids.other] } } });
+const wipeLanguages = async () => {
+  const where = { organizationId: { in: [k.ids.org, k.ids.other] } };
+  await k.db.settings.deleteMany({ where });
+  await k.db.language.deleteMany({ where });
+};
+/** Settings row with the chosen rotation (the default is uk + en). */
+const rotate = (langs: string[], seconds = 15, organizationId = k.ids.org) =>
+  k.db.settings.create({
+    data: { organizationId, langRotation: { langs, seconds }, alerts: {}, queue: {} },
+  });
 const state = (token?: string) => k.player('GET', '/api/player/state', token ? { token } : {});
 const hours = ['08:00–14:00', '', '', '', ''];
 async function doctor(floorId: string, name: string, organizationId = k.ids.org, sortOrder = 0) {
@@ -195,10 +203,13 @@ describe('GET /api/player/state: languages', () => {
     expect(body.languages.map((l) => l.code)).toEqual(['uk', 'en']);
   });
 
-  it('with 35 languages the stored uk row (and its overrides) is never cut off', async () => {
+  it('with 35 languages and 29 chosen the stored uk row (and its overrides) is never cut off', async () => {
     await lang('uk', { name: 'Українська', builtin: true, strings: { none: 'Не приймає' } });
-    for (let i = 0; i < 35; i++)
-      await lang(String.fromCharCode(97 + (i % 26), 98 + Math.floor(i / 26)));
+    const codes = Array.from({ length: 35 }, (_, i) =>
+      String.fromCharCode(97 + (i % 26), 98 + Math.floor(i / 26)),
+    );
+    for (const c of codes) await lang(c);
+    await rotate(codes.slice(0, 29));
     const s = await k.pairScreen('Т', null);
     const body = playerStateSchema.parse((await state(s.token)).json());
     expect(body.languages).toHaveLength(30);
@@ -253,6 +264,7 @@ describe('GET /api/player/state: languages', () => {
     await lang('fr', { name: 'Français', enabled: false, strings: { doctor: 'Médecin' } });
     await lang('uk', { name: 'Українська', builtin: true, strings: BUILTIN_STRINGS.uk });
     await lang('pl', { name: 'Polski' }, k.ids.other);
+    await rotate(['uk', 'en', 'de', 'fr']);
     const s = await k.pairScreen('Т', null);
     const body = playerStateSchema.parse((await state(s.token)).json());
     expect(body.languages.map((l) => l.code)).toEqual(['uk', 'en', 'de']);
@@ -266,6 +278,7 @@ describe('GET /api/player/state: languages', () => {
     for (const code of ['uk', 'en', 'de', 'pl', 'cs']) {
       await lang(code, { strings: BUILTIN_STRINGS.uk });
     }
+    await rotate(['uk', 'en', 'de', 'pl', 'cs']);
     const s = await k.pairScreen('Т', null);
     expect((await state(s.token)).body.length).toBeLessThan(10_000);
   });
