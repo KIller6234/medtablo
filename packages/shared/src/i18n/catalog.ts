@@ -57,6 +57,16 @@ function keepsPlaceholders(key: StringKey, value: string): boolean {
   return placeholdersOf(value).sort().join(',') === need;
 }
 
+/** Why a (trimmed, NFC) value cannot be stored for `key`: it loses/invents a placeholder, or is no valid
+ *  `locale`. Null = fine. The admin write path and `resolveStrings` use the same rule. */
+export function stringValueProblem(
+  key: StringKey,
+  value: string,
+): 'placeholders' | 'locale' | null {
+  if (keepsPlaceholders(key, value)) return null;
+  return key === 'locale' ? 'locale' : 'placeholders';
+}
+
 /**
  * Strings of one language ready for drawing: per key, the language's own value, else (for a
  * built-in code) its built-in default, else Ukrainian. An empty value counts as "not translated".

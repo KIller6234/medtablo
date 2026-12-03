@@ -29,7 +29,7 @@ export const toLook = (o: { theme: unknown; largeText: boolean }): Appearance =>
 /** Limits of the organization name and subtitle shown in the board header. */
 export const ORGANIZATION_LIMITS = { name: 120, subtitle: 120 } as const;
 
-const orgText = (max: number, min = 0) =>
+export const orgText = (max: number, min = 0) =>
   nfc(
     z
       .string()
