@@ -7,6 +7,7 @@ import {
   playerLanguageSchema,
   toLangRotation,
   toLook,
+  translationsFor,
   type PlayerState,
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
@@ -76,12 +77,19 @@ export async function buildPlayerState(
   const scoped = forOrganization(db, screen.organizationId);
   const [org, floor, rows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
-      select: { name: true, subtitle: true, logoUrl: true, theme: true, largeText: true },
+      select: {
+        name: true,
+        subtitle: true,
+        logoUrl: true,
+        theme: true,
+        largeText: true,
+        translations: true,
+      },
     }),
     screen.floorId
       ? scoped.floor.findFirst({
           where: { id: screen.floorId },
-          select: { number: true, name: true },
+          select: { number: true, name: true, translations: true },
         })
       : null,
     scoped.doctor.findMany({
@@ -95,6 +103,7 @@ export async function buildPlayerState(
         hours: true,
         note: true,
         isOff: true,
+        translations: true,
         floor: { select: { number: true } },
       },
     }),
@@ -124,21 +133,38 @@ export async function buildPlayerState(
     rotation.langs,
     warn,
   );
+  // Translations only for the rotation languages (never uk, never the other ones the table holds).
+  const trLangs = langs.filter((c) => c !== FALLBACK_LANG);
+  const withTr = <T extends object>(o: T, tr: ReturnType<typeof translationsFor>) =>
+    tr ? { ...o, tr } : o;
   return {
     serverTime: new Date(now).toISOString(),
-    organization: { name: org.name, subtitle: org.subtitle, logoUrl: org.logoUrl },
+    organization: withTr(
+      { name: org.name, subtitle: org.subtitle, logoUrl: org.logoUrl },
+      translationsFor(org.translations, 'organization', trLangs),
+    ),
     look: toLook(org),
-    floor: floor ? { number: floor.number, name: floor.name } : null,
-    doctors: rows.map((d) => ({
-      id: d.id,
-      floorNumber: d.floor?.number ?? null,
-      spec: d.spec,
-      name: d.name,
-      cabinet: d.cabinet,
-      hours: asHours(d.hours),
-      note: d.note,
-      isOff: d.isOff,
-    })),
+    floor: floor
+      ? withTr(
+          { number: floor.number, name: floor.name },
+          translationsFor(floor.translations, 'floor', trLangs),
+        )
+      : null,
+    doctors: rows.map((d) =>
+      withTr(
+        {
+          id: d.id,
+          floorNumber: d.floor?.number ?? null,
+          spec: d.spec,
+          name: d.name,
+          cabinet: d.cabinet,
+          hours: asHours(d.hours),
+          note: d.note,
+          isOff: d.isOff,
+        },
+        translationsFor(d.translations, 'doctor', trLangs),
+      ),
+    ),
     languages,
     langRotation: { langs, seconds: rotation.seconds },
   };

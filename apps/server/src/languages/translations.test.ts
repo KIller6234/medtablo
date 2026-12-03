@@ -627,6 +627,9 @@ describe('player state keeps working', () => {
     expect(r.statusCode).toBe(200);
     const state = playerStateSchema.parse(r.json());
     expect(state.languages.find((l) => l.code === 'de')?.strings).toEqual({ doctor: 'Arzt' });
-    expect(JSON.stringify(state)).not.toContain('Chirurg'); // translations reach the board in 4.3d
+    // 4.3d: the translations reach the board, for the rotation language.
+    expect(state.doctors[0]!.tr).toEqual({ de: { spec: 'Chirurg' } });
+    expect(state.floor!.tr).toEqual({ de: { name: 'EG' } });
+    expect(state.organization.tr).toEqual({ de: { name: 'Klinik' } });
   });
 });
