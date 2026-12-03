@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { DEFAULT_THEME, themeSchema } from './appearance.js';
 import {
   MAX_LANGUAGE_CODE,
   MAX_LANGUAGE_NAME,
@@ -7,13 +6,46 @@ import {
   MAX_LANGUAGE_STRINGS,
   MAX_PLAYER_LANGUAGES,
 } from '../i18n/limits.js';
-import { DAYS_COUNT } from './doctor.js';
+import { DEFAULT_THEME, ORGANIZATION_LIMITS, themeSchema } from './appearance.js';
+import { DAYS_COUNT, DOCTOR_LIMITS } from './doctor.js';
+import { FLOOR_LIMITS } from './floor.js';
 import { DEFAULT_LANG_ROTATION, langRotationSchema } from './lang-rotation.js';
 
 /**
  * What a paired screen may read (ADR 0005, section 2: explicit allow-list, never a spread of rows).
- * No ids of other screens/floors, no organizationId, no settings, per-entity translations of doctors/floors arrive with 4.3.
+ * No ids of other screens/floors, no organizationId, no settings.
  */
+
+/**
+ * Translations that travel with an entity (4.3d, ADR 0011 amendment): `tr[lang][field]`, only for
+ * the languages of the screen's rotation, only non-empty fields, omitted when there is none. The
+ * shape is the one `localized()` reads. Limits are twice the write limits (UTF-16 units versus
+ * code points) so that a legal value can never fail the whole state.
+ */
+const trText = (max: number) => z.string().max(max * 2);
+const trLangs = <T extends z.ZodTypeAny>(fields: T) =>
+  z
+    .record(z.string().max(MAX_LANGUAGE_CODE), fields)
+    .refine((o) => Object.keys(o).length <= MAX_PLAYER_LANGUAGES);
+export const doctorTrSchema = trLangs(
+  z.object({
+    spec: trText(DOCTOR_LIMITS.spec).optional(),
+    name: trText(DOCTOR_LIMITS.name).optional(),
+    note: trText(DOCTOR_LIMITS.note).optional(),
+  }),
+);
+export const floorTrSchema = trLangs(
+  z.object({
+    name: trText(FLOOR_LIMITS.name).optional(),
+    shelter: trText(FLOOR_LIMITS.shelter).optional(),
+  }),
+);
+export const organizationTrSchema = trLangs(
+  z.object({
+    name: trText(ORGANIZATION_LIMITS.name).optional(),
+    subtitle: trText(ORGANIZATION_LIMITS.subtitle).optional(),
+  }),
+);
 export const playerDoctorSchema = z.object({
   id: z.string(),
   /** Number of the doctor's floor; null for a legacy row without a floor. */
@@ -24,6 +56,8 @@ export const playerDoctorSchema = z.object({
   hours: z.array(z.string()).length(DAYS_COUNT),
   note: z.string(),
   isOff: z.boolean(),
+  /** Translations of spec/name/note; absent = none (also a state cached before 4.3d). */
+  tr: doctorTrSchema.optional(),
 });
 export type PlayerDoctor = z.infer<typeof playerDoctorSchema>;
 
@@ -44,9 +78,12 @@ export const playerStateSchema = z.object({
     name: z.string(),
     subtitle: z.string(),
     logoUrl: z.string().nullable(),
+    tr: organizationTrSchema.optional(),
   }),
   /** The floor this screen is bound to; null = all floors. */
-  floor: z.object({ number: z.number().int(), name: z.string() }).nullable(),
+  floor: z
+    .object({ number: z.number().int(), name: z.string(), tr: floorTrSchema.optional() })
+    .nullable(),
   /** Board look: only what the player needs to draw (no ids, no other settings). */
   look: z.object({ theme: themeSchema.catch(DEFAULT_THEME), largeText: z.boolean() }),
   doctors: z.array(playerDoctorSchema),

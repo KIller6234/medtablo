@@ -93,6 +93,29 @@ export function cleanTranslations(raw: unknown, kind: TranslationKind): Tr {
 }
 
 /**
+ * What a board needs of a row's stored translations (4.3d): cleaned like `cleanTranslations`, then
+ * cut to `langs` (the rotation; `uk` never appears), `undefined` when nothing is left, so the field
+ * is simply omitted from the state JSON.
+ */
+export function translationsFor(
+  raw: unknown,
+  kind: TranslationKind,
+  langs: readonly string[],
+): Tr | undefined {
+  if (langs.length === 0 || !isPlain(raw)) return undefined;
+  // Only the asked languages are looked at, BEFORE any parsing: stored languages outside the
+  // rotation (maybe damaged, maybe many) cost nothing on the 30 s poll.
+  const picked: Record<string, unknown> = {};
+  for (const lang of langs) {
+    if (isTranslationLang(lang) && Object.hasOwn(raw, lang)) picked[lang] = raw[lang];
+  }
+  const all = cleanTranslations(picked, kind);
+  const out: Tr = {};
+  for (const lang of langs) if (Object.hasOwn(all, lang)) out[lang] = all[lang]!;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
  * Merges a per-field patch (already validated by the patch schema) into the stored value for one
  * language. Blank deletes a field; an emptied language object is removed; other languages are
  * copied untouched. `changed` is false when the patch changes nothing (nothing to write).
