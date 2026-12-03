@@ -63,6 +63,8 @@ export const errCode = (r: { json(): unknown }) =>
 
 export interface KitOptions {
   prefix: string;
+  /** Keep the production rate-limit defaults (the kit raises the limit so other tests are not throttled). */
+  productionRateLimit?: boolean;
   app?: Partial<BuildAppOptions>;
   logLevel?: string;
   clock?: Clock;
@@ -88,6 +90,7 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
       loginRateLimit: { max: 1000, timeWindowMs: 60_000 },
       authRateLimit: { max: 1000, timeWindowMs: 60_000 },
     },
+    ...(o.productionRateLimit ? {} : { apiRateLimit: { read: 1_000_000, write: 1_000_000 } }), // the global limit has its own tests
     ...o.app,
   });
   const L = (k: string) => `${o.prefix}-${k}`;
@@ -124,26 +127,36 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
   }
   for (const k of ['admin', 'admin2', 'editor', 'viewer', 'other']) await login(k);
 
+  // The journal row is written after the answer is sent: wait for it so tests never read too early.
+  const settled = async <T>(res: Promise<T>): Promise<T> => {
+    const r = await res;
+    await app.auditIdle();
+    return r;
+  };
   const call: Kit['call'] = (method, url, who, payload, ip) =>
-    app.inject({
-      method,
-      url,
-      headers: { origin: ORIGIN, ...(who ? { cookie: cookies[who]! } : {}) },
-      ...(payload !== undefined ? { payload: payload as object } : {}),
-      ...(ip ? { remoteAddress: ip } : {}),
-    });
+    settled(
+      app.inject({
+        method,
+        url,
+        headers: { origin: ORIGIN, ...(who ? { cookie: cookies[who]! } : {}) },
+        ...(payload !== undefined ? { payload: payload as object } : {}),
+        ...(ip ? { remoteAddress: ip } : {}),
+      }),
+    );
 
   const player: Kit['player'] = (method, url, opts = {}) =>
-    app.inject({
-      method,
-      url,
-      headers: {
-        ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
-        ...opts.headers,
-      },
-      ...(opts.payload !== undefined ? { payload: opts.payload as object } : {}),
-      ...(opts.ip ? { remoteAddress: opts.ip } : {}),
-    });
+    settled(
+      app.inject({
+        method,
+        url,
+        headers: {
+          ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
+          ...opts.headers,
+        },
+        ...(opts.payload !== undefined ? { payload: opts.payload as object } : {}),
+        ...(opts.ip ? { remoteAddress: opts.ip } : {}),
+      }),
+    );
 
   const request: Kit['request'] = async (ip) => {
     const res = await player('POST', '/api/player/pair/request', {

@@ -14,11 +14,13 @@ import { registerAuth, type AuthOptions } from './auth/index.js';
 import { registerDoctorImportRoutes, type ImportRateLimit } from './doctors/import-routes.js';
 import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
+import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
 import { registerSettingsRoutes } from './settings/routes.js';
 import { registerScreens, type ScreensOptions } from './screens/index.js';
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
 import { registerErrorHandling } from './http-errors.js';
+import { registerApiRateLimit, type ApiRateLimit } from './rate-limit.js';
 import { healthRoutes, type DbCheck } from './routes/health.js';
 
 const SENSITIVE_KEYS = [
@@ -75,6 +77,10 @@ export interface BuildAppOptions {
   clock?: () => number;
   /** Throttle overrides of the screens module (tests). */
   screens?: ScreensOptions;
+  /** Realtime seam of the languages module (5.1 plugs the WebSocket publish in here). */
+  languages?: LanguageRoutesOptions;
+  /** Global limit of the authenticated API (tests); default 300 reads / 60 writes per minute per user. */
+  apiRateLimit?: Partial<ApiRateLimit>;
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -172,10 +178,17 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     },
   });
 
+  // After auth (it provides the cookie parser and the session lookup), before every admin route.
+  await registerApiRateLimit(app, {
+    clientIp: (req) => clientIp(req),
+    ...(opts.apiRateLimit ? { limit: opts.apiRateLimit } : {}),
+  });
+
   await registerAuditRoutes(app, db);
   await registerFloorRoutes(app, db);
   await registerAppearanceRoutes(app, db);
   await registerSettingsRoutes(app, db);
+  await registerLanguageRoutes(app, db, opts.languages);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
   await registerScreens(app, {
