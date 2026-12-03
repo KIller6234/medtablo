@@ -139,16 +139,75 @@ describe('PUT /api/settings/lang-rotation', () => {
     expect(await stored()).toBeNull();
   });
 
-  it('rejects unknown, disabled and foreign-organization languages', async () => {
-    await lang('fr', { name: 'Français', enabled: false });
+  it('rejects unknown and foreign-organization languages', async () => {
     await lang('pl', { name: 'Polski' }, k.ids.other);
-    for (const code of ['xx', 'fr', 'pl']) {
+    for (const code of ['xx', 'pl']) {
       const r = await put('admin', { langs: ['uk', code], seconds: 15 });
       expect(r.statusCode, code).toBe(400);
       expect(errCode(r)).toBe('language_unavailable');
     }
     expect(await stored()).toBeNull();
     expect(await auditRows()).toHaveLength(0);
+    expect((await k.db.language.findFirst({ where: { code: 'pl' } }))!.enabled).toBe(true);
+  });
+
+  it('a disabled language in the body is enabled and shown in one transaction (task 4.3b)', async () => {
+    await lang('fr', { name: 'Français', enabled: false });
+    const r = await put('admin', { langs: ['uk', 'fr'], seconds: 15 });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ langs: ['uk', 'fr'] });
+    expect(r.json().available.map((l: { code: string }) => l.code)).toContain('fr');
+    const row = await k.db.language.findFirst({
+      where: { organizationId: k.ids.org, code: 'fr' },
+    });
+    expect(row!.enabled).toBe(true);
+    expect((await stored())!.langRotation).toEqual({ langs: ['uk', 'fr'], seconds: 15 });
+    const rows = await auditRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.details).toMatchObject({ enabled: ['fr'] });
+  });
+
+  it('enabling a language already in the stored rotation is a change even with the same body', async () => {
+    await lang('fr', { name: 'Français' });
+    await put('admin', { langs: ['uk', 'fr'], seconds: 20 });
+    await k.db.language.updateMany({ where: { code: 'fr' }, data: { enabled: false } });
+    const before = (await auditRows()).length;
+    const r = await put('admin', { langs: ['uk', 'fr'], seconds: 20 });
+    expect(r.json()).toMatchObject({ langs: ['uk', 'fr'] });
+    expect((await k.db.language.findFirst({ where: { code: 'fr' } }))!.enabled).toBe(true);
+    expect(await auditRows()).toHaveLength(before + 1);
+  });
+
+  it('a refused body leaves both the rotation and the enabled flags unchanged', async () => {
+    await lang('fr', { name: 'Français', enabled: false });
+    const r = await put('admin', { langs: ['fr', 'xx'], seconds: 15 });
+    expect(r.statusCode).toBe(400);
+    expect((await k.db.language.findFirst({ where: { code: 'fr' } }))!.enabled).toBe(false);
+    expect(await stored()).toBeNull();
+    expect(await auditRows()).toHaveLength(0);
+  });
+
+  it('a failed write after the enable rolls the enable back', async () => {
+    await lang('fr', { name: 'Français', enabled: false });
+    // The Settings row exists but the write is made to fail inside the transaction.
+    expect((await put('admin', { langs: ['uk'], seconds: 20 })).statusCode).toBe(200);
+    const journaled = (await auditRows()).length;
+    await k.db.$executeRawUnsafe(
+      `CREATE OR REPLACE FUNCTION lrot_fail() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'boom'; END $$ LANGUAGE plpgsql`,
+    );
+    await k.db.$executeRawUnsafe(
+      `CREATE TRIGGER lrot_fail BEFORE UPDATE ON "Settings" FOR EACH ROW EXECUTE FUNCTION lrot_fail()`,
+    );
+    try {
+      const r = await put('admin', { langs: ['uk', 'fr'], seconds: 15 });
+      expect(r.statusCode).toBe(500);
+    } finally {
+      await k.db.$executeRawUnsafe(`DROP TRIGGER lrot_fail ON "Settings"`);
+      await k.db.$executeRawUnsafe(`DROP FUNCTION lrot_fail()`);
+    }
+    expect((await k.db.language.findFirst({ where: { code: 'fr' } }))!.enabled).toBe(false);
+    expect((await stored())!.langRotation).toEqual({ langs: ['uk'], seconds: 20 });
+    expect(await auditRows()).toHaveLength(journaled);
   });
 
   it('journals who changed what: old and new values', async () => {

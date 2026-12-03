@@ -70,43 +70,62 @@ export async function registerSettingsRoutes(
     async (req, reply) => {
       const body = validate(req).body(langRotationUpdateSchema);
       // Read, check and write in one transaction: the journal compares with what was overwritten.
-      const { old, changed, available } = await tenantDb(req, db).$transaction(async (tx) => {
-        const available = await availableLanguages(tx);
-        const known = new Set(available.map((l) => l.code));
-        const refused = body.langs.filter((c) => !known.has(c));
-        if (refused.length > 0) {
-          throw new AppError(
-            400,
-            'language_unavailable',
-            'Мова не знайдена або вимкнена',
-            refused.map((code) => ({ code })),
-          );
-        }
-        const row = await tx.settings.findFirst({ select: { langRotation: true } });
-        const prev = toLangRotation(row?.langRotation);
-        const diff =
-          prev.seconds !== body.seconds ||
-          prev.langs.length !== body.langs.length ||
-          prev.langs.some((c, i) => c !== body.langs[i]);
-        // Saving the same values changes nothing: no write, no updatedAt bump, no journal row.
-        if (diff) {
-          await ensureSettings(tx);
-          const { count } = await tx.settings.updateMany({
-            where: {},
-            data: { langRotation: body },
+      // Read, check and write in one transaction: the journal compares with what was overwritten.
+      // A listed language that is switched off (`enabled=false`) is switched on here, in the same
+      // transaction (task 4.3b): "shown on the board" is one admin action, never a half-done state.
+      const { old, changed, enabled, available } = await tenantDb(req, db).$transaction(
+        async (tx) => {
+          const stored = await tx.language.findMany({
+            where: { code: { in: body.langs } },
+            select: { code: true, enabled: true },
           });
-          // A write that touched no row must not be answered or journaled as done.
-          if (count !== 1)
-            throw new Error('lang-rotation: Settings row missing after ensureSettings');
-        }
-        return { old: prev, changed: diff, available };
-      });
+          const byCode = new Map(stored.map((l) => [l.code, l]));
+          const refused = body.langs.filter(
+            (c) => c !== FALLBACK_LANG && (!byCode.has(c) || !LANGUAGE_CODE_PATTERN.test(c)),
+          );
+          if (refused.length > 0) {
+            throw new AppError(
+              400,
+              'language_unavailable',
+              'Мова не знайдена',
+              refused.map((code) => ({ code })),
+            );
+          }
+          const enabled = body.langs.filter((c) => byCode.get(c)?.enabled === false);
+          if (enabled.length > 0) {
+            await tx.language.updateMany({
+              where: { code: { in: enabled }, enabled: false },
+              data: { enabled: true },
+            });
+          }
+          const row = await tx.settings.findFirst({ select: { langRotation: true } });
+          const prev = toLangRotation(row?.langRotation);
+          const diff =
+            prev.seconds !== body.seconds ||
+            prev.langs.length !== body.langs.length ||
+            prev.langs.some((c, i) => c !== body.langs[i]);
+          // Saving the same values changes nothing: no write, no updatedAt bump, no journal row.
+          if (diff) {
+            await ensureSettings(tx);
+            const { count } = await tx.settings.updateMany({
+              where: {},
+              data: { langRotation: body },
+            });
+            // A write that touched no row must not be answered or journaled as done.
+            if (count !== 1)
+              throw new Error('lang-rotation: Settings row missing after ensureSettings');
+          }
+          const available = await availableLanguages(tx);
+          return { old: prev, changed: diff || enabled.length > 0, enabled, available };
+        },
+      );
       req.audit = changed
         ? {
             entity: 'lang-rotation',
             details: {
               langs: { from: old.langs, to: body.langs },
               seconds: { from: old.seconds, to: body.seconds },
+              ...(enabled.length > 0 ? { enabled } : {}),
             },
           }
         : { skip: true };
