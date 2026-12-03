@@ -83,7 +83,7 @@ describe('Shell', () => {
 
   it('shows the stub and moves focus to main on tab change', async () => {
     const nav = await open('admin');
-    await userEvent.click(within(nav).getByRole('link', { name: 'Мови' }));
+    await userEvent.click(within(nav).getByRole('link', { name: 'Черга' }));
     await screen.findByText('Розділ у розробці');
     await userEvent.click(within(nav).getByRole('link', { name: 'Журнал' }));
     await waitFor(() =>
