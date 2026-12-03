@@ -20,7 +20,9 @@ describe('PUT /api/settings/lang-rotation when the write touched no row', () => 
       langs: ['uk'],
       seconds: 30,
     });
-    expect(r.statusCode).toBe(500);
+    // The row vanished between ensure and write: a conflict the client can repeat, never a 500.
+    expect(r.statusCode).toBe(409);
+    expect((r.json() as { error: { code: string } }).error.code).toBe('write_conflict');
     expect(await k.db.settings.count({ where: orgs() })).toBe(0);
     await new Promise((res) => setTimeout(res, 100));
     expect(await k.db.auditLog.count({ where: { ...orgs(), entity: 'lang-rotation' } })).toBe(0);

@@ -10,18 +10,31 @@ import {
 } from './client-ip.js';
 import { registerAppearanceRoutes } from './appearance/routes.js';
 import { registerAuditRoutes } from './audit/routes.js';
-import { registerAuth, type AuthOptions } from './auth/index.js';
+import { isGuard, registerAuth, type AuthOptions } from './auth/index.js';
 import { registerDoctorImportRoutes, type ImportRateLimit } from './doctors/import-routes.js';
 import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
 import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
-import { registerSettingsRoutes } from './settings/routes.js';
+import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
 import { registerScreens, type ScreensOptions } from './screens/index.js';
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
-import { registerErrorHandling } from './http-errors.js';
+import { pathnameOf } from './request-path.js';
+import { AppError, registerErrorHandling } from './http-errors.js';
 import { registerApiRateLimit, type ApiRateLimit } from './rate-limit.js';
 import { healthRoutes, type DbCheck } from './routes/health.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** Every registered route and whether it has a `guard()` onRequest hook (tests only read it). */
+    routeTable: RouteInfo[];
+  }
+}
+export interface RouteInfo {
+  method: string;
+  url: string;
+  guarded: boolean;
+}
 
 const SENSITIVE_KEYS = [
   'authorization',
@@ -79,6 +92,8 @@ export interface BuildAppOptions {
   screens?: ScreensOptions;
   /** Realtime seam of the languages module (5.1 plugs the WebSocket publish in here). */
   languages?: LanguageRoutesOptions;
+  /** Test seam of the settings routes (interleaving); `notifyChanged` comes from `languages`. */
+  settings?: Pick<SettingsRoutesOptions, 'afterRead' | 'isolationLevel'>;
   /** Global limit of the authenticated API (tests); default 300 reads / 60 writes per minute per user. */
   apiRateLimit?: Partial<ApiRateLimit>;
   /** Custom log destination (tests). */
@@ -130,6 +145,26 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   registerErrorHandling(app);
 
+  // Only origin-form targets (`/path`) or `*` are served. An absolute-form request line is routed
+  // like a path by the router but is invisible to every check that looks at the raw URL.
+  app.addHook('onRequest', async (req) => {
+    const target = req.raw.url ?? '';
+    if (!target.startsWith('/') && target !== '*') {
+      throw new AppError(400, 'bad_request', 'Некоректна адреса запиту');
+    }
+  });
+
+  // Must stay ABOVE every route registration (onRoute only sees routes added after it).
+  // Route table for the guard test: every route with whether it carries a `guard()` hook.
+  const routeTable: RouteInfo[] = [];
+  app.decorate('routeTable', routeTable);
+  app.addHook('onRoute', (r) => {
+    const hooks = ([] as unknown[]).concat(r.onRequest ?? []);
+    for (const method of ([] as string[]).concat(r.method)) {
+      routeTable.push({ method, url: r.url, guarded: hooks.some(isGuard) });
+    }
+  });
+
   await app.register(helmet, {
     contentSecurityPolicy: {
       directives: { defaultSrc: ["'self'"], frameAncestors: ["'none'"], objectSrc: ["'none'"] },
@@ -152,7 +187,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     // API answers (including errors and 404) must never be cached by Cloudflare or a browser;
     // routes that set their own Cache-Control keep it. The prefix check is case-sensitive on
     // purpose: Fastify routing is case-sensitive too, so `/API/x` is just a 404.
-    if (req.url.startsWith('/api/') && !reply.hasHeader('cache-control')) {
+    if (
+      (req.routeOptions?.url ?? pathnameOf(req.url)).startsWith('/api/') &&
+      !reply.hasHeader('cache-control')
+    ) {
       reply.header('cache-control', 'no-store');
     }
   });
@@ -186,8 +224,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   await registerAuditRoutes(app, db);
   await registerFloorRoutes(app, db);
-  await registerAppearanceRoutes(app, db);
-  await registerSettingsRoutes(app, db);
+  await registerAppearanceRoutes(app, db, opts.languages);
+  await registerSettingsRoutes(app, db, { ...opts.languages, ...opts.settings });
   await registerLanguageRoutes(app, db, opts.languages);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);

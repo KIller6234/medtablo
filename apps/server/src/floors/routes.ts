@@ -7,7 +7,7 @@ import {
 } from '@medtablo/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
+import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { isForeignKeyViolation, isUniqueViolation } from '../tx-errors.js';
@@ -68,9 +68,9 @@ const inUse = (doctors: number, screens: number) =>
 
 /** Floors of the caller's organization: any role reads, admin/editor write. */
 export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient): Promise<void> {
-  const write = { preHandler: requireRole('admin', 'editor') };
+  const write = { onRequest: guard('admin', 'editor') };
 
-  app.get('/api/floors', { preHandler: requireAuth }, async (req, reply) => {
+  app.get('/api/floors', { onRequest: guard() }, async (req, reply) => {
     const rows = await tenantDb(req, db).floor.findMany({
       orderBy: [{ number: 'asc' }, { id: 'asc' }],
       select: SELECT,

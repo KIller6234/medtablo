@@ -1,7 +1,8 @@
 import { appearanceUpdateSchema, organizationProfileUpdateSchema, toLook } from '@medtablo/shared';
 import type { FastifyInstance } from 'fastify';
-import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
+import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
+import { makeNotifier, type ChangeNotifier } from '../change-notifier.js';
 import { AppError, validate } from '../http-errors.js';
 
 const SELECT = { theme: true, largeText: true } as const;
@@ -11,15 +12,17 @@ const notFound = () => new AppError(404, 'not_found', 'Заклад не зна�
 export async function registerAppearanceRoutes(
   app: FastifyInstance,
   db: PrismaClient,
+  options: { notifyChanged?: ChangeNotifier } = {},
 ): Promise<void> {
-  app.get('/api/appearance', { preHandler: requireAuth }, async (req, reply) => {
+  const notify = makeNotifier(options.notifyChanged, app.log, 'appearance');
+  app.get('/api/appearance', { onRequest: guard() }, async (req, reply) => {
     const org = await tenantDb(req, db).organization.findFirst({ select: SELECT });
     if (!org) throw notFound();
     reply.header('cache-control', 'no-store');
     return toLook(org);
   });
 
-  app.put('/api/appearance', { preHandler: requireRole('admin') }, async (req, reply) => {
+  app.put('/api/appearance', { onRequest: guard('admin') }, async (req, reply) => {
     const body = validate(req).body(appearanceUpdateSchema);
     // Read and write in one transaction, so the journal compares against what was overwritten.
     const { old, changed } = await tenantDb(req, db).$transaction(async (tx) => {
@@ -43,13 +46,14 @@ export async function registerAppearanceRoutes(
           },
         }
       : { skip: true };
+    if (changed) notify(req.auth!.user.organizationId);
     reply.header('cache-control', 'no-store');
     return body;
   });
 
   const PROFILE = { name: true, subtitle: true } as const;
 
-  app.get('/api/organization', { preHandler: requireAuth }, async (req, reply) => {
+  app.get('/api/organization', { onRequest: guard() }, async (req, reply) => {
     const org = await tenantDb(req, db).organization.findFirst({ select: PROFILE });
     if (!org) throw notFound();
     reply.header('cache-control', 'no-store');
@@ -57,7 +61,7 @@ export async function registerAppearanceRoutes(
   });
 
   /** Name and subtitle of the board header (SPEC 6.1.1); the logo upload waits for the customer. */
-  app.put('/api/organization', { preHandler: requireRole('admin') }, async (req, reply) => {
+  app.put('/api/organization', { onRequest: guard('admin') }, async (req, reply) => {
     const body = validate(req).body(organizationProfileUpdateSchema);
     const { old, changed } = await tenantDb(req, db).$transaction(async (tx) => {
       const prev = await tx.organization.findFirst({ select: PROFILE });
@@ -78,6 +82,7 @@ export async function registerAppearanceRoutes(
     } else {
       req.audit = { skip: true };
     }
+    if (changed) notify(req.auth!.user.organizationId);
     reply.header('cache-control', 'no-store');
     return body;
   });

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../app.js';
-import { requireRole } from '../auth/index.js';
+import { guard } from '../auth/index.js';
 import { hashPassword } from '../auth/passwords.js';
 import { loadConfig } from '../config.js';
 import { createPrisma, type PrismaClient } from '../db.js';
@@ -36,7 +36,7 @@ async function make(over: Partial<BuildAppOptions> = {}) {
       ...over.auth,
     },
   });
-  const edit = { preHandler: requireRole('admin', 'editor') };
+  const edit = { onRequest: guard('admin', 'editor') };
   app.post('/api/_t/items', edit, async (_req, reply) => reply.status(201).send({ ok: true }));
   app.patch('/api/_t/items/:id', edit, async () => ({ ok: true }));
   app.delete('/api/_t/items/:id', edit, async (_req, reply) => reply.status(204).send());

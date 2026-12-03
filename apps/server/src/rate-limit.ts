@@ -4,6 +4,7 @@ import { SESSION_COOKIE } from './auth/cookies.js';
 import { hashToken } from './auth/service.js';
 import { ipBucketKey, type ClientIpResolver } from './client-ip.js';
 import { AppError } from './http-errors.js';
+import { pathnameOf } from './request-path.js';
 
 export interface ApiRateLimit {
   /** Reads (GET/HEAD/OPTIONS) per window and key. Default 300. */
@@ -14,16 +15,27 @@ export interface ApiRateLimit {
 }
 export const DEFAULT_API_RATE_LIMIT: ApiRateLimit = { read: 300, write: 60, windowMs: 60_000 };
 
-/** Routes with their own limiter or none: auth (own limits), player (token limiters, many screens
- *  share one hospital address), health (probes), and everything that is not the API. */
-// Relies on Fastify's case-sensitive routing: `/API/x`, `//api/x` and the like are plain 404s, never routed
-// to a handler, so they cannot be used to dodge the limit.
-const isExcluded = (url: string): boolean =>
-  !url.startsWith('/api/') ||
-  url === '/api/health' ||
-  url.startsWith('/api/health?') ||
-  url.startsWith('/api/auth/') ||
-  url.startsWith('/api/player/');
+/**
+ * Routes with their own limiter or none: auth (own limits), player (token limiters, many screens
+ * share one hospital address), health (probes), and everything that is not the API. Decided by the
+ * MATCHED route (`routeOptions.url`), never by the raw request line: an absolute-form target
+ * (`GET http://x/api/doctors`) is routed to the admin route but would not start with `/api/`.
+ * An unmatched request (404) falls back to the parsed pathname and is limited unless it is outside
+ * `/api/`, so 404s under `/api/auth/*` cost the caller a token of the global bucket too.
+ */
+export function isExcluded(req: Pick<FastifyRequest, 'url' | 'routeOptions'>): boolean {
+  const matched = req.routeOptions?.url;
+  if (matched !== undefined) {
+    return (
+      !matched.startsWith('/api/') ||
+      matched === '/api/health' ||
+      matched.startsWith('/api/auth/') ||
+      matched.startsWith('/api/player/')
+    );
+  }
+  const path = pathnameOf(req.url);
+  return !path.startsWith('/api/') || path === '/api/health';
+}
 
 const isRead = (method: string) => method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
 
@@ -95,15 +107,16 @@ export async function registerApiRateLimit(
     return userId ?? undefined;
   }
 
-  await app.register(rateLimit, {
-    global: true,
-    // Before the route's own guards (a flood of 401s is limited too); the cookie plugin, registered earlier, has parsed the cookies.
-    hook: 'onRequest',
+  // Not `global: true`: the plugin appends its per-route hook AFTER a route's own `guard()` hook,
+  // so a flood of 401s would escape the limit. An app-level `onRequest` hook runs before every
+  // route-level hook (the cookie plugin, registered earlier, has parsed the cookies).
+  await app.register(rateLimit, { global: false });
+  const limiter = app.rateLimit({
     timeWindow: limit.windowMs,
     max: (req) => (isRead(req.method) ? limit.read : limit.write),
-    allowList: (req) => isExcluded(req.url),
+    allowList: (req) => isExcluded(req),
     keyGenerator: async (req) => {
-      if (isExcluded(req.url)) return EXCLUDED_KEY;
+      if (isExcluded(req)) return EXCLUDED_KEY;
       const user = await userKey(req);
       const who = user ? `u:${user}` : `ip:${ipBucketKey(deps.clientIp(req))}`;
       return `${who}:${isRead(req.method) ? 'r' : 'w'}`;
@@ -111,4 +124,5 @@ export async function registerApiRateLimit(
     errorResponseBuilder: () =>
       new AppError(429, 'too_many_requests', 'Забагато запитів, спробуйте пізніше'),
   });
+  app.addHook('onRequest', limiter);
 }

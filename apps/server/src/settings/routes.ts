@@ -7,9 +7,11 @@ import {
   type LangRotation,
 } from '@medtablo/shared';
 import type { FastifyInstance } from 'fastify';
-import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
+import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
+import { withConflictRetry } from '../tx-errors.js';
+import { makeNotifier, type ChangeNotifier } from '../change-notifier.js';
 import { ensureSettings } from './ensure.js';
 import type { forOrganization } from '../tenant.js';
 
@@ -46,6 +48,22 @@ const view = (rotation: LangRotation, available: AvailableLanguage[]) => ({
   available,
 });
 
+export interface SettingsRoutesOptions {
+  /** Realtime seam (5.1): called with the organization id after a write that changed something. */
+  notifyChanged?: ChangeNotifier;
+  /**
+   * Test seam: runs inside the transaction after the languages were read and before they are
+   * written (deterministic interleaving); `attempt` starts at 1 and grows with every retry.
+   */
+  afterRead?: (attempt: number) => Promise<void>;
+  /** Test only: lets a test switch SERIALIZABLE off to pin the row-count check on its own. */
+  isolationLevel?: 'Serializable' | 'ReadCommitted';
+}
+
+/** Same level as languages/service.ts: the enable and the rotation write see one consistent set. */
+/** One attempt is short (a few small queries): 8 s, not 30 s, so a stuck attempt frees its connection. */
+const TX_TIMEOUT_MS = 8_000;
+
 /**
  * Which languages the board rotates and how fast: any role reads, only admin writes (SPEC 6.2).
  * Stored in `Settings.langRotation` (one row per organization, created on the first change).
@@ -53,8 +71,10 @@ const view = (rotation: LangRotation, available: AvailableLanguage[]) => ({
 export async function registerSettingsRoutes(
   app: FastifyInstance,
   db: PrismaClient,
+  options: SettingsRoutesOptions = {},
 ): Promise<void> {
-  app.get('/api/settings/lang-rotation', { preHandler: requireAuth }, async (req, reply) => {
+  const notify = makeNotifier(options.notifyChanged, app.log, 'settings');
+  app.get('/api/settings/lang-rotation', { onRequest: guard() }, async (req, reply) => {
     const scoped = tenantDb(req, db);
     const [row, available] = await Promise.all([
       scoped.settings.findFirst({ select: { langRotation: true } }),
@@ -64,21 +84,19 @@ export async function registerSettingsRoutes(
     return view(toLangRotation(row?.langRotation), available);
   });
 
-  app.put(
-    '/api/settings/lang-rotation',
-    { preHandler: requireRole('admin') },
-    async (req, reply) => {
-      const body = validate(req).body(langRotationUpdateSchema);
-      // Read, check and write in one transaction: the journal compares with what was overwritten.
-      // Read, check and write in one transaction: the journal compares with what was overwritten.
-      // A listed language that is switched off (`enabled=false`) is switched on here, in the same
-      // transaction (task 4.3b): "shown on the board" is one admin action, never a half-done state.
-      const { old, changed, enabled, available } = await tenantDb(req, db).$transaction(
+  app.put('/api/settings/lang-rotation', { onRequest: guard('admin') }, async (req, reply) => {
+    const body = validate(req).body(langRotationUpdateSchema);
+    // Read, check and write in one transaction: the journal compares with what was overwritten.
+    // A listed language that is switched off (`enabled=false`) is switched on here, in the same
+    // transaction (task 4.3b): "shown on the board" is one admin action, never a half-done state.
+    const attempt = (n: number) =>
+      tenantDb(req, db).$transaction(
         async (tx) => {
           const stored = await tx.language.findMany({
             where: { code: { in: body.langs } },
             select: { code: true, enabled: true },
           });
+          await options.afterRead?.(n);
           const byCode = new Map(stored.map((l) => [l.code, l]));
           const refused = body.langs.filter(
             (c) => c !== FALLBACK_LANG && (!byCode.has(c) || !LANGUAGE_CODE_PATTERN.test(c)),
@@ -93,10 +111,16 @@ export async function registerSettingsRoutes(
           }
           const enabled = body.langs.filter((c) => byCode.get(c)?.enabled === false);
           if (enabled.length > 0) {
-            await tx.language.updateMany({
+            const { count } = await tx.language.updateMany({
               where: { code: { in: enabled }, enabled: false },
               data: { enabled: true },
             });
+            // Defence in depth: under SERIALIZABLE a concurrent DELETE aborts the transaction (40001,
+            // retried) before this point. If the isolation is ever weakened, a short count still
+            // refuses to journal a change that did not happen (one conflict code: write_conflict).
+            if (count !== enabled.length) {
+              throw new AppError(409, 'write_conflict', 'Дані змінилися одночасно, повторіть дію');
+            }
           }
           const row = await tx.settings.findFirst({ select: { langRotation: true } });
           const prev = toLangRotation(row?.langRotation);
@@ -113,24 +137,26 @@ export async function registerSettingsRoutes(
             });
             // A write that touched no row must not be answered or journaled as done.
             if (count !== 1)
-              throw new Error('lang-rotation: Settings row missing after ensureSettings');
+              throw new AppError(409, 'write_conflict', 'Дані змінилися одночасно, повторіть дію');
           }
           const available = await availableLanguages(tx);
           return { old: prev, changed: diff || enabled.length > 0, enabled, available };
         },
+        { isolationLevel: options.isolationLevel ?? 'Serializable', timeout: TX_TIMEOUT_MS },
       );
-      req.audit = changed
-        ? {
-            entity: 'lang-rotation',
-            details: {
-              langs: { from: old.langs, to: body.langs },
-              seconds: { from: old.seconds, to: body.seconds },
-              ...(enabled.length > 0 ? { enabled } : {}),
-            },
-          }
-        : { skip: true };
-      reply.header('cache-control', 'no-store');
-      return view(body, available);
-    },
-  );
+    const { old, changed, enabled, available } = await withConflictRetry(attempt);
+    req.audit = changed
+      ? {
+          entity: 'lang-rotation',
+          details: {
+            langs: { from: old.langs, to: body.langs },
+            seconds: { from: old.seconds, to: body.seconds },
+            ...(enabled.length > 0 ? { enabled } : {}),
+          },
+        }
+      : { skip: true };
+    if (changed) notify(req.auth!.user.organizationId);
+    reply.header('cache-control', 'no-store');
+    return view(body, available);
+  });
 }

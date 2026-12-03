@@ -7,9 +7,11 @@ import {
 } from '@medtablo/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
+import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
+import { makeNotifier, type ChangeNotifier } from '../change-notifier.js';
 import { AppError, validate } from '../http-errors.js';
+import { withConflictRetry } from '../tx-errors.js';
 import {
   createLanguage,
   deleteLanguage,
@@ -40,7 +42,7 @@ export interface LanguageRoutesOptions {
    * Seam for realtime (5.1): called after every committed write with the organization id. A no-op
    * until the WebSocket hub exists; injected like `onEvent` of auth.
    */
-  notifyChanged?: (organizationId: string) => void;
+  notifyChanged?: ChangeNotifier;
 }
 
 /**
@@ -52,21 +54,15 @@ export async function registerLanguageRoutes(
   db: PrismaClient,
   options: LanguageRoutesOptions = {},
 ): Promise<void> {
-  const notify = (orgId: string) => {
-    try {
-      options.notifyChanged?.(orgId);
-    } catch (err) {
-      app.log.warn({ err }, 'languages notifyChanged failed');
-    }
-  };
+  const notify = makeNotifier(options.notifyChanged, app.log, 'languages');
   const orgOf = (req: Parameters<typeof tenantDb>[0]) => req.auth!.user.organizationId;
   // Authentication and roles run in `onRequest`: before the body is read and parsed, so an anonymous
   // client cannot make the server buffer up to 4 MiB before the 401/403.
-  const admin = { onRequest: requireRole('admin') };
+  const admin = { onRequest: guard('admin') };
   const noStore = (reply: { header(k: string, v: string): unknown }) =>
     reply.header('cache-control', 'no-store');
 
-  app.get('/api/languages', { onRequest: requireAuth }, async (req, reply) => {
+  app.get('/api/languages', { onRequest: guard() }, async (req, reply) => {
     noStore(reply);
     return { items: await listLanguages(tenantDb(req, db)) };
   });
@@ -105,13 +101,15 @@ export async function registerLanguageRoutes(
 
   app.delete('/api/languages/:code', admin, async (req, reply) => {
     const { code } = validate(req).params(codeParam);
-    const report = await deleteLanguage(tenantDb(req, db), orgOf(req), code);
+    const report = await withConflictRetry(() =>
+      deleteLanguage(tenantDb(req, db), orgOf(req), code),
+    );
     req.audit = { entity: 'language', entityId: code, details: { ...report } };
     notify(orgOf(req));
     return reply.status(204).send();
   });
 
-  app.get('/api/languages/:code/strings', { onRequest: requireAuth }, async (req, reply) => {
+  app.get('/api/languages/:code/strings', { onRequest: guard() }, async (req, reply) => {
     const { code } = validate(req).params(codeParam);
     noStore(reply);
     return getStrings(tenantDb(req, db), code);
@@ -139,7 +137,7 @@ export async function registerLanguageRoutes(
     },
   );
 
-  app.get('/api/languages/:code/translations', { onRequest: requireAuth }, async (req, reply) => {
+  app.get('/api/languages/:code/translations', { onRequest: guard() }, async (req, reply) => {
     const { code } = validate(req).params(codeParam);
     noStore(reply);
     return getTranslations(tenantDb(req, db), code);
@@ -147,7 +145,7 @@ export async function registerLanguageRoutes(
 
   app.patch(
     '/api/languages/:code/translations',
-    { onRequest: requireRole('admin', 'editor'), bodyLimit: TRANSLATIONS_BODY_LIMIT },
+    { onRequest: guard('admin', 'editor'), bodyLimit: TRANSLATIONS_BODY_LIMIT },
     async (req, reply) => {
       const { code } = validate(req).params(codeParam);
       const body = validate(req).body(translationsPatchSchema);

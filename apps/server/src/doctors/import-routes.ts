@@ -1,6 +1,6 @@
 import { doctorImportRequestSchema, IMPORT_LIMITS, type ImportSummary } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { requireRole, tenantDb } from '../auth/index.js';
+import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { isForeignKeyViolation, isTransactionConflict } from '../tx-errors.js';
@@ -58,7 +58,7 @@ export async function registerDoctorImportRoutes(
   // without the 2 MiB being parsed. The per-user limiter needs `req.auth`, so it runs after.
   const route = {
     bodyLimit: IMPORT_LIMITS.bodyBytes,
-    onRequest: requireRole('admin', 'editor'),
+    onRequest: guard('admin', 'editor'),
     preHandler: async (req: FastifyRequest) => limit(req),
   };
 

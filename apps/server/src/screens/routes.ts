@@ -6,7 +6,7 @@ import {
 } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
+import { guard, tenantDb } from '../auth/index.js';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
@@ -49,13 +49,13 @@ async function logRejected<T>(req: FastifyRequest, run: () => T | Promise<T>): P
 
 /** Admin side of the screens (ADR 0005 section 4): session cookie only, viewer reads. */
 export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDeps): void {
-  const write = { preHandler: requireRole('admin', 'editor') };
+  const write = { onRequest: guard('admin', 'editor') };
   const actor = (req: Parameters<typeof tenantDb>[0]) => ({
     id: req.auth!.user.id,
     organizationId: req.auth!.user.organizationId,
   });
 
-  app.get('/api/screens', { preHandler: requireAuth }, async (req) => {
+  app.get('/api/screens', { onRequest: guard() }, async (req) => {
     const rows = await tenantDb(req, d.db).screen.findMany({
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: SCREEN_SELECT,

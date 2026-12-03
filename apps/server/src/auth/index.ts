@@ -22,14 +22,14 @@ declare module 'fastify' {
     authConfig: Config;
   }
   interface FastifyRequest {
-    /** Set by requireAuth/requireRole. */
+    /** Set by guard(). */
     auth: RequestAuth | null;
   }
 }
 
 /** Tenant-scoped client for the signed-in user: the only way handlers should reach org data. */
 export function tenantDb(req: FastifyRequest, db: PrismaClient) {
-  if (!req.auth) throw new Error('tenantDb() requires requireAuth');
+  if (!req.auth) throw new Error('tenantDb() requires guard()');
   return forOrganization(db, req.auth.user.organizationId);
 }
 
@@ -64,6 +64,9 @@ export async function registerAuth(
       const login = options.loginRateLimit ?? { max: 10, timeWindowMs: MINUTE };
       const all = options.authRateLimit ?? { max: 60, timeWindowMs: MINUTE };
       await scope.register(rateLimit, {
+        // Not global: the plugin would append its hook AFTER a route's own `guard()` hook, so 401s
+        // would escape the limit. The scope-level hook below runs before every route-level hook.
+        global: false,
         max: all.max,
         timeWindow: all.timeWindowMs,
         // Attributed client IP: the real client behind Cloudflare, the trusted hop otherwise.
@@ -71,11 +74,16 @@ export async function registerAuth(
         errorResponseBuilder: () =>
           new AppError(429, 'too_many_requests', 'Забагато запитів, спробуйте пізніше'),
       });
+      const limitAll = scope.rateLimit();
+      scope.addHook('onRequest', async (req, reply) => {
+        // Login has its own (stricter) limit set in its route config.
+        if (req.routeOptions.config.rateLimit == null) await limitAll.call(scope, req, reply);
+      });
       await scope.register(authRoutes, { config, loginLimit: login, clientIp });
     },
     { prefix: '/api/auth' },
   );
 }
 
-export { requireAuth, requireRole } from './guards.js';
+export { guard, isGuard } from './guards.js';
 export type { AuthEvent, AuthOptions, AuthUser, Role } from './service.js';
