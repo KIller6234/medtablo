@@ -8,6 +8,7 @@ import {
   STATE_REFRESH_MS,
 } from '../config.js';
 import type { ApiResult, PlayerApi } from './api.js';
+import { shareState } from './share.js';
 import type { TokenStore } from './storage.js';
 
 export interface SessionSnapshot {
@@ -122,7 +123,7 @@ export function createPlayerSession({ api, store, now = Date.now }: Deps): Playe
     if (st.ok) {
       stateAt = now();
       stateFailing = false;
-      set({ state: st.data, offline: false });
+      set({ state: shareState(snap.state, st.data), offline: false });
     } else if (revoked(st)) {
       return relapse();
     } else {

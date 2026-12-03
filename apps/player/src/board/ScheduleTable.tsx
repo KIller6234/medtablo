@@ -32,7 +32,7 @@ function Hours({ value, silent }: { value: string; silent?: boolean }) {
 const fit = (label: string, extra = 0) => ({ '--n': label.length + extra }) as CSSProperties;
 
 export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
-  const { t, days, dataLang } = useI18n();
+  const { t, days, field } = useI18n();
   // The hidden measuring copy draws its text from data-t (CSS generated content): it wraps exactly
   // like real text, but the words are not in the DOM a second time (tests, screen readers, search).
   const T = (v: string) => (measureRef ? <span className="gen" data-t={v} /> : v);
@@ -79,37 +79,51 @@ export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((d) => (
-          <tr key={d.id}>
-            <th scope="row" className="c-spec" lang={dataLang}>
-              {T(d.spec)}
-            </th>
-            <td className="c-name" lang={dataLang}>
-              {T(d.name)}
-              {d.note && <div className="note">{T(d.note)}</div>}
-            </td>
-            <td className="c-cab">{T(d.cabinet)}</td>
-            {showFloor && <td className="c-floor">{T(String(d.floorNumber ?? '—'))}</td>}
-            {d.isOff ? (
-              <td className="off" colSpan={days.length}>
-                {T(t('none'))}
+        {rows.map((d) => {
+          const spec = field(d.tr, 'spec', d.spec);
+          const name = field(d.tr, 'name', d.name);
+          const note = field(d.tr, 'note', d.note);
+          return (
+            <tr key={d.id}>
+              <th scope="row" className="c-spec" {...spec.attrs}>
+                {T(spec.text)}
+              </th>
+              <td className="c-name" {...name.attrs}>
+                {T(name.text)}
+                {note.text && (
+                  <div
+                    className="note"
+                    // Inside the name cell: its language is inherited, so say it only when it differs.
+                    lang={note.lang === name.lang ? undefined : note.lang}
+                    dir={note.lang === name.lang ? note.attrs.dir : 'auto'}
+                  >
+                    {T(note.text)}
+                  </div>
+                )}
               </td>
-            ) : (
-              days.map((day, j) => (
-                <td key={day} className={`c-day ${cur(j) ?? ''}`}>
-                  {d.hours[j] ? (
-                    <Hours value={d.hours[j]} silent={!!measureRef} />
-                  ) : (
-                    <>
-                      <span aria-hidden="true">{T('—')}</span>
-                      {!measureRef && <span className="sr-only">{t('noHours')}</span>}
-                    </>
-                  )}
+              <td className="c-cab">{T(d.cabinet)}</td>
+              {showFloor && <td className="c-floor">{T(String(d.floorNumber ?? '—'))}</td>}
+              {d.isOff ? (
+                <td className="off" colSpan={days.length}>
+                  {T(t('none'))}
                 </td>
-              ))
-            )}
-          </tr>
-        ))}
+              ) : (
+                days.map((day, j) => (
+                  <td key={day} className={`c-day ${cur(j) ?? ''}`}>
+                    {d.hours[j] ? (
+                      <Hours value={d.hours[j]} silent={!!measureRef} />
+                    ) : (
+                      <>
+                        <span aria-hidden="true">{T('—')}</span>
+                        {!measureRef && <span className="sr-only">{t('noHours')}</span>}
+                      </>
+                    )}
+                  </td>
+                ))
+              )}
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

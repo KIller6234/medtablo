@@ -208,6 +208,41 @@ describe('board', () => {
     expect(store.get()).toBe(TOKEN2);
   });
 
+  it('a same-content poll keeps the doctors array (no re-render, no re-measure); a changed doctor does not', async () => {
+    await onBoard();
+    const withDoctor: PlayerState = {
+      ...STATE,
+      doctors: [
+        {
+          id: 'd1',
+          floorNumber: 1,
+          spec: 'Терапевт',
+          name: 'Лікар',
+          cabinet: '1',
+          hours: ['', '', '', '', ''],
+          note: '',
+          isOff: false,
+        },
+      ],
+    };
+    api.state.mockResolvedValueOnce(ok(withDoctor));
+    await flush(30_000);
+    const before = snap.state!;
+    api.state.mockResolvedValueOnce(
+      ok({ ...JSON.parse(JSON.stringify(withDoctor)), serverTime: '2030-01-01T00:00:00.000Z' }),
+    );
+    await flush(30_000);
+    expect(snap.state).not.toBe(before);
+    expect(snap.state!.serverTime).toBe('2030-01-01T00:00:00.000Z');
+    expect(snap.state!.doctors).toBe(before.doctors);
+    const changed = JSON.parse(JSON.stringify(withDoctor));
+    changed.doctors[0].name = 'Змінений';
+    api.state.mockResolvedValueOnce(ok(changed));
+    await flush(30_000);
+    expect(snap.state!.doctors).not.toBe(before.doctors);
+    expect(snap.state!.doctors[0]!.name).toBe('Змінений');
+  });
+
   it('a network error or 5xx never clears the token', async () => {
     await onBoard();
     api.heartbeat.mockResolvedValueOnce(fail(0));

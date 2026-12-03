@@ -1,11 +1,13 @@
 import {
   DAY_KEYS,
   FALLBACK_LANG,
+  localized,
   makeTranslate,
   resolveStrings,
   type PlayerState,
   type StringKey,
   type Strings,
+  type FieldTranslations,
   type Translate,
 } from '@medtablo/shared';
 import { createContext, useContext, type ReactNode } from 'react';
@@ -21,10 +23,43 @@ export interface I18n {
   /** Mon..Fri column headings. */
   days: string[];
   /**
-   * Language of the schedule DATA (specialties, names, notes): Ukrainian until a translation
-   * exists (4.3 fills `localized`). Undefined = the same as the page, no attribute needed.
+   * One translatable field of an entity (doctor, floor, organization) in the current language,
+   * Ukrainian when that field has no translation (per field, not per row). Spread `attrs` on the
+   * element that holds `text`.
    */
-  dataLang: string | undefined;
+  field: <F extends string>(
+    tr: FieldTranslations<F> | undefined,
+    field: F,
+    base: string,
+  ) => LocalField;
+}
+
+export interface LocalField {
+  text: string;
+  /** The language the text really is in (the page language or `uk`). */
+  lang: string;
+  /** What to spread on the element: `lang` only when the text is not in the page language
+   *  (a Ukrainian fallback inside another language), `dir="auto"` whenever `lang` is set or the text is
+   *  translated, so right to left languages (ar, he) lay out correctly in a cell. */
+  attrs: { lang?: string; dir?: 'auto' };
+}
+
+/**
+ * The text of `field` for a board drawn in `page` (the language code of the page). Pure; the
+ * alert screen (6.x) uses it for the organization name and the shelter text as well.
+ */
+export function localField<F extends string>(
+  page: string,
+  tr: FieldTranslations<F> | undefined,
+  field: F,
+  base: string,
+): LocalField {
+  const { text, lang } = localized(tr, page, field, base);
+  const attrs: LocalField['attrs'] = {};
+  if (lang !== page) attrs.lang = lang;
+  // Whenever a fragment names its language it also gets `dir="auto"` (also the Ukrainian fallback).
+  if (attrs.lang !== undefined || lang !== FALLBACK_LANG) attrs.dir = 'auto';
+  return { text, lang, attrs };
 }
 
 export function makeI18n(code: string, own?: unknown): I18n {
@@ -36,7 +71,7 @@ export function makeI18n(code: string, own?: unknown): I18n {
     strings,
     t,
     days: DAY_KEYS.map((k: StringKey) => strings[k]),
-    dataLang: code === FALLBACK_LANG ? undefined : FALLBACK_LANG,
+    field: (tr, field, base) => localField(code, tr, field, base),
   };
 }
 
