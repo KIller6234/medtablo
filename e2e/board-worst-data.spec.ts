@@ -4,6 +4,10 @@ import { createPrisma } from '../apps/server/src/db.js';
 import { DEMO_ORG_ID } from '../apps/server/src/seed.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 
+// Manually created browser contexts + the config's `retain-on-failure` trace once raced on the
+// artifacts folder (ENOENT in ctx.close()); this spec needs no trace.
+test.use({ trace: 'off' });
+
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 
@@ -47,6 +51,11 @@ test.afterAll(async () => {
   const db = createPrisma(process.env.E2E_DATABASE_URL!);
   try {
     await db.doctor.deleteMany({ where: { organizationId: DEMO_ORG_ID } });
+    await db.language.deleteMany({ where: { organizationId: DEMO_ORG_ID, code: 'de' } });
+    await db.settings.updateMany({
+      where: { organizationId: DEMO_ORG_ID },
+      data: { langRotation: { langs: ['uk'], seconds: 15 } },
+    });
     await db.organization.update({
       where: { id: DEMO_ORG_ID },
       data: { name: ORIGINAL.name, subtitle: ORIGINAL.subtitle, largeText: false, theme: 'blue' },
@@ -157,6 +166,145 @@ for (const vp of [
       expect(missing).toEqual([]);
       expect(pagesSeen).toBeGreaterThan(1);
       await player.screenshot({ path: `docs/screenshots/m3-worst-board-${vp.width}.png` });
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
+// The longest realistic column headings (German, a 25-character label) next to the English ones:
+// every heading stays inside its own cell, the texts of neighbours do not touch.
+const DE_LONG = {
+  locale: 'de-DE',
+  doctor: 'Fachrichtung und Funktion',
+  name: 'Name der Ärztin / des Arztes',
+  cab: 'Zimmernummer',
+  day1: 'Montag',
+  day2: 'Dienstag',
+  day3: 'Mittwoch',
+  day4: 'Donnerstag',
+  day5: 'Freitag',
+};
+
+for (const vp of [
+  { width: 1920, height: 1080 },
+  { width: 1024, height: 600 },
+]) {
+  test(`long column headings ${vp.width}x${vp.height}: no overlap between neighbouring header cells`, async ({
+    page: admin,
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const db = createPrisma(process.env.E2E_DATABASE_URL!);
+    try {
+      const floor = await db.floor.findFirstOrThrow({
+        where: { organizationId: DEMO_ORG_ID },
+        orderBy: { number: 'asc' },
+      });
+      await db.doctor.deleteMany({ where: { organizationId: DEMO_ORG_ID } });
+      await db.organization.update({
+        where: { id: DEMO_ORG_ID },
+        data: { largeText: true, theme: 'blue' },
+      });
+      await db.language.deleteMany({ where: { organizationId: DEMO_ORG_ID, code: 'de' } });
+      await db.language.create({
+        data: { organizationId: DEMO_ORG_ID, code: 'de', name: 'Deutsch', strings: DE_LONG },
+      });
+      await db.doctor.create({
+        data: {
+          organizationId: DEMO_ORG_ID,
+          floorId: floor.id,
+          spec: 'Терапевт',
+          name: 'Іваненко Марія Петрівна',
+          cabinet: '101',
+          hours: [HOURS, HOURS, HOURS, HOURS, HOURS],
+        },
+      });
+    } finally {
+      await db.$disconnect();
+    }
+
+    await admin.goto(adminUrl());
+    await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
+    await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
+    await admin.getByRole('button', { name: 'Увійти' }).click();
+
+    const ctx = await browser.newContext({ locale: 'uk-UA', viewport: vp });
+    const player = await ctx.newPage();
+    try {
+      await player.goto(playerUrl());
+      const code = ((await player.locator('.pair-code').getAttribute('aria-label')) ?? '').replace(
+        /\s/g,
+        '',
+      );
+      await admin.getByRole('link', { name: 'Екрани' }).click();
+      await admin.getByRole('button', { name: 'Підключити екран' }).click();
+      const dialog = admin.getByRole('dialog', { name: 'Підключення екрана' });
+      await dialog.getByLabel('Код з екрана').fill(code);
+      await dialog.getByRole('button', { name: 'Далі' }).click();
+      await dialog.getByLabel('Назва екрана').fill(`Headings ${vp.width}`);
+      const select = dialog.getByLabel('Поверх');
+      const value = await select
+        .locator('option', { hasText: /^Поверх 1\b/ })
+        .getAttribute('value');
+      await select.selectOption(value!);
+      await dialog.getByRole('button', { name: 'Підключити', exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(player.locator('table.sched:not(.measure) tbody tr').first()).toBeVisible();
+
+      for (const lang of ['de', 'en']) {
+        const d = createPrisma(process.env.E2E_DATABASE_URL!);
+        try {
+          await d.settings.updateMany({
+            where: { organizationId: DEMO_ORG_ID },
+            data: { langRotation: { langs: [lang], seconds: 15 } },
+          });
+        } finally {
+          await d.$disconnect();
+        }
+        await player.reload();
+        await expect(player.locator('.stage')).toHaveAttribute('lang', lang);
+        const m = await player.evaluate(() => {
+          const ths = [...document.querySelectorAll('table.sched:not(.measure) thead th')];
+          return ths.map((th) => {
+            const cell = th.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(th);
+            const text = range.getBoundingClientRect();
+            return {
+              label: th.textContent,
+              left: cell.left,
+              right: cell.right,
+              textLeft: text.left,
+              textRight: text.right,
+              padL: parseFloat(getComputedStyle(th).paddingLeft),
+              padR: parseFloat(getComputedStyle(th).paddingRight),
+              clipped: th.scrollWidth > th.clientWidth + 1,
+              title: th.getAttribute('title'),
+              height: cell.height,
+            };
+          });
+        });
+        for (let i = 0; i < m.length - 1; i++) {
+          // Cells do not overlap.
+          expect(m[i]!.right, `${lang} cell ${m[i]!.label}`).toBeLessThanOrEqual(
+            m[i + 1]!.left + 0.5,
+          );
+          // What is VISIBLE of a heading ends inside its own cell (a cut label is clipped to the
+          // cell, so its visible edge is the cell's content edge), and neighbours' visible texts do not touch.
+          const visRight = m[i]!.clipped ? m[i]!.right - m[i]!.padR : m[i]!.textRight;
+          const visLeft = m[i + 1]!.clipped ? m[i + 1]!.left + m[i + 1]!.padL : m[i + 1]!.textLeft;
+          expect(visRight, `${lang} text ${m[i]!.label}`).toBeLessThanOrEqual(m[i]!.right + 0.5);
+          expect(
+            visLeft - visRight,
+            `${lang}: ${m[i]!.label} | ${m[i + 1]!.label}`,
+          ).toBeGreaterThanOrEqual(vp.width >= 1920 ? 8 : 3);
+        }
+        // A cut label keeps its full text in `title`; every heading is one line (same height).
+        for (const h of m) if (h.clipped) expect(h.title).toBe(h.label);
+        expect(new Set(m.map((h) => Math.round(h.height))).size).toBe(1);
+        await player.screenshot({ path: `docs/screenshots/i18n/headings-${lang}-${vp.width}.png` });
+      }
     } finally {
       await ctx.close();
     }
