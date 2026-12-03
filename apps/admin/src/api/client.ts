@@ -24,6 +24,13 @@ export function onUnauthorized(listener: Listener): () => void {
 
 const LOGIN_PATH = '/api/auth/login';
 
+/** `Retry-After` in seconds (a date form is not used by our server and is ignored). */
+function retryAfterOf(res: Response): number | undefined {
+  if (res.status !== 429) return undefined;
+  const raw = res.headers.get('retry-after');
+  return raw !== null && /^\d{1,5}$/.test(raw.trim()) ? Number(raw) : undefined;
+}
+
 async function readError(res: Response): Promise<ApiError> {
   try {
     const parsed = apiErrorSchema.parse(await res.json());
@@ -34,9 +41,10 @@ async function readError(res: Response): Promise<ApiError> {
       code,
       res.status === 403 ? t('common.forbidden') : message,
       details,
+      retryAfterOf(res),
     );
   } catch {
-    return new ApiError(res.status, 'unknown', t('common.error'));
+    return new ApiError(res.status, 'unknown', t('common.error'), undefined, retryAfterOf(res));
   }
 }
 

@@ -1,0 +1,570 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.header h2 {
+  margin: 0;
+  font-size: var(--fs-h2);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--mute);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back:hover {
+  background: var(--acc2);
+}
+
+.switchLang {
+  margin-left: auto;
+  flex: 0 1 260px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* A focused field never ends under the sticky save bar (its height is kept in --save-bar-h by JS). */
+.form input,
+.form textarea,
+.form select,
+.form button,
+.form a {
+  scroll-margin-bottom: calc(var(--save-bar-h, 120px) + var(--space-4));
+}
+
+.subHeading {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-h2);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: var(--space-1);
+  margin: var(--space-4) 0 0;
+  border-bottom: 2px solid var(--line);
+}
+
+.tab {
+  flex: none;
+  white-space: nowrap;
+  min-height: var(--touch);
+  padding: 0 var(--space-4);
+  border: 2px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-btn) var(--radius-btn) 0 0;
+  background: transparent;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.tab[aria-selected='true'] {
+  border-color: var(--line);
+  background: var(--card);
+  color: var(--acc);
+  margin-bottom: -2px;
+  border-bottom: 2px solid var(--card);
+}
+
+.tab:hover {
+  background: var(--acc2);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--card);
+}
+
+.panel:focus-visible {
+  outline-offset: -3px;
+}
+
+.notice {
+  margin: 0;
+  padding: var(--space-3);
+  border-left: 5px solid var(--warn);
+  border-radius: var(--radius-field);
+  background: var(--bg);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.filters label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.filterField {
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+.filterField input,
+.filterField select {
+  min-height: var(--touch);
+  width: 100%;
+  border: 1px solid var(--mute);
+  background: var(--card);
+  border-radius: var(--radius-field);
+  padding: var(--space-1) 9px;
+}
+
+.checkLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.filters .checkLabel {
+  color: var(--ink);
+  font-size: var(--fs-base);
+}
+
+.checkLabel input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--acc);
+}
+
+.count {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-2);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.table thead th {
+  font-size: var(--fs-sm);
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+.table tbody th {
+  font-weight: 400;
+  text-align: left;
+}
+
+.groupRow th {
+  background: var(--bg);
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  color: var(--ink);
+}
+
+.colFloor {
+  width: 76px;
+}
+.colSrcWide {
+  width: 40%;
+}
+
+.key {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--mute);
+}
+
+.srcCell {
+  font-weight: 600;
+}
+
+/* Ukrainian source next to a field: visibly read-only. */
+.srcBox {
+  display: block;
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--ink);
+  white-space: pre-line;
+}
+
+.nameHead {
+  font-weight: 700 !important;
+}
+
+.colName {
+  width: 30%;
+}
+
+.inputRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.inputRow > input,
+.inputRow > textarea {
+  flex: 1;
+}
+
+.floorLabel {
+  display: none;
+}
+
+.dot {
+  flex: none;
+  color: var(--warn);
+  font-size: 12px;
+}
+
+.filterNarrow {
+  flex: 0 1 180px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: 999px;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chipWarn {
+  border: 1px solid var(--warn);
+  background: #fff4e5;
+  color: #8a4107;
+}
+
+.chipOk {
+  border: 1px solid var(--ok);
+  background: #ecf8f0;
+  color: #0f5a30;
+}
+
+.invalidNote {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+.src {
+  display: block;
+  white-space: pre-line;
+}
+
+.srcLine + .srcLine {
+  margin-top: var(--space-2);
+}
+
+.srcLabel {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cell + .cell {
+  margin-top: var(--space-2);
+}
+
+.cell label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cell input,
+.cell textarea,
+.orgGrid input {
+  min-height: var(--touch);
+  width: 100%;
+  border: 1px solid var(--mute);
+  background: var(--card);
+  border-radius: var(--radius-field);
+  padding: var(--space-1) 9px;
+}
+
+.cell textarea {
+  resize: vertical;
+}
+
+.cell input[aria-invalid='true'],
+.cell textarea[aria-invalid='true'],
+.orgGrid input[aria-invalid='true'] {
+  border: 2px solid var(--bad);
+  background: var(--bad-bg);
+}
+
+.readText {
+  white-space: pre-line;
+  min-height: 1.5em;
+}
+
+.none {
+  color: var(--mute);
+}
+
+.hint,
+.counter {
+  font-size: var(--fs-sm);
+  color: var(--mute);
+}
+
+.fieldError {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--bad);
+}
+
+.orgGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+
+.orgBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.orgBlock legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: 700;
+  font-size: var(--fs-h2);
+}
+
+.more {
+  align-self: center;
+}
+
+.toolbarSlot:empty {
+  display: none;
+}
+
+.toolbarSlot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+  padding: var(--space-3) var(--space-4);
+  border-top: 2px solid var(--mute);
+  background: var(--card);
+  box-shadow: 0 -6px 12px rgb(16 36 58 / 12%);
+}
+
+/* Short screens (landscape phone, 200-400 % zoom): the bar takes no fixed room. */
+@media (max-height: 500px) {
+  .saveBar {
+    position: static;
+    box-shadow: none;
+  }
+}
+
+.saveRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius-field);
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.problem p {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  /* With an error block (409 and the like) a sticky bar would cover half a phone screen. */
+  .saveBar:has([data-problem]) {
+    position: static;
+    box-shadow: none;
+  }
+
+  /* "Зберегти" and "Скасувати зміни" side by side; the notes go to the next line. */
+  .saveRow > button {
+    flex: 1 1 40%;
+    padding: 0 var(--space-2);
+  }
+
+  .saveRow > span {
+    flex: 1 1 100%;
+  }
+
+  .panel {
+    padding: var(--space-3);
+  }
+
+  .saveBar {
+    margin: 0 calc(-1 * var(--space-3)) calc(-1 * var(--space-3));
+    padding: var(--space-3);
+  }
+
+  .tab {
+    flex: 1 0 auto;
+    padding: 0 var(--space-3);
+  }
+
+  .header {
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .header {
+    flex-wrap: nowrap;
+  }
+
+  .header h2 {
+    flex: 1 1 auto;
+    font-size: 17px;
+  }
+
+  .back {
+    flex: none;
+    padding: 0 var(--space-2);
+  }
+
+  /* The language is switched from the list on a phone: the select would take a third of the screen. */
+  .switchLang {
+    display: none;
+  }
+
+  .colName {
+    width: auto;
+  }
+
+  .floorLabel {
+    display: inline;
+  }
+
+  .table,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  .table colgroup {
+    display: none;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table tr {
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+  }
+
+  .table th,
+  .table td {
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+
+  .groupRow {
+    padding: 0;
+    border: 0;
+  }
+
+  .tableWrap {
+    overflow: visible;
+  }
+
+  .filterField {
+    max-width: none;
+  }
+}
+.tableWrap {
+  margin-bottom: var(--space-4);
+}

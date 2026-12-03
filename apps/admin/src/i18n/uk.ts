@@ -414,36 +414,6 @@ export const uk = {
     saved: 'Назву збережено. Табло оновиться протягом пів хвилини.',
     readOnly: 'Змінювати назву закладу може лише адміністратор.',
   },
-  langRotation: {
-    title: 'Мови на табло',
-    loading: 'Завантаження налаштувань мов…',
-    loadError: 'Не вдалося завантажити налаштування мов',
-    retry: 'Спробувати ще раз',
-    intro:
-      'Табло по черзі показує обрані мови. Порядок у списку — це порядок показу. Де перекладу немає, показується українська.',
-    langsLegend: 'Які мови показувати',
-    positionLabel: 'Позиція {n}',
-    moveUp: 'Перемістити «{name}» вище',
-    moveDown: 'Перемістити «{name}» нижче',
-    moved: '«{name}» тепер на позиції {n} з {total}',
-    added: '«{name}» додано: позиція {n} з {total}',
-    removed: '«{name}» прибрано з показу',
-    secondsLabel: 'Змінювати мову кожні, с',
-    secondsHint: 'Ціле число від {min} до {max}.',
-    summaryMany: 'Мови змінюються по колу: {list}.',
-    summaryOne: 'Обрано одну мову: табло показує лише її, без чергування.',
-    noLangs: 'Оберіть хоча б одну мову.',
-    badSeconds: 'Вкажіть ціле число секунд від {min} до {max}.',
-    save: 'Зберегти мови',
-    saving: 'Зберігаємо…',
-    saved: 'Збережено. Табло оновиться протягом пів хвилини.',
-    unchanged: 'Змін немає',
-    saveError: 'Не вдалося зберегти',
-    readOnly: 'Змінювати мови табло може лише адміністратор.',
-    currentLangs: 'Мови на табло',
-    currentSeconds: 'Інтервал',
-    secondsUnit: 'с',
-  },
   common: {
     dash: '—',
     cancel: 'Скасувати',
@@ -455,7 +425,7 @@ export const uk = {
   },
 } as const;
 
-type Leaves<T, P extends string = ''> = {
+export type Leaves<T, P extends string = ''> = {
   [K in keyof T & string]: T[K] extends string ? `${P}${K}` : Leaves<T[K], `${P}${K}.`>;
 }[keyof T & string];
 

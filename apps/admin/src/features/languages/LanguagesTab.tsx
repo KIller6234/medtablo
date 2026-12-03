@@ -1,12 +1,17 @@
 import { useAuth } from '../../app/AuthProvider.js';
-import { LangRotationPanel } from './LangRotationPanel.js';
+import { subRoute, useHash } from '../../app/router.js';
+import { LanguageEditor } from './LanguageEditor.js';
+import { LanguagesPanel } from './LanguagesPanel.js';
 
 /**
- * The tab title (h1) is rendered by Shell. Only the board rotation lives here so far; task 4.3
- * adds the language table, the translation editors and the import/export above or beside it.
+ * The tab title (h1) is rendered by Shell. `#/languages` is the one list of languages (shown on the
+ * board in order, then the others) with the interval; `#/languages/<code>` is the translation
+ * editor of one language (ADR 0011).
  */
 export default function LanguagesTab() {
   const { user } = useAuth();
+  const code = subRoute(useHash());
   if (!user) return null;
-  return <LangRotationPanel canEdit={user.role === 'admin'} />;
+  if (code) return <LanguageEditor key={code} code={code} role={user.role} />;
+  return <LanguagesPanel canManage={user.role === 'admin'} />;
 }

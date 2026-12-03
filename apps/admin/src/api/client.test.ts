@@ -134,4 +134,38 @@ describe('request', () => {
     expect(listener).not.toHaveBeenCalled();
     off();
   });
+
+  describe('429 (task 4.3b)', () => {
+    const limited = (retry?: string) =>
+      new Response(JSON.stringify(errBody('too_many_requests', 'Забагато')), {
+        status: 429,
+        headers: { 'content-type': 'application/json', ...(retry ? { 'retry-after': retry } : {}) },
+      });
+
+    it('carries Retry-After in seconds and is NOT a logout', async () => {
+      const listener = vi.fn();
+      const off = onUnauthorized(listener);
+      stubFetch(async () => limited('17'));
+      await expect(request('PATCH', '/api/languages/de/strings')).rejects.toMatchObject({
+        status: 429,
+        retryAfter: 17,
+      });
+      expect(listener).not.toHaveBeenCalled();
+      off();
+    });
+
+    it('ignores a missing or unusable header', async () => {
+      stubFetch(async () => limited());
+      await expect(request('GET', '/api/x')).rejects.toMatchObject({ retryAfter: undefined });
+      stubFetch(async () => limited('Wed, 21 Oct 2026 07:28:00 GMT'));
+      await expect(request('GET', '/api/x')).rejects.toMatchObject({ retryAfter: undefined });
+    });
+
+    it('keeps Retry-After even when the body is not our JSON', async () => {
+      stubFetch(
+        async () => new Response('<html>', { status: 429, headers: { 'retry-after': '5' } }),
+      );
+      await expect(request('GET', '/api/x')).rejects.toMatchObject({ status: 429, retryAfter: 5 });
+    });
+  });
 });

@@ -51,7 +51,8 @@ export const TABS: readonly TabDef[] = [
   {
     id: 'languages',
     labelKey: 'tabs.languages',
-    roles: ADMIN,
+    // Everyone opens it: the editor translates doctors and floors, the viewer reads (server decides).
+    roles: ALL,
     component: lazyTab(() => import('../features/languages/LanguagesTab.js')),
   },
   {
