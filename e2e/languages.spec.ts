@@ -94,6 +94,8 @@ async function pair(admin: Page, code: string) {
   await expect(dialog).toBeHidden();
 }
 
+/** The language list of the tab (task 4.3b: one list, one switch per language). */
+const rotation = (p: Page) => p.getByRole('group', { name: 'Які мови показувати' });
 const htmlLang = (p: Page) => p.evaluate(() => document.documentElement.lang);
 
 test('task 4.2: the admin chooses languages and the interval; the board rotates and keeps its layout in uk, en and de', async ({
@@ -104,7 +106,8 @@ test('task 4.2: the admin chooses languages and the interval; the board rotates 
   await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
   await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
   await admin.getByRole('button', { name: 'Увійти' }).click();
-  await expect(admin.getByRole('heading', { level: 1 })).toBeVisible();
+  // A specific heading: the login page has an h1 too, so a refused login must not pass here.
+  await expect(admin.getByRole('heading', { level: 1, name: 'Розклад' })).toBeVisible();
 
   // A board with a controlled clock: it starts at a round time and moves only when we say so.
   const ctx = await browser.newContext({
@@ -125,12 +128,16 @@ test('task 4.2: the admin chooses languages and the interval; the board rotates 
     // The tab: only uk is chosen at first (the e2e baseline); add en and de, 10 s.
     await admin.getByRole('link', { name: 'Мови' }).click();
     await expect(admin.getByRole('heading', { level: 1, name: 'Мови' })).toBeVisible();
-    await expect(admin.getByRole('checkbox', { name: /Українська/ })).toBeChecked();
-    await expect(admin.getByRole('checkbox', { name: /English/ })).not.toBeChecked();
-    await expect(admin.getByRole('checkbox', { name: /Deutsch/ })).not.toBeChecked();
-    await admin.getByRole('checkbox', { name: /English/ }).check();
-    await admin.getByRole('checkbox', { name: /Deutsch/ }).check();
-    await admin.getByLabel('Змінювати мову кожні, с').fill('10');
+    await expect(rotation(admin).getByRole('checkbox', { name: /Українська/ })).toBeChecked();
+    await expect(rotation(admin).getByRole('checkbox', { name: /English/ })).not.toBeChecked();
+    await expect(rotation(admin).getByRole('checkbox', { name: /Deutsch/ })).not.toBeChecked();
+    await rotation(admin)
+      .getByRole('checkbox', { name: /English/ })
+      .check();
+    await rotation(admin)
+      .getByRole('checkbox', { name: /Deutsch/ })
+      .check();
+    await admin.getByLabel('Змінювати мову кожні (секунд)').fill('10');
     await admin.getByRole('button', { name: 'Зберегти мови' }).click();
     await expect(admin.getByText(/Збережено\. Табло оновиться/).first()).toBeVisible();
     const { violations } = await new AxeBuilder({ page: admin })
@@ -185,8 +192,12 @@ test('task 4.2: the admin chooses languages and the interval; the board rotates 
     }
 
     // Choosing one language stops the rotation.
-    await admin.getByRole('checkbox', { name: /Українська/ }).uncheck();
-    await admin.getByRole('checkbox', { name: /Deutsch/ }).uncheck();
+    await rotation(admin)
+      .getByRole('checkbox', { name: /Українська/ })
+      .uncheck();
+    await rotation(admin)
+      .getByRole('checkbox', { name: /Deutsch/ })
+      .uncheck();
     await admin.getByRole('button', { name: 'Зберегти мови' }).click();
     await expect(admin.getByText(/Збережено\. Табло оновиться/).first()).toBeVisible();
     await player.reload();
