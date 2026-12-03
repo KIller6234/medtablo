@@ -179,6 +179,18 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
       return { user: session.user, sessionId: session.id, renewed };
     },
 
+    /**
+     * Read-only: the user id behind a cookie token, or undefined (unknown, expired, organization
+     * removed). No renewal and no deletion: the global rate limiter uses it as a bucket key.
+     */
+    async peekUserId(token: string): Promise<string | undefined> {
+      const session = await repo.findSessionByTokenHash(hashToken(token));
+      if (!session || session.expiresAt.getTime() <= Date.now() || session.organization.deletedAt) {
+        return undefined;
+      }
+      return session.user.id;
+    },
+
     async logout(token: string, ip: string) {
       const session = await repo.findSessionByTokenHash(hashToken(token));
       if (!session) return;
