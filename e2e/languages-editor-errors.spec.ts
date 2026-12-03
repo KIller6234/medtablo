@@ -231,11 +231,28 @@ test('a real 413 from the server says "save in parts" and keeps the draft', asyn
   await page.route('**/translations', async (route) => {
     if (route.request().method() !== 'PATCH') return route.continue();
     const body = { ...route.request().postDataJSON(), pad: 'x'.repeat(5 * 1024 * 1024) };
-    const response = await route.fetch({
-      url: `${process.env.E2E_API_URL!}${new URL(route.request().url()).pathname}`,
-      headers: { ...route.request().headers(), origin: adminUrl() },
-      postData: JSON.stringify(body),
-    });
+    const send = () =>
+      route.fetch({
+        url: `${process.env.E2E_API_URL!}${new URL(route.request().url()).pathname}`,
+        headers: { ...route.request().headers(), origin: adminUrl() },
+        postData: JSON.stringify(body),
+      });
+    // The server answers an over-limit body with 413 and closes the socket without reading the rest
+    // (same before and after task 4.3x). A client still writing the 5 MB body can lose that race and
+    // see EPIPE / ECONNRESET instead of the answer, more often on a loaded machine. That is the
+    // server refusing early, not a different contract, so only the race is retried; the answer we
+    // finally get must be the server's own 413, and a reset on every attempt still fails the test.
+    let response: Awaited<ReturnType<typeof send>> | undefined;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 8 && !response; attempt += 1) {
+      try {
+        response = await send();
+      } catch (err) {
+        if (!/EPIPE|ECONNRESET|socket hang up/.test(String(err))) throw err;
+        lastError = err;
+      }
+    }
+    if (!response) throw new Error(`no 413 in 8 attempts, last: ${String(lastError)}`);
     expect(response.status()).toBe(413);
     await route.fulfill({ response });
   });
