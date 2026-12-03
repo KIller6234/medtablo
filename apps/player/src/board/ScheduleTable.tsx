@@ -1,5 +1,5 @@
 import type { PlayerDoctor } from '@medtablo/shared';
-import type { Ref } from 'react';
+import type { CSSProperties, Ref } from 'react';
 import { useI18n } from '../i18n.js';
 
 interface Props {
@@ -28,8 +28,11 @@ function Hours({ value, silent }: { value: string; silent?: boolean }) {
   );
 }
 
+/** Heading text length for the CSS that shrinks a long label to one line (see `.fit` in styles.css). */
+const fit = (label: string, extra = 0) => ({ '--n': label.length + extra }) as CSSProperties;
+
 export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
-  const { t, days } = useI18n();
+  const { t, days, dataLang } = useI18n();
   // The hidden measuring copy draws its text from data-t (CSS generated content): it wraps exactly
   // like real text, but the words are not in the DOM a second time (tests, screen readers, search).
   const T = (v: string) => (measureRef ? <span className="gen" data-t={v} /> : v);
@@ -42,17 +45,22 @@ export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
     >
       <thead>
         <tr>
-          <th scope="col" className="c-spec">
+          <th scope="col" className="c-spec fit" style={fit(t('doctor'))} title={t('doctor')}>
             {t('doctor')}
           </th>
-          <th scope="col" className="c-name">
+          <th scope="col" className="c-name fit" style={fit(t('name'))} title={t('name')}>
             {t('name')}
           </th>
-          <th scope="col" className="c-cab">
+          <th scope="col" className="c-cab fit" style={fit(t('cab'))} title={t('cab')}>
             {t('cab')}
           </th>
           {showFloor && (
-            <th scope="col" className="c-floor">
+            <th
+              scope="col"
+              className="c-floor fit"
+              style={fit(t('floorCol'))}
+              title={t('floorCol')}
+            >
               {t('floorCol')}
             </th>
           )}
@@ -60,7 +68,9 @@ export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
             <th
               key={d}
               scope="col"
-              className={`c-day ${cur(j) ?? ''}`}
+              className={`c-day fit ${cur(j) ?? ''}`}
+              style={fit(d, j === today ? 2 : 0)}
+              title={d}
               aria-current={j === today ? 'date' : undefined}
             >
               {d}
@@ -71,10 +81,10 @@ export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
       <tbody>
         {rows.map((d) => (
           <tr key={d.id}>
-            <th scope="row" className="c-spec">
+            <th scope="row" className="c-spec" lang={dataLang}>
               {T(d.spec)}
             </th>
-            <td className="c-name">
+            <td className="c-name" lang={dataLang}>
               {T(d.name)}
               {d.note && <div className="note">{T(d.note)}</div>}
             </td>

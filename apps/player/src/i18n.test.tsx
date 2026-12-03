@@ -37,6 +37,7 @@ const state = (
     },
   ],
   languages,
+  langRotation: { langs: [languages[0]?.code ?? 'uk'], seconds: 15 },
 });
 const show = (s: PlayerState | SessionSnapshot) => {
   const snap: SessionSnapshot =

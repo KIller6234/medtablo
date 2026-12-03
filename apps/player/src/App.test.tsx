@@ -39,6 +39,7 @@ const state = (n: number, over: Partial<PlayerState> = {}): PlayerState => ({
   look: { theme: 'blue', largeText: false },
   doctors: Array.from({ length: n }, (_, i) => doc(i + 1)),
   languages: [],
+  langRotation: { langs: ['uk'], seconds: 15 },
   ...over,
 });
 const boardSnap = (s: PlayerState): SessionSnapshot => ({

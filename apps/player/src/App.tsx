@@ -1,5 +1,5 @@
 import { paletteOf, paletteVars } from '@medtablo/shared';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Board } from './board/Board.js';
 import { PairingScreen } from './pairing/PairingScreen.js';
 import { createApi } from './session/api.js';
@@ -10,6 +10,7 @@ import {
 } from './session/session.js';
 import { createTokenStore } from './session/storage.js';
 import { I18nProvider, i18nOf } from './i18n.js';
+import { rotationOf, serverOffset, useRotation } from './rotation.js';
 
 export function App({ session: injected }: { session?: PlayerSession }) {
   const session = useMemo(
@@ -33,13 +34,21 @@ export function App({ session: injected }: { session?: PlayerSession }) {
 
   // The look (theme, large letters) comes with the schedule; before pairing the stage keeps the
   // blue defaults of styles.css.
+  // Which language is on screen right now: the rotation of the state, switched by the wall clock.
+  const rotation = rotationOf(snap.state);
+  // The slot comes from server time (device clock + offset taken when this state arrived).
+  const serverTime = snap.state?.serverTime;
+  // Deliberate deps: the offset is measured once per arriving state, not on every render.
+  const offset = useMemo(() => serverOffset(serverTime, Date.now()), [snap.state]);
+  const clock = useCallback(() => Date.now() + offset, [offset]);
+  const { code, step } = useRotation(rotation, clock);
+  const cur = snap.state?.languages?.find((l) => l.code === code);
   // Memoised by what the language is made of, not by the state object: a refreshed schedule
-  // does not rebuild the catalogue.
-  const first = snap.state?.languages?.[0];
-  const langKey = first ? `${first.code}\n${JSON.stringify(first.strings)}` : '';
-  // Deliberate deps: `langKey` stands for `first` (same code and strings); the react-hooks lint
-  // plugin is not installed here, so there is no rule to silence.
-  const i18n = useMemo(() => i18nOf(first ? { languages: [first] } : null), [langKey]);
+  // does not rebuild the catalogue. Deliberate deps: `langKey` stands for `cur` (same code and
+  // strings); the react-hooks lint plugin is not installed here, so there is no rule to silence.
+  const langKey = `${code}\n${JSON.stringify(cur?.strings ?? null)}`;
+  const i18n = useMemo(() => i18nOf(snap.state, code), [langKey]);
+  const rotating = rotation.langs.length > 1 && snap.phase === 'board';
   useEffect(() => {
     document.documentElement.lang = i18n.code;
   }, [i18n.code]);
@@ -51,6 +60,8 @@ export function App({ session: injected }: { session?: PlayerSession }) {
         className={look?.largeText ? 'stage upper' : 'stage'}
         style={vars}
         data-theme={look?.theme}
+        lang={i18n.code}
+        data-phase={rotating ? step % 2 : undefined}
       >
         {snap.phase === 'board' && snap.state ? (
           <Board state={snap.state} />

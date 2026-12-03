@@ -14,7 +14,7 @@ function Cross() {
 }
 
 export function Header({ state, now }: { state: PlayerState; now: () => Date }) {
-  const { t } = useI18n();
+  const { t, dataLang } = useI18n();
   const [broken, setBroken] = useState(false);
   const { organization: org, floor } = state;
   const where = floor ? t('floorTitle', { n: floor.number }) : t('allFloors');
@@ -31,7 +31,9 @@ export function Header({ state, now }: { state: PlayerState; now: () => Date }) 
         <Cross />
       )}
       <div className="bh-title">
-        <h1 className={org.name.length > LONG_ORG_NAME_CHARS ? 'org long' : 'org'}>{org.name}</h1>
+        <h1 className={org.name.length > LONG_ORG_NAME_CHARS ? 'org long' : 'org'} lang={dataLang}>
+          {org.name}
+        </h1>
         <div className="sub">
           {[
             org.subtitle,

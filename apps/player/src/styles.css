@@ -205,6 +205,41 @@ body {
   width: 31%;
   overflow-wrap: anywhere;
 }
+/* Column headings are one line in every language: a long label gets a smaller font, sized from
+   its length (--n, set by the component) and the width of its column (--w); never broken inside a
+   word, never a second line or a taller header row, so the table does not move when the language changes. */
+.sched thead th.fit {
+  font-size: clamp(1.1cqw, calc(var(--w, 7cqw) / (var(--n, 1) * 0.9)), 1.6cqw);
+  overflow-wrap: normal;
+  /* One line, always: the header row keeps its height in every language. */
+  white-space: nowrap;
+  /* The shrinking above is a best effort; this is the guarantee. A label that still does not fit
+     at the smallest legible size is cut with an ellipsis (full text in `title`) inside ITS OWN
+     cell, so it can never run into the neighbouring column. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sched thead th.c-spec {
+  --w: 24cqw;
+}
+.sched thead th.c-name {
+  --w: 28cqw;
+}
+.sched thead th.c-cab,
+.sched thead th.c-floor {
+  --w: 4.9cqw;
+}
+.sched thead th.c-day {
+  --w: 7.2cqw;
+}
+/* Centered headings of the narrow columns use the whole cell: the usual side padding would cut
+   a 4-letter label such as ROOM. */
+.sched thead th.c-cab,
+.sched thead th.c-floor,
+.sched thead th.c-day {
+  padding-inline: 0.3cqw;
+}
+
 .c-cab,
 .c-floor {
   width: 5.5%;
@@ -355,4 +390,37 @@ body {
 
 .gen::before {
   content: attr(data-t);
+}
+
+/* Language switch: a short fade of the texts that change. The two animations alternate with the
+   rotation slot (data-phase 0/1), so the browser restarts the fade on every switch without
+   remounting the table; the layout itself (fixed columns, fixed row height) does not move. */
+/* lang-fade-a and lang-fade-b MUST stay two separate keyframes with the same body: the browser
+   restarts an animation only when its name changes, and the two names alternate per slot. */
+@keyframes lang-fade-a {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes lang-fade-b {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.stage[data-phase='0'] :is(.bh-title, .sched:not(.measure), .pager, .empty) {
+  animation: lang-fade-a 0.5s ease-out;
+}
+.stage[data-phase='1'] :is(.bh-title, .sched:not(.measure), .pager, .empty) {
+  animation: lang-fade-b 0.5s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-phase] :is(.bh-title, .sched:not(.measure), .pager, .empty) {
+    animation: none;
+  }
 }

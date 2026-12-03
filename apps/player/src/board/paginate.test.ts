@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { fixedCounts, paginate, pageSlice } from './paginate.js';
+import {
+  fixedCounts,
+  nextPageStart,
+  pageOfRow,
+  pageStart,
+  paginate,
+  pageSlice,
+} from './paginate.js';
 
 const sum = (a: number[]) => a.reduce((s, x) => s + x, 0);
 
@@ -58,5 +65,34 @@ describe('pageSlice / fixedCounts', () => {
     expect(fixedCounts(13, 7)).toEqual([7, 6]);
     expect(fixedCounts(0, 7)).toEqual([]);
     expect(fixedCounts(3, 7)).toEqual([3]);
+  });
+});
+
+describe('anchoring a page to its first row (a re-fit must not move the reader)', () => {
+  it('pageStart / pageOfRow are inverse on page starts and clamp out-of-range input', () => {
+    const counts = [3, 3, 2];
+    expect([0, 1, 2].map((p) => pageStart(counts, p))).toEqual([0, 3, 6]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((r) => pageOfRow(counts, r))).toEqual([
+      0, 0, 0, 1, 1, 1, 2, 2,
+    ]);
+    expect(pageOfRow(counts, 99)).toBe(2);
+    expect(pageOfRow(counts, -4)).toBe(0);
+    expect(pageOfRow([], 5)).toBe(0);
+    expect(pageStart([], 3)).toBe(0);
+  });
+  it('after a re-fit the page that holds the old first row is chosen', () => {
+    // 8 rows, the second page started at row 3; a longer language gives pages of 2.
+    const before = [3, 3, 2];
+    const anchor = pageStart(before, 1);
+    const after = [2, 2, 2, 2];
+    expect(pageSlice([0, 1, 2, 3, 4, 5, 6, 7], after, pageOfRow(after, anchor))[0]).toBe(2);
+    expect(pageSlice([0, 1, 2, 3, 4, 5, 6, 7], after, pageOfRow(after, anchor))).toContain(anchor);
+  });
+  it('nextPageStart advances one page and wraps to the first row', () => {
+    const counts = [3, 3, 2];
+    expect(nextPageStart(counts, 0)).toBe(3);
+    expect(nextPageStart(counts, 4)).toBe(6);
+    expect(nextPageStart(counts, 7)).toBe(0);
+    expect(nextPageStart([5], 0)).toBe(0);
   });
 });

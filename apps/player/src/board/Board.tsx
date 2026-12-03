@@ -26,7 +26,7 @@ const MeasureTable = memo(function MeasureTable({
 });
 
 export function Board({ state, now = () => new Date() }: { state: PlayerState; now?: () => Date }) {
-  const { t } = useI18n();
+  const { t, code } = useI18n();
   const area = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLTableElement>(null);
   const showFloor = state.floor === null;
@@ -34,9 +34,11 @@ export function Board({ state, now = () => new Date() }: { state: PlayerState; n
     state.doctors,
     showFloor,
     state.look.largeText,
+    // Another language = other header texts: measure again before the next paint, not a frame later.
+    code,
   ]);
   const pages = Math.max(1, counts.length);
-  const page = usePage(PAGE_SECONDS, pages);
+  const page = usePage(PAGE_SECONDS, counts);
   const rows = pageSlice(state.doctors, counts, page);
   const clock = useCallback(now, [now]);
   const today = todayColumn(clock());
