@@ -12,7 +12,7 @@ import {
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
-import { forOrganization } from '../tenant.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import type { ScreenIdentity } from './guards.js';
 
 const asHours = (v: unknown): string[] => {
@@ -70,11 +70,31 @@ function inRotationOrder(
  */
 export async function buildPlayerState(
   db: PrismaClient,
-  screen: ScreenIdentity,
+  screen: StateScope,
   now: number,
   warn: (msg: string) => void = () => undefined,
 ): Promise<PlayerState> {
-  const scoped = forOrganization(db, screen.organizationId);
+  // `serverTime` first, as it always was on the wire.
+  return {
+    serverTime: new Date(now).toISOString(),
+    ...(await buildPlayerStateBody(db, screen, warn)),
+  };
+}
+
+/** What the state depends on: the organization and the floor, nothing else of the screen. */
+export type StateScope = Pick<ScreenIdentity, 'organizationId' | 'floorId'>;
+
+/**
+ * Everything of the state except `serverTime`: a pure function of the data of one
+ * (organization, floor), so it can be cached per version (screens/state-cache.ts). Nothing of the
+ * screen itself (id, name, token) or of the clock may ever enter it.
+ */
+export async function buildPlayerStateBody(
+  db: PrismaClient,
+  screen: StateScope,
+  warn: (msg: string) => void = () => undefined,
+): Promise<Omit<PlayerState, 'serverTime'>> {
+  const scoped = forOrganization(db, screen.organizationId, NOOP_HOOKS);
   const [org, floor, rows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
       select: {
@@ -138,7 +158,6 @@ export async function buildPlayerState(
   const withTr = <T extends object>(o: T, tr: ReturnType<typeof translationsFor>) =>
     tr ? { ...o, tr } : o;
   return {
-    serverTime: new Date(now).toISOString(),
     organization: withTr(
       { name: org.name, subtitle: org.subtitle, logoUrl: org.logoUrl },
       translationsFor(org.translations, 'organization', trLangs),

@@ -10,7 +10,6 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
-import { makeNotifier, type ChangeNotifier } from '../change-notifier.js';
 import { AppError, validate } from '../http-errors.js';
 import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
 import { withConflictRetry } from '../tx-errors.js';
@@ -49,11 +48,6 @@ export const IMPORT_BODY_LIMIT = 576 * 1024;
 const codeParam = z.object({ code: languageCodeParamSchema });
 
 export interface LanguageRoutesOptions {
-  /**
-   * Seam for realtime (5.1): called after every committed write with the organization id. A no-op
-   * until the WebSocket hub exists; injected like `onEvent` of auth.
-   */
-  notifyChanged?: ChangeNotifier;
   /** Commits per user (10/min, like the Excel import). */
   importRateLimit?: ImportRateLimit;
   /** Previews per user (30/min: a preview is repeated when the mode or the file changes). */
@@ -69,7 +63,6 @@ export async function registerLanguageRoutes(
   db: PrismaClient,
   options: LanguageRoutesOptions = {},
 ): Promise<void> {
-  const notify = makeNotifier(options.notifyChanged, app.log, 'languages');
   const orgOf = (req: Parameters<typeof tenantDb>[0]) => req.auth!.user.organizationId;
   // Authentication and roles run in `onRequest`: before the body is read and parsed, so an anonymous
   // client cannot make the server buffer up to 4 MiB before the 401/403.
@@ -96,7 +89,6 @@ export async function registerLanguageRoutes(
     const scoped = tenantDb(req, db);
     const item = await createLanguage(scoped, body);
     req.audit = { entity: 'language', entityId: body.code, details: { code: body.code } };
-    notify(orgOf(req));
     noStore(reply);
     return reply.status(201).send(item);
   });
@@ -115,7 +107,6 @@ export async function registerLanguageRoutes(
           ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
         },
       };
-      notify(orgOf(req));
     } else {
       req.audit = { skip: true };
     }
@@ -129,7 +120,6 @@ export async function registerLanguageRoutes(
       deleteLanguage(tenantDb(req, db), orgOf(req), code),
     );
     req.audit = { entity: 'language', entityId: code, details: { ...report } };
-    notify(orgOf(req));
     return reply.status(204).send();
   });
 
@@ -161,7 +151,6 @@ export async function registerLanguageRoutes(
           cleared: result.cleared,
         },
       };
-      notify(orgOf(req));
     } else {
       req.audit = { skip: true };
     }
@@ -188,7 +177,6 @@ export async function registerLanguageRoutes(
           entityId: code,
           details: { keys: result.changed },
         };
-        notify(orgOf(req));
       } else {
         req.audit = { skip: true };
       }
@@ -224,7 +212,6 @@ export async function registerLanguageRoutes(
             organization: result.organization,
           },
         };
-        notify(orgOf(req));
       } else {
         req.audit = { skip: true };
       }

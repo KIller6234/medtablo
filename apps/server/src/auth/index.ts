@@ -30,7 +30,7 @@ declare module 'fastify' {
 /** Tenant-scoped client for the signed-in user: the only way handlers should reach org data. */
 export function tenantDb(req: FastifyRequest, db: PrismaClient) {
   if (!req.auth) throw new Error('tenantDb() requires guard()');
-  return forOrganization(db, req.auth.user.organizationId);
+  return forOrganization(db, req.auth.user.organizationId, req.server.changes.hooksFor(req));
 }
 
 const MINUTE = 60_000;

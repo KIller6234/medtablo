@@ -7,7 +7,7 @@ import { loadConfig } from '../config.js';
 import { createPrisma, type PrismaClient } from '../db.js';
 import { truncateLogin } from './index.js';
 import { MAX_DETAILS_SIZE, redactDetails, sanitizeDetails } from './redact.js';
-import { forOrganization } from '../tenant.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 
 const ORIGIN = 'https://admin.example.org';
 const PASSWORD = 'correct horse battery staple';
@@ -184,7 +184,7 @@ describe('append-only AuditLog', () => {
     const row = await db.auditLog.create({
       data: { organizationId: ids.org, actor: 'seed', action: 'update' },
     });
-    const scoped = forOrganization(db, ids.org);
+    const scoped = forOrganization(db, ids.org, NOOP_HOOKS);
     await expect(
       scoped.auditLog.update({ where: { id: row.id }, data: { actor: 'x' } }),
     ).rejects.toThrow(/append-only/);

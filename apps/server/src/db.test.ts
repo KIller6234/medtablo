@@ -2,7 +2,7 @@ import argon2 from 'argon2';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPrisma, type PrismaClient } from './db.js';
 import { DEMO_ORG_ID, seedDatabase } from './seed.js';
-import { forOrganization } from './tenant.js';
+import { forOrganization, NOOP_HOOKS } from './tenant.js';
 
 const db = createPrisma();
 const PASSWORD = 'test-only-password-1!';
@@ -127,8 +127,8 @@ describe('constraints', () => {
 describe('tenant isolation', () => {
   it('does not show one organization data to another', async () => {
     const other = await db.organization.create({ data: { name: 'Isolated clinic' } });
-    const demo = forOrganization(db, DEMO_ORG_ID);
-    const isolated = forOrganization(db, other.id);
+    const demo = forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS);
+    const isolated = forOrganization(db, other.id, NOOP_HOOKS);
 
     await isolated.doctor.create({
       data: { spec: 'x', name: 'Only Other', hours: ['', '', '', '', ''] } as never,
@@ -154,7 +154,7 @@ describe('tenant isolation', () => {
   });
 
   it('forces organizationId on create even if the caller passes another one', async () => {
-    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const scoped = forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS);
     const other = await db.organization.create({ data: { name: 'Spoof clinic' } });
     const row = await scoped.auditLog.create({
       data: { actor: 'a', action: 'b', organizationId: other.id } as never,
@@ -166,7 +166,7 @@ describe('tenant isolation', () => {
 describe('tenant-root protections', () => {
   it('rejects update data that moves a row to another organization', async () => {
     const other = await db.organization.create({ data: { name: 'Mover target' } });
-    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const scoped = forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS);
     const doc = await db.doctor.findFirstOrThrow({ where: { organizationId: DEMO_ORG_ID } });
     await expect(
       scoped.doctor.update({ where: { id: doc.id }, data: { organizationId: other.id } as never }),
@@ -188,7 +188,7 @@ describe('tenant-root protections', () => {
 
   it('scopes Organization to the current one and forbids create/delete/upsert', async () => {
     const other = await db.organization.create({ data: { name: 'Hidden clinic' } });
-    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const scoped = forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS);
     const all = await scoped.organization.findMany();
     expect(all.map((o) => o.id)).toEqual([DEMO_ORG_ID]);
     expect(await scoped.organization.findUnique({ where: { id: other.id } })).toBeNull();
@@ -254,7 +254,7 @@ describe('check constraints', () => {
 describe('tenant extension branches', () => {
   it('scopes upsert and createMany', async () => {
     const org = await db.organization.create({ data: { name: 'Branch clinic' } });
-    const scoped = forOrganization(db, org.id);
+    const scoped = forOrganization(db, org.id, NOOP_HOOKS);
     const row = await scoped.settings.upsert({
       where: { organizationId: org.id },
       update: {},
@@ -263,18 +263,18 @@ describe('tenant extension branches', () => {
     expect(row.organizationId).toBe(org.id);
     await scoped.floor.createMany({ data: [{ number: 1 }, { number: 2 }] as never });
     expect(await scoped.floor.count()).toBe(2);
-    expect(await forOrganization(db, DEMO_ORG_ID).floor.count()).toBe(3);
+    expect(await forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS).floor.count()).toBe(3);
   });
 
   it('rejects operations outside the allow-list', async () => {
-    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const scoped = forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS);
     await expect(
       scoped.doctor.createManyAndReturn({ data: [{ spec: 's', name: 'n', hours: [] }] as never }),
     ).rejects.toThrow(/not allowed/);
   });
 
   it('requires an organizationId', () => {
-    expect(() => forOrganization(db, '')).toThrow();
+    expect(() => forOrganization(db, '', NOOP_HOOKS)).toThrow();
   });
 
   it('seed without a password on an empty database throws', async () => {

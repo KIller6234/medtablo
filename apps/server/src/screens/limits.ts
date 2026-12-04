@@ -20,7 +20,7 @@ export interface ScreenLimits {
   heartbeatUnknownPerMin: number;
   /** The same, all callers together: a flood from many IPs is stopped before the database. */
   heartbeatUnknownGlobalPerMin: number;
-  /** GET /api/player/state per token per minute (a player asks every 30 s). */
+  /** GET /api/player/state per token per minute (a player asks every 30 s, more after a change notification). */
   statePerMin: number;
   /** Failed code entries per admin user within `userWindowMs`. */
   userFails: number;
@@ -39,7 +39,8 @@ export const DEFAULT_LIMITS: ScreenLimits = {
   statusPerMin: 30,
   statusUnknownPerMin: 120,
   heartbeatPerMin: 30,
-  statePerMin: 30,
+  // ADR 0012: a burst after edits + the 30 s poll + the safety poll; the client keeps >= 2 s between fetches.
+  statePerMin: 120,
   heartbeatUnknownPerMin: 60,
   heartbeatUnknownGlobalPerMin: 600,
   userFails: 5,

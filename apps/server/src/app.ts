@@ -17,6 +17,7 @@ import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
 import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
 import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
+import { registerChanges, type ChangesOptions } from './realtime/changes.js';
 import { registerScreens, type ScreensOptions } from './screens/index.js';
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
@@ -91,12 +92,19 @@ export interface BuildAppOptions {
   clock?: () => number;
   /** Throttle overrides of the screens module (tests). */
   screens?: ScreensOptions;
-  /** Realtime seam of the languages module (5.1 plugs the WebSocket publish in here). */
+  /** Limits of the language import routes (tests). */
   languages?: LanguageRoutesOptions;
-  /** Test seam of the settings routes (interleaving); `notifyChanged` comes from `languages`. */
+  /** Test seam of the settings routes (interleaving). */
   settings?: Pick<SettingsRoutesOptions, 'afterRead' | 'isolationLevel'>;
   /** Global limit of the authenticated API (tests); default 300 reads / 60 writes per minute per user. */
   apiRateLimit?: Partial<ApiRateLimit>;
+  /**
+   * Realtime (ADR 0012): `publish` is where 5.1b plugs the WebSocket registry in; the rest are
+   * test seams (publish timing, first version, state cache size / TTL / gzip warning limit).
+   */
+  realtime?: ChangesOptions & {
+    stateCache?: { max?: number; ttlMs?: number; gzipWarnBytes?: number };
+  };
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -199,6 +207,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // Imported lazily so that tests which inject their own client (or mock the DB check) never
   // load the generated Prisma client or open a connection pool.
   const db = opts.db ?? (await import('./db.js')).prisma();
+  // Before every route and before auth: tenantDb() and the screens module use `app.changes`.
+  registerChanges(app, opts.realtime);
   const audit = createAuditWriter(db, app.log, opts.auth?.lockMs);
   registerAudit(app, { writer: audit, clientIp });
 
@@ -225,8 +235,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
 
   await registerAuditRoutes(app, db);
   await registerFloorRoutes(app, db);
-  await registerAppearanceRoutes(app, db, opts.languages);
-  await registerSettingsRoutes(app, db, { ...opts.languages, ...opts.settings });
+  await registerAppearanceRoutes(app, db);
+  await registerSettingsRoutes(app, db, opts.settings);
   await registerLanguageRoutes(app, db, opts.languages);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
@@ -237,6 +247,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     // Buckets (pairing limits, same-network hint) use the IPv6 /64, not the single address.
     clientIp: (req) => ipBucketKey(clientIp(req)),
     ...(opts.screens ? { options: opts.screens } : {}),
+    ...(opts.realtime?.stateCache ? { stateCache: opts.realtime.stateCache } : {}),
   });
 
   // Realtime: `await app.register(websocket)` from

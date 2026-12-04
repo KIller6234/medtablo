@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errCode, makeKit, type Kit } from '../screens/test-kit.js';
 
-const notifyChanged = vi.fn();
+const publish = vi.fn<(organizationId: string, version: number) => void>();
+/** Organizations published since the last clear (the debounce is bypassed with flush()). */
+const published = (kit: Kit = k) => {
+  kit.app.changes.publisher.flush();
+  return publish.mock.calls.map((c) => c[0]).filter((id) => id === kit.ids.org);
+};
 /** The seam of the rotation PUT: set per test; receives the attempt number (1, 2, ...). */
 let onRead: ((attempt: number) => Promise<void>) | null = null;
 const seen: number[] = [];
@@ -22,12 +27,12 @@ let weak: Kit;
 beforeAll(async () => {
   k = await makeKit({
     prefix: 'lrace',
-    app: { languages: { notifyChanged }, settings: { afterRead: seam } },
+    app: { realtime: { publish }, settings: { afterRead: seam } },
   });
   weak = await makeKit({
     prefix: 'lraceweak',
     app: {
-      languages: { notifyChanged },
+      realtime: { publish },
       settings: { afterRead: seam, isolationLevel: 'ReadCommitted' },
     },
   });
@@ -41,10 +46,12 @@ const wipe = async () => {
   }
 };
 beforeEach(async () => {
+  // A publish still pending from the previous test must not land in this one.
+  for (const kit of kits()) kit.app.changes.publisher.flush();
   await wipe();
   await k.reset();
   await weak.reset();
-  notifyChanged.mockClear();
+  publish.mockClear();
   onRead = null;
   seen.length = 0;
 });
@@ -84,7 +91,8 @@ async function putWhileDeleting(kit: Kit) {
   const put = kit.call('PUT', URL, 'admin', { langs: ['uk', 'de'], seconds: 20 });
   await atSeam;
   expect((await kit.call('DELETE', '/api/languages/de', 'admin')).statusCode).toBe(204);
-  notifyChanged.mockClear(); // the DELETE's own notification is not under test
+  kit.app.changes.publisher.flush();
+  publish.mockClear(); // the DELETE's own notification is not under test
   release();
   return put;
 }
@@ -99,7 +107,8 @@ describe('PUT /api/settings/lang-rotation vs a concurrent DELETE of the language
     expect(errCode(res)).toBe('language_unavailable');
     expect(await auditRows(k)).toEqual([]);
     expect(await rotationOf(k)).not.toContain('de');
-    expect(notifyChanged).not.toHaveBeenCalled();
+    // A rolled-back write may still notify (over-notification is harmless: the board refetches
+    // and gets a 304), but the stored data above is unchanged.
   });
 
   it('the row-count check alone (isolation weakened): 409 write_conflict, no false audit row', async () => {
@@ -110,7 +119,6 @@ describe('PUT /api/settings/lang-rotation vs a concurrent DELETE of the language
     expect(errCode(res)).toBe('write_conflict');
     expect(await auditRows(weak)).toEqual([]);
     expect(await rotationOf(weak)).not.toContain('de');
-    expect(notifyChanged).not.toHaveBeenCalled();
   });
 });
 
@@ -124,7 +132,7 @@ describe('retry on a serialization failure', () => {
     expect(res.statusCode, res.body).toBe(200);
     expectRetried();
     expect(await auditRows(k)).toHaveLength(1);
-    expect(notifyChanged.mock.calls).toEqual([[k.ids.org]]);
+    expect(published()).toEqual([k.ids.org]);
     expect(await rotationOf(k)).toContain('25');
   });
 
@@ -138,7 +146,7 @@ describe('retry on a serialization failure', () => {
     expect(errCode(res)).toBe('write_conflict');
     expect(seen).toEqual([1, 2, 3]);
     expect(await auditRows(k)).toEqual([]);
-    expect(notifyChanged).not.toHaveBeenCalled();
+    expect(published()).toEqual([]); // the conflicts happen before any write
   });
 
   it('other errors are not retried', async () => {
@@ -152,48 +160,49 @@ describe('retry on a serialization failure', () => {
   });
 });
 
-describe('notifyChanged', () => {
+describe('realtime publish', () => {
   it('rotation: called once with the organization id after a change, not for a no-op or a refusal', async () => {
     await lang(k, 'en');
     const body = { langs: ['uk', 'en'], seconds: 25 };
     expect((await k.call('PUT', URL, 'admin', body)).statusCode).toBe(200);
-    expect(notifyChanged.mock.calls).toEqual([[k.ids.org]]);
+    expect(published()).toEqual([k.ids.org]);
     expect((await k.call('PUT', URL, 'admin', body)).statusCode).toBe(200); // same values
     expect(
       (await k.call('PUT', URL, 'admin', { langs: ['uk', 'zz'], seconds: 25 })).statusCode,
     ).toBe(400);
     expect((await k.call('PUT', URL, 'viewer', body)).statusCode).toBe(403);
-    expect(notifyChanged).toHaveBeenCalledTimes(1);
+    expect(published()).toEqual([k.ids.org]);
   });
 
   it('rotation: enabling a disabled language alone is a change', async () => {
     await lang(k, 'en');
     await k.call('PUT', URL, 'admin', { langs: ['uk', 'en'], seconds: 15 });
-    notifyChanged.mockClear();
+    publish.mockClear();
     await lang(k, 'de', { enabled: false });
     expect(
       (await k.call('PUT', URL, 'admin', { langs: ['uk', 'en', 'de'], seconds: 15 })).statusCode,
     ).toBe(200);
-    expect(notifyChanged).toHaveBeenCalledTimes(1);
+    expect(published()).toEqual([k.ids.org]);
   });
 
   it('appearance and organization profile notify only when something changed', async () => {
     const look = { theme: 'green', largeText: true };
     expect((await k.call('PUT', '/api/appearance', 'admin', look)).statusCode).toBe(200);
     expect((await k.call('PUT', '/api/appearance', 'admin', look)).statusCode).toBe(200);
-    expect(notifyChanged.mock.calls).toEqual([[k.ids.org]]);
-    notifyChanged.mockClear();
+    expect(published()).toEqual([k.ids.org]);
+    publish.mockClear();
     const profile = { name: 'Нова назва', subtitle: '' };
     expect((await k.call('PUT', '/api/organization', 'admin', profile)).statusCode).toBe(200);
     expect((await k.call('PUT', '/api/organization', 'admin', profile)).statusCode).toBe(200);
-    expect(notifyChanged.mock.calls).toEqual([[k.ids.org]]);
+    expect(published()).toEqual([k.ids.org]);
   });
 
-  it('a throwing notifier does not fail the write', async () => {
-    notifyChanged.mockImplementationOnce(() => {
+  it('a throwing sink does not fail the write', async () => {
+    publish.mockImplementationOnce(() => {
       throw new Error('hub down');
     });
     const r = await k.call('PUT', '/api/appearance', 'admin', { theme: 'green', largeText: false });
     expect(r.statusCode).toBe(200);
+    expect(published()).toEqual([k.ids.org]); // the sink ran (and threw); the request was not affected
   });
 });

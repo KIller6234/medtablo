@@ -3,8 +3,9 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { SCREEN_LIMITS } from '@medtablo/shared';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
-import { forOrganization } from '../tenant.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { createAttempts } from './attempts.js';
+import { createStateCache, STATE_GZIP_WARN_BYTES, type StateCache } from './state-cache.js';
 import { createRequireScreen } from './guards.js';
 import { DEFAULT_LIMITS, type ScreensOptions } from './limits.js';
 import { createKnownTokens } from './known-tokens.js';
@@ -16,6 +17,13 @@ import { registerScreenAdminRoutes } from './routes.js';
 
 export type { ScreensOptions } from './limits.js';
 
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** The player state cache (tests read its counters). */
+    stateCache: StateCache;
+  }
+}
+
 export async function registerScreens(
   app: FastifyInstance,
   deps: {
@@ -24,6 +32,7 @@ export async function registerScreens(
     log: FastifyBaseLogger;
     clientIp: ClientIpResolver;
     options?: ScreensOptions;
+    stateCache?: { max?: number; ttlMs?: number; gzipWarnBytes?: number };
   },
 ): Promise<void> {
   const { db, clock, log, clientIp } = deps;
@@ -37,7 +46,7 @@ export async function registerScreens(
   const liveness = createLiveness({
     clock,
     write: async (screenId, organizationId, at) => {
-      const { count } = await forOrganization(db, organizationId).screen.updateMany({
+      const { count } = await forOrganization(db, organizationId, NOOP_HOOKS).screen.updateMany({
         where: { id: screenId },
         data: { lastSeenAt: at },
       });
@@ -45,6 +54,21 @@ export async function registerScreens(
     },
     onError: (err) => log.error({ err }, 'screen lastSeenAt write failed'),
   });
+  const stateCache = createStateCache({
+    versions: app.changes.versions,
+    settledAt: app.changes.settledAt,
+    ...deps.stateCache,
+    onLarge: (gzipBytes, organizationId) =>
+      log.warn(
+        {
+          gzipBytes,
+          organizationId,
+          limit: deps.stateCache?.gzipWarnBytes ?? STATE_GZIP_WARN_BYTES,
+        },
+        'player state is large (gzip): consider fewer languages or shorter texts',
+      ),
+  });
+  app.decorate('stateCache', stateCache);
   const known = createKnownTokens();
   const service = createPairService({
     db,
@@ -69,6 +93,7 @@ export async function registerScreens(
       limits,
       clock,
       clientIp,
+      stateCache,
     });
   });
 

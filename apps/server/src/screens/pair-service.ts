@@ -7,7 +7,7 @@ import {
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError, PublicAppError } from '../http-errors.js';
-import { forOrganization } from '../tenant.js';
+import { forOrganization, type WriteHooks } from '../tenant.js';
 import { assertFloor, floorGone } from '../floors/lookup.js';
 import { unscopedAuthRepo } from '../auth/unscoped.js';
 import type { Actor, Attempts } from './attempts.js';
@@ -101,7 +101,7 @@ export function createPairService({ db, store, attempts, known, clock }: PairDep
      * Claim (synchronous, so two admins cannot both get the code), then insert, then retire the
      * code. Any failure releases the claim: the code stays usable until it expires.
      */
-    async pair(actor: Actor, input: PairInput) {
+    async pair(actor: Actor, input: PairInput, hooks: WriteHooks) {
       attempts.assertAllowed(actor);
       const entry = store.claim(input.code);
       if (!entry) {
@@ -109,7 +109,7 @@ export function createPairService({ db, store, attempts, known, clock }: PairDep
         throw invalidCode();
       }
       try {
-        const screen = await forOrganization(db, actor.organizationId).$transaction(
+        const screen = await forOrganization(db, actor.organizationId, hooks).$transaction(
           async (tx) => {
             if (input.floorId) await assertFloor(tx, input.floorId);
             // Serializable: parallel pairs at the limit cannot both pass the count.

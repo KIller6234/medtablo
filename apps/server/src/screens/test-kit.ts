@@ -45,6 +45,12 @@ export interface Kit {
       payload?: unknown;
       ip?: string;
       headers?: Record<string, string | undefined>;
+      /**
+       * Bump the versions of the kit's organizations before a state read. Only for tests whose
+       * data was written through the plain `db` client (it has no tenant hook, so the cache would
+       * not know). Default: the cache is REAL, so a route that forgets the hook fails its test.
+       */
+      bumpFirst?: boolean;
     },
   ): Promise<Res>;
   /** POST /api/player/pair/request, returns { code, token }. */
@@ -144,8 +150,11 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
       }),
     );
 
-  const player: Kit['player'] = (method, url, opts = {}) =>
-    settled(
+  const player: Kit['player'] = (method, url, opts = {}) => {
+    if (opts.bumpFirst && url.startsWith('/api/player/state')) {
+      for (const id of [ids.org, ids.other]) app.changes.versions.bump(id);
+    }
+    return settled(
       app.inject({
         method,
         url,
@@ -157,6 +166,7 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
         ...(opts.ip ? { remoteAddress: opts.ip } : {}),
       }),
     );
+  };
 
   const request: Kit['request'] = async (ip) => {
     const res = await player('POST', '/api/player/pair/request', {
@@ -188,12 +198,17 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
       return { id: (res.json() as { id: string }).id, token };
     },
     async reset() {
+      // Plain-db wipes below bypass the tenant hook: drop what the state cache may hold.
+      for (const id of [ids.org, ids.other]) app.changes.versions.bump(id);
       clock.advance(2 * 3_600_000); // every throttle window of the previous test is over
       await db.auditLog.deleteMany({ where: orgs() });
       await db.screen.deleteMany({ where: orgs() });
       await db.floor.deleteMany({ where: orgs() });
     },
     async close() {
+      // Nothing may still be scheduled for publishing when a suite ends (a leak between tests).
+      app.changes.publisher.flush();
+      expect(app.changes.publisher.pendingCount()).toBe(0);
       await app.close();
       if (o.shared) return;
       await db.auditLog.deleteMany({ where: orgs() });

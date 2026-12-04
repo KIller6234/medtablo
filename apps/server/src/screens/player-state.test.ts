@@ -27,7 +27,8 @@ const rotate = (langs: string[], seconds = 15, organizationId = k.ids.org) =>
   k.db.settings.create({
     data: { organizationId, langRotation: { langs, seconds }, alerts: {}, queue: {} },
   });
-const state = (token?: string) => k.player('GET', '/api/player/state', token ? { token } : {});
+const state = (token?: string) =>
+  k.player('GET', '/api/player/state', token ? { token, bumpFirst: true } : {});
 const hours = ['08:00–14:00', '', '', '', ''];
 async function doctor(floorId: string, name: string, organizationId = k.ids.org, sortOrder = 0) {
   await k.db.doctor.create({
@@ -171,11 +172,12 @@ describe('GET /api/player/state', () => {
     expect(body.doctors).toEqual([]);
   });
 
-  it('is rate limited per token', async () => {
+  it('is rate limited per token: 120 per minute (ADR 0012), then 429', async () => {
     const s = await k.pairScreen();
-    let last = 200;
-    for (let i = 0; i < 40; i++) last = (await state(s.token)).statusCode;
-    expect(last).toBe(429);
+    const codes: number[] = [];
+    for (let i = 0; i < 125; i++) codes.push((await state(s.token)).statusCode);
+    expect(codes.slice(0, 120).every((c) => c === 200)).toBe(true);
+    expect(codes.slice(120)).toEqual([429, 429, 429, 429, 429]);
   });
 
   it('a revoked screen gets 401', async () => {

@@ -3,7 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { AuthEvent } from '../auth/service.js';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
-import { forOrganization } from '../tenant.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { sanitizeDetails } from './redact.js';
 
 /**
@@ -60,7 +60,7 @@ export function createAuditWriter(
   /** Never throws: a journal failure must not break the request. */
   async function write(e: AuditEntry): Promise<void> {
     try {
-      await forOrganization(db, e.organizationId).auditLog.create({
+      await forOrganization(db, e.organizationId, NOOP_HOOKS).auditLog.create({
         data: {
           organizationId: e.organizationId,
           actor: cut(e.actor) ?? '',

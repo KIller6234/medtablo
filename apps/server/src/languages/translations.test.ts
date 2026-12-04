@@ -4,6 +4,7 @@ import { errCode, makeKit, ORIGIN, type Kit } from '../screens/test-kit.js';
 import { isTransactionConflict } from '../tx-errors.js';
 import { audit, doctor, lang, wipe } from './test-helpers.js';
 import { patchTranslations } from './service.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 
 let k: Kit;
 beforeAll(async () => {
@@ -507,7 +508,7 @@ describe('PATCH /api/languages/:code/translations', () => {
     const f = await k.floor(1);
     const d = await doctor(k, f);
     await lang(k, 'fr', { name: 'Français' });
-    const db = (await import('../tenant.js')).forOrganization(k.db, k.ids.org);
+    const db = forOrganization(k.db, k.ids.org, NOOP_HOOKS);
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     let readByA!: () => void;

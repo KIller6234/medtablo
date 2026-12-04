@@ -231,6 +231,9 @@ export async function deleteLanguage(
     report.organization =
       await tx.$executeRaw`UPDATE "Organization" SET "translations" = "translations" - ${code}::text, "updatedAt" = now() WHERE "id" = ${organizationId} AND jsonb_typeof("translations") = 'object' AND jsonb_exists("translations", ${code}::text)`;
 
+    // Raw SQL bypasses the tenant extension, so it does not reach the realtime hook by itself.
+    if (report.doctors + report.floors + report.organization > 0) db.$markWritten();
+
     // Only the rotation column of Settings, only when the code is in it; never an empty list.
     const settings = await tx.settings.findFirst({ select: { langRotation: true } });
     const stored = settings?.langRotation as { langs?: unknown } | null | undefined;

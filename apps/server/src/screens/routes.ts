@@ -75,7 +75,9 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
 
   app.post('/api/screens/pair', write, async (req, reply) => {
     const body = validate(req).body(screenPairSchema);
-    const screen = await logRejected(req, () => d.service.pair(actor(req), body));
+    const screen = await logRejected(req, () =>
+      d.service.pair(actor(req), body, req.server.changes.hooksFor(req)),
+    );
     // Never the code, the token or the name: only the floor.
     req.audit = {
       entity: 'screen',

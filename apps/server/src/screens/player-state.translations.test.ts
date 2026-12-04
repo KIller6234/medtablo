@@ -48,7 +48,7 @@ const doc = (floorId: string, name: string, translations: unknown, org = k.ids.o
     },
   });
 const get = async (token: string) => {
-  const r = await k.player('GET', '/api/player/state', { token });
+  const r = await k.player('GET', '/api/player/state', { token, bumpFirst: true });
   expect(r.statusCode).toBe(200);
   return { raw: r.body, body: playerStateSchema.parse(r.json()) };
 };

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { AppError } from '../http-errors.js';
 import type { PrismaClient } from '../db.js';
-import { forOrganization } from '../tenant.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { verifyAgainstDummy, verifyPassword } from './passwords.js';
 import { unscopedAuthRepo } from './unscoped.js';
 
@@ -104,7 +104,7 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
         throw isLocked ? locked() : invalidCredentials();
       }
 
-      const scoped = forOrganization(db, user.organizationId);
+      const scoped = forOrganization(db, user.organizationId, NOOP_HOOKS);
       const event = { login, organizationId: user.organizationId, ip };
 
       // 1. Take an attempt slot atomically BEFORE checking the password (no check-then-act race).
@@ -163,7 +163,7 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
       const session = await repo.findSessionByTokenHash(hashToken(token));
       if (!session) return undefined;
       const now = Date.now();
-      const scoped = forOrganization(db, session.organizationId);
+      const scoped = forOrganization(db, session.organizationId, NOOP_HOOKS);
       if (session.expiresAt.getTime() <= now || session.organization.deletedAt) {
         await scoped.session.deleteMany({ where: { id: session.id } });
         return undefined;
@@ -194,7 +194,7 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
     async logout(token: string, ip: string) {
       const session = await repo.findSessionByTokenHash(hashToken(token));
       if (!session) return;
-      await forOrganization(db, session.organizationId).session.deleteMany({
+      await forOrganization(db, session.organizationId, NOOP_HOOKS).session.deleteMany({
         where: { id: session.id },
       });
       await emit({ type: 'logout', user: session.user, ip });

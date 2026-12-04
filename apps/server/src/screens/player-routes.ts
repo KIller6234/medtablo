@@ -18,7 +18,8 @@ import { MINUTE_MS, type ScreenLimits } from './limits.js';
 import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
-import { buildPlayerState } from './player-state.js';
+import { buildPlayerStateBody } from './player-state.js';
+import { etagMatches, spliceState, type StateCache } from './state-cache.js';
 import { WindowLimiter } from './window-limiter.js';
 
 /** Public bodies and heartbeats are tiny; anything bigger is refused before it is parsed. */
@@ -33,6 +34,7 @@ export interface PlayerRouteDeps {
   limits: ScreenLimits;
   clock: () => number;
   clientIp: ClientIpResolver;
+  stateCache: StateCache;
 }
 
 const throttled = (retryAfterSec: number) =>
@@ -141,11 +143,22 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     },
   });
 
-  app.get('/api/player/state', tokenHooks(stateByToken, { body: false }), async (req) => {
+  app.get('/api/player/state', tokenHooks(stateByToken, { body: false }), async (req, reply) => {
     const s = req.screen!;
-    // A successful read is also a sign of life (ADR 0005 section 3).
+    // A successful read is also a sign of life (ADR 0005 section 3), a 304 included.
     await d.liveness.touch(s.id, s.organizationId, null);
-    return buildPlayerState(d.db, s, clock(), (msg) => req.log.warn(msg));
+    // Organization and floor come from the screen row read on THIS request; they are the cache key.
+    const cached = await d.stateCache.get(s.organizationId, s.floorId, () =>
+      buildPlayerStateBody(d.db, s, (msg) => req.log.warn(msg)),
+    );
+    reply.header('etag', cached.etag);
+    // The answer depends on the Bearer token (and only through it on the organization/floor).
+    const vary = reply.getHeader('vary');
+    reply.header('vary', vary ? `${String(vary)}, Authorization` : 'Authorization');
+    // A 304 carries no `serverTime`: the player takes its clock from 200s and heartbeats only.
+    if (etagMatches(req.headers['if-none-match'], cached.etag)) return reply.status(304).send();
+    reply.type('application/json; charset=utf-8');
+    return reply.send(spliceState(new Date(clock()).toISOString(), cached.rest));
   });
 
   app.post('/api/player/heartbeat', tokenHooks(beatByToken, { body: true }), async (req) => {

@@ -2,7 +2,6 @@ import { appearanceUpdateSchema, organizationProfileUpdateSchema, toLook } from 
 import type { FastifyInstance } from 'fastify';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
-import { makeNotifier, type ChangeNotifier } from '../change-notifier.js';
 import { AppError, validate } from '../http-errors.js';
 
 const SELECT = { theme: true, largeText: true } as const;
@@ -12,9 +11,7 @@ const notFound = () => new AppError(404, 'not_found', 'Заклад не зна�
 export async function registerAppearanceRoutes(
   app: FastifyInstance,
   db: PrismaClient,
-  options: { notifyChanged?: ChangeNotifier } = {},
 ): Promise<void> {
-  const notify = makeNotifier(options.notifyChanged, app.log, 'appearance');
   app.get('/api/appearance', { onRequest: guard() }, async (req, reply) => {
     const org = await tenantDb(req, db).organization.findFirst({ select: SELECT });
     if (!org) throw notFound();
@@ -46,7 +43,6 @@ export async function registerAppearanceRoutes(
           },
         }
       : { skip: true };
-    if (changed) notify(req.auth!.user.organizationId);
     reply.header('cache-control', 'no-store');
     return body;
   });
@@ -82,7 +78,6 @@ export async function registerAppearanceRoutes(
     } else {
       req.audit = { skip: true };
     }
-    if (changed) notify(req.auth!.user.organizationId);
     reply.header('cache-control', 'no-store');
     return body;
   });

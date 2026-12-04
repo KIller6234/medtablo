@@ -11,7 +11,6 @@ import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { withConflictRetry } from '../tx-errors.js';
-import { makeNotifier, type ChangeNotifier } from '../change-notifier.js';
 import { ensureSettings } from './ensure.js';
 import type { forOrganization } from '../tenant.js';
 
@@ -49,8 +48,6 @@ const view = (rotation: LangRotation, available: AvailableLanguage[]) => ({
 });
 
 export interface SettingsRoutesOptions {
-  /** Realtime seam (5.1): called with the organization id after a write that changed something. */
-  notifyChanged?: ChangeNotifier;
   /**
    * Test seam: runs inside the transaction after the languages were read and before they are
    * written (deterministic interleaving); `attempt` starts at 1 and grows with every retry.
@@ -73,7 +70,6 @@ export async function registerSettingsRoutes(
   db: PrismaClient,
   options: SettingsRoutesOptions = {},
 ): Promise<void> {
-  const notify = makeNotifier(options.notifyChanged, app.log, 'settings');
   app.get('/api/settings/lang-rotation', { onRequest: guard() }, async (req, reply) => {
     const scoped = tenantDb(req, db);
     const [row, available] = await Promise.all([
@@ -155,7 +151,6 @@ export async function registerSettingsRoutes(
           },
         }
       : { skip: true };
-    if (changed) notify(req.auth!.user.organizationId);
     reply.header('cache-control', 'no-store');
     return view(body, available);
   });
