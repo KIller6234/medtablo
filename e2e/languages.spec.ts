@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createPrisma } from '../apps/server/src/db.js';
 import { DEMO_ORG_ID } from '../apps/server/src/seed.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 test.use({ trace: 'off' }); // manual contexts + retained trace raced on the artifacts folder
 
@@ -105,6 +106,7 @@ test('task 4.2: the admin chooses languages and the interval; the board rotates 
   await admin.goto(adminUrl());
   await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
   await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
+  await loginGate();
   await admin.getByRole('button', { name: 'Увійти' }).click();
   // A specific heading: the login page has an h1 too, so a refused login must not pass here.
   await expect(admin.getByRole('heading', { level: 1, name: 'Розклад' })).toBeVisible();

@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createPrisma } from '../apps/server/src/db.js';
 import { DEMO_ORG_ID } from '../apps/server/src/seed.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 // Manually created browser contexts + the config's `retain-on-failure` trace once raced on the
 // artifacts folder (ENOENT in ctx.close()); this spec needs no trace.
@@ -117,6 +118,7 @@ for (const vp of [
     await admin.goto(adminUrl());
     await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
     await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
+    await loginGate();
     await admin.getByRole('button', { name: 'Увійти' }).click();
 
     const ctx = await browser.newContext({ locale: 'uk-UA', viewport: vp });
@@ -227,6 +229,7 @@ for (const vp of [
     await admin.goto(adminUrl());
     await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
     await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
+    await loginGate();
     await admin.getByRole('button', { name: 'Увійти' }).click();
 
     const ctx = await browser.newContext({ locale: 'uk-UA', viewport: vp });

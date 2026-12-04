@@ -3,6 +3,7 @@ import argon2 from 'argon2';
 import { createPrisma } from '../apps/server/src/db.js';
 import { DEMO_ORG_ID } from '../apps/server/src/seed.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
@@ -13,6 +14,7 @@ async function login(page: Page, loginName: string, password: string, firstTab =
   await page.goto(adminUrl());
   await page.getByLabel('Логін').fill(loginName);
   await page.getByLabel('Пароль').fill(password);
+  await loginGate();
   await page.getByRole('button', { name: 'Увійти' }).click();
   await expect(page.getByRole('heading', { level: 1, name: firstTab })).toBeVisible();
 }

@@ -9,6 +9,7 @@ import {
 import argon2 from 'argon2';
 import { createPrisma } from '../apps/server/src/db.js';
 import { DEMO_ORG_ID } from '../apps/server/src/seed.js';
+import { loginGate } from './support/login-gate.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 
 // Task 4.3b, independent check (test-engineer): the failure paths of the translation editor against
@@ -32,6 +33,7 @@ const states: Record<'admin' | 'second', State | undefined> = {
 async function signIn(login: string, password: string): Promise<State> {
   const api = await request.newContext({ baseURL: adminUrl() });
   try {
+    await loginGate();
     const res = await api.post('/api/auth/login', { data: { login, password } });
     expect(res.status()).toBe(200);
     return await api.storageState();

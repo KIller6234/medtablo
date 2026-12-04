@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 import { buildScheduleXlsx, FIXTURE_DOCTORS } from './support/schedule-xlsx.js';
+import { loginGate } from './support/login-gate.js';
 
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
@@ -53,6 +54,7 @@ test('MVP: login, Excel import, two screens each show only their floor', async (
   await admin.goto(adminUrl());
   await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
   await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
+  await loginGate();
   await admin.getByRole('button', { name: 'Увійти' }).click();
   await expect(admin.getByRole('heading', { level: 1, name: 'Розклад' })).toBeVisible();
 
