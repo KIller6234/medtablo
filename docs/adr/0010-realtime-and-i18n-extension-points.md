@@ -1,6 +1,6 @@
 # ADR 0010: Extension points for days 4-6 (languages, WebSocket, alerts)
 
-Status: proposed (architecture check, Milestone day 3)
+Status: proposed (architecture check, Milestone day 3). The WebSocket and Service Worker parts are superseded by ADR 0012.
 
 ## Context
 Days 4-6 add languages, `/ws`, Service Worker/IndexedDB and alerts. This fixes where they plug in so the current structure is not reworked.

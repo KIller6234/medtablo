@@ -24,6 +24,7 @@ player --GET /api/player/state (one JSON, screen token)--> server
 pollers (server only): alerts.in.ua every 30 s, queue API every 5-30 s -> in-memory state (+ DB log)
 ```
 
+- (Details: ADR 0012.) One socket per screen at `/ws/player`, first-message auth, `changed`/`revoked` messages only; a single write hook in `tenant.ts` (marks the request dirty, `onResponse` bumps the organization version and publishes after commit) feeds the registry and the per-(organization, floor) state cache with ETag/304. Production topology is ONE Node process (registry, versions, cache and pairing store are in memory; several instances would need Postgres LISTEN/NOTIFY). `serverOffset` comes only from fresh network responses, never from the IndexedDB state.
 - WS carries no data; the player re-fetches `/api/player/state` (<= 50 KB gzip) and caches it in IndexedDB (24 h offline). On WS loss: backoff reconnect plus polling every 30 s.
 - Alerts must always show: the poller failing never breaks the schedule; state = "no data".
 
@@ -38,7 +39,7 @@ Every table has `organizationId`; all queries go through a Prisma extension that
 ## Environments
 
 - Dev/tests: embedded PostgreSQL 16 (ADR 0002). Prod (customer meeting 2026-12-01): Cloudflare -> FastPanel reverse proxy on a Contabo VPS (Ubuntu 22.04) -> systemd (or PM2) Node service -> PostgreSQL 16, daily `pg_dump`, 14-day rotation. Client IP comes from `CF-Connecting-IP`, trusted only from Cloudflare ranges (task 3.4a). The player is one bundle for two display modes: a regular desktop browser and an Android TV WebView app.
-- See ADR 0001 (tooling), 0002 (database), 0003 (admin app: hash router, fetch client with shared Zod schemas, Vite proxy, folder layout). 0004 (Excel import/export: client-side parse with `read-excel-file`/`write-excel-file`, server gets JSON only, preview + one-transaction commit, merge by default; deviates from SheetJS in CLAUDE.md). 0006 (player session, floor filtering on the server, bundle budget), 0007 (appearance columns on Organization), 0008 (Cloudflare IP trust, FastPanel deploy), 0009 (E2E harness), 0010 (extension points for days 4-6: PlayerState growth, alerts, WebSocket, locales). 0005 (screens: pairing by 6-digit code kept in process memory, token-first device token with SHA-256 only in DB, Bearer-only `/api/player/*`, server-computed online status with throttled `lastSeenAt` writes; no migration).
+- See ADR 0001 (tooling), 0002 (database), 0003 (admin app: hash router, fetch client with shared Zod schemas, Vite proxy, folder layout). 0004 (Excel import/export: client-side parse with `read-excel-file`/`write-excel-file`, server gets JSON only, preview + one-transaction commit, merge by default; deviates from SheetJS in CLAUDE.md). 0006 (player session, floor filtering on the server, bundle budget), 0007 (appearance columns on Organization), 0008 (Cloudflare IP trust, FastPanel deploy), 0009 (E2E harness), 0010 (extension points for days 4-6: PlayerState growth, alerts, WebSocket, locales), 0012 (realtime channel, state cache, offline: IndexedDB + Service Worker). 0005 (screens: pairing by 6-digit code kept in process memory, token-first device token with SHA-256 only in DB, Bearer-only `/api/player/*`, server-computed online status with throttled `lastSeenAt` writes; no migration).
 
 ## Cross-tenant references
 
