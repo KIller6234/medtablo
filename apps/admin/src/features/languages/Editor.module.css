@@ -568,3 +568,18 @@
 .tableWrap {
   margin-bottom: var(--space-4);
 }
+
+.translit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  max-width: 48rem;
+}
+
+.translitHint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}

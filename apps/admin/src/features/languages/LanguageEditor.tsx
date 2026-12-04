@@ -11,6 +11,7 @@ import { FloorsEditor } from './FloorsEditor.js';
 import { useLeaveGuard } from './leaveGuard.js';
 import { lt, ltf } from './messages.js';
 import { StringsEditor } from './StringsEditor.js';
+import { TranslitButton } from './TranslitButton.js';
 import styles from './Editor.module.css';
 
 type TabId = 'strings' | 'doctors' | 'floors';
@@ -18,7 +19,7 @@ type TabId = 'strings' | 'doctors' | 'floors';
 interface Props {
   code: string;
   role: Role;
-  /** Plug-in point of task 4.4: extra buttons beside the doctors filters. */
+  /** Extra buttons beside the doctors filters; default: the transliteration button (4.4). */
   toolbarExtras?: (api: DoctorToolbarApi) => ReactNode;
 }
 
@@ -85,6 +86,8 @@ function TranslationsPanel({
     />
   );
 }
+
+const transliterationTool = (api: DoctorToolbarApi) => <TranslitButton {...api} />;
 
 const pageTitle = (head: string) =>
   `${head} — ${t('tabs.languages')} — ${t('shell.documentTitle')}`;
@@ -215,7 +218,7 @@ export function LanguageEditor({ code, role, toolbarExtras }: Props) {
           code={code}
           role={role}
           onDirty={onDirty}
-          toolbarExtras={toolbarExtras}
+          toolbarExtras={toolbarExtras ?? transliterationTool}
         />
       )}
     </EditorTabs>,

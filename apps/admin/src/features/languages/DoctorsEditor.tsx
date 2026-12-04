@@ -11,7 +11,14 @@ import {
 } from 'react';
 import { patchTranslations, type DoctorRow, type TranslationsView } from '../../api/languages.js';
 import schedule from '../schedule/Schedule.module.css';
-import { countFields, diffRows, normText, useRowDrafts, type FillResult } from './drafts.js';
+import {
+  countFields,
+  diffRows,
+  normText,
+  useRowDrafts,
+  type FillResult,
+  type RowDrafts,
+} from './drafts.js';
 import { applySaved, DOCTOR_FIELDS, missing, type DoctorField } from './entity.js';
 import { FilterBar } from './FilterBar.js';
 import { lt, ltf, type LanguagesKey } from './messages.js';
@@ -34,6 +41,8 @@ export interface DoctorToolbarApi {
   code: string;
   canEdit: boolean;
   rows: readonly DoctorRow[];
+  /** Unsaved edits (typed text is never overwritten by a fill). */
+  drafts: RowDrafts<DoctorField>;
   fillDrafts: (
     patch: Readonly<Record<string, Partial<Record<DoctorField, string>>>>,
     options?: { overwrite?: boolean },
@@ -48,7 +57,7 @@ interface Props {
   setView: (update: (prev: TranslationsView) => TranslationsView) => void;
   reload: () => Promise<boolean>;
   onDirty: (count: number) => void;
-  /** Where 4.4 plugs its button in (in the filter row). */
+  /** Where the "Транслітерувати всіх" button plugs in (in the filter row). */
   toolbarExtras?: (api: DoctorToolbarApi) => ReactNode;
 }
 
@@ -238,7 +247,7 @@ export function DoctorsEditor({
         }
         after={
           <div className={styles.toolbarSlot} data-slot="doctors-toolbar">
-            {toolbarExtras?.({ code, canEdit, rows, fillDrafts })}
+            {toolbarExtras?.({ code, canEdit, rows, drafts, fillDrafts })}
           </div>
         }
       />
