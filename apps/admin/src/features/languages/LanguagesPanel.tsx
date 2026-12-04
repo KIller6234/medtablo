@@ -6,10 +6,11 @@ import {
 } from '@medtablo/shared';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { getLangRotation, saveLangRotation } from '../../api/langRotation.js';
-import { deleteLanguage, listLanguages } from '../../api/languages.js';
+import { deleteLanguage, exportLanguageFiles, listLanguages } from '../../api/languages.js';
 import { useAnnouncer } from '../../app/hooks/useAnnouncer.js';
 import { useAsync } from '../../app/hooks/useAsync.js';
 import schedule from '../schedule/Schedule.module.css';
+import { ImportDialog } from './ImportDialog.js';
 import { CreateLanguageDialog, DeleteLanguageDialog } from './LanguageDialogs.js';
 import { useLeaveGuard } from './leaveGuard.js';
 import { lt, ltf } from './messages.js';
@@ -79,6 +80,8 @@ export function LanguagesPanel({ canManage }: Props) {
   const [langsError, setLangsError] = useState<string | null>(null);
   const [secondsError, setSecondsError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState<string | null>(null);
   const [removing, setRemoving] = useState<LanguageListItem | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
@@ -204,6 +207,26 @@ export function LanguagesPanel({ canManage }: Props) {
     }
   }
 
+  /** Export: the server sends the folder as JSON texts, the zip is built here (lazy chunk). */
+  async function exportOne(l: LanguageListItem) {
+    if (exporting) return;
+    setExporting(l.code);
+    announce(lt('io.exporting'), { quiet: true });
+    try {
+      const [{ buildLocaleZip, downloadBytes }, data] = await Promise.all([
+        import('./localeZip.js'),
+        exportLanguageFiles(l.code),
+      ]);
+      const file = `${l.code}.zip`;
+      downloadBytes(file, buildLocaleZip(data.files));
+      announce(ltf('io.exported', { file }));
+    } catch (err) {
+      announce(`${lt('io.exportError')}: ${describeSaveError(err).message}`);
+    } finally {
+      setExporting(null);
+    }
+  }
+
   async function remove(l: LanguageListItem) {
     setRemoveBusy(true);
     setRemoveError(null);
@@ -261,6 +284,16 @@ export function LanguagesPanel({ canManage }: Props) {
           {lt('list.add')}
         </button>
       ) : null}
+      {canManage ? (
+        <button
+          type="button"
+          className={schedule.btn}
+          data-import-language
+          onClick={() => setImporting(true)}
+        >
+          {lt('io.importButton')}
+        </button>
+      ) : null}
     </div>
   );
 
@@ -313,6 +346,8 @@ export function LanguagesPanel({ canManage }: Props) {
         }}
         onToggle={(on) => toggle(l.code, on)}
         onMove={(dir) => move(l.code, dir)}
+        exporting={exporting === l.code}
+        onExport={() => void exportOne(l)}
         onDelete={() => {
           setRemoveError(null);
           setRemoving(l);
@@ -472,6 +507,27 @@ export function LanguagesPanel({ canManage }: Props) {
           }}
         />
       ) : null}
+      {importing ? (
+        <ImportDialog
+          onClose={() => setImporting(false)}
+          onDone={(res, name) => {
+            setImporting(false);
+            void list.reload();
+            announce(
+              res.created
+                ? ltf('io.doneCreated', { name, added: res.added })
+                : res.added + res.changed + res.cleared === 0
+                  ? ltf('io.doneNothing', { name })
+                  : ltf('io.done', {
+                      name,
+                      added: res.added,
+                      changed: res.changed,
+                      cleared: res.cleared,
+                    }),
+            );
+          }}
+        />
+      ) : null}
       {removing ? (
         <DeleteLanguageDialog
           item={removing}
@@ -500,6 +556,8 @@ interface RowProps {
   setMove: (dir: 'up' | 'down', el: HTMLButtonElement | null) => void;
   onToggle: (on: boolean) => void;
   onMove: (dir: 'up' | 'down') => void;
+  exporting: boolean;
+  onExport: () => void;
   onDelete: () => void;
 }
 
@@ -514,6 +572,8 @@ function LanguageRow({
   setMove,
   onToggle,
   onMove,
+  exporting,
+  onExport,
   onDelete,
 }: RowProps) {
   const on = pos > 0;
@@ -620,6 +680,19 @@ function LanguageRow({
               {lt('list.edit')}
             </a>
           )}
+          {canManage ? (
+            <button
+              type="button"
+              className={schedule.btn}
+              aria-label={ltf('io.exportLabel', { name: l.name })}
+              aria-disabled={exporting || undefined}
+              onClick={() => {
+                if (!exporting) onExport();
+              }}
+            >
+              {exporting ? lt('io.exporting') : lt('io.exportButton')}
+            </button>
+          ) : null}
           {canManage && !l.builtin ? (
             <button
               type="button"

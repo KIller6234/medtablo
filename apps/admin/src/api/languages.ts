@@ -1,5 +1,9 @@
 import {
   languageListItemSchema,
+  localeExportSchema,
+  localeImportCommitSchema,
+  localeImportPreviewSchema,
+  type LocaleImportRequest,
   languageListResponseSchema,
   type LanguageCreate,
   type LanguageListItem,
@@ -101,3 +105,15 @@ export const patchTranslations = (
     body,
     schema: translationsSavedSchema,
   });
+
+export const exportLanguageFiles = (code: string, signal?: AbortSignal) =>
+  request('GET', `/api/languages/${enc(code)}/export`, {
+    schema: localeExportSchema,
+    ...(signal ? { signal } : {}),
+  });
+
+export const previewLocaleImport = (body: LocaleImportRequest) =>
+  request('POST', '/api/languages/import/preview', { body, schema: localeImportPreviewSchema });
+
+export const commitLocaleImport = (body: LocaleImportRequest) =>
+  request('POST', '/api/languages/import/commit', { body, schema: localeImportCommitSchema });

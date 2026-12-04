@@ -2,6 +2,9 @@
 import { vi } from 'vitest';
 import {
   BUILTIN_STRINGS,
+  buildLocaleFiles,
+  parseLocaleFolder,
+  planLocaleImport,
   STRING_KEYS,
   type LanguageListItem,
   type StringKey,
@@ -120,6 +123,72 @@ function route(api: Api, method: string, url: string, body: unknown): Response {
     const created = item(b.code, b.name);
     api.list.push(created);
     return json(201, created);
+  }
+  if (url === '/api/languages/import/preview' || url === '/api/languages/import/commit') {
+    const b = body as {
+      files: Record<string, string>;
+      mode: 'merge' | 'replace';
+      name?: string;
+      expect?: { added: number; changed: number; cleared: number };
+    };
+    const parsed = parseLocaleFolder(b.files);
+    const found = parsed.code ? api.list.find((l) => l.code === parsed.code) : undefined;
+    const plan =
+      parsed.code && parsed.errors.length === 0
+        ? planLocaleImport(parsed.code, api.strings[parsed.code] ?? {}, parsed.strings, b.mode)
+        : null;
+    const name = found?.name ?? parsed.name ?? b.name ?? null;
+    if (url.endsWith('commit')) {
+      if (
+        plan &&
+        b.expect &&
+        (b.expect.added !== plan.added ||
+          b.expect.changed !== plan.changed ||
+          b.expect.cleared !== plan.cleared)
+      ) {
+        return json(409, errBody('import_changed', 'x'));
+      }
+      if (!plan || (!found && name === null))
+        return json(400, {
+          error: { code: 'invalid_import', message: 'x', details: parsed.errors },
+        });
+      if (!found) api.list.push(item(parsed.code!, name!));
+      api.strings[parsed.code!] = plan.next as Record<string, string>;
+      return json(200, {
+        code: parsed.code,
+        created: !found,
+        added: plan.added,
+        changed: plan.changed,
+        unchanged: plan.unchanged,
+        cleared: plan.cleared,
+      });
+    }
+    return json(200, {
+      code: parsed.code ?? '',
+      name,
+      exists: !!found,
+      builtin: found?.builtin ?? false,
+      mode: b.mode,
+      added: plan?.added ?? 0,
+      changed: plan?.changed ?? 0,
+      unchanged: plan?.unchanged ?? 0,
+      cleared: plan?.cleared ?? 0,
+      needsName: !!parsed.code && !found && name === null,
+      errors: parsed.errors,
+      ignored: parsed.ignored,
+      ignoredTotal: parsed.ignoredTotal,
+    });
+  }
+  const exp = /^\/api\/languages\/([^/]+)\/export$/.exec(url);
+  if (exp) {
+    const code = decodeURIComponent(exp[1]!);
+    const found = api.list.find((l) => l.code === code);
+    if (!found) return json(404, errBody('not_found', 'Мову не знайдено'));
+    return json(200, {
+      code,
+      name: found.name,
+      files: buildLocaleFiles(code, found.name, api.strings[code] ?? {}),
+    });
   }
   const m = /^\/api\/languages\/([^/]+)(?:\/(strings|translations))?$/.exec(url);
   if (!m) throw new Error(`Unmocked ${method} ${url}`);
