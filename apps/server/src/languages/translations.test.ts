@@ -1,3 +1,4 @@
+import { DOCTOR_LIMITS, transliterateName } from '@medtablo/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { errCode, makeKit, ORIGIN, type Kit } from '../screens/test-kit.js';
 import { isTransactionConflict } from '../tx-errors.js';
@@ -399,6 +400,31 @@ describe('PATCH /api/languages/:code/translations', () => {
     expect(await docTr(d.id)).toEqual({});
     await patchTr('admin', 'de', { doctors: [{ id: d.id, name: 'Café' }] });
     expect(await docTr(d.id)).toEqual({ de: { name: 'Café' } });
+  });
+
+  it('a transliterated name (task 4.4) is saved like any text: NFC, limits, stored per language', async () => {
+    const f = await k.floor(1);
+    const a = await doctor(k, f);
+    const b = await doctor(k, f);
+    const names = {
+      [a.id]: transliterateName('Уварова Оксана Олексіївна'),
+      [b.id]: transliterateName('Згурський Юрій'.normalize('NFD')),
+    };
+    expect(names[a.id]).toBe('Uvarova Oksana Oleksiivna');
+    expect(names[b.id]).toBe('Zghurskyi Yurii');
+    const r = await patchTr('editor', 'en', {
+      doctors: Object.entries(names).map(([id, name]) => ({ id, name })),
+    });
+    expect(r.statusCode).toBe(200);
+    expect(await docTr(a.id)).toEqual({ en: { name: names[a.id] } });
+    expect(await docTr(b.id)).toEqual({ en: { name: names[b.id] } });
+    // Latin output can be longer than the Ukrainian source: the same limit applies, nothing is saved.
+    const long = transliterateName('щ'.repeat(DOCTOR_LIMITS.name));
+    expect(long.length).toBeGreaterThan(DOCTOR_LIMITS.name);
+    expect(
+      (await patchTr('editor', 'de', { doctors: [{ id: a.id, name: long }] })).statusCode,
+    ).toBe(400);
+    expect(await docTr(a.id)).toEqual({ en: { name: names[a.id] } });
   });
 
   it('no-op saves answer changed 0, write nothing and leave no audit row', async () => {
