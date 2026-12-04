@@ -5,6 +5,7 @@ import {
   STRING_KEYS,
   TRANSLATION_FIELDS,
   applyTranslationPatch,
+  buildLocaleFiles,
   cleanStrings,
   cleanTranslations,
   countCleanedFields,
@@ -12,10 +13,18 @@ import {
   DOCTOR_LIMITS,
   FLOOR_LIMITS,
   effectiveLangs,
+  parseLocaleFolder,
+  planLocaleImport,
   planStringsPatch,
   resolveStrings,
   toLangRotation,
+  type ImportMode,
+  type ImportPlan,
+  type ParsedFolder,
   type LanguageListItem,
+  type LocaleExport,
+  type LocaleImportCommit,
+  type LocaleImportPreview,
   type TranslationKind,
   type TranslationsPatch,
 } from '@medtablo/shared';
@@ -440,4 +449,168 @@ export async function patchTranslations(
     }
     return { changed: doctors + floors + organization, doctors, floors, organization };
   }, SERIALIZABLE);
+}
+
+// ---- Export / import of the folder format (ADR 0011 decision 3, task 4.3c) ----
+
+/** The export map of one language: `locales/<code>/*.json` as text (the browser zips it). */
+export async function exportLanguage(db: Scoped, code: string): Promise<LocaleExport> {
+  const row = await db.language.findFirst({
+    where: { code },
+    select: { code: true, name: true, strings: true },
+  });
+  const found = row ?? (code === FALLBACK_LANG ? { code, name: UK_NAME, strings: {} } : null);
+  if (!found) throw langNotFound();
+  return { code, name: found.name, files: buildLocaleFiles(code, found.name, found.strings) };
+}
+
+interface ImportInput {
+  files: Record<string, string>;
+  mode: ImportMode;
+  name?: string | undefined;
+  /** Commit: the counts the user confirmed in the preview. */
+  expect?: { added: number; changed: number; cleared: number } | undefined;
+}
+
+type ImportIssue = { file: string; key?: string; reason: string };
+
+/** Plans a parsed folder against the stored row (pure: parsing happens once per request). */
+function planFor(
+  parsed: ParsedFolder,
+  input: ImportInput,
+  row: { name: string; strings: unknown } | null,
+) {
+  const errors: ImportIssue[] = [...parsed.errors];
+  const ignored: ImportIssue[] = [...parsed.ignored];
+  const code = parsed.code;
+  if (row && parsed.name !== null && parsed.name !== row.name) {
+    ignored.push({ file: 'language.json', key: 'name', reason: 'name_kept' });
+  }
+  const name = row ? row.name : (parsed.name ?? input.name ?? (code === 'en' ? 'English' : null));
+  let plan: ImportPlan | null = null;
+  if (code !== null && errors.length === 0) {
+    plan = planLocaleImport(code, row?.strings ?? {}, parsed.strings, input.mode);
+    for (const e of plan.errors) errors.push({ file: '*', key: e.key, reason: e.reason });
+  }
+  return { code, name, errors, ignored, plan };
+}
+
+const emptyCounts = { added: 0, changed: 0, unchanged: 0, cleared: 0 };
+
+/** Writes nothing. Counts are recomputed here: the client's picture is never trusted. */
+export async function previewImport(db: Scoped, input: ImportInput): Promise<LocaleImportPreview> {
+  const parsed = parseLocaleFolder(input.files);
+  const row = parsed.code
+    ? await db.language.findFirst({
+        where: { code: parsed.code },
+        select: { name: true, strings: true, builtin: true },
+      })
+    : null;
+  const { code, name, errors, ignored, plan } = planFor(parsed, input, row);
+  const exists = row !== null;
+  const needsName = code !== null && !exists && name === null;
+  if (code !== null && !exists && (await db.language.count()) >= MAX_PLAYER_LANGUAGES) {
+    errors.push({ file: '*', reason: 'language_limit' });
+  }
+  if (needsName && errors.length === 0) errors.push({ file: 'language.json', reason: 'no_name' });
+  return {
+    code: code ?? '',
+    name: name ?? null,
+    exists,
+    builtin: row?.builtin ?? (code !== null && isBuiltin(code)),
+    mode: input.mode,
+    ...(plan && errors.length === 0
+      ? {
+          added: plan.added,
+          changed: plan.changed,
+          unchanged: plan.unchanged,
+          cleared: plan.cleared,
+        }
+      : emptyCounts),
+    needsName,
+    errors,
+    ignored,
+    ignoredTotal: parsed.ignoredTotal,
+  };
+}
+
+/**
+ * Commit: the files are parsed once, then planned against the stored row INSIDE one Serializable
+ * transaction (a preview is only a picture). When the caller sends the counts it confirmed
+ * (`expect`) and the recomputed counts differ (someone else wrote in between), nothing is written:
+ * 409 `import_changed`, the dialog shows a fresh preview. Creates the language when it does not
+ * exist (limit and uniqueness as POST).
+ */
+export async function commitImport(db: Scoped, input: ImportInput): Promise<LocaleImportCommit> {
+  const parsed = parseLocaleFolder(input.files);
+  if (parsed.code === null || parsed.errors.length > 0) {
+    throw new AppError(400, 'invalid_import', 'Файли не пройшли перевірку', parsed.errors);
+  }
+  const code = parsed.code;
+  try {
+    return await db.$transaction(async (tx) => {
+      const row = await tx.language.findFirst({
+        where: { code },
+        select: { name: true, strings: true },
+      });
+      const { errors, plan, name } = planFor(parsed, input, row);
+      if (errors.length > 0 || !plan) {
+        throw new AppError(400, 'invalid_import', 'Файли не пройшли перевірку', errors);
+      }
+      const want = input.expect;
+      if (
+        want &&
+        (want.added !== plan.added ||
+          want.changed !== plan.changed ||
+          want.cleared !== plan.cleared)
+      ) {
+        throw new AppError(
+          409,
+          'import_changed',
+          'Мова змінилася після перевірки: перевірте імпорт ще раз',
+        );
+      }
+      let created = false;
+      if (!row) {
+        if (name === null) {
+          throw new AppError(400, 'invalid_import', 'Вкажіть назву мови', [
+            { file: 'language.json', reason: 'no_name' },
+          ]);
+        }
+        if ((await tx.language.count()) >= MAX_PLAYER_LANGUAGES) {
+          throw new AppError(409, 'language_limit', 'Досягнуто ліміт кількості мов');
+        }
+        await tx.language.create({
+          data: {
+            organizationId: '', // set by the tenant extension
+            code,
+            name,
+            strings: plan.next,
+            enabled: true,
+            builtin: isBuiltin(code),
+          },
+        });
+        created = true;
+      } else if (plan.added + plan.changed + plan.cleared > 0) {
+        const { count } = await tx.language.updateMany({
+          where: { code },
+          data: { strings: plan.next },
+        });
+        if (count === 0) throw langNotFound();
+      }
+      return {
+        code,
+        created,
+        added: plan.added,
+        changed: plan.changed,
+        unchanged: plan.unchanged,
+        cleared: plan.cleared,
+      };
+    }, SERIALIZABLE);
+  } catch (e) {
+    if (isUniqueViolation(e)) {
+      throw new AppError(409, 'write_conflict', 'Дані змінилися, повторіть спробу');
+    }
+    throw e;
+  }
 }

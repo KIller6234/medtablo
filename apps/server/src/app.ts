@@ -11,7 +11,8 @@ import {
 import { registerAppearanceRoutes } from './appearance/routes.js';
 import { registerAuditRoutes } from './audit/routes.js';
 import { isGuard, registerAuth, type AuthOptions } from './auth/index.js';
-import { registerDoctorImportRoutes, type ImportRateLimit } from './doctors/import-routes.js';
+import { registerDoctorImportRoutes } from './doctors/import-routes.js';
+import type { ImportRateLimit } from './user-limiter.js';
 import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
 import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';

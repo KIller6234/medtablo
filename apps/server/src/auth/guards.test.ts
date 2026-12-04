@@ -37,6 +37,8 @@ const ADMIN_ONLY = new Set([
   'PATCH /api/languages/:code',
   'DELETE /api/languages/:code',
   'PATCH /api/languages/:code/strings',
+  'POST /api/languages/import/preview',
+  'POST /api/languages/import/commit',
 ]);
 /** Admin-only reads. */
 const ADMIN_ONLY_GET = new Set(['GET /api/audit']);

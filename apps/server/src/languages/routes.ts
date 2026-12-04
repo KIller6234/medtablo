@@ -2,6 +2,7 @@ import {
   languageCodeParamSchema,
   languageCreateSchema,
   languageUpdateSchema,
+  localeImportRequestSchema,
   stringsPatchSchema,
   translationsPatchSchema,
 } from '@medtablo/shared';
@@ -11,14 +12,18 @@ import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { makeNotifier, type ChangeNotifier } from '../change-notifier.js';
 import { AppError, validate } from '../http-errors.js';
+import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
 import { withConflictRetry } from '../tx-errors.js';
 import {
+  commitImport,
   createLanguage,
   deleteLanguage,
+  exportLanguage,
   getStrings,
   getTranslations,
   listLanguages,
   patchStrings,
+  previewImport,
   patchTranslations,
   updateLanguage,
 } from './service.js';
@@ -34,6 +39,12 @@ import {
 export const TRANSLATIONS_BODY_LIMIT = 4 * 1024 * 1024;
 export const STRINGS_BODY_LIMIT = 1024 * 1024;
 const SMALL_BODY = 16 * 1024;
+/**
+ * Import: at most 12 files, 256 KiB of text in total (the shared parser enforces it again). JSON
+ * escaping can double the size (every `"` becomes `\"`), so 256 KiB x 2 = 512 KiB, plus 64 KiB for
+ * the paths, the keys of the object and the other fields.
+ */
+export const IMPORT_BODY_LIMIT = 576 * 1024;
 
 const codeParam = z.object({ code: languageCodeParamSchema });
 
@@ -43,6 +54,10 @@ export interface LanguageRoutesOptions {
    * until the WebSocket hub exists; injected like `onEvent` of auth.
    */
   notifyChanged?: ChangeNotifier;
+  /** Commits per user (10/min, like the Excel import). */
+  importRateLimit?: ImportRateLimit;
+  /** Previews per user (30/min: a preview is repeated when the mode or the file changes). */
+  previewRateLimit?: ImportRateLimit;
 }
 
 /**
@@ -59,6 +74,15 @@ export async function registerLanguageRoutes(
   // Authentication and roles run in `onRequest`: before the body is read and parsed, so an anonymous
   // client cannot make the server buffer up to 4 MiB before the 401/403.
   const admin = { onRequest: guard('admin') };
+  // The limiters run in `onRequest` right after the guard (only `req.auth` is needed), so a refused
+  // request never makes the server buffer the 576 KiB body. A preview is repeated while the user
+  // switches the mode, so it has its own, larger window; commits keep the Excel import's 10/min.
+  const limitCommit = createLimiter(options.importRateLimit ?? { max: 10, windowMs: 60_000 });
+  const limitPreview = createLimiter(options.previewRateLimit ?? { max: 30, windowMs: 60_000 });
+  const importRoute = (limit: (req: Parameters<typeof limitCommit>[0]) => void) => ({
+    onRequest: [guard('admin'), async (req: Parameters<typeof limitCommit>[0]) => limit(req)],
+    bodyLimit: IMPORT_BODY_LIMIT,
+  });
   const noStore = (reply: { header(k: string, v: string): unknown }) =>
     reply.header('cache-control', 'no-store');
 
@@ -107,6 +131,42 @@ export async function registerLanguageRoutes(
     req.audit = { entity: 'language', entityId: code, details: { ...report } };
     notify(orgOf(req));
     return reply.status(204).send();
+  });
+
+  app.get('/api/languages/:code/export', { onRequest: guard() }, async (req, reply) => {
+    const { code } = validate(req).params(codeParam);
+    noStore(reply);
+    return exportLanguage(tenantDb(req, db), code);
+  });
+
+  app.post('/api/languages/import/preview', importRoute(limitPreview), async (req, reply) => {
+    const body = validate(req).body(localeImportRequestSchema);
+    req.audit = { skip: true };
+    noStore(reply);
+    return previewImport(tenantDb(req, db), body);
+  });
+
+  app.post('/api/languages/import/commit', importRoute(limitCommit), async (req, reply) => {
+    const body = validate(req).body(localeImportRequestSchema);
+    const result = await withConflictRetry(() => commitImport(tenantDb(req, db), body));
+    if (result.created || result.added + result.changed + result.cleared > 0) {
+      req.audit = {
+        entity: 'language-import',
+        entityId: result.code,
+        details: {
+          mode: body.mode,
+          created: result.created,
+          added: result.added,
+          changed: result.changed,
+          cleared: result.cleared,
+        },
+      };
+      notify(orgOf(req));
+    } else {
+      req.audit = { skip: true };
+    }
+    noStore(reply);
+    return result;
   });
 
   app.get('/api/languages/:code/strings', { onRequest: guard() }, async (req, reply) => {

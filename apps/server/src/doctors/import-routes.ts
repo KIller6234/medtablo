@@ -3,29 +3,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
+import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
 import { isForeignKeyViolation, isTransactionConflict } from '../tx-errors.js';
 import { applyPlan, planImport, summarize, toPreview } from './import-service.js';
-
-export interface ImportRateLimit {
-  max: number;
-  windowMs: number;
-}
-
-/** Fixed-window counter per user id (the guard runs after authentication, unlike an IP hook). */
-function createLimiter({ max, windowMs }: ImportRateLimit) {
-  const hits = new Map<string, { count: number; resetAt: number }>();
-  return (req: FastifyRequest) => {
-    const now = Date.now();
-    for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
-    const key = req.auth!.user.id;
-    const cur = hits.get(key) ?? { count: 0, resetAt: now + windowMs };
-    cur.count++;
-    hits.set(key, cur);
-    if (cur.count > max) {
-      throw new AppError(429, 'too_many_requests', 'Забагато запитів, спробуйте пізніше');
-    }
-  };
-}
 
 /**
  * Maps a failed commit transaction to the API error: a Postgres serialization failure (Prisma
