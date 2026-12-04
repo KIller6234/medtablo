@@ -256,15 +256,20 @@ for (const vp of [
       await expect(player.locator('table.sched:not(.measure) tbody tr').first()).toBeVisible();
 
       for (const lang of ['de', 'en']) {
-        const d = createPrisma(process.env.E2E_DATABASE_URL!);
-        try {
-          await d.settings.updateMany({
-            where: { organizationId: DEMO_ORG_ID },
-            data: { langRotation: { langs: [lang], seconds: 15 } },
-          });
-        } finally {
-          await d.$disconnect();
-        }
+        // Through the admin API, not the database: a write that bypasses the tenant hook cannot
+        // invalidate the server's state cache (the board would keep the old rotation).
+        const status = await admin.evaluate(
+          async (langs) => {
+            const r = await fetch('/api/settings/lang-rotation', {
+              method: 'PUT',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ langs, seconds: 15 }),
+            });
+            return r.status;
+          },
+          [lang],
+        );
+        expect(status).toBe(200);
         await player.reload();
         await expect(player.locator('.stage')).toHaveAttribute('lang', lang);
         const m = await player.evaluate(() => {
