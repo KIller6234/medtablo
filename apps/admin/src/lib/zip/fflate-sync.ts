@@ -18,7 +18,7 @@ import type {
   UnzipCallback,
   UnzipFileInfo,
 } from 'fflate/browser';
-import { IMPORT_LIMITS } from '@medtablo/shared';
+import type { ZipLimits } from './guard.js';
 
 export * from 'fflate/browser';
 
@@ -33,18 +33,15 @@ export class ZipLimitError extends Error {
 }
 
 /** Throws when an entry that is going to be inflated would break a limit. Stateful per archive. */
-export function createEntryLimiter() {
+export function createEntryLimiter(limits: ZipLimits) {
   let entries = 0;
   let total = 0;
   return (f: Pick<UnzipFileInfo, 'size' | 'originalSize'>): void => {
-    if (++entries > IMPORT_LIMITS.zipEntries) throw new ZipLimitError('too_many_entries');
-    if (f.originalSize > IMPORT_LIMITS.zipEntryBytes) throw new ZipLimitError('entry_too_big');
+    if (++entries > limits.entries) throw new ZipLimitError('too_many_entries');
+    if (f.originalSize > limits.entryBytes) throw new ZipLimitError('entry_too_big');
     total += f.originalSize;
-    if (total > IMPORT_LIMITS.zipUncompressedBytes) throw new ZipLimitError('total_too_big');
-    if (
-      f.originalSize > IMPORT_LIMITS.zipRatioFromBytes &&
-      f.originalSize > f.size * IMPORT_LIMITS.zipRatio
-    ) {
+    if (total > limits.totalBytes) throw new ZipLimitError('total_too_big');
+    if (f.originalSize > limits.ratioFromBytes && f.originalSize > f.size * limits.ratio) {
       throw new ZipLimitError('ratio');
     }
   };
@@ -59,6 +56,16 @@ const attempt = <T>(fn: () => T): Result<T> => {
   }
 };
 
+let asyncLimits: ZipLimits | null = null;
+/**
+ * Limits for the callback `unzip` this module provides to the Excel libraries (the alias). The Excel
+ * side sets them (it owns its numbers); until then every entry is refused, so a missing setup fails
+ * closed instead of reading without limits.
+ */
+export function setUnzipLimits(limits: ZipLimits): void {
+  asyncLimits = limits;
+}
+
 /** Same signature as fflate's callback `unzip`, but synchronous inside and limit-checked. */
 export function unzip(
   data: Uint8Array,
@@ -67,7 +74,9 @@ export function unzip(
 ): () => void {
   const callback = typeof opts === 'function' ? opts : cb!;
   const userFilter = typeof opts === 'function' ? undefined : opts.filter;
-  const limit = createEntryLimiter();
+  const limit = createEntryLimiter(
+    asyncLimits ?? { entries: 0, entryBytes: 0, totalBytes: 0, ratio: 0, ratioFromBytes: 0 },
+  );
   const r = attempt(() =>
     unzipSync(data, {
       filter: (f) => {

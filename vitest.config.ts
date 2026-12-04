@@ -8,7 +8,7 @@ export default defineConfig({
       {
         find: /^fflate$/,
         replacement: fileURLToPath(
-          new URL('./apps/admin/src/features/schedule/excel/fflate-sync.ts', import.meta.url),
+          new URL('./apps/admin/src/lib/zip/fflate-sync.ts', import.meta.url),
         ),
       },
     ],

@@ -5,8 +5,11 @@
 import { readSheet } from 'read-excel-file/universal';
 import { IMPORT_LIMITS, parseScheduleMatrix, type ParseResult } from '@medtablo/shared';
 import type { FileError } from './errors.js';
-import { ZipLimitError } from './fflate-sync.js';
-import { guardZip } from './zip-guard.js';
+import { setUnzipLimits, ZipLimitError } from '../../../lib/zip/fflate-sync.js';
+import { EXCEL_LIMITS, guardZip } from './zip-guard.js';
+
+// The `fflate` alias reads with the limits of this import (ADR 0004).
+setUnzipLimits(EXCEL_LIMITS);
 
 export type ReadOutcome = { ok: true; result: ParseResult } | { ok: false; error: FileError };
 

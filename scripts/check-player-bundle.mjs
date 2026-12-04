@@ -51,6 +51,47 @@ const playerGzip = walk(root('apps/player/dist'))
 const overBudget = playerGzip > PLAYER_BUDGET ? 1 : 0;
 if (overBudget)
   console.error(`player bundle: ${playerGzip} bytes gzip > ${PLAYER_BUDGET} (ADR 0006)`);
-if (playerBad + adminBad + overBudget > 0) process.exit(1);
+
+// 3. The zip code (fflate, used by the Excel and languages tabs) must stay in lazy chunks: nothing
+// reachable from index.html by STATIC imports (entry script, modulepreload links, `from"./x.js"`,
+// `import"./x.js"`) may contain it. Dynamic `import("./x.js")` edges are the lazy boundary.
+function staticClosure(distDir) {
+  const html = readFileSync(join(distDir, 'index.html'), 'utf8');
+  const start = [...html.matchAll(/(?:src|href)="([^"]+\.js)"/g)].map((m) => m[1]);
+  const seen = new Set();
+  const queue = start.map((u) =>
+    join(distDir, u.replace(/^(\.\/|\/)/, '').replace(/^[^/]*\/(?=assets)/, '')),
+  );
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (seen.has(file) || !existsSync(file)) continue;
+    seen.add(file);
+    const text = readFileSync(file, 'utf8');
+    for (const m of text.matchAll(/(?:\bfrom|\bimport)\s*["']\.\/([^"']+\.js)["']/g)) {
+      queue.push(join(file, '..', m[1]));
+    }
+  }
+  return [...seen];
+}
+const FFLATE_MARKERS = ['invalid block type', 'unexpected EOF'];
+let lazyBad = 0;
+const adminDist = root('apps/admin/dist');
+if (existsSync(join(adminDist, 'index.html'))) {
+  const reachable = staticClosure(adminDist);
+  if (reachable.length === 0) {
+    console.error('admin bundle: no static entry found in index.html (check the script itself)');
+    lazyBad++;
+  }
+  for (const file of reachable) {
+    const text = readFileSync(file, 'utf8');
+    if (FFLATE_MARKERS.some((w) => text.includes(w))) {
+      console.error(`${file}: fflate/zip code is statically reachable from the admin entry`);
+      lazyBad++;
+    }
+  }
+}
+if (playerBad + adminBad + overBudget + lazyBad > 0) process.exit(1);
 console.log(`player bundle: ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 100 KB)`);
-console.log('bundles: no Excel libraries in the player, no Web Workers in the admin');
+console.log(
+  'bundles: no Excel libraries in the player, no Web Workers in the admin, zip code only in lazy admin chunks',
+);
