@@ -9,30 +9,33 @@ beforeEach(() => {
   vi.resetModules();
 });
 
-describe('limits of the fflate alias (fail closed, registered by the Excel side)', () => {
-  it('without setUnzipLimits every archive is refused: nothing is read without limits', async () => {
+type Sync = typeof import('../../../lib/zip/fflate-sync.js');
+const run = (mod: Sync, z: Uint8Array) =>
+  new Promise<{ err: unknown; data: unknown }>((resolve) =>
+    mod.unzip(z, (err, data) => resolve({ err, data })),
+  );
+
+describe('limits of the fflate alias are bound inside the alias module', () => {
+  it('a freshly loaded alias with no setup at all reads a normal archive and refuses a big entry', async () => {
     const mod = await import('../../../lib/zip/fflate-sync.js');
-    const err = await new Promise<unknown>((resolve) =>
-      mod.unzip(oneEntry(strToU8('<a/>')), (e) => resolve(e)),
-    );
-    expect(err).toBeInstanceOf(mod.ZipLimitError);
-    expect((err as InstanceType<typeof mod.ZipLimitError>).reason).toBe('too_many_entries');
+    expect((await run(mod, oneEntry(strToU8('<a/>')))).data).toHaveProperty('a.xml');
+    const big = await run(mod, oneEntry(new Uint8Array(IMPORT_LIMITS.zipEntryBytes + 1)));
+    expect(big.err).toBeInstanceOf(mod.ZipLimitError);
+    expect((big.err as InstanceType<typeof mod.ZipLimitError>).reason).toBe('entry_too_big');
   });
 
-  it('importing readSheet registers the Excel limits (the same archive is then read)', async () => {
-    const mod = await import('../../../lib/zip/fflate-sync.js');
-    await import('./readSheet.js');
-    const ok = await new Promise<unknown>((resolve) =>
-      mod.unzip(oneEntry(strToU8('<a/>')), (e, data) => resolve(e ?? data)),
-    );
-    expect(ok).toHaveProperty('a.xml');
-    const big = oneEntry(new Uint8Array(IMPORT_LIMITS.zipEntryBytes + 1));
-    const err = await new Promise<unknown>((resolve) => mod.unzip(big, (e) => resolve(e)));
-    expect(err).toBeInstanceOf(mod.ZipLimitError);
-    expect((err as InstanceType<typeof mod.ZipLimitError>).reason).toBe('entry_too_big');
+  it('a second copy of the module (the Vite dev optimizer pre-bundles one) behaves the same: no registration to miss', async () => {
+    const a = await import('../../../lib/zip/fflate-sync.js');
+    // @ts-expect-error a query string makes Vite load a second, separate copy
+    const b = (await import('../../../lib/zip/fflate-sync.js?copy=2')) as Sync;
+    expect(b.unzip).not.toBe(a.unzip);
+    // nothing was imported from readSheet: no setup of any kind has run for either copy
+    expect((await run(b, oneEntry(strToU8('<a/>')))).data).toHaveProperty('a.xml');
+    const big = await run(b, oneEntry(new Uint8Array(IMPORT_LIMITS.zipEntryBytes + 1)));
+    expect((big.err as Error).name).toBe('ZipLimitError');
   });
 
-  it('readScheduleFile turns an entry of zipEntryBytes + 1 into zip_unsafe', async () => {
+  it('readScheduleFile turns an entry of zipEntryBytes + 1 into zip_unsafe and reads a normal file', async () => {
     const { readScheduleFile } = await import('./readSheet.js');
     const z = zipSync({
       'xl/workbook.xml': strToU8('<workbook/>'),

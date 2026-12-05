@@ -5,13 +5,13 @@
 import { readSheet } from 'read-excel-file/universal';
 import { IMPORT_LIMITS, parseScheduleMatrix, type ParseResult } from '@medtablo/shared';
 import type { FileError } from './errors.js';
-import { setUnzipLimits, ZipLimitError } from '../../../lib/zip/fflate-sync.js';
-import { EXCEL_LIMITS, guardZip } from './zip-guard.js';
-
-// The `fflate` alias reads with the limits of this import (ADR 0004).
-setUnzipLimits(EXCEL_LIMITS);
+import { guardZip } from './zip-guard.js';
 
 export type ReadOutcome = { ok: true; result: ParseResult } | { ok: false; error: FileError };
+
+// By name, not `instanceof`: the dev optimizer may load a second copy of the alias module, whose
+// ZipLimitError class is a different object.
+const isZipLimitError = (e: unknown) => e instanceof Error && e.name === 'ZipLimitError';
 
 const fail = (code: FileError['code']): ReadOutcome => ({ ok: false, error: { code } });
 
@@ -27,6 +27,6 @@ export async function readScheduleFile(file: File): Promise<ReadOutcome> {
     const matrix = await readSheet(buffer);
     return { ok: true, result: parseScheduleMatrix(matrix) };
   } catch (e) {
-    return fail(e instanceof ZipLimitError ? 'zip_unsafe' : 'unreadable');
+    return fail(isZipLimitError(e) ? 'zip_unsafe' : 'unreadable');
   }
 }

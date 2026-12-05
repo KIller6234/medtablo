@@ -18,6 +18,7 @@ import type {
   UnzipCallback,
   UnzipFileInfo,
 } from 'fflate/browser';
+import { IMPORT_LIMITS } from '@medtablo/shared';
 import type { ZipLimits } from './guard.js';
 
 export * from 'fflate/browser';
@@ -56,15 +57,19 @@ const attempt = <T>(fn: () => T): Result<T> => {
   }
 };
 
-let asyncLimits: ZipLimits | null = null;
 /**
- * Limits for the callback `unzip` this module provides to the Excel libraries (the alias). The Excel
- * side sets them (it owns its numbers); until then every entry is refused, so a missing setup fails
- * closed instead of reading without limits.
+ * Limits of the callback `unzip` this module provides to the Excel libraries (it is their `fflate`
+ * alias, so it is only ever called by them). They are bound HERE, from the shared constants, at
+ * call time: nothing is registered from elsewhere, so no import order, module duplication (the Vite
+ * dev optimizer pre-bundles this file as its own copy) or cache state can leave it without limits.
  */
-export function setUnzipLimits(limits: ZipLimits): void {
-  asyncLimits = limits;
-}
+const EXCEL_UNZIP_LIMITS: ZipLimits = {
+  entries: IMPORT_LIMITS.zipEntries,
+  entryBytes: IMPORT_LIMITS.zipEntryBytes,
+  totalBytes: IMPORT_LIMITS.zipUncompressedBytes,
+  ratio: IMPORT_LIMITS.zipRatio,
+  ratioFromBytes: IMPORT_LIMITS.zipRatioFromBytes,
+};
 
 /** Same signature as fflate's callback `unzip`, but synchronous inside and limit-checked. */
 export function unzip(
@@ -74,9 +79,7 @@ export function unzip(
 ): () => void {
   const callback = typeof opts === 'function' ? opts : cb!;
   const userFilter = typeof opts === 'function' ? undefined : opts.filter;
-  const limit = createEntryLimiter(
-    asyncLimits ?? { entries: 0, entryBytes: 0, totalBytes: 0, ratio: 0, ratioFromBytes: 0 },
-  );
+  const limit = createEntryLimiter(EXCEL_UNZIP_LIMITS);
   const r = attempt(() =>
     unzipSync(data, {
       filter: (f) => {
