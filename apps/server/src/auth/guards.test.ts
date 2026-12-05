@@ -14,6 +14,9 @@ afterAll(async () => {
  * Routes that are public on purpose, as exact METHOD + URL pairs (a new route under the same prefix
  * must not slip through). Player routes authenticate by screen token in their own `onRequest`; that
  * is covered by screens/screens.security.test.ts (401 without or with a wrong token).
+ * `GET /ws/player` is the screen WebSocket: public at HTTP level, it authenticates by its first
+ * message (`auth` + screen token), checks Origin by hand and has per-IP limits before the upgrade;
+ * covered by realtime/ws-player.test.ts. There is deliberately NO `HEAD /ws/player`.
  */
 const PUBLIC = new Set([
   'OPTIONS *',
@@ -25,6 +28,7 @@ const PUBLIC = new Set([
   'GET /api/player/state',
   'HEAD /api/player/state',
   'POST /api/player/heartbeat',
+  'GET /ws/player',
   'GET /api/health',
   'HEAD /api/health',
 ]);

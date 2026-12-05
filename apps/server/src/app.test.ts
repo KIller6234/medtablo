@@ -262,6 +262,14 @@ describe('loadConfig', () => {
     ).toThrow(/PUBLIC_URL/);
   });
 
+  it('refuses LOG_LEVEL=trace in production, allows it elsewhere, allows debug in production', () => {
+    expect(() => loadConfig({ ...prod, LOG_LEVEL: 'trace' })).toThrow(
+      /LOG_LEVEL.*trace.*production/,
+    );
+    expect(loadConfig({ ...prod, LOG_LEVEL: 'debug' }).logLevel).toBe('debug');
+    expect(loadConfig({ NODE_ENV: 'development', LOG_LEVEL: 'trace' }).logLevel).toBe('trace');
+  });
+
   it('rejects a short SESSION_SECRET without echoing it', () => {
     const run = () => loadConfig({ ...prod, SESSION_SECRET: 'short-secret' });
     expect(run).toThrow(/SESSION_SECRET/);

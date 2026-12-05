@@ -15,3 +15,4 @@ export * from './schemas/language.js';
 export * from './schemas/translations.js';
 export * from './schemas/locale-folder.js';
 export * from './translit.js';
+export * from './schemas/realtime.js';

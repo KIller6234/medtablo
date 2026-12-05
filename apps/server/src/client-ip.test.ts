@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { FastifyRequest } from 'fastify';
 import { compileCidrMatcher, parseAddress } from './cidr.js';
 import { CLOUDFLARE_CIDRS } from './cloudflare-ranges.js';
-import { createClientIpResolver, ipBucketKey } from './client-ip.js';
+import {
+  createClientIpResolver,
+  createCloudflareHint,
+  createCloudflareMatcher,
+  ipBucketKey,
+} from './client-ip.js';
 
 /** Minimal stand-in for `FastifyRequest` as seen by the resolver: `ip` + headers. */
 function fakeReq(ip: string, headers: Record<string, string | string[]> = {}): FastifyRequest {
@@ -125,6 +130,15 @@ describe('createClientIpResolver', () => {
   });
 });
 
+describe('a request without an address (socket destroyed before routing)', () => {
+  it('resolves to a placeholder instead of throwing (the log serializer asks)', () => {
+    const r = createClientIpResolver({ enabled: true });
+    const req = { ip: undefined, headers: {} } as unknown as Parameters<typeof r>[0];
+    expect(() => r(req)).not.toThrow();
+    expect(r(req)).toBe('unknown');
+  });
+});
+
 describe('canonical client IP and rate-limit keys', () => {
   const r = createClientIpResolver({ enabled: true });
   const viaCf = (h: string) => r(fakeReq('173.245.48.7', { 'cf-connecting-ip': h }));
@@ -173,5 +187,26 @@ describe('cidr hardening', () => {
       expect(() => compileCidrMatcher([bad]), bad).toThrow();
     }
     expect(() => compileCidrMatcher(['10.0.0.0/8', '2001::/16'])).not.toThrow();
+  });
+});
+
+describe('createCloudflareHint', () => {
+  const warns: string[] = [];
+  const req = (ip: unknown) =>
+    ({ ip, log: { warn: (m: string) => warns.push(m) } }) as unknown as FastifyRequest;
+
+  it('does not throw for a request without an address (socket destroyed by the upgrade layer)', async () => {
+    const hint = createCloudflareHint(createCloudflareMatcher());
+    await expect(hint(req(undefined))).resolves.toBeUndefined();
+    expect(warns).toEqual([]);
+  });
+
+  it('warns once for a Cloudflare address, never for others', async () => {
+    const hint = createCloudflareHint(createCloudflareMatcher());
+    await hint(req('203.0.113.9'));
+    expect(warns).toEqual([]);
+    await hint(req('104.16.0.1'));
+    await hint(req('104.16.0.1'));
+    expect(warns).toHaveLength(1);
   });
 });

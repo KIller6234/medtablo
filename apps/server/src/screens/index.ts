@@ -6,9 +6,15 @@ import type { PrismaClient } from '../db.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { createAttempts } from './attempts.js';
 import { createStateCache, STATE_GZIP_WARN_BYTES, type StateCache } from './state-cache.js';
-import { createRequireScreen } from './guards.js';
+import { createRequireScreen, createResolveScreen } from './guards.js';
+import { createScreenAuth, type ScreenAuth } from './screen-auth.js';
+import { createUnknownThrottle } from './unknown-throttle.js';
 import { DEFAULT_LIMITS, type ScreensOptions } from './limits.js';
+import { unscopedAuthRepo } from '../auth/unscoped.js';
 import { createKnownTokens } from './known-tokens.js';
+
+/** Same size as the `KnownTokens` bound (the newest screens win). */
+const KNOWN_WARM_LIMIT = 10_000;
 import { createLiveness } from './liveness.js';
 import { createPairService } from './pair-service.js';
 import { createMemoryPairingStore } from './pairing-store.js';
@@ -33,8 +39,11 @@ export async function registerScreens(
     clientIp: ClientIpResolver;
     options?: ScreensOptions;
     stateCache?: { max?: number; ttlMs?: number; gzipWarnBytes?: number };
+    /** Warm `KnownTokens` from the Screen table at start (false when there is no database). */
+    warmKnown?: boolean;
+    authConcurrency?: number;
   },
-): Promise<void> {
+): Promise<ScreenAuth> {
   const { db, clock, log, clientIp } = deps;
   const limits = { ...DEFAULT_LIMITS, ...deps.options?.limits };
   app.decorateRequest('screen', null);
@@ -70,6 +79,18 @@ export async function registerScreens(
   });
   app.decorate('stateCache', stateCache);
   const known = createKnownTokens();
+  const unknown = createUnknownThrottle(limits, clock);
+  if (deps.warmKnown !== false) {
+    // After a restart every returning screen would count as an "unknown token" and an attacker
+    // with random tokens could spend the shared budget they need. `known` never authenticates
+    // (the row does), so warming it only decides which budget a lookup is charged to.
+    try {
+      const hashes = await unscopedAuthRepo(db).listScreenTokenHashes(KNOWN_WARM_LIMIT);
+      for (const hash of hashes.reverse()) known.add(hash); // newest last = most recent
+    } catch (err) {
+      log.warn({ err: (err as Error).name }, 'could not warm the known screen tokens');
+    }
+  }
   const service = createPairService({
     db,
     store,
@@ -83,7 +104,7 @@ export async function registerScreens(
     scope.addHook('onSend', async (_req, reply) => {
       reply.header('cache-control', 'no-store');
     });
-    registerScreenAdminRoutes(scope, { db, service, liveness, clock, clientIp });
+    registerScreenAdminRoutes(scope, { db, service, liveness, clock, clientIp, known });
     registerPlayerRoutes(scope, {
       db,
       service,
@@ -94,9 +115,18 @@ export async function registerScreens(
       clock,
       clientIp,
       stateCache,
+      unknown,
     });
   });
 
   // Newest heartbeats still held in memory are written once on shutdown.
   app.addHook('onClose', async () => liveness.flushAll());
+
+  // For the WebSocket (realtime/): same token rules and the same unknown-token budget.
+  return createScreenAuth({
+    resolve: createResolveScreen(db, known),
+    known,
+    unknown,
+    ...(deps.authConcurrency ? { concurrency: deps.authConcurrency } : {}),
+  });
 }

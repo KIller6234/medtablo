@@ -108,6 +108,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       );
     }
   }
+  // Trace logs every parsed frame and request detail (headers, socket events): never in production
+  // (log volume, and request data that must not be stored). Refusing to start beats clamping
+  // silently: the operator learns it from the first line of the unit's output.
+  if (isProduction && e.LOG_LEVEL === 'trace') {
+    throw new Error(
+      'Invalid environment configuration:\nLOG_LEVEL: "trace" is not allowed in production (use "debug" at most)',
+    );
+  }
   return {
     nodeEnv: e.NODE_ENV,
     isProduction,

@@ -117,4 +117,19 @@ describe('WindowLimiter', () => {
     ['b', 'c', 'd'].forEach((k) => l.record(k)); // evicts the oldest key ('a')
     expect(l.peek('a').ok).toBe(true);
   });
+
+  it('refund takes back only an event of the window it was recorded in', () => {
+    let now = 0;
+    const l = new WindowLimiter(2, 1000, () => now);
+    const first = l.record('k');
+    l.refund('k', first);
+    expect(l.peek('k').ok).toBe(true);
+    // The window rolls between record and refund: the new window's events must stay counted.
+    const old = l.record('k');
+    now = 1000;
+    l.record('k');
+    l.record('k');
+    l.refund('k', old);
+    expect(l.peek('k').ok).toBe(false);
+  });
 });
