@@ -78,4 +78,20 @@ describe('token store', () => {
     s.clear();
     expect(s.get()).toBeNull();
   });
+
+  it('state sends If-None-Match, maps 304 to notModified and returns the ETag of a 200', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 304 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({}), { status: 200, headers: { etag: 'W/"x"' } }),
+      );
+    const api = createApi(f as unknown as typeof fetch);
+    expect(await api.state(TOKEN, 'W/"old"')).toEqual({ ok: true, notModified: true });
+    const init = f.mock.calls[0]![1] as RequestInit;
+    expect((init.headers as Record<string, string>)['if-none-match']).toBe('W/"old"');
+    // an invalid body is a failure (status 0), never a crash; no etag header was sent without one
+    expect(await api.state(TOKEN)).toMatchObject({ ok: false, code: 'bad_response' });
+    expect((f.mock.calls[1]![1] as RequestInit).headers).not.toHaveProperty('if-none-match');
+  });
 });

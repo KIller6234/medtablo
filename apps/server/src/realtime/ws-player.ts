@@ -131,6 +131,13 @@ export async function registerRealtime(app: FastifyInstance, d: RealtimeDeps): P
   const { registry } = d;
   const admission = createAdmission(limits, d.clock);
   app.decorate('wsAdmission', admission);
+  // Application keep-alive: the only way a browser can notice a half-open socket (see `tick`).
+  const tickTimer = setInterval(
+    () => registry.tick((org) => d.versions.get(org)),
+    limits.tickIntervalMs,
+  );
+  tickTimer.unref();
+  app.addHook('onClose', async () => clearInterval(tickTimer));
   const allowedOrigins = new Set([
     ...d.config.corsOrigins,
     ...(d.config.publicUrl ? [d.config.publicUrl] : []),

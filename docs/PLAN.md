@@ -47,11 +47,11 @@
 
 ## День 5–6 — реальний час і офлайн ⭐ MILESTONE
 
-- [ ] 5.1 WebSocket-канал на заклад: зміни з адмінки доходять до табло ≤ 5 с; перепідключення з backoff; резервне опитування раз на 30 с. Закрити WS екрана (`closeScreen`) при `DELETE /api/screens/:id` (ADR 0005, у 2.5 хука немає). **Додатково (4.3d, перф):** кеш серіалізованого тіла `/api/player/state` на (заклад, поверх), інвалідація лічильником версії закладу, який збільшує один write-hook у `tenant.ts` (`notifyChanged` зараз покриває лише settings/appearance/languages); ETag/`If-None-Match` → 304 для тіла без `serverTime`; warning у лог, якщо gzip-розмір > 40 КБ при промаху кешу.
+- [x] 5.1 WebSocket-канал на заклад: зміни з адмінки доходять до табло ≤ 5 с; перепідключення з backoff; резервне опитування раз на 30 с. Закрити WS екрана (`closeScreen`) при `DELETE /api/screens/:id` (ADR 0005, у 2.5 хука немає). **Додатково (4.3d, перф):** кеш серіалізованого тіла `/api/player/state` на (заклад, поверх), інвалідація лічильником версії закладу, який збільшує один write-hook у `tenant.ts` (`notifyChanged` зараз покриває лише settings/appearance/languages); ETag/`If-None-Match` → 304 для тіла без `serverTime`; warning у лог, якщо gzip-розмір > 40 КБ при промаху кешу.
   - [x] 5.1a сервер: версії закладу, хук `onWrite` у розширенні тенанта, bump у `onResponse`, кеш стану (заклад, поверх) з ETag/304, прибрати старий `notifyChanged`. Дизайн: `docs/adr/0012-realtime-and-offline.md`.
   - [x] 5.1b сервер: реєстр з'єднань, `/ws/player` (auth першим повідомленням, ліміти, Origin, `closeScreen`), спільна схема `realtime.ts`. `security-auditor` обов'язково.
-  - [ ] 5.1c плеєр: клієнт реального часу (backoff з jitter, опитування 30 с лише при розриві, ETag, `clock` окремо від стану).
-  - [ ] 5.1d nginx і `deploy/cloudflare.md` для `/ws`, примітка про один процес Node (`devops-engineer`).
+  - [x] 5.1c плеєр: клієнт реального часу (backoff з jitter, опитування 30 с лише при розриві, ETag, `clock` окремо від стану).
+  - [x] 5.1d nginx і `deploy/cloudflare.md` для `/ws`, примітка про один процес Node (`devops-engineer`).
 - [ ] 5.2 Service Worker + IndexedDB: табло стартує й працює без інтернету з останнім станом, позначка «Офлайн з HH:MM»; автосинхронізація після відновлення. **Пастка з 4.2 (code-reviewer):** `serverOffset(serverTime)` у `App.tsx` брати лише зі свіжої відповіді сервера; для стану з IndexedDB (`serverTime` старий) offset = 0 або останній збережений свіжий offset, інакше табло зсувається від сусідніх екранів на вік кешу. Позначати стан джерелом (`cache` або `network`) і додати тест.
   - [ ] 5.2a плеєр: сховище стану в IndexedDB (`source:'cache'`, TTL 24 год, бейдж «Офлайн з HH:MM», холодний старт).
   - [ ] 5.2b плеєр: `sw.js` (генерується Vite-плагіном), оновлення й нічне перезавантаження, kill-switch. `security-auditor`.

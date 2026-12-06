@@ -169,6 +169,27 @@ describe('registry', () => {
     expect(b.s.pings).toBe(3);
   });
 
+  it('tick sends the current version of the socket organization to every socket, none without a sink', () => {
+    const reg = createRegistry();
+    const a = conn(reg, 'A', 's1');
+    const b = conn(reg, 'B', 's2');
+    reg.tick((org) => (org === 'A' ? 11 : 22));
+    expect(a.s.sent.map((m) => JSON.parse(m))).toEqual([{ type: 'tick', version: 11 }]);
+    expect(b.s.sent.map((m) => JSON.parse(m))).toEqual([{ type: 'tick', version: 22 }]);
+  });
+
+  it('a tick during a slow send keeps only the newest version (no backlog)', () => {
+    const reg = createRegistry();
+    const a = conn(reg, 'A', 's1');
+    a.s.autoFlush = false;
+    reg.publish('A', 5);
+    reg.tick(() => 6);
+    reg.tick(() => 7);
+    expect(a.s.sent).toHaveLength(1);
+    a.s.flush();
+    expect(a.s.sent.map((m) => JSON.parse(m).version)).toEqual([5, 7]);
+  });
+
   it('sweep terminates a socket whose buffer is over the limit', () => {
     const reg = createRegistry({ maxBufferedBytes: 100 });
     const a = conn(reg, 'A', 's1');

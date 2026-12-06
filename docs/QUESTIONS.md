@@ -134,7 +134,11 @@ docs/PLAN.md (3.4 під FastPanel, нове 3.4a Cloudflare, 4.1/4.3 locales, 6
 
 Код і тести готові. Разом із першим прогоном 3.4 перевірити за `deploy/cloudflare.md` (розділи 4 і 6): `curl -sI` (CSP, HSTS, `Cache-Control` для `/api/*`, `index.html`, `sw.js`, `cf-cache-status`), SSL Full (strict), вимкнені Rocket Loader / Web Analytics / email obfuscation, закриття origin (ufw + Authenticated Origin Pulls + 444), чи Bot Fight / Browser Integrity Check не блокує WebView ТВ, `/ws` через Cloudflare (heartbeat ≤ 30 с — завдання 5.1), актуальність списку діапазонів Cloudflare.
 
-### Git remote (2026-12-02)
+### Git remote (2026-12-02) — ЗАКРИТО 2026-12-06
+
+Вирішено: `origin` = https://github.com/KIller6234/medtablo (приватний), усі гілки й тег `v0.3-mvp` запушені. Для сервера лишається deploy key (розділ 3.4).
+
+Початковий запис:
 
 `git push -u origin day-03-mvp` повертає "Repository not found" (`origin` = github.com/cybersecuritykali958-bot/medtablo). Потрібно: чи існує репозиторій і які облікові дані використати. Коміти поки лише локальні; ремоут не змінювали.
 

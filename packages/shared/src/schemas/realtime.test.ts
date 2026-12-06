@@ -7,6 +7,13 @@ import {
 } from './realtime.js';
 
 describe('realtime messages', () => {
+  it('accepts `tick` (application keep-alive with the current version) and rejects bad ones', () => {
+    expect(serverMessageSchema.safeParse({ type: 'tick', version: 9 }).success).toBe(true);
+    expect(serverMessageSchema.safeParse({ type: 'tick' }).success).toBe(false);
+    expect(serverMessageSchema.safeParse({ type: 'tick', version: -1 }).success).toBe(false);
+    expect(serverMessageSchema.safeParse({ type: 'tick', version: 1.5 }).success).toBe(false);
+  });
+
   it('accepts the three server messages and nothing else', () => {
     expect(serverMessageSchema.safeParse({ type: 'hello', v: 1, version: 5 }).success).toBe(true);
     expect(

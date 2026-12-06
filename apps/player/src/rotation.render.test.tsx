@@ -33,13 +33,14 @@ const state = (
   languages,
   langRotation: rotation,
 });
-function mount(s: PlayerState) {
+function mount(s: PlayerState, clock?: { offsetMs: number }) {
   let listener: ((x: SessionSnapshot) => void) | null = null;
   const snap = (st: PlayerState): SessionSnapshot => ({
     phase: 'board',
     code: null,
     state: st,
     offline: false,
+    ...(clock ? { clock } : {}),
   });
   const session: PlayerSession = {
     start: vi.fn(),
@@ -93,6 +94,14 @@ describe('board rotation', () => {
     expect(screen.getByText(/Mittwoch/)).toBeTruthy();
     expect(document.documentElement.lang).toBe('de');
     expect(head('Лікар')).toBeNull();
+  });
+
+  it('the session clock wins over a stale serverTime in the state (cached or old state)', () => {
+    // The state says 10:00:00 (uk slot) but the device is at 10:04:13 and the session measured
+    // offset 0 from a fresh answer: the slot is the device's own (en), not shifted by the old state.
+    vi.setSystemTime(new Date('2026-01-07T10:04:13Z'));
+    mount(state({ langs: ['uk', 'en'], seconds: 10 }), { offsetMs: 0 });
+    expect(head('Doctor')).toBeTruthy();
   });
 
   it('follows the SERVER clock: a device 4 min 13 s fast shows the same language as the server', () => {

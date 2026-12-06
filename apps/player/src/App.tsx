@@ -36,10 +36,17 @@ export function App({ session: injected }: { session?: PlayerSession }) {
   // blue defaults of styles.css.
   // Which language is on screen right now: the rotation of the state, switched by the wall clock.
   const rotation = rotationOf(snap.state);
-  // The slot comes from server time (device clock + offset taken when this state arrived).
+  // The slot comes from server time: device clock + the offset the session learned from a fresh
+  // answer (`snap.clock`, outside the state so a clock reading never rebuilds the schedule).
+  // Only a session that reports no clock (test doubles) falls back to the state's `serverTime`.
+  const clockOffset = snap.clock?.offsetMs;
   const serverTime = snap.state?.serverTime;
-  // Deliberate deps: the offset is measured once per arriving state, not on every render.
-  const offset = useMemo(() => serverOffset(serverTime, Date.now()), [snap.state]);
+  // TODO(5.2): drop the `serverTime` fallback when the cache source arrives (offset only from fresh answers).
+  // Deliberate deps: a fallback offset is measured once per arriving state, not on every render.
+  const offset = useMemo(
+    () => clockOffset ?? serverOffset(serverTime, Date.now()),
+    [clockOffset, clockOffset === undefined ? snap.state : null],
+  );
   const clock = useCallback(() => Date.now() + offset, [offset]);
   const { code, step } = useRotation(rotation, clock);
   const cur = snap.state?.languages?.find((l) => l.code === code);

@@ -30,6 +30,8 @@ export interface WsLimits {
   authTimeoutMs: number;
   /** Server ping interval; Cloudflare drops an idle connection after ~100 s. */
   pingIntervalMs: number;
+  /** Application `tick` message interval (a browser cannot see protocol pings). */
+  tickIntervalMs: number;
   /** Pings in a row without a pong before the socket is terminated. */
   maxMissedPongs: number;
   /** Terminate a socket whose unsent data exceeds this (a slow or dead client). */
@@ -52,6 +54,7 @@ export const DEFAULT_WS_LIMITS: WsLimits = {
   perProcess: 2000,
   authTimeoutMs: 5_000,
   pingIntervalMs: 25_000,
+  tickIntervalMs: 25_000,
   maxMissedPongs: 2,
   maxBufferedBytes: 16 * 1024,
   controlFramesPerMin: 30,

@@ -89,7 +89,7 @@ export function createRegistry(o: RegistryOptions = {}) {
   }
 
   /** One message at a time per socket; while one is in flight only the newest version is kept. */
-  function deliver(c: Conn, version: number, type: 'hello' | 'changed'): void {
+  function deliver(c: Conn, version: number, type: 'hello' | 'changed' | 'tick'): void {
     if (!isOpen(c)) return;
     if (c.socket.bufferedAmount > maxBuffered) {
       c.socket.terminate(); // it will reconnect and resync (hello carries the version)
@@ -103,7 +103,9 @@ export function createRegistry(o: RegistryOptions = {}) {
     const msg: ServerMessage =
       type === 'hello'
         ? { type: 'hello', v: REALTIME_PROTOCOL_VERSION, version }
-        : { type: 'changed', version };
+        : type === 'tick'
+          ? { type: 'tick', version }
+          : { type: 'changed', version };
     try {
       c.socket.send(json(msg), (err) => {
         c.sending = false;
@@ -226,6 +228,16 @@ export function createRegistry(o: RegistryOptions = {}) {
     /** Pong received. */
     pong(c: Conn): void {
       c.awaitingPongs = 0;
+    },
+    /**
+     * Application keep-alive (every 25 s): the current version of each socket's organization.
+     * Same one-in-flight rule as `changed`, so a slow client never gets a backlog.
+     */
+    tick(versionOf: (organizationId: string) => number): void {
+      for (const [org, set] of [...byOrg]) {
+        const version = versionOf(org);
+        for (const c of [...set]) deliver(c, version, 'tick');
+      }
     },
     /** One heartbeat tick: terminate dead or slow sockets, ping the rest. */
     sweep(): void {

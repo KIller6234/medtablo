@@ -40,11 +40,21 @@ export const changedMessageSchema = z.object({
   version: z.number().int().nonnegative(),
 });
 
+/**
+ * Application-level keep-alive every 25 s: a browser cannot see protocol pings, so without it a
+ * half-open socket looks healthy forever. It carries the current version (cheap resync).
+ */
+export const tickMessageSchema = z.object({
+  type: z.literal('tick'),
+  version: z.number().int().nonnegative(),
+});
+
 export const revokedMessageSchema = z.object({ type: z.literal('revoked') });
 
 export const serverMessageSchema = z.discriminatedUnion('type', [
   helloMessageSchema,
   changedMessageSchema,
+  tickMessageSchema,
   revokedMessageSchema,
 ]);
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
