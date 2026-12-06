@@ -4,6 +4,13 @@ All notable changes to MedTablo are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This is the first release: there are no earlier tags.
 
+## [Unreleased]
+
+### Added
+
+- Player: «На весь екран» button with the «F11 — повний екран» hint (browser only), self-healing (error boundary with a static Ukrainian alert fallback, frozen-page watchdog, reload-loop guard of 3 per 10 minutes), Screen Wake Lock.
+- Android: the WebView user agent now carries `MedTabloTV/1`, which hides the fullscreen button and the sound hint in the app. APKs built before this change must be rebuilt and reinstalled, otherwise the button shows inside the app.
+
 ## [0.3-mvp] - 2026-12-02
 
 MVP: a hospital can import its schedule from Excel, pair screens by a 6-digit code and show each floor's schedule on its own screen. Covers plan days 1-3.

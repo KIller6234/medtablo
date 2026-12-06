@@ -5,5 +5,8 @@
   "pairWait": "Waiting for connection…",
   "offline": "No connection to the server, retrying…",
   "offlineSince": "Offline since {time}",
-  "soundLocked": "Click anywhere to enable sound"
+  "soundLocked": "Click anywhere to enable sound",
+  "fullscreenBtn": "Full screen",
+  "fullscreenHint": "F11 — full screen",
+  "renderError": "Display error, retrying…"
 }

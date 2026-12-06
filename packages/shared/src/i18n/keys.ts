@@ -24,6 +24,8 @@ export const STRING_GROUPS = {
     'empty',
     'logoAlt',
     'calls',
+    'callTo',
+    'callsMore',
   ],
   system: [
     'loading',
@@ -33,6 +35,9 @@ export const STRING_GROUPS = {
     'offline',
     'offlineSince',
     'soundLocked',
+    'fullscreenBtn',
+    'fullscreenHint',
+    'renderError',
   ],
   alert: [
     'alarmTitle',
@@ -73,6 +78,7 @@ export const STRING_PLACEHOLDERS: Partial<Record<StringKey, readonly string[]>> 
   page: ['p', 'n'],
   offlineSince: ['time'],
   alarmSince: ['time'],
+  callsMore: ['n'],
 };
 
 /** The Mon..Fri column headings, in order. */

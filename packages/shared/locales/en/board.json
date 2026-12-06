@@ -16,5 +16,7 @@
   "page": "Page {p} of {n}",
   "empty": "No schedule yet",
   "logoAlt": "Hospital logo",
-  "calls": "Now calling"
+  "calls": "Now calling",
+  "callTo": "to room",
+  "callsMore": "{n} more"
 }

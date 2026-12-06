@@ -22,6 +22,7 @@ Debug builds also allow cleartext http to `10.0.2.2` and `localhost` only (local
 
 - Immersive sticky full screen, screen kept on, Back button ignored (kiosk).
 - JS, DOM storage (localStorage + IndexedDB) and Service Worker enabled; media autoplay without a gesture (siren).
+- User agent gets the marker `MedTabloTV/1` (`UserAgent.withMarker`, idempotent, set once when each WebView is created). The player's `shell/Fullscreen` uses it (or `?client=android`) to hide the fullscreen button and the sound hint in the app.
 - File/content access off, mixed content blocked, Safe Browsing on, cache mode default.
 - Navigation is limited to the player origin (`NavigationPolicy`); everything else is blocked.
 - WebView is recreated when the renderer process dies.

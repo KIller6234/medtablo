@@ -150,6 +150,8 @@ class MainActivity : Activity() {
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = true
+            // The player reads this marker: no fullscreen button and no sound hint in the app (8.1, 8.4).
+            userAgentString = UserAgent.withMarker(userAgentString) // set once per new WebView (default UA as base)
         }
         view.isFocusable = true
         view.webViewClient = object : WebViewClient() {

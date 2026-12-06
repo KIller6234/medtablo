@@ -1,0 +1,114 @@
+// Task 8.1: «На весь екран» + «F11 — повний екран» on the board. The API is mocked in the browser;
+// only the player dev server of the harness is used. Fullscreen needs a user gesture: the click
+// is a real Playwright click.
+import { expect, test, type Page } from '@playwright/test';
+
+const TOKEN = `st_${'a'.repeat(43)}`;
+const state = () => ({
+  serverTime: new Date().toISOString(),
+  organization: { name: 'Лікарня', subtitle: '', logoUrl: null },
+  floor: { number: 1, name: '' },
+  look: { theme: 'blue', largeText: false },
+  doctors: Array.from({ length: 14 }, (_, i) => ({
+    id: `d${i}`,
+    floorNumber: 1,
+    spec: `Спец${i}`,
+    name: `Лікар Іваненко ${i}`,
+    cabinet: String(100 + i),
+    hours: ['08:00–14:00', '', '09:00–12:00', '', ''],
+    note: '',
+    isOff: false,
+  })),
+  languages: [],
+  langRotation: { langs: ['uk'], seconds: 15 },
+  alert: {
+    level: 'none',
+    since: null,
+    source: 'api',
+    data: true,
+    oblast: 10,
+    map: null,
+    clearedAt: null,
+    siren: false,
+    showMap: false,
+  },
+});
+
+async function open(page: Page) {
+  await page.addInitScript((t) => localStorage.setItem('medtablo.screenToken', t), TOKEN);
+  await page.route('**/api/**', (route) => {
+    const url = route.request().url();
+    if (url.includes('/state')) return route.fulfill({ json: state(), headers: { etag: 'W/"1"' } });
+    if (url.includes('pair/status'))
+      return route.fulfill({
+        json: { status: 'paired', screen: { id: 's', name: 'x', floorId: null } },
+      });
+    return route.fulfill({ json: { serverTime: new Date().toISOString() } });
+  });
+  await page.goto(process.env.E2E_PLAYER_URL!);
+  await expect(page.locator('.board')).toBeVisible();
+}
+
+test('button and hint show, sit in the bottom strip and cover no table text', async ({ page }) => {
+  await open(page);
+  const btn = page.getByRole('button', { name: 'На весь екран' });
+  await expect(btn).toBeVisible();
+  await expect(page.getByText('F11 — повний екран')).toBeVisible();
+  const ctl = (await page.locator('.fs-ctl').boundingBox())!;
+  const stage = (await page.locator('.stage').boundingBox())!;
+  expect(ctl.y + ctl.height).toBeLessThanOrEqual(stage.y + stage.height);
+  expect(ctl.y).toBeGreaterThan(stage.y + stage.height * 0.9); // the bottom strip
+  const table = (await page.locator('.sched:not(.measure)').first().boundingBox())!;
+  expect(table.y + table.height).toBeLessThanOrEqual(ctl.y + 1);
+  // The pager is a full-width block with right-aligned text: measure the text itself.
+  const pagerLeft = await page.evaluate(() => {
+    const el = document.querySelector('.pager');
+    if (!el) return null;
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    return r.getBoundingClientRect().left;
+  });
+  await page.screenshot({ path: process.env.FS_SHOT ?? 'test-results/fullscreen-strip.png' });
+  if (pagerLeft !== null) expect(pagerLeft).toBeGreaterThanOrEqual(ctl.x + ctl.width - 1);
+});
+
+test('reachable with the keyboard', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'На весь екран' })).toBeFocused();
+});
+
+test('click enters fullscreen (button and hint go), leaving brings them back', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'На весь екран' }).click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await expect(page.getByRole('button', { name: 'На весь екран' })).toBeHidden();
+  await expect(page.getByText('F11 — повний екран')).toBeHidden();
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.getByRole('button', { name: 'На весь екран' })).toBeVisible();
+});
+
+test('hides after 10 s without mouse movement and returns on movement', async ({ page }) => {
+  await open(page);
+  const btn = page.getByRole('button', { name: 'На весь екран' });
+  await expect(btn).toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(btn).toBeHidden({ timeout: 13_000 });
+  // Hidden = out of the DOM; Tab brings it back and lands on it (keyboard users are not locked out).
+  await page.keyboard.press('Tab');
+  await expect(btn).toBeFocused();
+  await page.mouse.move(5, 5);
+  await page.mouse.move(60, 60);
+  await expect(btn).toBeVisible();
+});
+
+test('the Android app marker hides it', async ({ browser }) => {
+  const ctx = await browser.newContext({
+    userAgent: 'Mozilla/5.0 (Linux; Android 9) MedTabloTV/1',
+  });
+  const page = await ctx.newPage();
+  await open(page);
+  await expect(page.getByRole('button', { name: 'На весь екран' })).toHaveCount(0);
+  await expect(page.getByText(/F11/)).toHaveCount(0);
+  await ctx.close();
+});
