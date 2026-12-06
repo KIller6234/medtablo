@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">МедТабло</string>
+    <string name="offline_title">Немає зв\'язку</string>
+    <string name="offline_retry">Повтор через %1$d с</string>
+    <string name="settings_title">Налаштування МедТабло</string>
+    <string name="settings_save">Зберегти</string>
+    <string name="settings_cancel">Скасувати</string>
+    <string name="settings_reset">Скинути прив\'язку екрана</string>
+    <string name="settings_reset_done">Прив\'язку скинуто</string>
+    <string name="settings_invalid_url">Потрібна адреса https://… (без пробілів)</string>
+    <string name="settings_url_locked">Адресу зафіксовано в збірці застосунку</string>
+</resources>
