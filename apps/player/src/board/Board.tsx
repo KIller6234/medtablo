@@ -1,5 +1,5 @@
 import type { PlayerState } from '@medtablo/shared';
-import { memo, useCallback, useRef, type Ref } from 'react';
+import { memo, useCallback, useMemo, useRef, type Ref } from 'react';
 import { PAGE_SECONDS, ROWS_PER_PAGE } from '../config.js';
 import { useI18n } from '../i18n.js';
 import { AlertMap } from '../alert/AlertMap.js';
@@ -9,6 +9,9 @@ import { pageSlice } from './paginate.js';
 import { todayColumn } from './schedule.js';
 import { useFitPages } from './useFitPages.js';
 import { usePage } from './usePage.js';
+import { QueueStrip } from '../queue/QueueStrip.js';
+import { queueView, ticketsByDoctor } from '../queue/view.js';
+import { callKey, useFreshCalls } from '../queue/useFreshCalls.js';
 
 /** The hidden copy with every row. Memoized: a page flip changes neither its rows nor `today`, so
  *  React skips reconciling the whole table. */
@@ -17,26 +20,55 @@ const MeasureTable = memo(function MeasureTable({
   today,
   showFloor,
   measureRef,
+  tickets,
 }: {
   rows: PlayerState['doctors'];
   today: number | null;
   showFloor: boolean;
   measureRef: Ref<HTMLTableElement>;
+  tickets: ReadonlyMap<string, string>;
 }) {
-  return <ScheduleTable rows={rows} today={today} showFloor={showFloor} measureRef={measureRef} />;
+  return (
+    <ScheduleTable
+      rows={rows}
+      today={today}
+      showFloor={showFloor}
+      measureRef={measureRef}
+      tickets={tickets}
+    />
+  );
 });
 
-export function Board({ state, now = () => new Date() }: { state: PlayerState; now?: () => Date }) {
+export function Board({
+  state,
+  queue,
+  now = () => new Date(),
+}: {
+  state: PlayerState;
+  /** Live queue calls (7.2). The caller passes `undefined` for a cached or offline state. */
+  queue?: PlayerState['queue'];
+  now?: () => Date;
+}) {
   const { t, code } = useI18n();
   const area = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLTableElement>(null);
   const showFloor = state.floor === null;
+  const view = queueView(queue);
+  const { tickets, ticketKey } = useMemo(() => {
+    const m = ticketsByDoctor(queue, state.doctors);
+    return { tickets: m, ticketKey: [...m].join('|') };
+  }, [queue, state.doctors]);
+  const fresh = useFreshCalls(queue, view ? view.shown.map(callKey) : []);
   const counts = useFitPages(state.doctors.length, ROWS_PER_PAGE, area, measure, [
     state.doctors,
     showFloor,
     state.look.largeText,
     // Another language = other header texts: measure again before the next paint, not a frame later.
     code,
+    // The strip and the badges change the free height / the row heights: measure again.
+    view?.shown.length,
+    view?.more,
+    ticketKey,
   ]);
   const pages = Math.max(1, counts.length);
   const page = usePage(PAGE_SECONDS, counts);
@@ -49,11 +81,12 @@ export function Board({ state, now = () => new Date() }: { state: PlayerState; n
   return (
     <div className="board">
       <Header state={state} now={clock} />
+      {view && <QueueStrip view={view} fresh={fresh} />}
       <div className={sideMap ? 'bmid with-side' : 'bmid'}>
         <main className="bbody">
           {state.doctors.length > 0 ? (
             <div className="tarea" ref={area}>
-              <ScheduleTable rows={rows} today={today} showFloor={showFloor} />
+              <ScheduleTable rows={rows} today={today} showFloor={showFloor} tickets={tickets} />
               {/* Invisible copy with every row: its row heights decide how many rows fit a page.
                 Only where there is a real layout engine (no ResizeObserver = tests: fixed rows). */}
               {typeof ResizeObserver !== 'undefined' && (
@@ -62,6 +95,7 @@ export function Board({ state, now = () => new Date() }: { state: PlayerState; n
                   today={today}
                   showFloor={showFloor}
                   measureRef={measure}
+                  tickets={tickets}
                 />
               )}
             </div>

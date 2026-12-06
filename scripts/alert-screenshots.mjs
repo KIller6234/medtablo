@@ -8,14 +8,17 @@ import { fileURLToPath, URL } from 'node:url';
 import { chromium } from '@playwright/test';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const out = `${root}docs/screenshots`;
+const out = process.env.SHOT_OUT ?? `${root}docs/screenshots`;
 const PORT = 4179;
 const MAP = 'NNNNNNNNNNNNNNNNNNNNNRNNNNN'.replace(/^(.{3})./, '$1Y').replace(/^(.{13})./, '$1P');
-const SIZES = [
-  [1024, 576],
-  [1366, 768],
-  [1920, 1080],
-];
+// SHOT_SIZES="3840x2160" SHOT_OUT=<dir> node scripts/alert-screenshots.mjs: a one-off check at another size.
+const SIZES = process.env.SHOT_SIZES
+  ? process.env.SHOT_SIZES.split(',').map((s) => s.split('x').map(Number))
+  : [
+      [1024, 576],
+      [1366, 768],
+      [1920, 1080],
+    ];
 const doctor = (i) => ({
   id: `d${i}`,
   floorNumber: 2,
@@ -134,6 +137,31 @@ try {
       await page.goto(`http://localhost:${PORT}/`);
       await page.waitForSelector(name === 'schedule' ? '.bside' : '.alert-screen');
       await page.waitForTimeout(700);
+      // The bottom pills (offline, sound, fullscreen) and the page counter never overlap each other
+      // or the content of the screen.
+      const overlap = await page.evaluate(() => {
+        const d = globalThis.document;
+        const pills = [...d.querySelectorAll('.pager, .offline-badge, .sound-mark, .fs-ctl')].map(
+          (e) => [e.className, e.getBoundingClientRect()],
+        );
+        const content = [
+          ...d.querySelectorAll(
+            '.alert-head, .alert-shelterbox, .sched:not(.measure), .bside .amap, .alert-map',
+          ),
+        ].map((e) => [e.className, e.getBoundingClientRect()]);
+        const hit = (x, y) =>
+          x.left < y.right - 1 &&
+          y.left < x.right - 1 &&
+          x.top < y.bottom - 1 &&
+          y.top < x.bottom - 1;
+        const bad = [];
+        pills.forEach(([a, x], i) => {
+          pills.slice(i + 1).forEach(([b, y]) => hit(x, y) && bad.push(`${a} / ${b}`));
+          content.forEach(([b, y]) => hit(x, y) && bad.push(`${a} / ${b}`));
+        });
+        return bad;
+      });
+      if (overlap.length) throw new Error(`overlap in ${name}@${w}: ${overlap.join(', ')}`);
       if (name !== 'schedule') {
         // nothing of the warning may be clipped: the screen, the headline and the address box all fit
         const bad = await page.evaluate(() =>

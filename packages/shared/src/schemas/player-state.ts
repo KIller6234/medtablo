@@ -7,6 +7,7 @@ import {
   MAX_PLAYER_LANGUAGES,
 } from '../i18n/limits.js';
 import { playerAlertSchema } from '../alerts/player-alert.js';
+import { playerQueueSchema } from '../queue/player-queue.js';
 import { DEFAULT_THEME, ORGANIZATION_LIMITS, themeSchema } from './appearance.js';
 import { DAYS_COUNT, DOCTOR_LIMITS } from './doctor.js';
 import { FLOOR_LIMITS } from './floor.js';
@@ -116,5 +117,10 @@ export const playerStateSchema = z.object({
    * (= no alert, no data). A malformed block is dropped, never fails the schedule.
    */
   alert: playerAlertSchema.optional().catch(undefined),
+  /**
+   * Queue calls (7.2, ADR 0014), already filtered for this screen's floor. Optional: absent when the
+   * queue is not enabled, and a malformed block is dropped, never fails the schedule.
+   */
+  queue: playerQueueSchema.optional().catch(undefined),
 });
 export type PlayerState = z.infer<typeof playerStateSchema>;

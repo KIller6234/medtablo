@@ -2,6 +2,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { registerAlerts, type AlertsOptions } from './alerts/index.js';
+import { registerQueue, type QueueOptions } from './queue/index.js';
 import { createAuditWriter, registerAudit } from './audit/index.js';
 import {
   createClientIpResolver,
@@ -21,6 +22,7 @@ import { registerFloorRoutes } from './floors/routes.js';
 import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
 import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
 import { registerAlertSettingsRoutes } from './settings/alerts-routes.js';
+import { registerQueueSettingsRoutes } from './settings/queue-routes.js';
 import { registerChanges, type ChangesOptions } from './realtime/changes.js';
 import { DEFAULT_WS_LIMITS, type WsLimits } from './realtime/limits.js';
 import { createRegistry, type Registry } from './realtime/registry.js';
@@ -121,6 +123,8 @@ export interface BuildAppOptions {
   };
   /** Alerts service (6.1): client / autostart seams for tests. */
   alerts?: AlertsOptions;
+  /** Queue integration (7.x): fetcher / policy / autostart seams for tests. */
+  queue?: QueueOptions;
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -257,6 +261,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   registerAudit(app, { writer: audit, clientIp });
   // Before the screens module: the player state reads the alert block from it.
   registerAlerts(app, { config, db, audit, ...(opts.alerts ? { options: opts.alerts } : {}) });
+  // Before the screens module too: the player state reads the queue block from it.
+  registerQueue(app, { config, db, ...(opts.queue ? { options: opts.queue } : {}) });
 
   await registerAuth(app, {
     config,
@@ -284,12 +290,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await registerAppearanceRoutes(app, db);
   await registerSettingsRoutes(app, db, opts.settings);
   await registerAlertSettingsRoutes(app, db, (req) => clientIp(req));
+  await registerQueueSettingsRoutes(app, db, opts.clock ?? Date.now);
   await registerLanguageRoutes(app, db, opts.languages);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
   const screenAuth = await registerScreens(app, {
     db,
     alerts: app.alerts,
+    queue: app.queue,
     clock: opts.clock ?? Date.now,
     log: app.log,
     // Buckets (pairing limits, same-network hint) use the IPv6 /64, not the single address.

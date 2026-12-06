@@ -5,6 +5,7 @@ import {
   LANGUAGE_CODE_PATTERN,
   MAX_PLAYER_LANGUAGES,
   NO_ALERT,
+  normalizeCabinet,
   playerLanguageSchema,
   toLangRotation,
   toLook,
@@ -15,6 +16,7 @@ import {
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
+import type { QueueReader } from '../queue/service.js';
 import type { ScreenIdentity } from './guards.js';
 
 const asHours = (v: unknown): string[] => {
@@ -76,11 +78,12 @@ export async function buildPlayerState(
   now: number,
   warn: (msg: string) => void = () => undefined,
   alerts?: AlertReader,
+  queue?: QueueReader,
 ): Promise<PlayerState> {
   // `serverTime` first, as it always was on the wire.
   return {
     serverTime: new Date(now).toISOString(),
-    ...(await buildPlayerStateBody(db, screen, warn, alerts)),
+    ...(await buildPlayerStateBody(db, screen, warn, alerts, queue)),
   };
 }
 
@@ -106,6 +109,7 @@ export async function buildPlayerStateBody(
   screen: StateScope,
   warn: (msg: string) => void = () => undefined,
   alerts?: AlertReader,
+  queue?: QueueReader,
 ): Promise<Omit<PlayerState, 'serverTime'>> {
   const scoped = forOrganization(db, screen.organizationId, NOOP_HOOKS);
   // Read in parallel with the queries; the alerts service never throws (and a failure here must
@@ -175,6 +179,21 @@ export async function buildPlayerStateBody(
   const trLangs = langs.filter((c) => c !== FALLBACK_LANG);
   const withTr = <T extends object>(o: T, tr: ReturnType<typeof translationsFor>) =>
     tr ? { ...o, tr } : o;
+  // Queue calls (7.2): a floor screen gets only the calls of cabinets its own doctors sit in, an
+  // all-floors screen gets all of them. The reader is in memory and never throws.
+  const queueBlock = queue
+    ? queue.playerQueue(
+        screen.organizationId,
+        screen.floorId
+          ? {
+              // '' (a doctor without a usable cabinet) must never match a call.
+              cabinets: new Set(
+                rows.map((d) => normalizeCabinet(d.cabinet)).filter((c) => c !== ''),
+              ),
+            }
+          : null,
+      )
+    : undefined;
   return {
     organization: withTr(
       { name: org.name, subtitle: org.subtitle, logoUrl: org.logoUrl },
@@ -205,5 +224,6 @@ export async function buildPlayerStateBody(
     languages,
     langRotation: { langs, seconds: rotation.seconds },
     ...(alertPromise ? { alert: await alertPromise } : {}),
+    ...(queueBlock ? { queue: queueBlock } : {}),
   };
 }

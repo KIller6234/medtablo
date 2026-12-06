@@ -87,6 +87,7 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
       NODE_ENV: 'test',
       LOG_LEVEL: o.logLevel ?? 'silent',
       CORS_ORIGINS: ORIGIN,
+      QUEUE_ALLOW_LOCAL: 'true',
     }),
     db,
     checkDb: async () => {},

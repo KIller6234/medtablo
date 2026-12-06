@@ -50,7 +50,7 @@ describe('StringsEditor', () => {
     await screen.findByRole('table');
     expect(field('page').getAttribute('aria-describedby')).toBeTruthy();
     expect(screen.getAllByText(/мають лишитися позначки: \{p\} \{n\}/).length).toBe(1);
-    expect(screen.getAllByText(/мають лишитися позначки: \{n\}/).length).toBe(1);
+    expect(screen.getAllByText(/мають лишитися позначки: \{n\}/).length).toBe(2);
     expect(screen.getAllByText('Коротко, до 12 символів: Mo, Di, Mi.').length).toBe(5);
     expect(screen.getByText(/наприклад de-DE/)).toBeTruthy();
     expect(field('day1').maxLength).toBe(24); // UTF-16 room for 12 code points

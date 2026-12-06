@@ -213,8 +213,8 @@ describe('rate limit', () => {
 describe('invalidation: EVERY mutating admin route reaches the cached state', () => {
   // A route that forgets the tenant hook fails here, by name. The cache is REAL in this file
   // (no `bumpFirst`), and all data is written through the admin API.
-  // Not listed (no route exists yet): settings queue (7.x): add it when it lands;
-  // the alerts job without a request must call `changes.touch(orgId)` and test that.
+  // The alerts and queue jobs have no request: they call `changes.touch(orgId)` and are tested in
+  // alerts/ and queue/queue.integration.test.ts (the version moves only when the block changes).
   interface Ctx {
     floor: string;
     floor2: string;
@@ -377,6 +377,32 @@ describe('invalidation: EVERY mutating admin route reaches the cached state', ()
         }),
     },
     {
+      route: 'PUT /api/settings/queue (enable)',
+      visible: true, // the `queue` block appears (ok=false until the first poll)
+      act: () =>
+        admin('PUT', '/api/settings/queue', {
+          enabled: true,
+          url: 'http://127.0.0.1:9/calls',
+          intervalSec: 20,
+          listField: '',
+          ticketField: 'ticket',
+          cabinetField: 'cabinet',
+        }),
+    },
+    {
+      route: 'PUT /api/settings/queue (disabled, only the interval)',
+      visible: false, // still no `queue` block: the version moves, the body does not
+      act: () =>
+        admin('PUT', '/api/settings/queue', {
+          enabled: false,
+          url: '',
+          intervalSec: 25,
+          listField: '',
+          ticketField: 'ticket',
+          cabinetField: 'cabinet',
+        }),
+    },
+    {
       route: 'PUT /api/appearance',
       visible: true,
       act: () => admin('PUT', '/api/appearance', { theme: 'green', largeText: true }),
@@ -446,6 +472,7 @@ describe('invalidation: EVERY mutating admin route reaches the cached state', ()
       k.clock.now(),
       undefined,
       k.app.alerts,
+      k.app.queue,
     );
     if (c.visible) {
       expect(next.statusCode, `${c.route}: the board would keep a stale state (304)`).toBe(200);

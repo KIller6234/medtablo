@@ -64,7 +64,8 @@ export const TABS: readonly TabDef[] = [
   {
     id: 'queue',
     labelKey: 'tabs.queue',
-    roles: ADMIN,
+    // Everyone reads (the status), only the admin edits (the server decides).
+    roles: ALL,
     component: lazyTab(() => import('../features/queue/QueueTab.js')),
   },
   {

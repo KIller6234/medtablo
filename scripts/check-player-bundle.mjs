@@ -43,14 +43,15 @@ const adminBad = scan('apps/admin/dist', 'admin bundle', [
     (text) => /new\s+Worker\s*\(/.test(text),
   ],
 ]);
-// ADR 0006: the whole player (js + css + html) stays within 100 KB gzip.
-const PLAYER_BUDGET = 100 * 1024;
+// ADR 0006, raised by the 7.2 amendment of ADR 0012: the whole player (js + css + html) stays
+// within 104 KB gzip (was 100 KB; alert screen + map + siren + shell + queue block).
+const PLAYER_BUDGET = 104 * 1024;
 const playerGzip = walk(root('apps/player/dist'))
   .filter((f) => /\.(js|html|css)$/.test(f))
   .reduce((sum, f) => sum + gzipSync(readFileSync(f), { level: 9 }).length, 0);
 const overBudget = playerGzip > PLAYER_BUDGET ? 1 : 0;
 if (overBudget)
-  console.error(`player bundle: ${playerGzip} bytes gzip > ${PLAYER_BUDGET} (ADR 0006)`);
+  console.error(`player bundle: ${playerGzip} bytes gzip > ${PLAYER_BUDGET} (ADR 0006/0012)`);
 
 // 3. The zip code (fflate, used by the Excel and languages tabs) must stay in lazy chunks: nothing
 // reachable from index.html by STATIC imports (entry script, modulepreload links, `from"./x.js"`,
@@ -91,7 +92,7 @@ if (existsSync(join(adminDist, 'index.html'))) {
   }
 }
 if (playerBad + adminBad + overBudget + lazyBad > 0) process.exit(1);
-console.log(`player bundle: ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 100 KB)`);
+console.log(`player bundle: ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 104 KB)`);
 console.log(
   'bundles: no Excel libraries in the player, no Web Workers in the admin, zip code only in lazy admin chunks',
 );

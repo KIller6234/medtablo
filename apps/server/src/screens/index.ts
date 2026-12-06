@@ -5,6 +5,7 @@ import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { createAttempts } from './attempts.js';
+import type { QueueReader } from '../queue/service.js';
 import type { AlertReader } from './player-state.js';
 import { createStateCache, STATE_GZIP_WARN_BYTES, type StateCache } from './state-cache.js';
 import { createRequireScreen, createResolveScreen } from './guards.js';
@@ -37,6 +38,8 @@ export async function registerScreens(
     db: PrismaClient;
     /** Source of the `alert` block of the player state (6.1). */
     alerts: AlertReader;
+    /** Source of the `queue` block of the player state (7.2). */
+    queue: QueueReader;
     clock: () => number;
     log: FastifyBaseLogger;
     clientIp: ClientIpResolver;
@@ -120,6 +123,7 @@ export async function registerScreens(
       stateCache,
       unknown,
       alerts: deps.alerts,
+      queue: deps.queue,
     });
   });
 

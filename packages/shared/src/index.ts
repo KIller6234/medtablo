@@ -17,3 +17,4 @@ export * from './schemas/locale-folder.js';
 export * from './translit.js';
 export * from './schemas/realtime.js';
 export * from './alerts/index.js';
+export * from './queue/index.js';

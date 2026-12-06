@@ -20,8 +20,8 @@ const ALL = [
 
 const expected: Record<Role, string[]> = {
   admin: ALL,
-  editor: ['Розклад', 'Поверхи', 'Екрани', 'Мови', 'Тривоги', 'Вигляд'],
-  viewer: ['Екрани', 'Мови', 'Тривоги', 'Вигляд'],
+  editor: ['Розклад', 'Поверхи', 'Екрани', 'Мови', 'Тривоги', 'Черга', 'Вигляд'],
+  viewer: ['Екрани', 'Мови', 'Тривоги', 'Черга', 'Вигляд'],
 };
 
 const first: Record<Role, string> = { admin: 'Розклад', editor: 'Розклад', viewer: 'Екрани' };
@@ -83,7 +83,7 @@ describe('Shell', () => {
 
   it('shows the stub and moves focus to main on tab change', async () => {
     const nav = await open('admin');
-    await userEvent.click(within(nav).getByRole('link', { name: 'Черга' }));
+    await userEvent.click(within(nav).getByRole('link', { name: 'Користувачі' }));
     await screen.findByText('Розділ у розробці');
     await userEvent.click(within(nav).getByRole('link', { name: 'Журнал' }));
     await waitFor(() =>

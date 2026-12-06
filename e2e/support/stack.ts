@@ -108,6 +108,7 @@ export async function startStack(): Promise<Stack> {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
       NODE_ENV: 'development',
+      QUEUE_ALLOW_LOCAL: 'true',
       DATABASE_URL: databaseUrl,
       SEED_ADMIN_PASSWORD: ADMIN_PASSWORD,
       LOG_LEVEL: 'warn',

@@ -5,9 +5,11 @@ import { OfflineBadge } from './board/OfflineBadge.js';
 import { SoundMark } from './sound/SoundMark.js';
 import { createWebAudio, type WebAudio } from './sound/audio.js';
 import { useSiren } from './sound/useSiren.js';
-import { AlertScreen } from './alert/AlertScreen.js';
+import { AlertFallback, AlertScreen } from './alert/AlertScreen.js';
 import { useAlertView } from './alert/view.js';
 import { PairingScreen } from './pairing/PairingScreen.js';
+import { FullscreenControl, isAndroidApp } from './shell/Fullscreen.js';
+import { RenderGuard } from './shell/RenderGuard.js';
 import { reportAlert } from './sw/quiet.js';
 import { createApi } from './session/api.js';
 import {
@@ -22,10 +24,13 @@ import { rotationOf, useRotation } from './rotation.js';
 export function App({
   session: injected,
   makeAudio = createWebAudio,
+  recover,
 }: {
   session?: PlayerSession;
   /** Test seam: the sound card (default: the browser's AudioContext). */
   makeAudio?: () => WebAudio | null;
+  /** Test seam: what to do after a render error (default: reload with a backoff and a loop guard). */
+  recover?: () => () => void;
 }) {
   const session = useMemo(
     () => injected ?? createPlayerSession({ api: createApi(), store: createTokenStore() }),
@@ -73,6 +78,12 @@ export function App({
     document.documentElement.lang = i18n.code;
   }, [i18n.code]);
   const look = snap.phase === 'board' ? (snap.state?.look ?? null) : null;
+  const soundMark =
+    snap.phase === 'board' &&
+    locked &&
+    alertNow?.siren &&
+    alertNow.oblast !== null &&
+    !isAndroidApp();
   const vars = look ? (paletteVars(paletteOf(look.theme)) as CSSProperties) : undefined;
   return (
     <I18nProvider value={i18n}>
@@ -88,12 +99,27 @@ export function App({
             // The warning replaces the schedule; only the offline note stays (the alert may be a
             // cached one, and the staff must know the board is not live).
             <>
-              <AlertScreen view={alertView} alert={alertNow} floor={snap.state.floor} />
+              <RenderGuard
+                recover={recover}
+                fallback={<AlertFallback view={alertView} level={alertNow.level} />}
+              >
+                <AlertScreen view={alertView} alert={alertNow} floor={snap.state.floor} />
+              </RenderGuard>
               <OfflineBadge since={snap.offlineSince ?? null} />
             </>
           ) : (
             <>
-              <Board state={snap.state} />
+              <RenderGuard recover={recover}>
+                <Board
+                  state={snap.state}
+                  // Only a live answer: a cached or not-live state never shows calls (stale).
+                  queue={
+                    snap.source === 'network' && !snap.offline && snap.offlineSince == null
+                      ? snap.state.queue
+                      : undefined
+                  }
+                />
+              </RenderGuard>
               <OfflineBadge since={snap.offlineSince ?? null} />
             </>
           )
@@ -104,9 +130,8 @@ export function App({
         ) : (
           <PairingScreen code={snap.code} offline={snap.offline} />
         )}
-        {snap.phase === 'board' && locked && alertNow?.siren && alertNow.oblast !== null ? (
-          <SoundMark />
-        ) : null}
+        {soundMark ? <SoundMark /> : null}
+        <FullscreenControl compact={!!soundMark} />
       </div>
     </I18nProvider>
   );

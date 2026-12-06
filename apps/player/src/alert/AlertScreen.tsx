@@ -157,3 +157,31 @@ function ShelterBox({
     </div>
   );
 }
+
+/**
+ * What shows if the alert screen itself fails to render (task 8.3): no hooks, no map, no state,
+ * only the built-in Ukrainian warning in the level colour, so the staff still gets the message
+ * while the page reloads. The shelter address is not repeated here (it needs the language logic).
+ */
+export function AlertFallback({
+  view,
+  level,
+}: {
+  view: Exclude<AlertView, 'none'>;
+  level: string;
+}) {
+  const t = makeI18n('uk').t;
+  return view === 'clear' ? (
+    <section className="alert-screen alert-clear" data-alert="clear" role="alert" lang="uk">
+      <h1 className="alert-clear-title">{t('clear')}</h1>
+    </section>
+  ) : (
+    <section className="alert-screen" data-alert={level} role="alert" lang="uk">
+      <div className="alert-fallback">
+        <h1>{t('alarmTitle')}</h1>
+        <p>{t(level === 'red' ? 'red' : 'yellow')}</p>
+        <p>{t('go')}</p>
+      </div>
+    </section>
+  );
+}

@@ -1,6 +1,7 @@
 import type { PlayerDoctor } from '@medtablo/shared';
 import type { CSSProperties, Ref } from 'react';
 import { useI18n } from '../i18n.js';
+import { badgeText } from '../queue/view.js';
 
 interface Props {
   rows: readonly PlayerDoctor[];
@@ -10,6 +11,8 @@ interface Props {
   showFloor: boolean;
   /** Set on the hidden copy used to measure row heights. */
   measureRef?: Ref<HTMLTableElement>;
+  /** Doctor id -> ticket being called to this doctor's cabinet right now (7.2). */
+  tickets?: ReadonlyMap<string, string>;
 }
 
 const RANGE = /^\s*(\d{1,2}:\d{2})\s*[–—-]\s*(\d{1,2}:\d{2})\s*$/;
@@ -31,7 +34,7 @@ function Hours({ value, silent }: { value: string; silent?: boolean }) {
 /** Heading text length for the CSS that shrinks a long label to one line (see `.fit` in styles.css). */
 const fit = (label: string, extra = 0) => ({ '--n': label.length + extra }) as CSSProperties;
 
-export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
+export function ScheduleTable({ rows, today, showFloor, measureRef, tickets }: Props) {
   const { t, days, field } = useI18n();
   // The hidden measuring copy draws its text from data-t (CSS generated content): it wraps exactly
   // like real text, but the words are not in the DOM a second time (tests, screen readers, search).
@@ -84,7 +87,7 @@ export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
           const name = field(d.tr, 'name', d.name);
           const note = field(d.tr, 'note', d.note);
           return (
-            <tr key={d.id}>
+            <tr key={d.id} className={tickets?.has(d.id) ? 'called' : undefined}>
               <th scope="row" className="c-spec" {...spec.attrs}>
                 {T(spec.text)}
               </th>
@@ -101,7 +104,23 @@ export function ScheduleTable({ rows, today, showFloor, measureRef }: Props) {
                   </div>
                 )}
               </td>
-              <td className="c-cab">{T(d.cabinet)}</td>
+              <td className="c-cab">
+                {T(d.cabinet)}
+                {tickets?.has(d.id) && (
+                  // Not colour alone: a plate with the ticket text under the number, and a rule on
+                  // the row's left edge (`.called`).
+                  <div className="qbadge" dir="auto">
+                    {measureRef ? (
+                      <span className="gen" data-t={badgeText(tickets.get(d.id)!)} />
+                    ) : (
+                      <>
+                        <span className="sr-only">{t('calls')}: </span>
+                        {badgeText(tickets.get(d.id)!)}
+                      </>
+                    )}
+                  </div>
+                )}
+              </td>
               {showFloor && <td className="c-floor">{T(String(d.floorNumber ?? '—'))}</td>}
               {d.isOff ? (
                 <td className="off" colSpan={days.length}>

@@ -31,6 +31,9 @@ const PUBLIC = new Set([
   'GET /ws/player',
   'GET /api/health',
   'HEAD /api/health',
+  // Dev-only queue stand-in (not registered in production); it checks its own Bearer key.
+  'GET /api/dev/queue-mock',
+  'HEAD /api/dev/queue-mock',
 ]);
 /** Admin-only routes (editor and viewer get 403). Everything else guarded is open to admin + editor writes. */
 const ADMIN_ONLY = new Set([
@@ -39,6 +42,8 @@ const ADMIN_ONLY = new Set([
   'PUT /api/settings/lang-rotation',
   'PUT /api/settings/alerts',
   'POST /api/settings/alerts/test',
+  'PUT /api/settings/queue',
+  'POST /api/settings/queue/check',
   'POST /api/languages',
   'PATCH /api/languages/:code',
   'DELETE /api/languages/:code',

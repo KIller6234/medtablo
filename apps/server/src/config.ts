@@ -75,6 +75,38 @@ const schema = z.object({
   ALERTS_API_BASE: origin.optional(),
   /** Production only: allows a base URL other than api.alerts.in.ua (a mirror, a proxy). */
   ALERTS_API_BASE_ALLOW_CUSTOM: boolEnv,
+  // Queue integration (task 7.1, ADR 0014): secret that encrypts the clinics' queue API keys at
+  // rest. Not the session secret in production: rotating one must not destroy the other.
+  QUEUE_KEY_SECRET: z
+    .string()
+    .min(MIN_SECRET_LENGTH, `QUEUE_KEY_SECRET must be at least ${MIN_SECRET_LENGTH} characters`)
+    .optional(),
+  // Previous value of QUEUE_KEY_SECRET during a rotation: keys saved under it still open and are
+  // re-encrypted with the current secret on the next save of the queue settings.
+  QUEUE_KEY_SECRET_PREVIOUS: z
+    .string()
+    .min(
+      MIN_SECRET_LENGTH,
+      `QUEUE_KEY_SECRET_PREVIOUS must be at least ${MIN_SECRET_LENGTH} characters`,
+    )
+    .optional(),
+  // Explicit opt-in for a developer machine / tests: the queue URL may be http and point at
+  // loopback (the dev mock lives on this server), the dev mock is registered, and the key vault may
+  // fall back to SESSION_SECRET. Never allowed in production.
+  QUEUE_ALLOW_LOCAL: boolEnv,
+  // Production: ports the queue URL may use (comma-separated). Default 443 only.
+  QUEUE_ALLOWED_PORTS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(/^\d{1,5}$/)).max(10)),
+  // Dev mock only: the Bearer key it accepts.
+  QUEUE_MOCK_KEY: z.string().min(8).max(200).optional(),
 });
 
 export interface Config {
@@ -100,6 +132,18 @@ export interface Config {
   alertsTokenMalformed: boolean;
   /** Base URL of the alerts API (origin, https in production). */
   alertsApiBase: string;
+  /**
+   * Secret for the encryption of queue API keys. Only with QUEUE_ALLOW_LOCAL=true does it fall
+   * back to the session secret; otherwise without QUEUE_KEY_SECRET a key cannot be stored
+   * (polling without a key still works).
+   */
+  queueKeySecret: string | undefined;
+  queueKeySecretPrevious: string | undefined;
+  /** Soft SSRF policy, dev mock, session-secret vault fallback: only with QUEUE_ALLOW_LOCAL=true. */
+  queueAllowLocal: boolean;
+  /** null = any port (local mode); otherwise the allowed ports of the queue URL. */
+  queueAllowedPorts: number[] | null;
+  queueMockKey: string | undefined;
 }
 
 /** Validates the environment. Throws a readable error (never prints secret values). */
@@ -133,6 +177,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       'Invalid environment configuration:\nLOG_LEVEL: "trace" is not allowed in production (use "debug" at most)',
     );
   }
+  if (isProduction && e.QUEUE_ALLOW_LOCAL) {
+    throw new Error(
+      'Invalid environment configuration:\nQUEUE_ALLOW_LOCAL: not allowed in production',
+    );
+  }
   const rawToken = e.ALERTS_TOKEN?.trim();
   const alertsApiBase = e.ALERTS_API_BASE ?? DEFAULT_ALERTS_API_BASE;
   if (isProduction && !alertsApiBase.startsWith('https://')) {
@@ -150,6 +199,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       `Invalid environment configuration:\nALERTS_API_BASE: must be ${ALERTS_API_HOST} in production (set ALERTS_API_BASE_ALLOW_CUSTOM=true to override)`,
     );
   }
+  const sessionSecret = e.SESSION_SECRET ?? randomBytes(32).toString('hex');
   return {
     nodeEnv: e.NODE_ENV,
     isProduction,
@@ -160,7 +210,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: e.DATABASE_URL,
     // Without a secret (dev/test only; production is rejected above) use a random per-process one:
     // never a fixed, publicly known value. Sessions then do not survive a restart.
-    sessionSecret: e.SESSION_SECRET ?? randomBytes(32).toString('hex'),
+    sessionSecret,
     sessionSecretIsEphemeral: !e.SESSION_SECRET,
     corsOrigins: e.CORS_ORIGINS,
     publicUrl: e.PUBLIC_URL,
@@ -169,5 +219,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     alertsToken: rawToken && TOKEN_SHAPE.test(rawToken) ? rawToken : undefined,
     alertsTokenMalformed: Boolean(rawToken) && !TOKEN_SHAPE.test(rawToken ?? ''),
     alertsApiBase,
+    queueKeySecret: e.QUEUE_KEY_SECRET ?? (e.QUEUE_ALLOW_LOCAL ? sessionSecret : undefined),
+    queueKeySecretPrevious: e.QUEUE_KEY_SECRET_PREVIOUS,
+    queueAllowLocal: e.QUEUE_ALLOW_LOCAL,
+    queueAllowedPorts: e.QUEUE_ALLOW_LOCAL
+      ? null
+      : e.QUEUE_ALLOWED_PORTS.length > 0
+        ? e.QUEUE_ALLOWED_PORTS.map(Number)
+        : [443],
+    queueMockKey: e.QUEUE_MOCK_KEY,
   };
 }
