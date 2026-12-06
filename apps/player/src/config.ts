@@ -15,3 +15,8 @@ export const ROWS_PER_PAGE = 7;
 export const PAGE_SECONDS = 10;
 /** Organization names longer than this get the smaller header font. */
 export const LONG_ORG_NAME_CHARS = 60;
+
+/** The "Офлайн з HH:MM" badge shows once the last successful read is this old (a blip shows nothing). */
+export const OFFLINE_BADGE_AFTER_MS = 120_000;
+/** A 304 refreshes the saved record's `savedAt` at most this often (ADR 0012 section 5). */
+export const CACHE_TOUCH_MS = 60_000;

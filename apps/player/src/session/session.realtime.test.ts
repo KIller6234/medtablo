@@ -237,9 +237,13 @@ describe('realtime wiring', () => {
     await onBoard();
     sock().drop(1006);
     handlers.offline!();
+    // Really offline: heartbeats fail too (a good one would resume the reads, see session.offline.test).
+    const hb = api.heartbeat.getMockImplementation();
+    api.heartbeat.mockResolvedValue({ ok: false, status: 0, code: null, retryAfterSec: null });
     api.state.mockClear();
     await flush(120_000);
     expect(api.state).not.toHaveBeenCalled();
+    if (hb) api.heartbeat.mockImplementation(hb);
     handlers.online!();
     await flush(600);
     expect(api.state).toHaveBeenCalledTimes(1);

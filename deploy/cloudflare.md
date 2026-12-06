@@ -42,7 +42,7 @@
 1. Bypass cache, коли шлях починається з `/api/` або дорівнює `/ws`: вираз
    `(starts_with(http.request.uri.path, "/api/")) or (http.request.uri.path eq "/ws")`.
 2. Bypass cache, коли шлях дорівнює `/index.html`, `/sw.js`, `/admin/index.html`, або `/` чи `/admin/` (сторінка входу):
-   `(http.request.uri.path in {"/" "/index.html" "/sw.js" "/admin/" "/admin/index.html" "/manifest.webmanifest"})`.
+   `(http.request.uri.path in {"/" "/index.html" "/sw.js" "/sw-kill.js" "/admin/" "/admin/index.html" "/manifest.webmanifest"})`.
 3. Eligible for cache, Edge TTL «Use cache-control header from origin» (`Respect origin`): шлях збігається з `^/(admin/)?assets/`.
    Файли з хешем у назві віддаються з `Cache-Control: public, max-age=31536000, immutable` (nginx), тож безпечно.
 

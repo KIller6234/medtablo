@@ -1,0 +1,96 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { manifestOf, stripExports } from '../../sw-plugin.js';
+
+const playerRoot = fileURLToPath(new URL('../../', import.meta.url));
+
+describe('manifestOf', () => {
+  const files = [
+    { fileName: 'index.html', source: '<html>a</html>' },
+    { fileName: 'assets/index-AAA.js' },
+    { fileName: 'assets/index-BBB.css' },
+    { fileName: 'assets/index-AAA.js.map' },
+    { fileName: 'sw.js' },
+  ];
+  it('lists the shell and the hashed assets as absolute paths; no maps, no workers', () => {
+    expect(manifestOf(files).precache).toEqual([
+      '/index.html',
+      '/assets/index-AAA.js',
+      '/assets/index-BBB.css',
+    ]);
+  });
+  it('the build id follows the content: other asset, other html or other worker = other id', () => {
+    const id = (f: typeof files, w = 'w') => manifestOf(f, '/', w).buildId;
+    expect(id(files)).toMatch(/^[0-9a-f]{10}$/);
+    expect(id([...files].reverse())).toBe(id(files));
+    expect(id([...files, { fileName: 'assets/new-CCC.js' }])).not.toBe(id(files));
+    expect(
+      id(files.map((f) => (f.fileName === 'index.html' ? { ...f, source: 'b' } : f))),
+    ).not.toBe(id(files));
+    expect(id(files, 'w2')).not.toBe(id(files));
+  });
+});
+
+describe('stripExports', () => {
+  it('turns the module into a classic script', () => {
+    expect(stripExports('export const a = 1;\nexport function f() {}\nconst b = 2;')).toBe(
+      'const a = 1;\nfunction f() {}\nconst b = 2;',
+    );
+  });
+});
+
+describe('vite build', () => {
+  let out: string;
+  beforeAll(async () => {
+    out = mkdtempSync(join(tmpdir(), 'medtablo-sw-'));
+    await build({
+      root: playerRoot,
+      logLevel: 'silent',
+      build: { outDir: out, emptyOutDir: true },
+    });
+  }, 60_000);
+  afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+  const run = (file: string) => {
+    const handlers: Record<string, unknown> = {};
+    const scope = { addEventListener: (t: string, fn: unknown) => (handlers[t] = fn) };
+    new Function('self', readFileSync(join(out, file), 'utf8'))(scope);
+    return handlers;
+  };
+
+  it('emits sw.js and sw-kill.js next to index.html, with no module syntax', () => {
+    expect(readdirSync(out).sort()).toEqual(['assets', 'index.html', 'sw-kill.js', 'sw.js']);
+    for (const f of ['sw.js', 'sw-kill.js']) {
+      expect(readFileSync(join(out, f), 'utf8')).not.toMatch(/^\s*(export|import)\s/m);
+    }
+  });
+
+  it('sw.js carries the manifest: shell + the hashed files that really exist', () => {
+    const text = readFileSync(join(out, 'sw.js'), 'utf8');
+    const cfg = JSON.parse(/installWorker\(self, (\{.*\})\);\s*$/.exec(text)![1]!) as {
+      buildId: string;
+      precache: string[];
+      kill?: boolean;
+    };
+    const assets = readdirSync(join(out, 'assets')).map((f) => `/assets/${f}`);
+    expect(cfg.kill).toBeUndefined();
+    expect(cfg.buildId).toMatch(/^[0-9a-f]{10}$/);
+    expect(cfg.precache.sort()).toEqual(['/index.html', ...assets].sort());
+    expect(cfg.precache.some((p) => /\/assets\/index-[\w-]+\.js$/.test(p))).toBe(true);
+  });
+
+  it('sw-kill.js has the same manifest but is the kill variant', () => {
+    const t = (f: string) => readFileSync(join(out, f), 'utf8');
+    expect(t('sw-kill.js')).toContain('"kill":true');
+    expect(t('sw.js')).not.toContain('"kill"');
+  });
+
+  it('the generated scripts run as a classic script: sw.js handles fetch, the kill one does not', () => {
+    expect(Object.keys(run('sw.js')).sort()).toEqual(['activate', 'fetch', 'install']);
+    expect(Object.keys(run('sw-kill.js')).sort()).toEqual(['activate', 'install']);
+  });
+});

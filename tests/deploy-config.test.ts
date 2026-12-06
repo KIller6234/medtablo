@@ -8,7 +8,7 @@ const read = (name: string) =>
 /** Returns the body of the location whose header (after `location `) is exactly `header` (no nested braces). */
 function locationBlock(conf: string, header: string): string {
   const esc = header.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  const m = new RegExp(`^location ${esc} \\{([^}]*)\\}`, 'm').exec(conf);
+  const m = new RegExp(`^location ${esc}\\s+\\{([^}]*)\\}`, 'm').exec(conf);
   if (!m) throw new Error(`location ${header} not found`);
   return m[1] ?? '';
 }
@@ -56,6 +56,22 @@ describe('deploy/nginx-site.conf /ws block', () => {
 
   it('documents the single-process requirement', () => {
     expect(conf).toMatch(/SINGLE PROCESS ONLY/);
+  });
+});
+
+describe('deploy: service worker files are never cached', () => {
+  const conf = read('nginx-site.conf');
+  it.each(['/index.html', '/sw.js', '/sw-kill.js'])('nginx serves %s with no-cache', (p) => {
+    expect(locationBlock(conf, `= ${p}`)).toMatch(/^\s*expires -1;/m);
+  });
+  it('the Cloudflare bypass rule names sw.js and sw-kill.js', () => {
+    const cf = read('cloudflare.md');
+    expect(cf).toMatch(/"\/sw\.js" "\/sw-kill\.js"/);
+  });
+  it('the kill-switch steps keep the backup out of the web root', () => {
+    const readme = read('README.md');
+    expect(readme).not.toMatch(/sw\.js\.bak/);
+    expect(readme).toMatch(/\/var\/backups\/medtablo\/sw\.js\.orig/);
   });
 });
 

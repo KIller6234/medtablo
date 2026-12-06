@@ -1,7 +1,14 @@
 import { paletteOf, paletteVars } from '@medtablo/shared';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Board } from './board/Board.js';
+import { OfflineBadge } from './board/OfflineBadge.js';
+import { SoundMark } from './sound/SoundMark.js';
+import { createWebAudio, type WebAudio } from './sound/audio.js';
+import { useSiren } from './sound/useSiren.js';
+import { AlertScreen } from './alert/AlertScreen.js';
+import { useAlertView } from './alert/view.js';
 import { PairingScreen } from './pairing/PairingScreen.js';
+import { reportAlert } from './sw/quiet.js';
 import { createApi } from './session/api.js';
 import {
   createPlayerSession,
@@ -10,9 +17,16 @@ import {
 } from './session/session.js';
 import { createTokenStore } from './session/storage.js';
 import { I18nProvider, i18nOf } from './i18n.js';
-import { rotationOf, serverOffset, useRotation } from './rotation.js';
+import { rotationOf, useRotation } from './rotation.js';
 
-export function App({ session: injected }: { session?: PlayerSession }) {
+export function App({
+  session: injected,
+  makeAudio = createWebAudio,
+}: {
+  session?: PlayerSession;
+  /** Test seam: the sound card (default: the browser's AudioContext). */
+  makeAudio?: () => WebAudio | null;
+}) {
   const session = useMemo(
     () => injected ?? createPlayerSession({ api: createApi(), store: createTokenStore() }),
     [injected],
@@ -37,18 +51,17 @@ export function App({ session: injected }: { session?: PlayerSession }) {
   // Which language is on screen right now: the rotation of the state, switched by the wall clock.
   const rotation = rotationOf(snap.state);
   // The slot comes from server time: device clock + the offset the session learned from a fresh
-  // answer (`snap.clock`, outside the state so a clock reading never rebuilds the schedule).
-  // Only a session that reports no clock (test doubles) falls back to the state's `serverTime`.
-  const clockOffset = snap.clock?.offsetMs;
-  const serverTime = snap.state?.serverTime;
-  // TODO(5.2): drop the `serverTime` fallback when the cache source arrives (offset only from fresh answers).
-  // Deliberate deps: a fallback offset is measured once per arriving state, not on every render.
-  const offset = useMemo(
-    () => clockOffset ?? serverOffset(serverTime, Date.now()),
-    [clockOffset, clockOffset === undefined ? snap.state : null],
-  );
+  // answer (`snap.clock`, outside the state so a clock reading never rebuilds the schedule). No
+  // clock yet (cold start from the cache, no answer so far) = offset 0: the `serverTime` inside a
+  // state is old for a cached one and is never used (ADR 0012 amendment 48/56).
+  const offset = snap.clock?.offsetMs ?? 0;
   const clock = useCallback(() => Date.now() + offset, [offset]);
   const { code, step } = useRotation(rotation, clock);
+  const alertNow = snap.state?.alert;
+  const alertView = useAlertView(alertNow, clock);
+  useEffect(() => reportAlert(alertNow), [alertNow]);
+  // The siren (6.5) only from a state that came from the network; the mark (8.2) while sound is blocked.
+  const { locked } = useSiren(alertNow, snap.source === 'network', makeAudio);
   const cur = snap.state?.languages?.find((l) => l.code === code);
   // Memoised by what the language is made of, not by the state object: a refreshed schedule
   // does not rebuild the catalogue. Deliberate deps: `langKey` stands for `cur` (same code and
@@ -71,7 +84,19 @@ export function App({ session: injected }: { session?: PlayerSession }) {
         data-phase={rotating ? step % 2 : undefined}
       >
         {snap.phase === 'board' && snap.state ? (
-          <Board state={snap.state} />
+          alertView !== 'none' && alertNow ? (
+            // The warning replaces the schedule; only the offline note stays (the alert may be a
+            // cached one, and the staff must know the board is not live).
+            <>
+              <AlertScreen view={alertView} alert={alertNow} floor={snap.state.floor} />
+              <OfflineBadge since={snap.offlineSince ?? null} />
+            </>
+          ) : (
+            <>
+              <Board state={snap.state} />
+              <OfflineBadge since={snap.offlineSince ?? null} />
+            </>
+          )
         ) : snap.phase === 'board' ? (
           <p className="boot" role="status">
             {i18n.t('loading')}
@@ -79,6 +104,9 @@ export function App({ session: injected }: { session?: PlayerSession }) {
         ) : (
           <PairingScreen code={snap.code} offline={snap.offline} />
         )}
+        {snap.phase === 'board' && locked && alertNow?.siren && alertNow.oblast !== null ? (
+          <SoundMark />
+        ) : null}
       </div>
     </I18nProvider>
   );

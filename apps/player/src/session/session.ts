@@ -1,11 +1,14 @@
-import { SCREEN_LIMITS, type PlayerState } from '@medtablo/shared';
+import { ALERT_CACHE_TTL_MS, SCREEN_LIMITS, type PlayerState } from '@medtablo/shared';
 import {
   BACKOFF_MAX_MS,
   BACKOFF_START_MS,
+  CACHE_TOUCH_MS,
   CLIENT_KIND,
   HEARTBEAT_MS,
+  OFFLINE_BADGE_AFTER_MS,
   PLAYER_VERSION,
 } from '../config.js';
+import { createStateCache, tokenTag, type StateCache } from '../offline/store.js';
 import { serverOffset } from '../rotation.js';
 import type { ApiResult, PlayerApi } from './api.js';
 import { createRealtime, playerWsUrl, type Realtime, type SocketLike } from './realtime.js';
@@ -25,6 +28,17 @@ export interface SessionSnapshot {
    * kept out of `state` so a clock reading never rebuilds the schedule (ADR 0012 section 4).
    */
   clock?: { offsetMs: number };
+  /**
+   * Where `state` came from: `cache` = IndexedDB (cold start without the network; its `serverTime`
+   * is old and must not feed the clock), `network` = a fresh 200/304. Absent while there is no state.
+   */
+  source?: 'cache' | 'network';
+  /**
+   * Device time (ms) of the state on screen when it is not live: the cache, or the last good read
+   * once it is older than the badge threshold while reads fail. `null` = no badge. Only changes on
+   * transitions, so a 304 renders nothing.
+   */
+  offlineSince?: number | null;
 }
 
 /** Browser events the session reacts to (a fake in tests). Each `listen` returns its unsubscribe. */
@@ -64,6 +78,8 @@ interface Deps {
   makeSocket?: ((url: string) => SocketLike) | null;
   wsUrl?: string;
   env?: PlayerEnv | null;
+  /** The last-state store (IndexedDB). `null` = none. Default: IndexedDB when the browser has it. */
+  cache?: StateCache | null;
 }
 
 const MAX_RETRY_AFTER_MS = 300_000;
@@ -86,6 +102,7 @@ export function createPlayerSession({
     : (u) => new WebSocket(u) as unknown as SocketLike,
   wsUrl = typeof location === 'undefined' ? '' : playerWsUrl(location),
   env = typeof document === 'undefined' ? null : browserEnv(),
+  cache = typeof indexedDB === 'undefined' ? null : createStateCache(),
 }: Deps): PlayerSession {
   const listeners = new Set<(s: SessionSnapshot) => void>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -93,7 +110,17 @@ export function createPlayerSession({
   let snap: SessionSnapshot = { phase: 'loading', code: null, state: null, offline: false };
   let stateAt: number | null = null;
   let stateFailing = false;
-  let live: { stop(): void; rt: Realtime | null } | null = null;
+  /** Device time of the last state the server confirmed (or the cached record's time at start). */
+  let lastOkAt: number | null = null;
+  let lastSaveAt = 0;
+  /**
+   * Last time ANY answer proved the server is reachable and the board current: a state read (200/304)
+   * or a heartbeat. The silent-outage timer counts from here, so a healthy board with a quiet socket
+   * (state reads only every 5 min) never shows the badge, and a dead link does without a failed read.
+   */
+  let confirmedAt: number | null = null;
+  let badgeTimer: ReturnType<typeof setTimeout> | null = null;
+  let live: { stop(): void; rt: Realtime | null; sync?: StateSync } | null = null;
 
   /** Notifies only when something really changed: a 304 or a repeated heartbeat renders nothing. */
   const set = (patch: Partial<SessionSnapshot>) => {
@@ -109,7 +136,25 @@ export function createPlayerSession({
     return { clock: { offsetMs } };
   };
   const learnClock = (serverTime: string | undefined) => set(clockPatch(serverTime));
+  /** Show the badge for the last confirmed moment if nothing confirmed the board since (and arm for later). */
+  const armBadge = (g: number) => {
+    if (badgeTimer) clearTimeout(badgeTimer);
+    badgeTimer = null;
+    if (confirmedAt === null) return;
+    const due = confirmedAt + OFFLINE_BADGE_AFTER_MS - now();
+    if (due <= 0) return set({ offlineSince: confirmedAt });
+    badgeTimer = setTimeout(() => {
+      badgeTimer = null;
+      if (g === gen) armBadge(g);
+    }, due);
+  };
+  const confirm = (g: number) => {
+    confirmedAt = now();
+    armBadge(g);
+  };
   const cancel = (): number => {
+    if (badgeTimer) clearTimeout(badgeTimer);
+    badgeTimer = null;
     live?.stop();
     live = null;
     for (const t of timers) clearTimeout(t);
@@ -130,12 +175,21 @@ export function createPlayerSession({
   const revoked = (r: Extract<ApiResult<unknown>, { ok: false }>) =>
     r.status === 401 && r.code === 'invalid_screen_token';
 
+  /** Cache calls never throw by contract; a rejecting double must not break the flow either. */
+  const quietly = (p: Promise<unknown> | undefined) => void p?.catch(() => undefined);
+  const dropState = (): Partial<SessionSnapshot> => {
+    lastOkAt = confirmedAt = null;
+    return { state: null, offlineSince: null };
+  };
+
   /** The token is gone (revoked/unknown): forget it and ask for a new code. */
   function relapse(): void {
+    confirmedAt = null;
     store.clear();
+    quietly(cache?.clear());
     stateAt = null;
     stateFailing = false;
-    set({ state: null, phase: 'loading', code: null });
+    set({ ...dropState(), phase: 'loading', code: null, source: undefined });
     void newCode(cancel(), 0);
   }
 
@@ -166,7 +220,9 @@ export function createPlayerSession({
     const s = r.data;
     if (s.status === 'unknown') return relapse();
     if (s.status === 'pending') {
-      set({ phase: 'pairing', code: s.code });
+      // A code again: this screen is no longer bound, whatever was saved for it is not its own.
+      quietly(cache?.clear());
+      set({ ...dropState(), phase: 'pairing', code: s.code, source: undefined });
       later(g, SCREEN_LIMITS.pairPollSec * 1000, () => checkStatus(g, token, 0));
       return;
     }
@@ -181,26 +237,42 @@ export function createPlayerSession({
    */
   async function startBoard(g: number, token: string): Promise<void> {
     let rt: Realtime | null = null;
+    let heldEtag: string | null = null;
+    /** Write the held state (after a 200, or a throttled refresh of `savedAt` after a 304). */
+    const save = (tk: string, etag: string | null) => {
+      heldEtag = etag;
+      const state = snap.state;
+      if (!cache || !state) return;
+      lastSaveAt = now();
+      quietly(cache.save(tokenTag(tk), { state, etag, savedAt: lastSaveAt }));
+    };
     const sync: StateSync = createStateSync({
       random,
       now,
       fetchState: (etag) => api.state(token, etag),
-      onState(state) {
+      onState(state, etag) {
+        // Only a network answer reaches here: it alone feeds the clock and the saved record.
         set({ state: shareState(snap.state, state), ...clockPatch(state.serverTime) });
+        save(token, etag);
       },
       onFresh() {
-        stateAt = now();
+        stateAt = lastOkAt = now();
         stateFailing = false;
-        set({ offline: false });
+        set({ offline: false, source: 'network', offlineSince: null });
+        confirm(g);
+        if (now() - lastSaveAt >= CACHE_TOUCH_MS) save(token, heldEtag);
       },
       onFailure(r) {
         stateFailing = true;
-        set({ offline: r.status === 0 });
+        // The badge waits until the last good read is old enough: one failed poll is not an outage.
+        const old = lastOkAt !== null && now() - lastOkAt >= OFFLINE_BADGE_AFTER_MS;
+        set({ offline: r.status === 0, ...(old ? { offlineSince: lastOkAt } : {}) });
       },
       onRevoked: relapse,
     });
     const offs: (() => void)[] = [];
     live = {
+      sync,
       get rt() {
         return rt;
       },
@@ -241,7 +313,11 @@ export function createPlayerSession({
           sync.setOnline(true);
           rt?.nudge();
         }),
-        env.listen('offline', () => sync.setOnline(false)),
+        env.listen('offline', () => {
+          sync.setOnline(false);
+          // Reads are paused now, so no failure will ever report it: the timer decides (or now).
+          armBadge(g);
+        }),
       );
     }
     await heartbeatTick(g, token);
@@ -274,6 +350,10 @@ export function createPlayerSession({
     if (g !== gen) return;
     if (hb.ok) {
       learnClock(hb.data.serverTime);
+      // Only a board whose state is current counts: after a failed state read the badge rule above decides.
+      if (!stateFailing && snap.source === 'network') confirm(g);
+      // The server answers, so the network is back even if the browser's `online` event was missed.
+      live?.sync?.setOnline(true);
     } else {
       if (revoked(hb)) return relapse();
       // 429: after a server restart this process may not know the token yet; the status call
@@ -289,12 +369,33 @@ export function createPlayerSession({
     later(g, HEARTBEAT_MS, () => heartbeatTick(g, token));
   }
 
+  /**
+   * Cold start with a token: show the saved state while the first network calls are in flight
+   * (ADR 0012 section 5). It is applied only if nothing newer arrived and the token still matches
+   * (the store compares the fingerprint). `serverTime` of a cached state never reaches the clock.
+   */
+  async function showCached(g: number, token: string): Promise<void> {
+    if (!cache) return;
+    const rec = await cache.load(tokenTag(token)).catch(() => null);
+    if (!rec || g !== gen || snap.phase !== 'loading' || snap.state) return;
+    lastOkAt = confirmedAt = rec.savedAt;
+    // An alert from the cache is trusted for 30 minutes only (ADR 0012 section 5); a `savedAt` ahead of
+    // the clock has an unknown age. A dropped alert shows the schedule; "clear" is never inferred.
+    const age = now() - rec.savedAt;
+    const { alert: _alert, ...rest } = rec.state;
+    const state: PlayerState =
+      _alert && age >= 0 && age <= ALERT_CACHE_TTL_MS ? rec.state : (rest as PlayerState);
+    set({ phase: 'board', state, source: 'cache', offlineSince: rec.savedAt });
+  }
+
   /** Re-enter the flow from the stored token (pending again, e.g. a re-issued code). */
   function restart(): void {
     const token = store.get();
     const g = cancel();
-    if (token) void checkStatus(g, token, 0);
-    else void newCode(g, 0);
+    if (token) {
+      void showCached(g, token);
+      void checkStatus(g, token, 0);
+    } else void newCode(g, 0);
   }
 
   return {

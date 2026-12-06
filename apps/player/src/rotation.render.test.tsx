@@ -33,7 +33,7 @@ const state = (
   languages,
   langRotation: rotation,
 });
-function mount(s: PlayerState, clock?: { offsetMs: number }) {
+function mount(s: PlayerState, clock?: { offsetMs: number }, extra: Partial<SessionSnapshot> = {}) {
   let listener: ((x: SessionSnapshot) => void) | null = null;
   const snap = (st: PlayerState): SessionSnapshot => ({
     phase: 'board',
@@ -41,6 +41,7 @@ function mount(s: PlayerState, clock?: { offsetMs: number }) {
     state: st,
     offline: false,
     ...(clock ? { clock } : {}),
+    ...extra,
   });
   const session: PlayerSession = {
     start: vi.fn(),
@@ -105,12 +106,26 @@ describe('board rotation', () => {
   });
 
   it('follows the SERVER clock: a device 4 min 13 s fast shows the same language as the server', () => {
-    // Server time in the state is 10:00:00 (slot 0 = uk); the device says 10:04:13 (slot 25 = en).
+    // The session measured the server 4 min 13 s behind this device: slot 0 (uk), not slot 25 (en).
     vi.setSystemTime(new Date('2026-01-07T10:04:13Z'));
-    mount(state({ langs: ['uk', 'en'], seconds: 10 }));
+    mount(state({ langs: ['uk', 'en'], seconds: 10 }), { offsetMs: -253_000 });
     expect(head('Лікар')).toBeTruthy();
     run(10);
     expect(head('Doctor')).toBeTruthy();
+  });
+
+  it('no clock yet (cold start from the cache): offset 0, the old serverTime of the state is ignored', () => {
+    // The cached state says 10:00:00 (uk slot) and is hours old; the device is at 10:04:13 (en slot).
+    vi.setSystemTime(new Date('2026-01-07T10:04:13Z'));
+    const { container } = mount(state({ langs: ['uk', 'en'], seconds: 10 }), undefined, {
+      source: 'cache',
+      offlineSince: Date.now() - 3_600_000,
+    });
+    expect(head('Doctor')).toBeTruthy();
+    expect(head('Лікар')).toBeNull();
+    expect(container.querySelector('.offline-badge')?.textContent).toMatch(
+      /^Offline since \d\d:\d\d$/,
+    );
   });
 
   it('a single language is shown for good', () => {

@@ -1,0 +1,159 @@
+import { useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react';
+import type { PlayerAlert, PlayerState } from '@medtablo/shared';
+import { hhmm } from '../board/OfflineBadge.js';
+import { makeI18n, useI18n } from '../i18n.js';
+import { AlertMap } from './AlertMap.js';
+import type { AlertView } from './view.js';
+
+/** Estimated wrapped lines of `text` when `perLine` characters fit on a line (line breaks kept). */
+function estLines(text: string, perLine: number): number {
+  return text.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / perLine)), 0);
+}
+
+/**
+ * Font tier of the address from its LINES as well as its characters: the box under the headline
+ * has a fixed height (about 17 cqw), so more lines = a smaller font; the headline is never
+ * squeezed. Characters per line are for the full width at each size (bold, Cyrillic).
+ */
+export function shelterSize(text: string): 'l' | 'm' | 's' | 'xs' {
+  if (estLines(text, 52) <= 4) return 'l';
+  if (estLines(text, 66) <= 5) return 'm';
+  if (estLines(text, 84) <= 6) return 's';
+  return 'xs';
+}
+
+/**
+ * The full-screen air-raid warning (6.4) and the 60 s "all clear" that follows it. Texts come from
+ * the catalogue (`alarmTitle`, `red`/`yellow`, `go`, `shelter`, `clear`), in the language the
+ * rotation shows now, so every enabled language gets its turn. Sits above everything; the schedule is not
+ * rendered under it.
+ *
+ * Shelter: the floor of this screen (Ukrainian base text + per-language translation, Ukrainian
+ * where a language has none). A screen for all floors has no single shelter and a floor without an
+ * address has none: both show "ask the staff" (`shelterNone`) instead of a made-up address.
+ */
+export function AlertScreen({
+  view,
+  alert,
+  floor,
+}: {
+  view: Exclude<AlertView, 'none'>;
+  alert: PlayerAlert;
+  floor: PlayerState['floor'];
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const test = alert.source === 'test';
+  const mark = test ? (
+    <p className="alert-test" data-testid="alert-test">
+      {t('testMark')}
+    </p>
+  ) : null;
+
+  if (view === 'clear') {
+    return (
+      <section className="alert-screen alert-clear" aria-labelledby="alert-h" data-alert="clear">
+        <p className="sr-only" role="status" lang="uk">
+          {makeI18n('uk').t('clear')}
+        </p>
+        {mark}
+        <h1 id="alert-h" className="alert-clear-title">
+          {t('clear')}
+        </h1>
+        <p className="alert-clear-sub">{t('clearSub')}</p>
+      </section>
+    );
+  }
+
+  const red = alert.level === 'red';
+  const shelter = floor ? i18n.field(floor.tr, 'shelter', floor.shelter ?? '') : null;
+  const address = shelter?.text.trim() ?? '';
+  const since = alert.since ? Date.parse(alert.since) : Number.NaN;
+  // One steady announcement per episode and level, in Ukrainian: the visible text changes language
+  // every few seconds and must not be read out again each time.
+  const uk = makeI18n('uk').t;
+  return (
+    <section
+      className="alert-screen"
+      aria-labelledby="alert-h"
+      data-alert={alert.level}
+      data-source={alert.source}
+    >
+      <p
+        className="sr-only"
+        role="alert"
+        lang="uk"
+        key={`${alert.source}-${alert.level}-${alert.since}`}
+      >
+        {test ? `${uk('testMark')}. ` : ''}
+        {uk('alarmTitle')} {uk(red ? 'red' : 'yellow')}
+      </p>
+      {mark}
+      <div className="alert-head">
+        <h1 id="alert-h" className="alert-title">
+          {t('alarmTitle')}
+        </h1>
+        <p className="alert-level">{t(red ? 'red' : 'yellow')}</p>
+        <p className="alert-go">{t('go')}</p>
+      </div>
+      <div className="alert-corner">
+        <AlertMap alert={alert} legend={false} />
+      </div>
+      <ShelterBox
+        key={`${i18n.code}|${address}|${since}`}
+        address={address}
+        attrs={shelter?.attrs}
+        since={Number.isFinite(since) ? since : null}
+      />
+    </section>
+  );
+}
+
+const TIERS = ['l', 'm', 's', 'xs'] as const;
+
+/**
+ * The address area. The tier from `shelterSize` is only an estimate; after layout the real height is
+ * measured and, while the content does not fit, the time line goes first, then the font steps down
+ * a tier. The label and the first lines of the address are never the part that gets cut.
+ */
+function ShelterBox({
+  address,
+  attrs,
+  since,
+}: {
+  address: string;
+  attrs: HTMLAttributes<HTMLElement> | undefined;
+  since: number | null;
+}) {
+  const { t } = useI18n();
+  const box = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({
+    tier: address ? TIERS.indexOf(shelterSize(address)) : 0,
+    time: true,
+  });
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || el.scrollHeight <= el.clientHeight + 1) return;
+    if (fit.time && since !== null) setFit({ ...fit, time: false });
+    else if (fit.tier < TIERS.length - 1) setFit({ ...fit, tier: fit.tier + 1 });
+  }, [fit, since]);
+  return (
+    <div className="alert-shelterbox" ref={box}>
+      {address ? (
+        <p className="alert-shelter" data-size={TIERS[fit.tier]}>
+          <span className="alert-shelter-label">{t('shelter')}</span>
+          <b className="alert-address" {...attrs}>
+            {address}
+          </b>
+        </p>
+      ) : (
+        <p className="alert-shelter" data-size="l" data-fallback="true">
+          <b className="alert-address">{t('shelterNone')}</b>
+        </p>
+      )}
+      {since !== null && fit.time ? (
+        <p className="alert-since">{t('alarmSince', { time: hhmm(since) })}</p>
+      ) : null}
+    </div>
+  );
+}

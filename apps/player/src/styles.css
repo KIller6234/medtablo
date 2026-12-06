@@ -424,3 +424,352 @@ body {
     animation: none;
   }
 }
+
+/* "Офлайн з HH:MM": bottom-left strip (the page counter is bottom-right), never over the table.
+   Fixed dark pill with white text (> 15:1) and a ring shape, so it reads in every theme and not by colour. */
+.offline-badge {
+  z-index: 150; /* above the alert screen (100): the board must say it is not live */
+  position: absolute;
+  left: 2cqw;
+  bottom: 0.4cqw;
+  display: flex;
+  align-items: center;
+  gap: 0.6cqw;
+  padding: 0.2cqw 1cqw;
+  border-radius: 1cqw;
+  background: #10243a;
+  color: #fff;
+  border: 0.15cqw solid #ffd666;
+  font-size: 1.5cqw;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.offline-badge:empty {
+  display: none;
+}
+.offline-badge::before {
+  content: '';
+  width: 1cqw;
+  height: 1cqw;
+  border-radius: 50%;
+  border: 0.22cqw solid #ffd666;
+}
+
+/* Side column with the alert map (6.3): a light plate in every theme, so the red/yellow/grey of
+   the map keep the same contrast against it (theme independent). */
+.bmid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.bmid > .bbody {
+  flex: 1;
+}
+.bside {
+  flex: none;
+  width: 19%;
+  padding: 1.1cqw 1.1cqw 1.1cqw 0;
+  display: flex;
+  flex-direction: column;
+}
+.amap {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8cqw;
+}
+.bside .amap {
+  background: #fff;
+  color: #10243a;
+  border-radius: 0.8cqw;
+  padding: 1cqw;
+}
+.amap-pic {
+  position: relative;
+}
+.amap-pic svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.amap-nodata {
+  margin: 0.6cqw 0 0;
+  padding: 0.4cqw 0.8cqw;
+  border-radius: 0.6cqw;
+  background: #10243a;
+  color: #fff;
+  font-size: 1.5cqw;
+  font-weight: 700;
+  text-align: center;
+}
+.amap-region {
+  margin: 0 0 0.6cqw;
+  font-size: 1.7cqw;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.amap-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35cqw;
+  font-size: 1.6cqw;
+  font-weight: 600;
+}
+.amap-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.6cqw;
+}
+.amap-sw {
+  flex: none;
+  width: 1.8cqw;
+  height: 1.1cqw;
+  border-radius: 0.2cqw;
+  border: 0.1cqw solid #10243a;
+}
+
+/* The side column takes 19% of the width: the table gives it back from the text columns, the
+   day columns keep their width (a working-hours range is never clipped). */
+.bmid.with-side .c-spec {
+  width: 22%;
+}
+.bmid.with-side .c-name {
+  width: 25%;
+}
+.bmid.with-side .c-cab,
+.bmid.with-side .c-floor {
+  width: 6%;
+}
+.bmid.with-side .has-floor .c-spec {
+  width: 20%;
+}
+.bmid.with-side .has-floor .c-name {
+  width: 24%;
+}
+.bmid.with-side .sched thead th.c-spec {
+  --w: 17cqw;
+}
+.bmid.with-side .sched thead th.c-name {
+  --w: 19cqw;
+}
+.bmid.with-side .sched thead th.c-cab,
+.bmid.with-side .sched thead th.c-floor {
+  --w: 4.6cqw;
+}
+
+/* Alert screen (6.4): above everything, level colour as the background. Red #B91C1C + white and
+   yellow #FACC15 + near-black are the pairs of the ui-design skill (>= 6:1 and >= 11:1). */
+.alert-screen {
+  --a-bg: #b91c1c;
+  --a-fg: #ffffff;
+  --a-plaque-bg: #ffffff;
+  --a-plaque-fg: #b91c1c;
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  /* Headline + corner map on top, the address takes the rest of the height at full width; the
+     bottom strip is kept free for the offline note and the sound mark. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 25cqw;
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 3cqw;
+  row-gap: 1.2cqw;
+  padding: 2.6cqw 4cqw 4.6cqw;
+  background: var(--a-bg);
+  color: var(--a-fg);
+  overflow: hidden;
+}
+.alert-screen[data-alert='yellow'] {
+  --a-bg: #facc15;
+  --a-fg: #111827;
+  --a-plaque-bg: #111827;
+  --a-plaque-fg: #facc15;
+}
+.alert-screen.alert-clear {
+  --a-bg: #0e6b49;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+/* Slow pulse of the background (2 s); only a light veil moves, never the text. */
+.alert-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: alert-pulse 2s ease-in-out infinite;
+}
+.alert-clear::before {
+  animation: none;
+}
+@keyframes alert-pulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.12;
+  }
+}
+.alert-head {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.2cqw;
+}
+.alert-shelterbox {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.8cqw;
+}
+.alert-head p,
+.alert-head h1,
+.alert-shelterbox p,
+.alert-clear h1,
+.alert-clear p {
+  margin: 0;
+}
+.alert-title {
+  font-size: 4.2cqw;
+  font-weight: 800;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+.alert-level {
+  padding: 0.4cqw 1.4cqw;
+  border-radius: 0.6cqw;
+  background: var(--a-plaque-bg);
+  color: var(--a-plaque-fg);
+  font-size: 3.2cqw;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.alert-go {
+  font-size: 3.2cqw;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.alert-shelter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3cqw;
+  max-width: 100%;
+  font-size: 2.4cqw;
+  line-height: 1.25;
+}
+.alert-address {
+  font-weight: 800;
+  font-size: 1.2em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.alert-shelter[data-size='m'] {
+  font-size: 1.9cqw;
+}
+.alert-shelter[data-size='s'] {
+  font-size: 1.5cqw;
+}
+.alert-shelter[data-size='xs'] {
+  font-size: 1.25cqw;
+}
+.alert-since {
+  font-size: 1.6cqw;
+  font-weight: 600;
+}
+.alert-corner {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+}
+.alert-corner .amap {
+  background: #fff;
+  color: #10243a;
+  border-radius: 1cqw;
+  padding: 1cqw;
+}
+.alert-test {
+  position: absolute;
+  top: 1.2cqw;
+  right: 1.6cqw;
+  z-index: 1;
+  margin: 0;
+  padding: 0.2cqw 1.4cqw;
+  border: 0.25cqw solid currentColor;
+  border-radius: 0.6cqw;
+  background: #111827;
+  color: #fff;
+  font-size: 2.4cqw;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+.alert-clear-title {
+  position: relative;
+  font-size: 5.4cqw;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.alert-clear-sub {
+  position: relative;
+  font-size: 2.6cqw;
+  font-weight: 600;
+}
+.stage[data-phase='0'] :is(.alert-head, .alert-shelterbox, .alert-clear-title, .alert-clear-sub) {
+  animation: lang-fade-a 0.5s ease-out;
+}
+.stage[data-phase='1'] :is(.alert-head, .alert-shelterbox, .alert-clear-title, .alert-clear-sub) {
+  animation: lang-fade-b 0.5s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert-screen::before {
+    animation: none;
+  }
+  .stage[data-phase] :is(.alert-head, .alert-shelterbox, .alert-clear-title, .alert-clear-sub) {
+    animation: none;
+  }
+}
+
+/* «Натисніть будь-де…»: a small pill in the bottom centre (the page counter is bottom right, the offline
+   badge bottom left), above the alert screen too. Dark pill, white text (> 15:1), icon + text. The alert
+   screen reserves a bottom strip for it (class `.sound-mark`). */
+.sound-mark {
+  position: absolute;
+  left: 50%;
+  bottom: 0.4cqw;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 0.7cqw;
+  padding: 0.25cqw 1.2cqw;
+  border-radius: 1cqw;
+  background: #10243a;
+  color: #fff;
+  border: 0.15cqw solid #ffd666;
+  font-size: 1.5cqw;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.sound-mark svg {
+  width: 1.8cqw;
+  height: 1.8cqw;
+  flex: none;
+}
