@@ -3,5 +3,7 @@
   "pairTitle": "Connect this screen",
   "pairStep": "Enter the code in the admin panel: “Screens” → “Connect a screen”",
   "pairWait": "Waiting for connection…",
-  "offline": "No connection to the server, retrying…"
+  "offline": "No connection to the server, retrying…",
+  "offlineSince": "Offline since {time}",
+  "soundLocked": "Click anywhere to enable sound"
 }

@@ -6,6 +6,7 @@ import {
   MAX_LANGUAGE_STRINGS,
   MAX_PLAYER_LANGUAGES,
 } from '../i18n/limits.js';
+import { playerAlertSchema } from '../alerts/player-alert.js';
 import { DEFAULT_THEME, ORGANIZATION_LIMITS, themeSchema } from './appearance.js';
 import { DAYS_COUNT, DOCTOR_LIMITS } from './doctor.js';
 import { FLOOR_LIMITS } from './floor.js';
@@ -82,7 +83,19 @@ export const playerStateSchema = z.object({
   }),
   /** The floor this screen is bound to; null = all floors. */
   floor: z
-    .object({ number: z.number().int(), name: z.string(), tr: floorTrSchema.optional() })
+    .object({
+      number: z.number().int(),
+      name: z.string(),
+      /**
+       * Address of the nearest shelter in Ukrainian (the alert screen, 6.4); line breaks kept.
+       * Optional: a state from an older server/cache has none (the alert screen shows a fallback).
+       */
+      shelter: z
+        .string()
+        .max(FLOOR_LIMITS.shelter * 2)
+        .optional(),
+      tr: floorTrSchema.optional(),
+    })
     .nullable(),
   /** Board look: only what the player needs to draw (no ids, no other settings). */
   look: z.object({ theme: themeSchema.catch(DEFAULT_THEME), largeText: z.boolean() }),
@@ -98,5 +111,10 @@ export const playerStateSchema = z.object({
     langs: [...DEFAULT_LANG_ROTATION.langs],
     seconds: DEFAULT_LANG_ROTATION.seconds,
   }),
+  /**
+   * Air-raid alert (6.1). Optional: a state cached by an older build, or a test double, has none
+   * (= no alert, no data). A malformed block is dropped, never fails the schedule.
+   */
+  alert: playerAlertSchema.optional().catch(undefined),
 });
 export type PlayerState = z.infer<typeof playerStateSchema>;

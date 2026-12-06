@@ -18,7 +18,7 @@ import { MINUTE_MS, type ScreenLimits } from './limits.js';
 import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
-import { buildPlayerStateBody } from './player-state.js';
+import { buildPlayerStateBody, type AlertReader } from './player-state.js';
 import { etagMatches, spliceState, type StateCache } from './state-cache.js';
 import type { Receipt, UnknownThrottle } from './unknown-throttle.js';
 import { WindowLimiter } from './window-limiter.js';
@@ -36,6 +36,7 @@ export interface PlayerRouteDeps {
   clock: () => number;
   clientIp: ClientIpResolver;
   stateCache: StateCache;
+  alerts: AlertReader;
   /** The unknown-token budget (shared with the WebSocket auth). */
   unknown: UnknownThrottle;
 }
@@ -153,7 +154,7 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     await d.liveness.touch(s.id, s.organizationId, null);
     // Organization and floor come from the screen row read on THIS request; they are the cache key.
     const cached = await d.stateCache.get(s.organizationId, s.floorId, () =>
-      buildPlayerStateBody(d.db, s, (msg) => req.log.warn(msg)),
+      buildPlayerStateBody(d.db, s, (msg) => req.log.warn(msg), d.alerts),
     );
     reply.header('etag', cached.etag);
     // The answer depends on the Bearer token (and only through it on the organization/floor).

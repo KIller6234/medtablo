@@ -19,6 +19,11 @@ const origin = z
     'must be a bare http(s) origin (scheme://host[:port], no path, no wildcard)',
   );
 
+/** alerts.in.ua token: printable ASCII only (it goes into a header). Never logged or returned. */
+const TOKEN_SHAPE = /^[\x21-\x7e]{8,512}$/;
+export const DEFAULT_ALERTS_API_BASE = 'https://api.alerts.in.ua';
+const ALERTS_API_HOST = 'api.alerts.in.ua';
+
 const boolEnv = z
   .string()
   .default('')
@@ -64,6 +69,12 @@ const schema = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.string().min(1))),
+  // alerts.in.ua (task 6.1): the token is a secret of the server; the base URL is fixed
+  // configuration (a test points it at a local fake), never user input.
+  ALERTS_TOKEN: z.string().optional(),
+  ALERTS_API_BASE: origin.optional(),
+  /** Production only: allows a base URL other than api.alerts.in.ua (a mirror, a proxy). */
+  ALERTS_API_BASE_ALLOW_CUSTOM: boolEnv,
 });
 
 export interface Config {
@@ -83,6 +94,12 @@ export interface Config {
   cloudflareMode: boolean;
   /** CIDR override of the Cloudflare list; empty = the embedded default list. */
   cloudflareCidrs: string[];
+  /** alerts.in.ua token; undefined = not set or malformed (the alerts service reports `no_token`). */
+  alertsToken: string | undefined;
+  /** True when ALERTS_TOKEN was set but is not a usable header value (ignored, a warning is logged). */
+  alertsTokenMalformed: boolean;
+  /** Base URL of the alerts API (origin, https in production). */
+  alertsApiBase: string;
 }
 
 /** Validates the environment. Throws a readable error (never prints secret values). */
@@ -116,6 +133,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       'Invalid environment configuration:\nLOG_LEVEL: "trace" is not allowed in production (use "debug" at most)',
     );
   }
+  const rawToken = e.ALERTS_TOKEN?.trim();
+  const alertsApiBase = e.ALERTS_API_BASE ?? DEFAULT_ALERTS_API_BASE;
+  if (isProduction && !alertsApiBase.startsWith('https://')) {
+    throw new Error(
+      'Invalid environment configuration:\nALERTS_API_BASE: must be https in production',
+    );
+  }
+  // The token goes to this host: in production only the real API unless the operator opts in.
+  if (
+    isProduction &&
+    !e.ALERTS_API_BASE_ALLOW_CUSTOM &&
+    new URL(alertsApiBase).hostname !== ALERTS_API_HOST
+  ) {
+    throw new Error(
+      `Invalid environment configuration:\nALERTS_API_BASE: must be ${ALERTS_API_HOST} in production (set ALERTS_API_BASE_ALLOW_CUSTOM=true to override)`,
+    );
+  }
   return {
     nodeEnv: e.NODE_ENV,
     isProduction,
@@ -132,5 +166,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicUrl: e.PUBLIC_URL,
     cloudflareMode: e.CLOUDFLARE_MODE ?? false,
     cloudflareCidrs: e.CLOUDFLARE_CIDRS,
+    alertsToken: rawToken && TOKEN_SHAPE.test(rawToken) ? rawToken : undefined,
+    alertsTokenMalformed: Boolean(rawToken) && !TOKEN_SHAPE.test(rawToken ?? ''),
+    alertsApiBase,
   };
 }

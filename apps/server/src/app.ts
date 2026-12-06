@@ -1,6 +1,7 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { registerAlerts, type AlertsOptions } from './alerts/index.js';
 import { createAuditWriter, registerAudit } from './audit/index.js';
 import {
   createClientIpResolver,
@@ -19,6 +20,7 @@ import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
 import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
 import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
+import { registerAlertSettingsRoutes } from './settings/alerts-routes.js';
 import { registerChanges, type ChangesOptions } from './realtime/changes.js';
 import { DEFAULT_WS_LIMITS, type WsLimits } from './realtime/limits.js';
 import { createRegistry, type Registry } from './realtime/registry.js';
@@ -117,6 +119,8 @@ export interface BuildAppOptions {
     /** Test seam: wraps the screen authentication of the WebSocket (delays, failures). */
     wrapScreenAuth?: (real: ScreenAuth) => ScreenAuth;
   };
+  /** Alerts service (6.1): client / autostart seams for tests. */
+  alerts?: AlertsOptions;
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -251,6 +255,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
   const audit = createAuditWriter(db, app.log, opts.auth?.lockMs);
   registerAudit(app, { writer: audit, clientIp });
+  // Before the screens module: the player state reads the alert block from it.
+  registerAlerts(app, { config, db, audit, ...(opts.alerts ? { options: opts.alerts } : {}) });
 
   await registerAuth(app, {
     config,
@@ -277,11 +283,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await registerFloorRoutes(app, db);
   await registerAppearanceRoutes(app, db);
   await registerSettingsRoutes(app, db, opts.settings);
+  await registerAlertSettingsRoutes(app, db, (req) => clientIp(req));
   await registerLanguageRoutes(app, db, opts.languages);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
   const screenAuth = await registerScreens(app, {
     db,
+    alerts: app.alerts,
     clock: opts.clock ?? Date.now,
     log: app.log,
     // Buckets (pairing limits, same-network hint) use the IPv6 /64, not the single address.

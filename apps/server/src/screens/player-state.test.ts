@@ -62,7 +62,7 @@ describe('GET /api/player/state', () => {
     expect(r.statusCode).toBe(200);
     expect(r.headers['cache-control']).toBe('no-store');
     const body = playerStateSchema.parse(r.json());
-    expect(body.floor).toEqual({ number: 1, name: '' });
+    expect(body.floor).toEqual({ number: 1, name: '', shelter: '' });
     expect(body.doctors.map((d) => d.name)).toEqual(['Другий', 'Перший']);
     expect(body.doctors[0]!.floorNumber).toBe(1);
     expect(body.organization.name).toBe('scr-state clinic');
@@ -72,6 +72,17 @@ describe('GET /api/player/state', () => {
     expect(text).not.toContain(f2);
     expect(text).not.toContain('Інший поверх');
     expect(text).not.toMatch(/organizationId|tokenHash|translations/);
+  });
+
+  it('carries the shelter address of the floor (line breaks kept), never of another floor', async () => {
+    const f1 = await k.floor(1);
+    const f2 = await k.floor(2);
+    await k.db.floor.update({ where: { id: f1 }, data: { shelter: 'Підвал\nвхід з двору' } });
+    await k.db.floor.update({ where: { id: f2 }, data: { shelter: 'ІНШЕ УКРИТТЯ' } });
+    const s = await k.pairScreen('Тест', f1);
+    const r = await state(s.token);
+    expect(playerStateSchema.parse(r.json()).floor?.shelter).toBe('Підвал\nвхід з двору');
+    expect(r.body).not.toContain('ІНШЕ УКРИТТЯ');
   });
 
   it('a screen without a floor gets all floors, ordered by floor then order', async () => {
@@ -168,7 +179,7 @@ describe('GET /api/player/state', () => {
     await doctor(f2, 'Двійка');
     const s = await k.pairScreen('Порожній', f1);
     const body = playerStateSchema.parse((await state(s.token)).json());
-    expect(body.floor).toEqual({ number: 1, name: '' });
+    expect(body.floor).toEqual({ number: 1, name: '', shelter: '' });
     expect(body.doctors).toEqual([]);
   });
 

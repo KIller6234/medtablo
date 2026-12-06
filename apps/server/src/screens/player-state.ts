@@ -4,10 +4,12 @@ import {
   FALLBACK_LANG,
   LANGUAGE_CODE_PATTERN,
   MAX_PLAYER_LANGUAGES,
+  NO_ALERT,
   playerLanguageSchema,
   toLangRotation,
   toLook,
   translationsFor,
+  type PlayerAlert,
   type PlayerState,
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
@@ -73,12 +75,22 @@ export async function buildPlayerState(
   screen: StateScope,
   now: number,
   warn: (msg: string) => void = () => undefined,
+  alerts?: AlertReader,
 ): Promise<PlayerState> {
   // `serverTime` first, as it always was on the wire.
   return {
     serverTime: new Date(now).toISOString(),
-    ...(await buildPlayerStateBody(db, screen, warn)),
+    ...(await buildPlayerStateBody(db, screen, warn, alerts)),
   };
+}
+
+/**
+ * Where the `alert` block comes from (the alerts service). The block is DATA (it changes only
+ * when the service learns something and then bumps the organization version), so it may live in
+ * the cached body. Without a reader the state has no `alert` key (the player treats it as none).
+ */
+export interface AlertReader {
+  playerAlert(organizationId: string): Promise<PlayerAlert>;
 }
 
 /** What the state depends on: the organization and the floor, nothing else of the screen. */
@@ -93,8 +105,14 @@ export async function buildPlayerStateBody(
   db: PrismaClient,
   screen: StateScope,
   warn: (msg: string) => void = () => undefined,
+  alerts?: AlertReader,
 ): Promise<Omit<PlayerState, 'serverTime'>> {
   const scoped = forOrganization(db, screen.organizationId, NOOP_HOOKS);
+  // Read in parallel with the queries; the alerts service never throws (and a failure here must
+  // never take the schedule down with it).
+  const alertPromise = alerts
+    ? alerts.playerAlert(screen.organizationId).catch(() => ({ ...NO_ALERT }))
+    : null;
   const [org, floor, rows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
       select: {
@@ -109,7 +127,7 @@ export async function buildPlayerStateBody(
     screen.floorId
       ? scoped.floor.findFirst({
           where: { id: screen.floorId },
-          select: { number: true, name: true, translations: true },
+          select: { number: true, name: true, shelter: true, translations: true },
         })
       : null,
     scoped.doctor.findMany({
@@ -165,7 +183,7 @@ export async function buildPlayerStateBody(
     look: toLook(org),
     floor: floor
       ? withTr(
-          { number: floor.number, name: floor.name },
+          { number: floor.number, name: floor.name, shelter: floor.shelter },
           translationsFor(floor.translations, 'floor', trLangs),
         )
       : null,
@@ -186,5 +204,6 @@ export async function buildPlayerStateBody(
     ),
     languages,
     langRotation: { langs, seconds: rotation.seconds },
+    ...(alertPromise ? { alert: await alertPromise } : {}),
   };
 }

@@ -25,13 +25,24 @@ export const STRING_GROUPS = {
     'logoAlt',
     'calls',
   ],
-  system: ['loading', 'pairTitle', 'pairStep', 'pairWait', 'offline'],
+  system: [
+    'loading',
+    'pairTitle',
+    'pairStep',
+    'pairWait',
+    'offline',
+    'offlineSince',
+    'soundLocked',
+  ],
   alert: [
     'alarmTitle',
     'red',
     'yellow',
     'go',
     'shelter',
+    'shelterNone',
+    'testMark',
+    'alarmSince',
     'clear',
     'clearSub',
     'mapTitle',
@@ -60,6 +71,8 @@ export type PartialStrings = Partial<Record<StringKey, string>>;
 export const STRING_PLACEHOLDERS: Partial<Record<StringKey, readonly string[]>> = {
   floorTitle: ['n'],
   page: ['p', 'n'],
+  offlineSince: ['time'],
+  alarmSince: ['time'],
 };
 
 /** The Mon..Fri column headings, in order. */

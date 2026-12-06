@@ -37,6 +37,8 @@ const ADMIN_ONLY = new Set([
   'PUT /api/appearance',
   'PUT /api/organization',
   'PUT /api/settings/lang-rotation',
+  'PUT /api/settings/alerts',
+  'POST /api/settings/alerts/test',
   'POST /api/languages',
   'PATCH /api/languages/:code',
   'DELETE /api/languages/:code',

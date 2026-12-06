@@ -213,7 +213,7 @@ describe('rate limit', () => {
 describe('invalidation: EVERY mutating admin route reaches the cached state', () => {
   // A route that forgets the tenant hook fails here, by name. The cache is REAL in this file
   // (no `bumpFirst`), and all data is written through the admin API.
-  // Not listed (no route exists yet): settings alerts / queue (6.x, 7.x): add them when they land;
+  // Not listed (no route exists yet): settings queue (7.x): add it when it lands;
   // the alerts job without a request must call `changes.touch(orgId)` and test that.
   interface Ctx {
     floor: string;
@@ -297,6 +297,11 @@ describe('invalidation: EVERY mutating admin route reaches the cached state', ()
       act: (c) => admin('PATCH', `/api/floors/${c.floor}`, { name: 'Перший' }),
     },
     {
+      route: 'PATCH /api/floors/:id (shelter address)',
+      visible: true,
+      act: (c) => admin('PATCH', `/api/floors/${c.floor}`, { shelter: 'Підвал, вхід з двору' }),
+    },
+    {
       route: 'DELETE /api/floors/:id',
       visible: false,
       act: (c) => admin('DELETE', `/api/floors/${c.floor2}`),
@@ -358,6 +363,18 @@ describe('invalidation: EVERY mutating admin route reaches the cached state', ()
       route: 'PUT /api/settings/lang-rotation',
       visible: true,
       act: () => admin('PUT', '/api/settings/lang-rotation', { langs: ['uk', 'de'], seconds: 33 }),
+    },
+    {
+      route: 'PUT /api/settings/alerts',
+      visible: true, // the block carries oblast and the siren flag
+      act: () =>
+        admin('PUT', '/api/settings/alerts', {
+          oblast: 21,
+          hromadaUid: '',
+          partialAsYellow: false,
+          siren: false,
+          showMap: false,
+        }),
     },
     {
       route: 'PUT /api/appearance',
@@ -423,7 +440,13 @@ describe('invalidation: EVERY mutating admin route reaches the cached state', ()
     expect(version(), `${c.route} did not bump the organization version`).toBeGreaterThan(v);
 
     const next = await get(bound.token, { 'if-none-match': etag });
-    const fresh = await buildPlayerState(k.db, identity(org(), floor), k.clock.now());
+    const fresh = await buildPlayerState(
+      k.db,
+      identity(org(), floor),
+      k.clock.now(),
+      undefined,
+      k.app.alerts,
+    );
     if (c.visible) {
       expect(next.statusCode, `${c.route}: the board would keep a stale state (304)`).toBe(200);
       expect(next.headers.etag, c.route).not.toBe(etag);
@@ -692,7 +715,13 @@ describe('cached state equals the uncached one (randomised scenarios)', () => {
         ] as const) {
           const cached = await get(s.token);
           expect(cached.statusCode, `scenario ${scenario} step ${step}`).toBe(200);
-          const fresh = await buildPlayerState(k.db, identity(org(), floorId), k.clock.now());
+          const fresh = await buildPlayerState(
+            k.db,
+            identity(org(), floorId),
+            k.clock.now(),
+            undefined,
+            k.app.alerts,
+          );
           expect(cached.json(), `scenario ${scenario} step ${step} op ${op}`).toEqual(
             JSON.parse(JSON.stringify(fresh)),
           );

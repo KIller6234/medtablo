@@ -127,6 +127,13 @@ export function Shell({
             <Active />
           </Suspense>
         </main>
+        <footer className={styles.about}>
+          <strong>{t('shell.about')}</strong> {t('shell.aboutMap')}{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+            CC BY 4.0
+          </a>
+          .
+        </footer>
       </div>
     </div>
   );
