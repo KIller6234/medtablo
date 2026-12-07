@@ -1,7 +1,7 @@
 # Розгортання на display.itbells.app
 
 VPS `185.185.82.41`, Ubuntu 24.04.5, FastPanel (`:8888`), перед сервером Cloudflare з **Origin-сертифікатом** (Let's Encrypt не потрібен).
-Подробиці й пояснення: `deploy/README.md`, `deploy/cloudflare.md`. На цьому сервері інструкція ще **не запускалась**.
+Подробиці й пояснення: `deploy/README.md`, `deploy/cloudflare.md`. Пройдено на сервері 2026-12-08 (кроки 1, 3–11); кроки 2 (немає доступу до Cloudflare) і 12 (файрвол) не виконувались.
 
 Правила:
 
