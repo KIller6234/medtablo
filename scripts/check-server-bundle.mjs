@@ -3,7 +3,7 @@
 // production config check and reach listen(). The same entry point as systemd (deploy/medtablo.service).
 // A dummy DATABASE_URL points at a closed port: /api/health must answer 503 (db down), which still
 // proves the whole module graph (shared, JSON imports, prisma client, argon2) was imported.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +12,20 @@ const entry = fileURLToPath(new URL('../apps/server/dist/index.js', import.meta.
 const cwd = fileURLToPath(new URL('..', import.meta.url));
 if (!existsSync(entry)) {
   console.error('server bundle: apps/server/dist/index.js not found. Run "npm run build" first.');
+  process.exit(1);
+}
+
+// The owner's password tool is a second entry of the same build: without a login it must load all
+// its imports and answer with the usage line (exit code 2), touching no database.
+const tool = fileURLToPath(new URL('../apps/server/dist/reset-password.js', import.meta.url));
+const usage = spawnSync(process.execPath, [tool], {
+  cwd,
+  env: { PATH: process.env.PATH },
+  encoding: 'utf8',
+  timeout: 20_000,
+});
+if (usage.status !== 2) {
+  console.error(`server bundle: reset-password.js did not start.\n${(usage.stderr ?? '').trim()}`);
   process.exit(1);
 }
 

@@ -16,7 +16,7 @@ export default function AlertsTab() {
         onSaved={() => setRefreshKey((k) => k + 1)}
       />
       <AlertStatusPanel refreshKey={refreshKey} />
-      <AlertTestPanel canEdit={user.role === 'admin'} />
+      <AlertTestPanel canEdit={user.role !== 'viewer'} />
     </>
   );
 }

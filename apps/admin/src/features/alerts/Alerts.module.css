@@ -56,6 +56,18 @@
 .statusList dd {
   margin: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Phones: label above value, so a long label never pushes the page sideways. */
+@media (max-width: 480px) {
+  .statusList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .statusList dd {
+    margin-bottom: var(--space-2);
+  }
 }
 
 /* State is never only a colour: the text carries it, the marker is decoration. */

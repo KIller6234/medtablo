@@ -1,5 +1,5 @@
 import { LOGO_LIMITS, LOGO_MIME_TYPES, type LogoInfo } from '@medtablo/shared';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { deleteLogo, getLogo, uploadLogo } from '../../api/logo.js';
 import { ApiError } from '../../api/errors.js';
 import { useAnnouncer } from '../../app/hooks/useAnnouncer.js';
@@ -36,6 +36,13 @@ export function LogoPanel({ canEdit }: { canEdit: boolean }) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // After an upload or a removal the button that was pressed is gone: the file chooser takes over.
+  const focusInput = useRef(false);
+  useEffect(() => {
+    if (!focusInput.current || confirming || chosen) return;
+    focusInput.current = false;
+    inputRef.current?.focus();
+  });
   const headingId = useId();
   const inputId = useId();
   const logo: LogoInfo['logo'] = state.data?.logo ?? null;
@@ -102,6 +109,7 @@ export function LogoPanel({ canEdit }: { canEdit: boolean }) {
     setError(null);
     try {
       state.setData(await uploadLogo(chosen.file));
+      focusInput.current = true;
       drop();
       announce(t('logo.uploaded'));
     } catch (err) {
@@ -118,6 +126,7 @@ export function LogoPanel({ canEdit }: { canEdit: boolean }) {
     setError(null);
     try {
       state.setData(await deleteLogo());
+      focusInput.current = true;
       announce(t('logo.removed'));
     } catch (err) {
       setError(

@@ -113,9 +113,13 @@ describe('AlertTestPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Відбій' }));
     await waitFor(() => expect(posts).toEqual([{ mode: 'off' }]));
     expect(await screen.findByText('Тест не запущено.')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Відбій' }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    // Not `disabled`: the button just pressed keeps the focus, and does nothing while idle.
+    const off = screen.getByRole('button', { name: 'Відбій' }) as HTMLButtonElement;
+    expect(off.getAttribute('aria-disabled')).toBe('true');
+    expect(off.disabled).toBe(false);
+    expect(document.activeElement).toBe(off);
+    await user.click(off);
+    expect(posts).toEqual([{ mode: 'off' }]);
   });
 
   it('when the deadline passes the panel says so once and does not hammer the server', async () => {
@@ -226,6 +230,6 @@ describe('AlertTestPanel', () => {
     for (const name of ['Тест жовтий', 'Тест червоний', 'Відбій']) {
       expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled, name).toBe(true);
     }
-    expect(screen.getByRole('note').textContent).toMatch(/лише адміністратор/);
+    expect(screen.getByRole('note').textContent).toMatch(/адміністратор і редактор/);
   });
 });

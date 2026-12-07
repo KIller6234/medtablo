@@ -49,8 +49,8 @@ function toView(s: AlertStatusView): View {
  * for a confirmation (the whole building will see it). The server ends a test by itself, so the
  * remaining time is shown, measured against the SERVER clock (an admin PC with a wrong clock must
  * not see a test end at once). A test armed under a real alert of the same or higher level is
- * stored by the server: the panel says so and keeps «Відбій» available. Admin only (locked for
- * other roles; the server enforces it).
+ * stored by the server: the panel says so and keeps «Відбій» available. Admin and editor (locked
+ * for the viewer; the server enforces it).
  */
 export function AlertTestPanel({ canEdit }: { canEdit: boolean }) {
   const [view, setView] = useState<View>({ running: null, realLevel: null, offset: 0 });
@@ -174,9 +174,12 @@ export function AlertTestPanel({ canEdit }: { canEdit: boolean }) {
         <button
           type="button"
           className={schedule.primary}
-          disabled={locked || !running}
-          aria-disabled={busy}
-          onClick={() => void send('off')}
+          disabled={locked}
+          // Not `disabled` while idle: «Відбій» has the focus when the test ends under it.
+          aria-disabled={busy || !running}
+          onClick={() => {
+            if (running) void send('off');
+          }}
         >
           {t('alertTest.off')}
         </button>

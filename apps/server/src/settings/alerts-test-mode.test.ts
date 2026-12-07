@@ -1,4 +1,4 @@
-// Task 6.6: POST /api/settings/alerts/test (admin only, rate limited, journaled, auto-expiring).
+// Task 6.6: POST /api/settings/alerts/test (admin and editor, rate limited, journaled, auto-expiring).
 import type { PlayerState } from '@medtablo/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { makeKit, type Kit } from '../screens/test-kit.js';
@@ -51,12 +51,18 @@ const journal = async (org = k.ids.org) => {
 const settle = () => new Promise((r) => setTimeout(r, 60));
 
 describe('POST /api/settings/alerts/test', () => {
-  it('needs a session and the admin role', async () => {
+  it('needs a session and the admin or editor role', async () => {
     expect((await k.call('POST', URL, undefined, { mode: 'red' })).statusCode).toBe(401);
-    for (const who of ['editor', 'viewer']) {
-      expect((await k.call('POST', URL, who, { mode: 'red' })).statusCode, who).toBe(403);
-    }
+    expect((await k.call('POST', URL, 'viewer', { mode: 'red' })).statusCode).toBe(403);
     expect((await status()).json().testActiveUntil).toBeNull();
+  });
+
+  it('the editor starts a test and stops it; the journal names the editor (SPEC 6.6.3)', async () => {
+    expect((await k.call('POST', URL, 'editor', { mode: 'red' })).statusCode).toBe(200);
+    expect((await status()).json()).toMatchObject({ level: 'red', source: 'test' });
+    expect((await k.call('POST', URL, 'editor', { mode: 'yellow' })).statusCode).toBe(429);
+    expect((await k.call('POST', URL, 'editor', { mode: 'off' })).statusCode).toBe(200);
+    expect((await journal()).map((r) => r.actor)).toEqual(['altest-editor', 'altest-editor']);
   });
 
   it.each([

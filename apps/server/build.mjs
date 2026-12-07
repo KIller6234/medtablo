@@ -34,12 +34,13 @@ for (const dep of external) {
 }
 
 await build({
-  entryPoints: ['src/index.ts'],
+  // dist/reset-password.js is the server owner's tool (see src/reset-password-cli.ts).
+  entryPoints: { index: 'src/index.ts', 'reset-password': 'src/reset-password-cli.ts' },
   bundle: true,
   platform: 'node',
   format: 'esm',
   target: 'node20',
-  outfile: 'dist/index.js',
+  outdir: 'dist',
   // dist/index.js.map stays next to the bundle (apps/server/dist), never in www/; used by
   // `node --enable-source-maps` for readable stack traces.
   sourcemap: 'linked',

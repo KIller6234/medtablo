@@ -27,7 +27,8 @@ const view = (s: ReturnType<typeof toAlertSettings>): AlertSettingsView => ({ ..
 const regionsQuery = z.object({ oblast: z.coerce.number().int().min(0).max(26) }).strict();
 
 /**
- * Alert settings of the organization (task 6.2): any role reads, only admin writes. Stored in
+ * Alert settings of the organization (task 6.2): any role reads, only admin writes
+ * (the test mode is also open to the editor). Stored in
  * `Settings.alerts`; after the commit the alerts service re-reads it (recompute + notify boards).
  * The status route returns a trimmed view of the service: never the key, never upstream text.
  */
@@ -112,43 +113,47 @@ export async function registerAlertSettingsRoutes(
     return view(body);
   });
 
-  // Test mode (6.6): admin only, strict body. STARTS are limited per organization (30 s apart, 3 a
+  // Test mode (6.6): admin and editor (SPEC 6.6.3; the settings above stay admin only), strict body. STARTS are limited per organization (30 s apart, 3 a
   // minute, 20 an hour) so nobody can flicker the boards; «Відбій» is never counted or blocked.
   // A test ends by itself after ALERT_TEST_MAX_MS, counted from the first start of the chain.
   const limiter = createTestLimiter();
   app.decorate('alertTestLimiter', limiter);
-  app.post('/api/settings/alerts/test', { onRequest: guard('admin') }, async (req, reply) => {
-    const { mode } = validate(req).body(alertTestBodySchema);
-    const user = req.auth!.user;
-    if (mode !== 'off') {
-      const nowMs = Date.now();
-      const verdict = limiter.check(user.organizationId, nowMs);
-      if (!verdict.ok) {
-        reply.header('retry-after', String(verdict.retryAfterSec));
-        throw new AppError(
-          429,
-          'test_rate_limit',
-          `Тест можна запускати не частіше ніж раз на 30 секунд. Спробуйте через ${verdict.retryAfterSec} с`,
-        );
+  app.post(
+    '/api/settings/alerts/test',
+    { onRequest: guard('admin', 'editor') },
+    async (req, reply) => {
+      const { mode } = validate(req).body(alertTestBodySchema);
+      const user = req.auth!.user;
+      if (mode !== 'off') {
+        const nowMs = Date.now();
+        const verdict = limiter.check(user.organizationId, nowMs);
+        if (!verdict.ok) {
+          reply.header('retry-after', String(verdict.retryAfterSec));
+          throw new AppError(
+            429,
+            'test_rate_limit',
+            `Тест можна запускати не частіше ніж раз на 30 секунд. Спробуйте через ${verdict.retryAfterSec} с`,
+          );
+        }
+        limiter.record(user.organizationId, nowMs);
       }
-      limiter.record(user.organizationId, nowMs);
-    }
-    const block = await app.alerts.setTest(user.organizationId, mode === 'off' ? null : mode, {
-      actor: user.login,
-      userId: user.id,
-      ip: clientIp(req),
-    });
-    // The service journals alert_start / alert_change / alert_end with this user: no second row.
-    req.audit = { skip: true };
-    const status = await app.alerts.statusFor(user.organizationId);
-    const out: AlertTestView = {
-      level: block.level,
-      source: block.source,
-      testActiveUntil: status.testActiveUntil,
-    };
-    reply.header('cache-control', 'no-store');
-    return out;
-  });
+      const block = await app.alerts.setTest(user.organizationId, mode === 'off' ? null : mode, {
+        actor: user.login,
+        userId: user.id,
+        ip: clientIp(req),
+      });
+      // The service journals alert_start / alert_change / alert_end with this user: no second row.
+      req.audit = { skip: true };
+      const status = await app.alerts.statusFor(user.organizationId);
+      const out: AlertTestView = {
+        level: block.level,
+        source: block.source,
+        testActiveUntil: status.testActiveUntil,
+      };
+      reply.header('cache-control', 'no-store');
+      return out;
+    },
+  );
 
   app.get('/api/settings/alerts/status', { onRequest: guard() }, async (req, reply) => {
     const s = await app.alerts.statusFor(req.auth!.user.organizationId);

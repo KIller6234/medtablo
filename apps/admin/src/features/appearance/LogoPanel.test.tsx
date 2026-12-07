@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errBody, json } from '../../test/helpers.js';
@@ -157,5 +157,22 @@ describe('LogoPanel', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(
       /Не вдалося завантажити логотип/,
     );
+  });
+
+  it('keeps the focus on the file chooser after an upload and after a removal', async () => {
+    const user = userEvent.setup();
+    render(<LogoPanel canEdit />);
+    await screen.findByText(/Логотип не завантажено/);
+    await pick(png(100));
+    await user.click(await screen.findByRole('button', { name: 'Завантажити логотип' }));
+    await screen.findByAltText('Поточний логотип закладу');
+    const input = screen.getByLabelText(/Файл логотипа/);
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    await user.click(screen.getByRole('button', { name: 'Видалити логотип' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: /^Видалити/ }),
+    );
+    await screen.findByText(/Логотип не завантажено/);
+    await waitFor(() => expect(document.activeElement).toBe(input));
   });
 });

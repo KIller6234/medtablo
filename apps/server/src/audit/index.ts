@@ -111,6 +111,16 @@ export function createAuditWriter(
           actor: ev.user.login,
           action: 'logout',
         });
+      case 'password_change_failed':
+        return write({
+          organizationId: ev.user.organizationId,
+          userId: ev.user.id,
+          actor: ev.user.login,
+          action: ev.locked ? 'password_change_locked' : 'password_change_failed',
+          entity: 'account',
+          entityId: ev.user.id,
+          ip: ev.ip,
+        });
       case 'login_failed':
       case 'login_locked': {
         // Unknown login: the organization is not known, so there is nothing to scope the row to.

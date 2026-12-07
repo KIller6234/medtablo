@@ -15,6 +15,7 @@ import { clientErrorHandler } from './client-error.js';
 import { registerAppearanceRoutes } from './appearance/routes.js';
 import { registerLogoRoutes } from './logo/routes.js';
 import { registerAuditRoutes } from './audit/routes.js';
+import { registerUserRoutes } from './users/routes.js';
 import { isGuard, registerAuth, type AuthOptions } from './auth/index.js';
 import { registerDoctorImportRoutes } from './doctors/import-routes.js';
 import type { ImportRateLimit } from './user-limiter.js';
@@ -59,6 +60,8 @@ const SENSITIVE_KEYS = [
   'x-api-key',
   'password',
   'passwordHash',
+  'currentPassword',
+  'newPassword',
   'token',
   'tokenHash',
   'apiKey',
@@ -105,6 +108,8 @@ export interface BuildAppOptions {
   auth?: AuthOptions;
   /** Per-user limit of the Excel import routes (tests); default 10 per minute. */
   importRateLimit?: ImportRateLimit;
+  /** Per-user limit of the operations that hash a password (tests); default 10 per minute. */
+  passwordRateLimit?: ImportRateLimit;
   /** Clock of the screens module (pairing TTL, throttles, online status); default `Date.now`. */
   clock?: () => number;
   /** Throttle overrides of the screens module (tests). */
@@ -291,6 +296,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   await registerAuditRoutes(app, db);
+  await registerUserRoutes(app, db, (req) => clientIp(req), opts.passwordRateLimit);
   await registerFloorRoutes(app, db);
   await registerAppearanceRoutes(app, db);
   await registerLogoRoutes(app, {

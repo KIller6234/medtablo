@@ -87,3 +87,24 @@
   opacity: 0.6;
   cursor: default;
 }
+
+/* Form dialogs (FormDialog). */
+.submit {
+  min-height: var(--touch);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-btn);
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--acc);
+  background: var(--acc);
+  color: var(--on-acc);
+}
+
+.submit:hover {
+  background: var(--acc-dark);
+}
+
+.submit[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}

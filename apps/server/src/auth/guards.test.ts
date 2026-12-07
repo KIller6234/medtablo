@@ -46,7 +46,6 @@ const ADMIN_ONLY = new Set([
   'DELETE /api/settings/organization/logo',
   'PUT /api/settings/lang-rotation',
   'PUT /api/settings/alerts',
-  'POST /api/settings/alerts/test',
   'PUT /api/settings/queue',
   'POST /api/settings/queue/check',
   'POST /api/languages',
@@ -55,9 +54,15 @@ const ADMIN_ONLY = new Set([
   'PATCH /api/languages/:code/strings',
   'POST /api/languages/import/preview',
   'POST /api/languages/import/commit',
+  'POST /api/users',
+  'PATCH /api/users/:id',
+  'PUT /api/users/:id/password',
+  'DELETE /api/users/:id',
 ]);
+/** Mutating routes every role (the viewer too) may call: it only changes the caller's own account. */
+const ANY_ROLE = new Set(['POST /api/account/password']);
 /** Admin-only reads. */
-const ADMIN_ONLY_GET = new Set(['GET /api/audit']);
+const ADMIN_ONLY_GET = new Set(['GET /api/audit', 'GET /api/users']);
 const key = (r: { method: string; url: string }) => `${r.method} ${r.url}`;
 const isPublic = (r: { method: string; url: string }) => PUBLIC.has(key(r));
 
@@ -107,7 +112,7 @@ describe('auth runs before the body is read (every mutating route)', () => {
 
   it('viewer: 403 for a broken body (never a 400 from parsing)', async () => {
     const cookie = await k.login('viewer');
-    for (const r of mutating()) {
+    for (const r of mutating().filter((r) => !ANY_ROLE.has(key(r)))) {
       const res = await withBody(r, cookie, BROKEN);
       expect([key(r), res.statusCode]).toEqual([key(r), 403]);
       expect((res.json() as { error: { code: string } }).error.code).toBe('forbidden');

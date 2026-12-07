@@ -1,0 +1,131 @@
+import {
+  ownPasswordChangeSchema,
+  userCreateSchema,
+  userPasswordResetSchema,
+  userRoleUpdateSchema,
+} from '@medtablo/shared';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { setSessionCookie } from '../auth/cookies.js';
+import { guard, tenantDb } from '../auth/index.js';
+import type { PrismaClient } from '../db.js';
+import { AppError, validate } from '../http-errors.js';
+import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
+import { changeRole, createUser, deleteUser, listUsers, setPassword } from './service.js';
+
+const idParams = z.object({ id: z.string().min(1).max(64) });
+const BODY_LIMIT = 4 * 1024;
+
+export const DEFAULT_PASSWORD_RATE_LIMIT: ImportRateLimit = { max: 10, windowMs: 60_000 };
+
+/**
+ * Users (admin only) and the own password (every role). Journal rows carry the login and role,
+ * never a password or a hash. Operations that hash a password share one per-user rate limit.
+ */
+export async function registerUserRoutes(
+  app: FastifyInstance,
+  db: PrismaClient,
+  clientIp: (req: FastifyRequest) => string,
+  rate: ImportRateLimit = DEFAULT_PASSWORD_RATE_LIMIT,
+): Promise<void> {
+  const limit = createLimiter(rate);
+  const admin = { onRequest: guard('admin'), bodyLimit: BODY_LIMIT };
+  const isSelf = (req: FastifyRequest, id: string) => req.auth!.user.id === id;
+
+  app.get('/api/users', { onRequest: guard('admin') }, async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    return { items: await listUsers(tenantDb(req, db)) };
+  });
+
+  app.post('/api/users', admin, async (req, reply) => {
+    limit(req);
+    const body = validate(req).body(userCreateSchema);
+    const user = await createUser(tenantDb(req, db), req.auth!.user.organizationId, body);
+    req.audit = {
+      entity: 'user',
+      entityId: user.id,
+      details: { login: user.login, role: user.role },
+    };
+    return reply.status(201).send(user);
+  });
+
+  app.patch('/api/users/:id', admin, async (req) => {
+    const { id } = validate(req).params(idParams);
+    const { role } = validate(req).body(userRoleUpdateSchema);
+    if (isSelf(req, id)) {
+      throw new AppError(
+        409,
+        'self_role',
+        'Власну роль змінити не можна: попросіть іншого адміністратора',
+      );
+    }
+    const { user, from, changed } = await changeRole(tenantDb(req, db), id, role);
+    req.audit = changed
+      ? {
+          entity: 'user',
+          entityId: id,
+          action: 'role_change',
+          details: { login: user.login, role: { from, to: role } },
+        }
+      : { skip: true };
+    return user;
+  });
+
+  app.put('/api/users/:id/password', admin, async (req, reply) => {
+    limit(req);
+    const { id } = validate(req).params(idParams);
+    const { password } = validate(req).body(userPasswordResetSchema);
+    // The own password needs the current one: only POST /api/account/password changes it.
+    if (isSelf(req, id)) {
+      throw new AppError(409, 'self_password', 'Власний пароль змініть кнопкою «Змінити пароль»');
+    }
+    const user = await setPassword(tenantDb(req, db), id, password);
+    req.audit = {
+      entity: 'user',
+      entityId: id,
+      action: 'password_reset',
+      details: { login: user.login },
+    };
+    return reply.status(204).send();
+  });
+
+  app.delete('/api/users/:id', { onRequest: guard('admin') }, async (req, reply) => {
+    const { id } = validate(req).params(idParams);
+    if (isSelf(req, id)) {
+      throw new AppError(409, 'self_delete', 'Не можна видалити власний обліковий запис');
+    }
+    const user = await deleteUser(tenantDb(req, db), id);
+    req.audit = {
+      entity: 'user',
+      entityId: id,
+      details: { login: user.login, role: user.role },
+    };
+    return reply.status(204).send();
+  });
+
+  app.post(
+    '/api/account/password',
+    { onRequest: guard(), bodyLimit: BODY_LIMIT },
+    async (req, reply) => {
+      limit(req);
+      const { currentPassword, newPassword } = validate(req).body(ownPasswordChangeSchema);
+      const { user } = req.auth!;
+      if (newPassword === currentPassword || newPassword.toLowerCase() === user.login) {
+        throw new AppError(
+          400,
+          'same_password',
+          'Новий пароль має відрізнятися від поточного пароля та від логіна',
+        );
+      }
+      const token = await app.authService.changeOwnPassword(
+        user,
+        currentPassword,
+        newPassword,
+        clientIp(req),
+      );
+      setSessionCookie(reply, app.authConfig, token, app.authService.maxAgeSec);
+      req.audit = { entity: 'account', entityId: user.id, action: 'password_change' };
+      return reply.status(204).send();
+    },
+  );
+}
