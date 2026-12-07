@@ -1,5 +1,6 @@
 import type { PlayerAlert } from '@medtablo/shared';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setClockOffset } from '../serverClock.js';
 import { isQuiet, reportAlert } from './quiet.js';
 
 const NOW = Date.parse('2026-01-05T10:00:00Z');
@@ -33,5 +34,13 @@ describe('isQuiet (the nightly reload never hides a warning)', () => {
     reportAlert(alert({ clearedAt: new Date(NOW - 30_000).toISOString() }));
     expect(isQuiet(NOW)).toBe(false);
     expect(isQuiet(NOW + 31_000)).toBe(true);
+  });
+  it('judges the clear screen by server time, not by a wrong device clock', () => {
+    vi.useFakeTimers({ now: NOW - 3_600_000 }); // the device is an hour behind
+    setClockOffset(3_600_000);
+    reportAlert(alert({ clearedAt: new Date(NOW - 120_000).toISOString() }));
+    expect(isQuiet()).toBe(true);
+    setClockOffset(0);
+    vi.useRealTimers();
   });
 });

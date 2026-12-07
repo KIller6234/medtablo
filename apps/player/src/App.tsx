@@ -60,7 +60,11 @@ export function App({
   // clock yet (cold start from the cache, no answer so far) = offset 0: the `serverTime` inside a
   // state is old for a cached one and is never used (ADR 0012 amendment 48/56).
   const offset = snap.clock?.offsetMs ?? 0;
+  // `offlineSince` is a device-clock moment: shown in server (corrected) time.
+  const badgeSince = snap.offlineSince == null ? null : snap.offlineSince + offset;
   const clock = useCallback(() => Date.now() + offset, [offset]);
+  // The header clock and the "today" column use the same corrected instant (not the raw device clock).
+  const boardNow = useCallback(() => new Date(Date.now() + offset), [offset]);
   const { code, step } = useRotation(rotation, clock);
   const alertNow = snap.state?.alert;
   const alertView = useAlertView(alertNow, clock);
@@ -105,13 +109,14 @@ export function App({
               >
                 <AlertScreen view={alertView} alert={alertNow} floor={snap.state.floor} />
               </RenderGuard>
-              <OfflineBadge since={snap.offlineSince ?? null} />
+              <OfflineBadge since={badgeSince} />
             </>
           ) : (
             <>
               <RenderGuard recover={recover}>
                 <Board
                   state={snap.state}
+                  now={boardNow}
                   // Only a live answer: a cached or not-live state never shows calls (stale).
                   queue={
                     snap.source === 'network' && !snap.offline && snap.offlineSince == null
@@ -120,7 +125,7 @@ export function App({
                   }
                 />
               </RenderGuard>
-              <OfflineBadge since={snap.offlineSince ?? null} />
+              <OfflineBadge since={badgeSince} />
             </>
           )
         ) : snap.phase === 'board' ? (

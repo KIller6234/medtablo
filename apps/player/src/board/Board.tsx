@@ -1,5 +1,5 @@
 import type { PlayerState } from '@medtablo/shared';
-import { memo, useCallback, useMemo, useRef, type Ref } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { PAGE_SECONDS, ROWS_PER_PAGE } from '../config.js';
 import { useI18n } from '../i18n.js';
 import { AlertMap } from '../alert/AlertMap.js';
@@ -39,6 +39,18 @@ const MeasureTable = memo(function MeasureTable({
   );
 });
 
+/** Today's column in the clinic zone; re-checked every second so midnight moves it without a re-render of anything else. */
+function useTodayColumn(clock: () => Date): number | null {
+  const [today, setToday] = useState(() => todayColumn(clock()));
+  useEffect(() => {
+    const check = () => setToday(todayColumn(clock()));
+    check();
+    const id = setInterval(check, 1000);
+    return () => clearInterval(id);
+  }, [clock]);
+  return today;
+}
+
 export function Board({
   state,
   queue,
@@ -77,7 +89,7 @@ export function Board({
     state.alert !== undefined && state.alert.oblast !== null && state.alert.showMap !== false;
   const rows = pageSlice(state.doctors, counts, page);
   const clock = useCallback(now, [now]);
-  const today = todayColumn(clock());
+  const today = useTodayColumn(clock);
   return (
     <div className="board">
       <Header state={state} now={clock} />

@@ -1,15 +1,13 @@
 import { useI18n } from '../i18n.js';
-import { CLINIC_TZ } from './schedule.js';
-
-const HHMM = new Intl.DateTimeFormat('en-GB', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-  timeZone: CLINIC_TZ,
-});
+import { CLINIC_TZ, zonedFormat } from './schedule.js';
 
 /** "HH:MM" of a timestamp in the clinic's time zone, like the clock in the header (whatever the device says). */
-export const hhmm = (ms: number): string => HHMM.format(new Date(ms));
+export const hhmm = (ms: number): string =>
+  zonedFormat(new Date(ms), CLINIC_TZ, 'en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
 
 /**
  * "Офлайн з HH:MM": the schedule on screen is not live (saved copy, or the link is lost). Small and

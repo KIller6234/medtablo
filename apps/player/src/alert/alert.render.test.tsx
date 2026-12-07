@@ -217,6 +217,30 @@ describe('clear screen and return to the schedule', () => {
     expect(screenEl()).toBeNull();
   });
 
+  it('a TV 3 days ahead or 2 days behind: the clear window still counts 60 s from clearedAt by server time', () => {
+    const DAY = 86_400_000;
+    for (const offsetMs of [-3 * DAY, 2 * DAY]) {
+      cleanup();
+      vi.setSystemTime(Date.parse('2026-12-06T10:00:00Z') - offsetMs); // device clock
+      mount(state(cleared('2026-12-06T09:59:50.000Z')), { clock: { offsetMs } });
+      // server time is 10:00:00: 10 s of the 60 s have passed
+      expect(screenEl()?.getAttribute('data-alert')).toBe('clear');
+      run(49);
+      expect(screenEl()?.getAttribute('data-alert')).toBe('clear');
+      run(2);
+      expect(screenEl()).toBeNull();
+    }
+  });
+
+  it('a clock jump during the session (new offset arrives) moves the clear window with it', () => {
+    const { push } = mount(state(cleared('2026-12-06T09:59:30.000Z')), { clock: { offsetMs: 0 } });
+    expect(screenEl()?.getAttribute('data-alert')).toBe('clear');
+    // the emulator clock jumps 3 days forward; the next answer teaches offset -3 days: still clear
+    vi.setSystemTime(Date.now() + 3 * 86_400_000);
+    push(state(cleared('2026-12-06T09:59:30.000Z')), { clock: { offsetMs: -3 * 86_400_000 } });
+    expect(screenEl()?.getAttribute('data-alert')).toBe('clear');
+  });
+
   it('a new alert during the clear window replaces it at once; a long-finished one shows the schedule', () => {
     const { push } = mount(state(cleared('2026-12-06T09:59:50.000Z')));
     expect(screenEl()?.getAttribute('data-alert')).toBe('clear');

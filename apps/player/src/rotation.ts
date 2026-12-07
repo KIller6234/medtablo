@@ -35,19 +35,21 @@ function langAtStep(rotation: Rotation, step: number): string {
   return rotation.langs[((step % n) + n) % n]!;
 }
 
-/** A device clock further off than this from the server is not trusted as a skew (0 is used). */
-export const MAX_CLOCK_SKEW_MS = 3_600_000;
+/** Server times outside this range are garbage, not a clock reading (a wrong device year is fine: the server is right). */
+const MIN_SERVER_MS = Date.UTC(2020, 0, 1);
+const MAX_SERVER_MS = Date.UTC(2100, 0, 1);
 
 /**
- * `serverTime - deviceNow`: added to the device clock it gives server time, so TVs with a wrong
- * clock still switch language in the same slot as the others. Call it when a FRESH state
- * arrives (a replayed cached state would carry an old serverTime). Missing, unparsable or
- * absurd (> 1 h) values give 0: the device clock is used as it is.
+ * `serverTime - deviceNow`: added to the device clock it gives server time, so a TV with a wrong
+ * clock, date or even year still shows the right time and switches language in the same slot as
+ * the others. There is no cap on the skew: the server is authoritative. Call it when a FRESH
+ * state arrives (a replayed cached state would carry an old serverTime). Null = no usable
+ * reading (missing, unparsable or outside 2020..2100): the caller keeps the previous offset.
  */
-export function serverOffset(serverTime: string | undefined, deviceNow: number): number {
+export function serverOffset(serverTime: string | undefined, deviceNow: number): number | null {
   const server = serverTime ? Date.parse(serverTime) : Number.NaN;
-  const offset = server - deviceNow;
-  return Number.isFinite(offset) && Math.abs(offset) <= MAX_CLOCK_SKEW_MS ? offset : 0;
+  if (!Number.isFinite(server) || server < MIN_SERVER_MS || server >= MAX_SERVER_MS) return null;
+  return Number.isFinite(deviceNow) ? server - deviceNow : null;
 }
 
 /** Milliseconds until the next switch (always > 0). */

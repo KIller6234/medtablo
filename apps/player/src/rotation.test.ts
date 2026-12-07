@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  currentLang,
-  MAX_CLOCK_SKEW_MS,
-  msToNextSwitch,
-  rotationOf,
-  rotationStep,
-  serverOffset,
-} from './rotation.js';
+import { currentLang, msToNextSwitch, rotationOf, rotationStep, serverOffset } from './rotation.js';
 
 const T0 = Date.UTC(2026, 0, 7, 10, 0, 0); // a multiple of 10, 15, 20, 30, 60 s
 
@@ -99,19 +92,25 @@ describe('serverOffset (device clock vs server time)', () => {
     expect(serverOffset(server, T0 - 90_000)).toBe(90_000);
     expect(serverOffset(server, T0)).toBe(0);
   });
-  it('ignores a missing, unparsable or absurd server time (a stale cache, a broken clock)', () => {
-    expect(serverOffset(undefined, T0)).toBe(0);
-    expect(serverOffset('nonsense', T0)).toBe(0);
-    expect(serverOffset(server, T0 + MAX_CLOCK_SKEW_MS + 1)).toBe(0);
-    expect(serverOffset(server, T0 - MAX_CLOCK_SKEW_MS - 1)).toBe(0);
-    expect(serverOffset(server, T0 + MAX_CLOCK_SKEW_MS)).toBe(-MAX_CLOCK_SKEW_MS);
+  it('has no cap: a TV days or years off is still corrected', () => {
+    const day = 86_400_000;
+    expect(serverOffset(server, Date.parse(server) + 3 * day)).toBe(-3 * day);
+    expect(serverOffset(server, Date.parse(server) - 2 * day)).toBe(2 * day);
+    expect(serverOffset(server, Date.parse('1970-01-01T00:00:00Z'))).toBe(Date.parse(server));
+  });
+  it('gives null (keep the previous offset) for a missing, unparsable or absurd server time', () => {
+    expect(serverOffset(undefined, T0)).toBeNull();
+    expect(serverOffset('nonsense', T0)).toBeNull();
+    expect(serverOffset('1999-01-01T00:00:00Z', T0)).toBeNull();
+    expect(serverOffset('2150-01-01T00:00:00Z', T0)).toBeNull();
+    expect(serverOffset(server, Number.NaN)).toBeNull();
   });
   it('a TV 5 minutes off lands in the same slot as the server', () => {
     const r = { langs: ['uk', 'en', 'de'], seconds: 10 };
     for (const s of [0, 3, 10, 17, 25]) {
       const serverNow = T0 + s * 1000;
       const device = serverNow + 5 * 60_000 + 7_000; // slow-motion: 5 min 7 s fast
-      const offset = serverOffset(new Date(serverNow).toISOString(), device);
+      const offset = serverOffset(new Date(serverNow).toISOString(), device)!;
       expect(currentLang(r, device + offset)).toBe(currentLang(r, serverNow));
     }
   });

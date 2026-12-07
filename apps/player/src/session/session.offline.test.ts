@@ -153,6 +153,33 @@ describe('serverOffset rule (PLAN trap of 4.2)', () => {
   });
 });
 
+describe('serverOffset without a cap', () => {
+  const answer = (serverTime: string) =>
+    api.state.mockImplementation(async () => ({
+      ok: true,
+      data: stateAt(serverTime),
+      etag: null,
+      notModified: false,
+    }));
+  it('learns a 3-day skew, ignores a garbage server time, follows a later clock jump', async () => {
+    start(fakeCache(cachedRecord()));
+    await flush();
+    api.pairStatus.mockResolvedValue(paired());
+    const DAY = 86_400_000;
+    answer(new Date(Date.now() - 3 * DAY).toISOString()); // device is 3 days ahead
+    await flush(30_000);
+    expect(snap.clock?.offsetMs).toBeLessThan(-3 * DAY + 5_000);
+    expect(snap.clock?.offsetMs).toBeGreaterThan(-3 * DAY - 70_000);
+    const learned = snap.clock?.offsetMs;
+    answer('1999-01-01T00:00:00.000Z'); // garbage: the offset stays
+    await flush(30_000);
+    expect(snap.clock?.offsetMs).toBe(learned);
+    answer(new Date(Date.now() + 2 * DAY).toISOString()); // clock jumped: device now 2 days behind
+    await flush(30_000);
+    expect(snap.clock?.offsetMs).toBeGreaterThan(2 * DAY - 70_000);
+  });
+});
+
 describe('who may see which cache', () => {
   it('loads with the fingerprint of the stored token, never the token', async () => {
     const cache = fakeCache(cachedRecord());

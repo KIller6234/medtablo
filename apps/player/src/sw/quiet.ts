@@ -1,4 +1,5 @@
 import { ALERT_CLEAR_DISPLAY_MS, type PlayerAlert } from '@medtablo/shared';
+import { serverNow } from '../serverClock.js';
 
 let current: PlayerAlert | undefined;
 
@@ -8,7 +9,7 @@ export function reportAlert(alert: PlayerAlert | undefined): void {
 }
 
 /** No alert on screen and not the 60 s "clear" screen: a reload would not hide a warning. */
-export function isQuiet(nowMs: number = Date.now()): boolean {
+export function isQuiet(nowMs: number = serverNow()): boolean {
   if (!current) return true;
   if (current.level !== 'none') return false;
   const cleared = current.clearedAt ? Date.parse(current.clearedAt) : NaN;

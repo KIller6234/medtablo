@@ -1,27 +1,28 @@
-const KYIV = 'Europe/Kyiv';
+import { serverNow } from '../serverClock.js';
+import { CLINIC_TZ, zonedFormat } from '../board/schedule.js';
+
 /** The quiet window of the clinic: 03:00 to 05:00 Kyiv time. */
 export const WINDOW_START_SEC = 3 * 3_600;
 export const WINDOW_LENGTH_SEC = 2 * 3_600;
 /** Not quiet (an alert) or offline: look again after this long. */
 export const RETRY_MS = 10 * 60_000;
-/** One reload per night: a second one within this long is skipped (a new page draws a new random moment). */
 /** Retries for a postponed reload stop at 07:00 Kyiv; after that it waits for the next night (no mid-workday reload). */
 export const RETRY_UNTIL_SEC = 7 * 3_600;
+/** One reload per night: a second one within this long is skipped (a new page draws a new random moment). */
 export const MIN_GAP_MS = 20 * 3_600_000;
 export const LAST_RELOAD_KEY = 'medtablo.lastNightlyReload';
 
-const PARTS = new Intl.DateTimeFormat('en-GB', {
-  timeZone: KYIV,
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-});
-
-/** Seconds since midnight in Kyiv. */
+/** Seconds since midnight in Kyiv (never throws: an old WebView without `Europe/Kyiv` uses the EET/EEST rule). */
 export function kyivSeconds(ms: number): number {
-  const p = Object.fromEntries(PARTS.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-  return Number(p.hour) * 3_600 + Number(p.minute) * 60 + Number(p.second);
+  const [h, m, sec] = zonedFormat(new Date(ms), CLINIC_TZ, 'en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  })
+    .split(':')
+    .map(Number);
+  return (h ?? 0) * 3_600 + (m ?? 0) * 60 + (sec ?? 0);
 }
 
 /**
@@ -37,7 +38,10 @@ export function msUntilReload(nowMs: number, random: number): number {
 }
 
 export interface NightlyDeps {
+  /** Server time: decides the night window. */
   now(): number;
+  /** Device time: only for the "last reload" marker, which must survive a lost server offset. */
+  deviceNow(): number;
   random(): number;
   /** False while an alert is on screen (6.x wires it). */
   quiet(): boolean;
@@ -59,18 +63,17 @@ export function scheduleNightlyReload(d: NightlyDeps): () => void {
   let cancel = () => undefined as void;
   const arm = (ms: number) => {
     cancel = d.setTimeout(() => {
+      // The timer was armed with the clock of that moment (maybe before the server offset arrived).
+      const sec = kyivSeconds(d.now());
+      const night = sec >= WINDOW_START_SEC && sec < RETRY_UNTIL_SEC;
       const last = d.lastReloadAt();
-      if (last !== null && Math.abs(d.now() - last) < MIN_GAP_MS)
+      if (!night) arm(msUntilReload(d.now(), d.random()));
+      else if (last !== null && Math.abs(d.deviceNow() - last) < MIN_GAP_MS)
         arm(msUntilReload(d.now(), d.random()) + MIN_GAP_MS);
       else if (d.quiet() && d.online()) {
-        d.markReload(d.now());
+        d.markReload(d.deviceNow());
         d.reload();
-      } else {
-        // Postponed (alert, offline): look again soon, but only inside the night.
-        const sec = kyivSeconds(d.now());
-        if (sec >= WINDOW_START_SEC && sec < RETRY_UNTIL_SEC) arm(RETRY_MS);
-        else arm(msUntilReload(d.now(), d.random()));
-      }
+      } else arm(RETRY_MS); // postponed (alert, offline): look again soon
     }, ms);
   };
   arm(msUntilReload(d.now(), d.random()));
@@ -79,7 +82,8 @@ export function scheduleNightlyReload(d: NightlyDeps): () => void {
 
 export function browserNightlyDeps(quiet: () => boolean = () => true): NightlyDeps {
   return {
-    now: Date.now,
+    now: serverNow,
+    deviceNow: Date.now,
     random: Math.random,
     quiet,
     online: () => navigator.onLine !== false,

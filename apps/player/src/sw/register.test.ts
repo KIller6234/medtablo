@@ -128,7 +128,8 @@ describe('scheduleNightlyReload', () => {
     const timers: { fn: () => void; ms: number }[] = [];
     const reload = vi.fn();
     const d: NightlyDeps = {
-      now: () => Date.UTC(2026, 0, 7, 10),
+      now: () => Date.UTC(2026, 0, 7, 1, 30), // 03:30 Kyiv: inside the night
+      deviceNow: () => Date.UTC(2026, 0, 7, 1, 30),
       random: () => 0.5,
       quiet: () => true,
       online: () => true,
@@ -189,14 +190,36 @@ describe('scheduleNightlyReload', () => {
     scheduleNightlyReload(d);
     timers.shift()!.fn();
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(last).toBe(d.now());
+    expect(last).toBe(d.deviceNow());
     // The reloaded page schedules again with another random moment, a little later the same night.
     const saved = last;
-    const t2 = deps({ now: () => d.now() + 600_000, lastReloadAt: () => saved });
+    const t2 = deps({
+      now: () => d.now() + 600_000,
+      deviceNow: () => d.deviceNow() + 600_000,
+      lastReloadAt: () => saved,
+    });
     scheduleNightlyReload(t2.d);
     t2.timers.shift()!.fn();
     expect(t2.reload).not.toHaveBeenCalled();
     expect(t2.timers[0]!.ms).toBeGreaterThan(20 * 3_600_000);
+  });
+  it('the server offset arrives after arming: a timer firing outside the night re-arms, no reload', () => {
+    // Armed with a device clock 9 h behind: by server time the timer fires at midday.
+    let t = Date.UTC(2026, 0, 7, 1, 0);
+    const { d, timers, reload } = deps({ now: () => t });
+    scheduleNightlyReload(d);
+    t = Date.UTC(2026, 0, 7, 10, 0); // 12:00 Kyiv
+    timers.shift()!.fn();
+    expect(reload).not.toHaveBeenCalled();
+    expect(timers[0]!.ms).toBe(msUntilReload(t, 0.5));
+  });
+  it('the marker is device time: a clock offset does not change the one-per-night gap', () => {
+    const device = Date.UTC(2020, 0, 1);
+    const { d, timers, reload } = deps({ deviceNow: () => device });
+    scheduleNightlyReload(d);
+    timers.shift()!.fn();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(last).toBe(device);
   });
   it('cancel stops it', () => {
     const { d, timers } = deps();

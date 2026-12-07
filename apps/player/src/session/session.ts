@@ -10,6 +10,7 @@ import {
 } from '../config.js';
 import { createStateCache, tokenTag, type StateCache } from '../offline/store.js';
 import { serverOffset } from '../rotation.js';
+import { setClockOffset } from '../serverClock.js';
 import type { ApiResult, PlayerApi } from './api.js';
 import { createRealtime, playerWsUrl, type Realtime, type SocketLike } from './realtime.js';
 import { shareState } from './share.js';
@@ -132,6 +133,8 @@ export function createPlayerSession({
   /** A reading of the server clock from a fresh answer; sub-second changes are noise. */
   const clockPatch = (serverTime: string | undefined): Pick<SessionSnapshot, 'clock'> | object => {
     const offsetMs = serverOffset(serverTime, now());
+    if (offsetMs === null) return {}; // garbage: keep what we know
+    setClockOffset(offsetMs);
     if (snap.clock && Math.abs(snap.clock.offsetMs - offsetMs) < CLOCK_NOISE_MS) return {};
     return { clock: { offsetMs } };
   };

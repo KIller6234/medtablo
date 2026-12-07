@@ -33,13 +33,22 @@ test('the nightly reload does not fire during an alert and fires once it is over
 }) => {
   test.setTimeout(90_000);
   const mock = { level: 'red' as 'none' | 'red', etag: 1 };
+  // The board takes the night window from the SERVER clock: the mocked server tells the same time
+  // as the page clock and moves with it.
+  const start = new Date('2026-12-06T00:50:00Z'); // 02:50 Kyiv (EET, UTC+2) on a December night
+  let serverMs = start.getTime();
+  const forward = async (minutes: number) => {
+    serverMs += minutes * 60_000;
+    await page.clock.fastForward(minutes * 60_000);
+  };
+  const serverTime = () => new Date(serverMs).toISOString();
   await page.addInitScript((t) => localStorage.setItem('medtablo.screenToken', t), TOKEN);
   await page.route('**/api/**', (route) => {
     const url = route.request().url();
     if (url.includes('/state'))
       return route.fulfill({
         json: {
-          serverTime: new Date().toISOString(),
+          serverTime: serverTime(),
           organization: { name: 'Лікарня Ніч', subtitle: '', logoUrl: null },
           floor: { number: 1, name: '' },
           look: { theme: 'blue', largeText: false },
@@ -65,10 +74,9 @@ test('the nightly reload does not fire during an alert and fires once it is over
       return route.fulfill({
         json: { status: 'paired', screen: { id: 's', name: 'x', floorId: null } },
       });
-    return route.fulfill({ json: { serverTime: new Date().toISOString() } });
+    return route.fulfill({ json: { serverTime: serverTime() } });
   });
-  // 02:50 Kyiv (EET, UTC+2) on a December night.
-  await page.clock.install({ time: new Date('2026-12-06T00:50:00Z') });
+  await page.clock.install({ time: start });
 
   let navigations = 0;
   await page.goto(board.url + '/');
@@ -79,9 +87,9 @@ test('the nightly reload does not fire during an alert and fires once it is over
   await expect(page.getByText(/ПОВІТРЯНУ ТРИВОГУ|Нічний Н\.Н\./).first()).toBeVisible();
 
   // Through the whole window (to 05:10 Kyiv) with the alert still on: not one reload.
-  await page.clock.fastForward('02:20:00');
-  await page.clock.fastForward('00:10:00'); // a retry (every 10 min inside the night) also fires
-  await page.clock.fastForward('00:10:00');
+  await forward(140);
+  await forward(10); // a retry (every 10 min inside the night) also fires
+  await forward(10);
   expect(navigations).toBe(0);
   expect(await page.evaluate((k) => localStorage.getItem(k), LAST_RELOAD_KEY)).toBeNull();
 
@@ -89,10 +97,10 @@ test('the nightly reload does not fire during an alert and fires once it is over
   // Time is still inside the night for the retry rule (before 07:00 Kyiv).
   mock.level = 'none';
   mock.etag = 2;
-  await page.clock.fastForward('00:00:31'); // the state poll
+  await forward(31 / 60); // the state poll
   await expect.poll(() => page.evaluate(() => document.readyState)).toBe('complete');
   const reloaded = page.waitForEvent('framenavigated', { timeout: 20_000 });
-  await page.clock.fastForward('00:10:00'); // the retry timer
+  await forward(10); // the retry timer
   await reloaded;
   await expect(page.getByText('Нічний Н.Н.').first()).toBeVisible();
   expect(await page.evaluate((k) => localStorage.getItem(k), LAST_RELOAD_KEY)).not.toBeNull();
