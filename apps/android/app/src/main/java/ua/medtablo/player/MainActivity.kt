@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -38,16 +39,23 @@ class MainActivity : Activity() {
     private var currentUrl = ""
 
     private val handler = Handler(Looper.getMainLooper())
-    private val longPress = LongPress()
     private val state = OfflineState()
     private var secondsLeft = 0
     private var connectivity: ConnectivityManager? = null
 
-    private val openSettings = Runnable {
-        if (longPress.isHeldLongEnough(SystemClock.uptimeMillis())) {
-            longPress.up()
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
+    private val gestureDriver = GestureDriver(
+        scheduler = object : GestureDriver.Scheduler {
+            override fun postDelayed(delayMs: Long, task: Runnable) {
+                handler.postDelayed(task, delayMs)
+            }
+
+            override fun remove(task: Runnable) = handler.removeCallbacks(task)
+        },
+        clock = SystemClock::uptimeMillis,
+    ) { byHold ->
+        val how = if (byHold) "5 s hold" else "${SettingsGesture.TAP_COUNT} quick presses"
+        Log.i(TAG, "settings: opened by $how")
+        startActivity(Intent(this, SettingsActivity::class.java))
     }
 
     private val countdown = object : Runnable {
@@ -122,17 +130,12 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() = Unit
 
+    // Runs before the WebView sees the key, and never consumes it: normal navigation is untouched.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) {
+        if (SettingsGesture.isConfirmKey(event.keyCode)) {
             when (event.action) {
-                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
-                    longPress.down(SystemClock.uptimeMillis())
-                    handler.postDelayed(openSettings, LongPress.DEFAULT_MS)
-                }
-                KeyEvent.ACTION_UP -> {
-                    longPress.up()
-                    handler.removeCallbacks(openSettings)
-                }
+                KeyEvent.ACTION_DOWN -> gestureDriver.key(isUp = false, repeatCount = event.repeatCount)
+                KeyEvent.ACTION_UP -> gestureDriver.key(isUp = true, repeatCount = event.repeatCount)
             }
         }
         return super.dispatchKeyEvent(event)
@@ -283,9 +286,8 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
-        handler.removeCallbacks(openSettings)
+        gestureDriver.cancel()
         handler.removeCallbacks(countdown)
-        longPress.up()
         webView?.onPause()
         super.onPause()
     }
@@ -298,6 +300,7 @@ class MainActivity : Activity() {
     }
 
     private companion object {
+        const val TAG = "MedTabloKey"
         const val STATE_URL = "state_url"
     }
 }
