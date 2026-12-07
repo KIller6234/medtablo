@@ -88,6 +88,7 @@ export function App({
     alertNow?.siren &&
     alertNow.oblast !== null &&
     !isAndroidApp();
+  const [pagerSlot, setPagerSlot] = useState<HTMLElement | null>(null);
   const vars = look ? (paletteVars(paletteOf(look.theme)) as CSSProperties) : undefined;
   return (
     <I18nProvider value={i18n}>
@@ -102,31 +103,27 @@ export function App({
           alertView !== 'none' && alertNow ? (
             // The warning replaces the schedule; only the offline note stays (the alert may be a
             // cached one, and the staff must know the board is not live).
-            <>
-              <RenderGuard
-                recover={recover}
-                fallback={<AlertFallback view={alertView} level={alertNow.level} />}
-              >
-                <AlertScreen view={alertView} alert={alertNow} floor={snap.state.floor} />
-              </RenderGuard>
-              <OfflineBadge since={badgeSince} />
-            </>
+            <RenderGuard
+              key="alert"
+              recover={recover}
+              fallback={<AlertFallback view={alertView} level={alertNow.level} />}
+            >
+              <AlertScreen view={alertView} alert={alertNow} floor={snap.state.floor} />
+            </RenderGuard>
           ) : (
-            <>
-              <RenderGuard recover={recover}>
-                <Board
-                  state={snap.state}
-                  now={boardNow}
-                  // Only a live answer: a cached or not-live state never shows calls (stale).
-                  queue={
-                    snap.source === 'network' && !snap.offline && snap.offlineSince == null
-                      ? snap.state.queue
-                      : undefined
-                  }
-                />
-              </RenderGuard>
-              <OfflineBadge since={badgeSince} />
-            </>
+            <RenderGuard key="board" recover={recover}>
+              <Board
+                state={snap.state}
+                now={boardNow}
+                pagerSlot={pagerSlot}
+                // Only a live answer: a cached or not-live state never shows calls (stale).
+                queue={
+                  snap.source === 'network' && !snap.offline && snap.offlineSince == null
+                    ? snap.state.queue
+                    : undefined
+                }
+              />
+            </RenderGuard>
           )
         ) : snap.phase === 'board' ? (
           <p className="boot" role="status">
@@ -135,8 +132,14 @@ export function App({
         ) : (
           <PairingScreen code={snap.code} offline={snap.offline} />
         )}
-        {soundMark ? <SoundMark /> : null}
-        <FullscreenControl compact={!!soundMark} />
+        {/* One row for everything at the bottom, so nothing can cover anything else. It sits above
+            the alert screen: the offline note stays there (the alert may be a cached one). */}
+        <div className="strip">
+          {snap.phase === 'board' && snap.state ? <OfflineBadge since={badgeSince} /> : null}
+          <div className="strip-pager" ref={setPagerSlot} />
+          {soundMark ? <SoundMark /> : null}
+          <FullscreenControl compact={!!soundMark} />
+        </div>
       </div>
     </I18nProvider>
   );

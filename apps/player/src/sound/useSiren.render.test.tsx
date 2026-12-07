@@ -29,6 +29,7 @@ function fakeAudio(locked = true) {
   const a = {
     play: vi.fn(),
     stop: vi.fn(),
+    chime: vi.fn(),
     close: vi.fn(),
     locked: () => isLocked,
     unlock: vi.fn(() => {
@@ -184,5 +185,33 @@ describe('sound-locked mark (8.2)', () => {
     }
     render(<NoAudio />);
     expect(screen.getByText('false')).toBeTruthy();
+  });
+});
+
+describe('end of an alert', () => {
+  it('chimes at a live "all clear", never from a cache', () => {
+    const audio = fakeAudio(false);
+    const cleared = alert({ level: 'none', clearedAt: new Date(Date.now()).toISOString() });
+    const { rerender } = render(<Probe alert={none} live audio={audio} />);
+    rerender(<Probe alert={alert()} live audio={audio} />);
+    rerender(<Probe alert={cleared} live={false} audio={audio} />);
+    expect(audio.chime).not.toHaveBeenCalled();
+    rerender(<Probe alert={cleared} live audio={audio} />);
+    expect(audio.chime).toHaveBeenCalledTimes(1);
+  });
+
+  it('an expired alert (block gone) stops the siren without a chime; it sounds again when back', () => {
+    const audio = fakeAudio(false);
+    const { rerender } = render(<Probe alert={none} live audio={audio} />);
+    rerender(<Probe alert={alert()} live audio={audio} />);
+    audio.play.mockClear();
+    audio.stop.mockClear();
+    rerender(<Probe alert={undefined} live audio={audio} />);
+    expect(audio.stop).toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(10 * SIREN_REPEAT_MS));
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(audio.chime).not.toHaveBeenCalled();
+    rerender(<Probe alert={alert()} live audio={audio} />);
+    expect(audio.play).toHaveBeenCalledTimes(1);
   });
 });

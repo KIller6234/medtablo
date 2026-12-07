@@ -138,7 +138,8 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 1.1cqw;
+  /* The bottom is the room of `.strip`, which lies over the stage. */
+  padding: 1.1cqw 1.1cqw 3.5cqw;
 }
 
 .tarea {
@@ -211,12 +212,25 @@ body {
 
 .c-spec {
   width: 26%;
-  /* Upper case "ГАСТРОЕНТЕРОЛОГ" is the longest word: never spill into the next column. */
-  overflow-wrap: anywhere;
+  --bw: 22cqw;
 }
 .c-name {
   width: 31%;
-  overflow-wrap: anywhere;
+  --bw: 26cqw;
+}
+/* A long word first gets a slightly smaller font (--n = its length, --bw = the room, --ch = the
+   width of a letter); if that is not enough it breaks at a soft hyphen (board/hyphen.ts), and only
+   a word without any breaks anywhere. */
+.sched tbody .c-spec,
+.sched tbody .c-name {
+  font-size: clamp(1.45cqw, calc(var(--bw) / (var(--n, 1) * var(--ch, 0.65))), 1.6cqw);
+  overflow-wrap: break-word;
+}
+.sched tbody .c-spec {
+  --ch: 0.69; /* bold */
+}
+.stage.upper .sched tbody :is(.c-spec, .c-name) {
+  --ch: 0.76;
 }
 /* Column headings are one line in every language: a long label gets a smaller font, sized from
    its length (--n, set by the component) and the width of its column (--w); never broken inside a
@@ -259,11 +273,21 @@ body {
   text-align: center !important;
   font-weight: 700;
 }
+.sched td.c-cab,
+.sched td.c-floor {
+  padding-inline: 0.2cqw;
+}
+.has-floor .c-cab,
+.has-floor .c-floor {
+  width: 6%;
+}
 .has-floor .c-spec {
   width: 24%;
+  --bw: 21cqw;
 }
 .has-floor .c-name {
   width: 28%;
+  --bw: 25cqw;
 }
 .c-day {
   text-align: center !important;
@@ -274,6 +298,14 @@ body {
   /* Free text ("за записом") must wrap inside the narrow day column, never be clipped. */
   overflow-wrap: anywhere;
   min-width: 0;
+}
+/* Hours of neighbouring days never read as one string: a rule between the day cells. */
+.sched td.c-day {
+  padding-inline: 0.2cqw;
+  border-left: 0.12cqw solid var(--th);
+}
+.free {
+  font-size: 1.4cqw;
 }
 
 .sched td.c-day.today {
@@ -320,16 +352,28 @@ body {
   color: var(--mute);
 }
 
+/* The bottom strip: offline badge, page counter, sound mark, fullscreen button in ONE row, so they
+   can never cover one another whatever the language makes of their widths. */
+.strip {
+  position: absolute;
+  left: 2cqw;
+  right: 2cqw;
+  bottom: 0.4cqw;
+  z-index: 150; /* above the alert screen (100): the board must say it is not live */
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+  min-height: 2.6cqw;
+  pointer-events: none;
+}
+.strip > * {
+  pointer-events: auto;
+}
 .pager {
   flex: none;
-  padding-top: 0.5cqw;
-  /* Its own slot in the bottom strip: right of the offline badge (2-16cqw), left of the sound mark
-     (from 32cqw). Never under a pill (the pills are absolute and sit in the other slots). */
-  align-self: flex-start;
-  margin-left: 16.4cqw;
-  text-align: left;
   font-size: 1.6cqw;
   color: var(--mute);
+  white-space: nowrap;
 }
 
 .empty,
@@ -442,13 +486,11 @@ body {
   }
 }
 
-/* "Офлайн з HH:MM": bottom-left strip (the page counter is next to it), never over the table.
+/* "Офлайн з HH:MM": the left end of the bottom strip, never over the table.
    Fixed dark pill with white text (> 15:1) and a ring shape, so it reads in every theme and not by colour. */
 .offline-badge {
-  z-index: 150; /* above the alert screen (100): the board must say it is not live */
-  position: absolute;
-  left: 2cqw;
-  bottom: 0.4cqw;
+  flex: none;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 0.6cqw;
@@ -549,33 +591,48 @@ body {
   border: 0.1cqw solid #10243a;
 }
 
-/* The side column takes 19% of the width: the table gives it back from the text columns, the
-   day columns keep their width (a working-hours range is never clipped). */
+/* The side column takes 19% of the width: the table gives it back from the text columns and the
+   narrow Каб./Пов.; the day columns stay wide enough for a time at full size. */
 .bmid.with-side .c-spec {
-  width: 22%;
+  width: 24%;
+  --bw: 17cqw;
 }
 .bmid.with-side .c-name {
   width: 25%;
+  --bw: 18cqw;
 }
-.bmid.with-side .c-cab,
-.bmid.with-side .c-floor {
-  width: 8.5%;
+.bmid.with-side .c-cab {
+  width: 6.5%;
 }
 .bmid.with-side .has-floor .c-spec {
-  width: 20%;
+  width: 23.5%;
 }
 .bmid.with-side .has-floor .c-name {
-  width: 24%;
+  width: 23.5%;
+  --bw: 17cqw;
+}
+.bmid.with-side .has-floor .c-cab,
+.bmid.with-side .has-floor .c-floor {
+  width: 6%;
+}
+.bmid.with-side .has-floor td.c-day {
+  font-size: 1.52cqw;
 }
 .bmid.with-side .sched thead th.c-spec {
   --w: 17cqw;
 }
 .bmid.with-side .sched thead th.c-name {
-  --w: 19cqw;
+  --w: 17cqw;
 }
 .bmid.with-side .sched thead th.c-cab,
 .bmid.with-side .sched thead th.c-floor {
-  --w: 4.6cqw;
+  --w: 4.1cqw;
+  /* Not less: a cut label still keeps a visible gap to its neighbour. */
+  padding-inline: 0.15cqw;
+}
+/* Today's label carries "▼ ": the real column is narrower here, the fit must know it. */
+.bmid.with-side .sched thead th.c-day {
+  --w: 5.8cqw;
 }
 
 /* Alert screen (6.4): above everything, level colour as the background. Red #B91C1C + white and
@@ -723,17 +780,20 @@ body {
   padding: 1cqw;
 }
 .alert-test {
+  /* A tab hanging from the top edge, inside the screen's top padding: never over the map. */
   position: absolute;
-  top: 1.2cqw;
-  right: 1.6cqw;
+  top: 0;
+  right: 4cqw;
   z-index: 1;
   margin: 0;
-  padding: 0.2cqw 1.4cqw;
-  border: 0.25cqw solid currentColor;
-  border-radius: 0.6cqw;
+  padding: 0 1.4cqw;
+  border: 0.2cqw solid currentColor;
+  border-top: 0;
+  border-radius: 0 0 0.6cqw 0.6cqw;
   background: #111827;
   color: #fff;
-  font-size: 2.4cqw;
+  font-size: 1.9cqw;
+  line-height: 1.2;
   font-weight: 800;
   letter-spacing: 0.15em;
 }
@@ -763,15 +823,10 @@ body {
   }
 }
 
-/* «Натисніть будь-де…»: a small pill in the bottom centre (the page counter is left of it, the offline
-   badge bottom left), above the alert screen too. Dark pill, white text (> 15:1), icon + text. The alert
-   screen reserves a bottom strip for it (class `.sound-mark`). */
+/* «Натисніть будь-де…»: a small pill in the middle of the bottom strip. Dark pill, white text
+   (> 15:1), icon + text. The alert screen reserves a bottom strip for it. */
 .sound-mark {
-  position: absolute;
-  left: 52%;
-  bottom: 0.4cqw;
-  transform: translateX(-50%);
-  z-index: 200;
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 0.7cqw;
@@ -783,7 +838,6 @@ body {
   font-size: 1.5cqw;
   font-weight: 700;
   line-height: 1.2;
-  white-space: nowrap;
 }
 .sound-mark svg {
   width: 1.8cqw;
@@ -791,14 +845,11 @@ body {
   flex: none;
 }
 
-/* «На весь екран» + «F11 — повний екран» (8.1): bottom strip, bottom right; the offline
-   badge is bottom left, the page counter next to it, the sound mark bottom centre (App drops the hint text while it shows).
-   Above the alert screen, below the sound mark. Dark pill, white text (> 15:1), ring on focus. */
+/* «На весь екран» + «F11 — повний екран» (8.1): the right end of the bottom strip (App drops the hint
+   text while the sound mark shows). Dark pill, white text (> 15:1), ring on focus. */
 .fs-ctl {
-  position: absolute;
-  right: 2cqw;
-  bottom: 0.4cqw;
-  z-index: 160;
+  flex: none;
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 0.8cqw;
@@ -928,17 +979,17 @@ body {
 }
 /* The badge under the cabinet number of the row that is being called. */
 .qbadge {
+  /* Never wider than its cell: while there are calls the column widens (`.has-calls`) enough for
+     the longest badge text (BADGE_MAX_CHARS) at full size. */
   width: max-content;
-  max-width: 9.5cqw;
-  /* Centred on the cell even when a long ticket makes it wider than the narrow column. */
-  margin: 0.15cqw 0 0 50%;
-  transform: translateX(-50%);
-  padding: 0.05cqw 0.5cqw;
+  max-width: 100%;
+  margin: 0.15cqw auto 0;
+  padding: 0.05cqw 0.2cqw;
   border-radius: 0.5cqw;
   background: var(--head);
   color: var(--head-text);
   border: 0.2cqw solid var(--head-text);
-  font-size: 1.65cqw;
+  font-size: 1.6cqw;
   font-weight: 800;
   line-height: 1.15;
   text-align: center;
@@ -954,5 +1005,35 @@ body {
 }
 /* Room for the rule above in every row, so a called row does not shift its text. */
 .sched th.c-spec {
-  padding-left: 1.4cqw;
+  padding-left: 1.1cqw;
+}
+/* While a row is being called the «Каб.» column takes room for the badge, from the name and (beside
+   the map) the day columns; the speciality column keeps its width. */
+.sched.has-calls .c-cab {
+  width: 11%;
+}
+.sched.has-calls .c-name {
+  width: 28%;
+  --bw: 25cqw;
+}
+.sched.has-calls.has-floor .c-cab {
+  width: 11%;
+}
+.sched.has-calls.has-floor .c-name {
+  width: 23%;
+  --bw: 20cqw;
+}
+.bmid.with-side .sched.has-calls .c-cab {
+  width: 13%;
+}
+.bmid.with-side .sched.has-calls .c-name {
+  width: 22%;
+  --bw: 15.5cqw;
+}
+.bmid.with-side .sched.has-calls.has-floor .c-cab {
+  width: 13%;
+}
+.bmid.with-side .sched.has-calls.has-floor .c-name {
+  width: 19%;
+  --bw: 13.4cqw;
 }

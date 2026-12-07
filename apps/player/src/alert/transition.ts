@@ -52,8 +52,12 @@ export function useAlertTransition(
   cb.current = onTransition;
   useEffect(() => {
     if (!live) return;
-    const t = alertTransition(last.current, alert);
-    last.current = alert ?? last.current;
+    // A running alert whose block is gone expired on this board (30 min without a confirmation):
+    // an abrupt end, so a later read that brings it back is a start again.
+    const next =
+      alert ?? (running(last.current) ? { ...last.current!, level: 'none' as const } : undefined);
+    const t = alertTransition(last.current, next);
+    last.current = next ?? last.current;
     if (t) cb.current(t);
   }, [alert, live]);
 }

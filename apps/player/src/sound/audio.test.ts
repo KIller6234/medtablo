@@ -140,6 +140,30 @@ describe('createWebAudio', () => {
     expect(ctx.close).toHaveBeenCalled();
   });
 
+  it('chime(): a short sine signal, unlike the siren; a later stop() does not cut it', () => {
+    const { Ctor, made } = fakeContext('running');
+    const a = createWebAudio(Ctor)!;
+    a.chime();
+    const osc = made[0]!.osc as unknown as {
+      type: string;
+      stop: ReturnType<typeof vi.fn>;
+      frequency: { setValueAtTime: ReturnType<typeof vi.fn> };
+    };
+    expect(osc.type).toBe('sine');
+    const notes = osc.frequency.setValueAtTime.mock.calls.map((c) => c[0] as number);
+    expect(notes.length).toBeGreaterThanOrEqual(3);
+    expect(notes).toEqual([...notes].sort((x, y) => x - y));
+    expect(osc.stop.mock.calls[0]![0] - 100).toBeLessThanOrEqual(3);
+    a.stop();
+    expect(osc.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('chime() plays nothing while locked', () => {
+    const { Ctor, made } = fakeContext('suspended');
+    createWebAudio(Ctor)!.chime();
+    expect(made).toHaveLength(0);
+  });
+
   it('failures inside WebAudio never reach the caller', () => {
     const { ctx, Ctor } = fakeContext('running');
     ctx.createOscillator = () => {
@@ -147,6 +171,7 @@ describe('createWebAudio', () => {
     };
     const a = createWebAudio(Ctor)!;
     expect(() => a.play(10_000)).not.toThrow();
+    expect(() => a.chime()).not.toThrow();
     expect(() => a.stop()).not.toThrow();
   });
 });

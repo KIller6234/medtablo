@@ -52,6 +52,7 @@ function setup(locked: boolean) {
   const subs = new Set<() => void>();
   const audio = {
     play: vi.fn(),
+    chime: vi.fn(),
     stop: vi.fn(),
     close: vi.fn(),
     locked: () => isLocked,

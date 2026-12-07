@@ -29,6 +29,8 @@ export interface StateSync {
   setVisible(visible: boolean): void;
   /** Something may have been missed without a version (a dead socket was dropped): one read after 0-1 s of jitter. */
   refresh(): void;
+  /** The owner altered the held state: drop the ETag, so the next read returns the full body. */
+  forget(): void;
   /** `offline` pauses every read and timer; `online` reads after a 0-3 s spread and resumes the poll. */
   setOnline(online: boolean): void;
 }
@@ -169,6 +171,10 @@ export function createStateSync(d: StateSyncDeps): StateSync {
     },
     poke() {
       request(0);
+    },
+    forget() {
+      etag = null;
+      request(0); // during a read this schedules a follow-up, which no longer sends the old tag
     },
     setOnline(online) {
       if (stopped || offline === !online) return;

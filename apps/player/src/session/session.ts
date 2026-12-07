@@ -121,6 +121,8 @@ export function createPlayerSession({
    */
   let confirmedAt: number | null = null;
   let badgeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Counts down from the last confirmed state while an alert may be on screen. */
+  let alertTimer: ReturnType<typeof setTimeout> | undefined;
   let live: { stop(): void; rt: Realtime | null; sync?: StateSync } | null = null;
 
   /** Notifies only when something really changed: a 304 or a repeated heartbeat renders nothing. */
@@ -151,9 +153,25 @@ export function createPlayerSession({
       if (g === gen) armBadge(g);
     }, due);
   };
+  /**
+   * An alert nobody has confirmed for 30 minutes is no longer shown (ADR 0012 section 5), on a
+   * running board as on a cold start. Only the block is removed ("clear" is never inferred), and
+   * the ETag goes with it so that the next read can bring the alert back. A plain timer, not a
+   * wall-clock comparison: an NTP jump must not cut a live alert short.
+   */
+  const armAlertExpiry = (ms: number) => {
+    clearTimeout(alertTimer);
+    alertTimer = setTimeout(() => {
+      const { alert, ...rest } = snap.state ?? {};
+      if (!alert || alert.level === 'none') return;
+      set({ state: rest as PlayerState });
+      live?.sync?.forget();
+    }, ms);
+  };
   const confirm = (g: number) => {
     confirmedAt = now();
     armBadge(g);
+    armAlertExpiry(ALERT_CACHE_TTL_MS);
   };
   const cancel = (): number => {
     if (badgeTimer) clearTimeout(badgeTimer);
@@ -182,6 +200,7 @@ export function createPlayerSession({
   const quietly = (p: Promise<unknown> | undefined) => void p?.catch(() => undefined);
   const dropState = (): Partial<SessionSnapshot> => {
     lastOkAt = confirmedAt = null;
+    clearTimeout(alertTimer);
     return { state: null, offlineSince: null };
   };
 
@@ -389,6 +408,7 @@ export function createPlayerSession({
     const state: PlayerState =
       _alert && age >= 0 && age <= ALERT_CACHE_TTL_MS ? rec.state : (rest as PlayerState);
     set({ phase: 'board', state, source: 'cache', offlineSince: rec.savedAt });
+    if (state.alert) armAlertExpiry(ALERT_CACHE_TTL_MS - age);
   }
 
   /** Re-enter the flow from the stored token (pending again, e.g. a re-issued code). */
@@ -404,6 +424,7 @@ export function createPlayerSession({
   return {
     start: restart,
     stop() {
+      clearTimeout(alertTimer);
       cancel();
     },
     subscribe(listener) {

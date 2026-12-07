@@ -163,7 +163,10 @@ for (const vp of [
           pagesSeen += 1;
           totalPages = Math.max(totalPages, Number(/(\d+)\s*$/.exec(pager)?.[1] ?? 1));
         }
-        const texts = await body.locator('td').allTextContents();
+        // Long words carry soft hyphens (syllable breaks); the names are compared without them.
+        const texts = (await body.locator('td').allTextContents()).map((s) =>
+          s.replaceAll('\u00ad', ''),
+        );
         const joined = texts.join('\n');
         for (const n of names) if (joined.includes(n)) seen.add(n);
         await player.waitForTimeout(1000);

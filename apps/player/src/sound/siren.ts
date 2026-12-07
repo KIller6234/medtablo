@@ -1,16 +1,22 @@
 import { SIREN_SECONDS } from '@medtablo/shared';
 import type { AlertTransition } from '../alert/transition.js';
+import { alertView } from '../alert/view.js';
+import { serverNow } from '../serverClock.js';
 
 /** What the controller needs from the sound card (the WebAudio wrapper, or a fake in tests). */
 export interface SirenAudio {
   /** Rising two-tone siren for `ms`; replaces one that is still sounding. Silent if audio is locked. */
   play(ms: number): void;
   stop(): void;
+  /** The short "all clear" signal; `stop()` (which silences the siren) does not cut it. */
+  chime(): void;
 }
 
 export interface SirenDeps {
   audio: SirenAudio;
   now?: () => number;
+  /** Server time: decides whether the "all clear" screen is still the news of the moment. */
+  serverTime?: () => number;
   setTimer?: (fn: () => void, ms: number) => () => void;
 }
 
@@ -55,6 +61,7 @@ export interface Siren {
 export function createSiren({
   audio,
   now = Date.now,
+  serverTime = serverNow,
   setTimer = (fn, ms) => {
     const id = setTimeout(fn, ms);
     return () => clearTimeout(id);
@@ -85,6 +92,9 @@ export function createSiren({
       if (t.kind === 'end') {
         halt();
         abruptAt = t.abrupt ? now() : null;
+        // The signal belongs to «ВІДБІЙ» (SPEC 6.4.5): same switch as the siren, only while that
+        // screen shows, never for an alert that just vanished.
+        if (!t.abrupt && t.to.siren && alertView(t.to, serverTime()) === 'clear') audio.chime();
         return;
       }
       ms = sirenMs(t.to.sirenSeconds);

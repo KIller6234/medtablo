@@ -50,6 +50,7 @@ const session: PlayerSession = {
 };
 const lockedAudio = {
   play: vi.fn(),
+  chime: vi.fn(),
   stop: vi.fn(),
   close: vi.fn(),
   locked: () => true,

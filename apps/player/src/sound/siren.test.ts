@@ -25,7 +25,7 @@ const tr = (kind: AlertTransition['kind'], to: PlayerAlert, abrupt = false): Ale
 });
 
 function make(clock = { t: 1_000_000 }) {
-  const audio = { play: vi.fn(), stop: vi.fn() };
+  const audio = { play: vi.fn(), stop: vi.fn(), chime: vi.fn() };
   const timers: { fn: () => void; ms: number; live: boolean }[] = [];
   const siren = createSiren({
     audio,
@@ -102,7 +102,7 @@ describe('siren scheduling', () => {
   it('the repeat delay is 60 s', () => {
     const t: number[] = [];
     const siren = createSiren({
-      audio: { play: vi.fn(), stop: vi.fn() },
+      audio: { play: vi.fn(), stop: vi.fn(), chime: vi.fn() },
       setTimer: (_f, ms) => (t.push(ms), () => undefined),
     });
     siren.handle(tr('start', alert()));
@@ -204,5 +204,44 @@ describe('siren scheduling', () => {
     siren.stop();
     expect(live()).toBe(0);
     expect(audio.stop).toHaveBeenCalled();
+  });
+});
+
+describe('the all-clear sound', () => {
+  const clearedAt = '2026-01-05T10:20:00.000Z';
+  const T = Date.parse(clearedAt);
+  const over = (a: Partial<PlayerAlert> = {}) => alert({ level: 'none', clearedAt, ...a });
+  const build = (serverTime = T + 2_000) => {
+    const audio = { play: vi.fn(), stop: vi.fn(), chime: vi.fn() };
+    const siren = createSiren({ audio, serverTime: () => serverTime, setTimer: () => () => {} });
+    return { siren, audio };
+  };
+
+  it('chimes once at a real end, after the siren was stopped', () => {
+    const { siren, audio } = build();
+    siren.handle(tr('end', over()));
+    expect(audio.chime).toHaveBeenCalledTimes(1);
+    expect(audio.stop.mock.invocationCallOrder[0]!).toBeLessThan(
+      audio.chime.mock.invocationCallOrder[0]!,
+    );
+    expect(audio.play).not.toHaveBeenCalled();
+  });
+
+  it('is silent for an abrupt end', () => {
+    const { siren, audio } = build();
+    siren.handle(tr('end', over(), true));
+    expect(audio.chime).not.toHaveBeenCalled();
+  });
+
+  it('is silent when the organization turned the siren off', () => {
+    const { siren, audio } = build();
+    siren.handle(tr('end', over({ siren: false })));
+    expect(audio.chime).not.toHaveBeenCalled();
+  });
+
+  it('is silent when the 60 s "all clear" screen is already over (reconnected late)', () => {
+    const { siren, audio } = build(T + 5 * 60_000);
+    siren.handle(tr('end', over()));
+    expect(audio.chime).not.toHaveBeenCalled();
   });
 });

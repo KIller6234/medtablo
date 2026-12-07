@@ -132,3 +132,110 @@ test('the board of a floor shows its calls and the badge; another floor does not
   await expect(board1.locator('.qstrip')).toHaveCount(0, { timeout: within });
   await expect(board2.locator(LIVE_BADGE)).toHaveCount(0);
 });
+
+// The row badge stays inside its «Каб.» cell, on one line, for the longest ticket a badge shows
+// (8 characters), in every layout; the widened column must not split a speciality word. The state is
+// mocked in the browser, so no settings or doctors of the shared stack are touched.
+const TICKETS = ['А-101', 'А-1024', 'ХІР-0128', 'ХІР-012345'];
+const SPECS = ['Отоларинголог', 'Гастроентеролог', 'Ендокринолог', 'Ортопед-травматолог'];
+
+const mockedState = (allFloors: boolean, map: boolean, largeText: boolean) => ({
+  serverTime: new Date().toISOString(),
+  organization: { name: 'Поліклініка', subtitle: '', logoUrl: null },
+  floor: allFloors ? null : { number: 1, name: '' },
+  look: { theme: 'blue', largeText },
+  doctors: SPECS.map((spec, i) => ({
+    id: `d${i}`,
+    floorNumber: 1,
+    spec,
+    name: 'Христофоровська Олександра Левківна',
+    cabinet: String(i + 1),
+    hours: Array.from({ length: 5 }, () => '08:00–14:00'),
+    note: '',
+    isOff: false,
+  })),
+  languages: [],
+  langRotation: { langs: ['uk'], seconds: 15 },
+  alert: {
+    level: 'none',
+    since: null,
+    source: 'api',
+    data: false,
+    oblast: map ? 10 : null,
+    map: null,
+    clearedAt: null,
+    siren: false,
+  },
+  queue: {
+    ok: true,
+    updatedAt: new Date().toISOString(),
+    calls: TICKETS.map((ticket, i) => ({ ticket, cabinet: String(i + 1) })),
+  },
+});
+
+for (const [width, height] of [
+  [1920, 1080],
+  [1024, 600],
+] as const) {
+  test(`long tickets stay inside the cabinet cell, ${width}x${height}`, async ({ browser }) => {
+    for (const allFloors of [false, true])
+      for (const map of [true, false])
+        for (const largeText of [false, true]) {
+          const context = await browser.newContext({ viewport: { width, height } });
+          contexts.push(context);
+          await context.addInitScript(() =>
+            localStorage.setItem('medtablo.screenToken', 'badge-token'),
+          );
+          await context.route('**/api/player/**', (route) => {
+            const url = route.request().url();
+            const json = url.includes('/state')
+              ? mockedState(allFloors, map, largeText)
+              : url.includes('/heartbeat')
+                ? { serverTime: new Date().toISOString() }
+                : { status: 'paired', screen: { id: 's', name: 'S', floorId: null } };
+            return route.fulfill({ json });
+          });
+          const page = await context.newPage();
+          await page.goto(playerUrl());
+          await expect(page.locator(LIVE_BADGE).first()).toBeVisible({ timeout: 15_000 });
+          const problems = await page.evaluate(() => {
+            const out: string[] = [];
+            const table = document.querySelector('table.sched:not(.measure)')!;
+            const lines = (node: Node, from: number, to: number) => {
+              const r = document.createRange();
+              r.setStart(node, from);
+              r.setEnd(node, to);
+              return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+            };
+            for (const badge of table.querySelectorAll('.qbadge')) {
+              const b = badge.getBoundingClientRect();
+              const c = badge.closest('td')!.getBoundingClientRect();
+              const text = badge.lastChild!;
+              const label = text.textContent!;
+              if (b.left < c.left - 0.5 || b.right > c.right + 0.5)
+                out.push(`${label} leaves the cell: ${b.width} in ${c.width}`);
+              if (badge.scrollWidth > badge.clientWidth + 1) out.push(`${label} clipped`);
+              if (lines(text, 0, label.length) > 1) out.push(`${label} wraps`);
+              // Not shrunk away: 1.6 % of the board width (30 px at 1920).
+              const size = parseFloat(getComputedStyle(badge).fontSize);
+              if (size < document.querySelector('.stage')!.clientWidth * 0.016 - 0.1)
+                out.push(`${label} too small: ${size}px`);
+            }
+            for (const cell of table.querySelectorAll('tbody th')) {
+              const text = cell.firstChild!;
+              for (const m of text.textContent!.matchAll(/[^\s-]+/g))
+                if (!m[0].includes('­') && lines(text, m.index, m.index + m[0].length) > 1)
+                  out.push(`split word ${m[0]}`);
+            }
+            for (const td of table.querySelectorAll('td.c-day')) {
+              const hours = td.querySelector('.rng')!.getBoundingClientRect();
+              const c = td.getBoundingClientRect();
+              if (hours.left < c.left - 0.5 || hours.right > c.right + 0.5) out.push('hours spill');
+            }
+            return out;
+          });
+          expect(problems, `allFloors=${allFloors} map=${map} large=${largeText}`).toEqual([]);
+          await context.close();
+        }
+  });
+}

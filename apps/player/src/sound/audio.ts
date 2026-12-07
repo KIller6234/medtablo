@@ -20,6 +20,10 @@ const SWEEP_S = 4;
 const RISE_MIN_S = 1;
 const RISE_MAX_S = 5;
 const FADE_OUT_S = 0.3;
+/** "All clear": a rising major triad of soft sine notes (C5 E5 G5), nothing like the sweeping siren. */
+const CHIME_HZ = [523, 659, 784];
+const NOTE_S = 0.4;
+const CHIME_END_S = 1.8; // the last note rings out
 
 /** The browser's AudioContext, or null (old WebView, tests): the board then simply has no sound. */
 export function createWebAudio(
@@ -89,6 +93,25 @@ export function createWebAudio(
         current = { osc, gain };
       } catch {
         current = null;
+      }
+    },
+    chime() {
+      if (ctx.state !== 'running') return;
+      try {
+        const t0 = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        CHIME_HZ.forEach((hz, i) => osc.frequency.setValueAtTime(hz, t0 + i * NOTE_S));
+        gain.gain.setValueAtTime(0, t0);
+        gain.gain.linearRampToValueAtTime(VOLUME * 2, t0 + 0.05); // a sine sounds softer
+        gain.gain.setValueAtTime(VOLUME * 2, t0 + CHIME_HZ.length * NOTE_S);
+        gain.gain.linearRampToValueAtTime(0, t0 + CHIME_END_S);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + CHIME_END_S);
+      } catch {
+        /* no sound */
       }
     },
     stop,

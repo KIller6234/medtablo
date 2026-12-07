@@ -1,5 +1,6 @@
 import type { PlayerState } from '@medtablo/shared';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { PAGE_SECONDS, ROWS_PER_PAGE } from '../config.js';
 import { useI18n } from '../i18n.js';
 import { AlertMap } from '../alert/AlertMap.js';
@@ -55,11 +56,14 @@ export function Board({
   state,
   queue,
   now = () => new Date(),
+  pagerSlot,
 }: {
   state: PlayerState;
   /** Live queue calls (7.2). The caller passes `undefined` for a cached or offline state. */
   queue?: PlayerState['queue'];
   now?: () => Date;
+  /** The app's bottom strip: the page counter shares one row with the badge and the buttons. */
+  pagerSlot?: HTMLElement | null;
 }) {
   const { t, code } = useI18n();
   const area = useRef<HTMLDivElement>(null);
@@ -90,6 +94,7 @@ export function Board({
   const rows = pageSlice(state.doctors, counts, page);
   const clock = useCallback(now, [now]);
   const today = useTodayColumn(clock);
+  const pager = <footer className="pager">{t('page', { p: (page % pages) + 1, n: pages })}</footer>;
   return (
     <div className="board">
       <Header state={state} now={clock} />
@@ -114,7 +119,7 @@ export function Board({
           ) : (
             <p className="empty">{t('empty')}</p>
           )}
-          <footer className="pager">{t('page', { p: (page % pages) + 1, n: pages })}</footer>
+          {pagerSlot ? createPortal(pager, pagerSlot) : pager}
         </main>
         {/* Side column (6.3): only where alerts are configured for a region. Always on for now: the
           switch "show the map" is not in Settings.alerts yet (see docs/ALERTS.md). */}

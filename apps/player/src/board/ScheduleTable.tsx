@@ -2,6 +2,7 @@ import type { PlayerDoctor } from '@medtablo/shared';
 import type { CSSProperties, Ref } from 'react';
 import { useI18n } from '../i18n.js';
 import { badgeText } from '../queue/view.js';
+import { longestWord, softHyphens } from './hyphen.js';
 
 interface Props {
   rows: readonly PlayerDoctor[];
@@ -22,7 +23,8 @@ const RANGE = /^\s*(\d{1,2}:\d{2})\s*[–—-]\s*(\d{1,2}:\d{2})\s*$/;
  *  text for screen readers. */
 function Hours({ value, silent }: { value: string; silent?: boolean }) {
   const m = RANGE.exec(value);
-  if (!m) return <>{value}</>;
+  // Free text in a narrow day column: breaks at a syllable.
+  if (!m) return <span className="free">{softHyphens(value, 6)}</span>;
   return (
     <>
       <span className="rng" aria-hidden="true" data-start={m[1]} data-end={m[2]} />
@@ -33,6 +35,8 @@ function Hours({ value, silent }: { value: string; silent?: boolean }) {
 
 /** Heading text length for the CSS that shrinks a long label to one line (see `.fit` in styles.css). */
 const fit = (label: string, extra = 0) => ({ '--n': label.length + extra }) as CSSProperties;
+/** The same for a body cell: its longest word decides how much the font may shrink. */
+const fitWords = (text: string) => ({ '--n': longestWord(text) }) as CSSProperties;
 
 export function ScheduleTable({ rows, today, showFloor, measureRef, tickets }: Props) {
   const { t, days, field } = useI18n();
@@ -42,7 +46,10 @@ export function ScheduleTable({ rows, today, showFloor, measureRef, tickets }: P
   const cur = (j: number) => (j === today ? 'today' : undefined);
   return (
     <table
-      className={`sched${measureRef ? ' measure' : ''}${showFloor ? ' has-floor' : ''}`}
+      className={`sched${measureRef ? ' measure' : ''}${showFloor ? ' has-floor' : ''}${
+        // `tickets` covers every page, so the columns do not move when the page turns.
+        tickets?.size ? ' has-calls' : ''
+      }`}
       ref={measureRef}
       aria-hidden={measureRef ? true : undefined}
     >
@@ -88,11 +95,11 @@ export function ScheduleTable({ rows, today, showFloor, measureRef, tickets }: P
           const note = field(d.tr, 'note', d.note);
           return (
             <tr key={d.id} className={tickets?.has(d.id) ? 'called' : undefined}>
-              <th scope="row" className="c-spec" {...spec.attrs}>
-                {T(spec.text)}
+              <th scope="row" className="c-spec" {...spec.attrs} style={fitWords(spec.text)}>
+                {T(softHyphens(spec.text))}
               </th>
-              <td className="c-name" {...name.attrs}>
-                {T(name.text)}
+              <td className="c-name" {...name.attrs} style={fitWords(name.text)}>
+                {T(softHyphens(name.text))}
                 {note.text && (
                   <div
                     className="note"
