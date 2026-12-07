@@ -13,6 +13,7 @@ import {
 } from './client-ip.js';
 import { clientErrorHandler } from './client-error.js';
 import { registerAppearanceRoutes } from './appearance/routes.js';
+import { registerLogoRoutes } from './logo/routes.js';
 import { registerAuditRoutes } from './audit/routes.js';
 import { isGuard, registerAuth, type AuthOptions } from './auth/index.js';
 import { registerDoctorImportRoutes } from './doctors/import-routes.js';
@@ -72,6 +73,10 @@ export const LOG_REDACT_PATHS = SENSITIVE_KEYS.flatMap((k) =>
   ),
 );
 
+/** The path without the query string and without the logo address, which is its own access key. */
+const loggedPath = (url: string): string =>
+  url.split('?')[0]!.replace(/(\/api\/player\/logo\/).+/i, '$1[Redacted]');
+
 /** Request serializer without the query string (it may carry a screen token). */
 function makeSerializeReq(resolver: ClientIpResolver) {
   return (req: FastifyRequest): Record<string, unknown> => {
@@ -79,7 +84,7 @@ function makeSerializeReq(resolver: ClientIpResolver) {
     if (typeof req?.url !== 'string') return req as unknown as Record<string, unknown>;
     return {
       method: req.method,
-      url: req.url.split('?')[0],
+      url: loggedPath(req.url),
       host: req.host,
       // The attributed client IP, not the socket peer: behind Cloudflare that is the real client.
       remoteAddress: resolver(req),
@@ -288,6 +293,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await registerAuditRoutes(app, db);
   await registerFloorRoutes(app, db);
   await registerAppearanceRoutes(app, db);
+  await registerLogoRoutes(app, {
+    db,
+    clock: opts.clock ?? Date.now,
+    clientIp: (req) => ipBucketKey(clientIp(req)),
+  });
   await registerSettingsRoutes(app, db, opts.settings);
   await registerAlertSettingsRoutes(app, db, (req) => clientIp(req));
   await registerQueueSettingsRoutes(app, db, opts.clock ?? Date.now);

@@ -1,8 +1,11 @@
 import type { PlayerState } from '@medtablo/shared';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { LONG_ORG_NAME_CHARS } from '../config.js';
 import { useI18n, type LocalField } from '../i18n.js';
 import { Clock } from './Clock.js';
+
+/** Pauses before a failed logo is tried again (server down at boot, a 429 on a shared network); then only a new address or `online`. */
+const LOGO_RETRY_MS = [30_000, 120_000, 600_000];
 
 function Cross() {
   return (
@@ -19,8 +22,22 @@ const frag = ({ text, attrs }: LocalField) =>
 
 export function Header({ state, now }: { state: PlayerState; now: () => Date }) {
   const { t, field } = useI18n();
-  const [broken, setBroken] = useState(false);
   const { organization: org, floor } = state;
+  // The address that failed to load (a new address, the network coming back or a pause retries).
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const attempts = useRef({ url: '', n: 0 });
+  const broken = failedUrl !== null && failedUrl === org.logoUrl;
+  useEffect(() => {
+    if (!broken) return;
+    const retry = () => setFailedUrl(null);
+    window.addEventListener('online', retry);
+    const wait = LOGO_RETRY_MS[attempts.current.n - 1];
+    const timer = wait === undefined ? undefined : setTimeout(retry, wait);
+    return () => {
+      window.removeEventListener('online', retry);
+      clearTimeout(timer);
+    };
+  }, [broken]);
   const where = floor ? t('floorTitle', { n: floor.number }) : t('allFloors');
   const name = field(org.tr, 'name', org.name);
   const subtitle = field(org.tr, 'subtitle', org.subtitle);
@@ -41,10 +58,17 @@ export function Header({ state, now }: { state: PlayerState; now: () => Date }) 
     <header className="bh">
       {org.logoUrl && !broken ? (
         <img
-          className="logo"
+          className="logo logo-img"
           src={org.logoUrl}
-          alt={t('logoAlt')}
-          onError={() => setBroken(true)}
+          alt="" // decorative: the institution name is the heading next to it
+          onError={() => {
+            const url = org.logoUrl!;
+            attempts.current = {
+              url,
+              n: attempts.current.url === url ? attempts.current.n + 1 : 1,
+            };
+            setFailedUrl(url);
+          }}
         />
       ) : (
         <Cross />

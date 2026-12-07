@@ -11,6 +11,7 @@ import { playerQueueSchema } from '../queue/player-queue.js';
 import { DEFAULT_THEME, ORGANIZATION_LIMITS, themeSchema } from './appearance.js';
 import { DAYS_COUNT, DOCTOR_LIMITS } from './doctor.js';
 import { FLOOR_LIMITS } from './floor.js';
+import { logoUrlSchema } from './logo.js';
 import { DEFAULT_LANG_ROTATION, langRotationSchema } from './lang-rotation.js';
 
 /**
@@ -79,7 +80,8 @@ export const playerStateSchema = z.object({
   organization: z.object({
     name: z.string(),
     subtitle: z.string(),
-    logoUrl: z.string().nullable(),
+    /** `/api/player/logo/<sha256>` or null; anything else (an old cached state) is shown as no logo. */
+    logoUrl: logoUrlSchema.nullable().catch(null),
     tr: organizationTrSchema.optional(),
   }),
   /** The floor this screen is bound to; null = all floors. */

@@ -80,6 +80,19 @@ body {
   object-fit: contain;
 }
 
+/* An uploaded logo: the same height as the cross (the header and the table below never move), the
+   width follows the picture up to a cap, on a white plate so a dark or transparent logo reads in
+   every theme. `contain` never crops or stretches it. */
+.logo-img {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 4.3cqw;
+  max-width: 14cqw;
+  padding: 0.35cqw;
+  border-radius: 0.7cqw;
+  background: #fff;
+}
+
 .bh-title {
   flex: 1;
 }

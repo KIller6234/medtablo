@@ -5,6 +5,7 @@ import {
   LANGUAGE_CODE_PATTERN,
   MAX_PLAYER_LANGUAGES,
   NO_ALERT,
+  logoUrlOf,
   normalizeCabinet,
   playerLanguageSchema,
   toLangRotation,
@@ -117,17 +118,18 @@ export async function buildPlayerStateBody(
   const alertPromise = alerts
     ? alerts.playerAlert(screen.organizationId).catch(() => ({ ...NO_ALERT }))
     : null;
-  const [org, floor, rows, ukRow, settings] = await Promise.all([
+  const [org, logo, floor, rows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
       select: {
         name: true,
         subtitle: true,
-        logoUrl: true,
         theme: true,
         largeText: true,
         translations: true,
       },
     }),
+    // Only the content address (never the bytes): the board fetches the image itself.
+    scoped.organizationLogo.findFirst({ select: { sha256: true, token: true } }),
     screen.floorId
       ? scoped.floor.findFirst({
           where: { id: screen.floorId },
@@ -196,7 +198,11 @@ export async function buildPlayerStateBody(
     : undefined;
   return {
     organization: withTr(
-      { name: org.name, subtitle: org.subtitle, logoUrl: org.logoUrl },
+      {
+        name: org.name,
+        subtitle: org.subtitle,
+        logoUrl: logo ? logoUrlOf(logo.sha256, logo.token) : null,
+      },
       translationsFor(org.translations, 'organization', trLangs),
     ),
     look: toLook(org),

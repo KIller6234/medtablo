@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cacheName,
+  LOGO_CACHE,
   installWorker,
   isStorable,
   routeOf,
@@ -58,6 +60,12 @@ class FakeCache {
   }
   async match(k: string) {
     return this.store.get(k)?.clone();
+  }
+  async keys() {
+    return [...this.store.keys()].map((k) => new Request(ORIGIN + k));
+  }
+  async delete(k: string | Request) {
+    return this.store.delete(typeof k === 'string' ? k : new URL(k.url).pathname);
   }
 }
 class FakeCaches {
@@ -456,5 +464,107 @@ describe('wipeCaches', () => {
     await c.open('keep');
     await wipeCaches(c as unknown as CacheStorage);
     expect([...c.all.keys()]).toEqual(['keep']);
+  });
+});
+
+describe('the organization logo (A.1: the only /api path the worker caches)', () => {
+  const TOKEN = '1'.repeat(32);
+  const hashOf = (body: string) => createHash('sha256').update(body).digest('hex');
+  const pathOf = (body: string, token = TOKEN) => `/api/player/logo/${hashOf(body)}-${token}`;
+  const img = (body = 'png', ct = 'image/png') => res(body, { ct });
+  const netFor = (body: string) => async (r: Request) =>
+    new URL(r.url).pathname.startsWith('/api/player/logo/') ? img(body) : goodNet(r);
+
+  it('routes exactly the content-addressed path, GET, same origin, no query, no token', () => {
+    const ok = pathOf('x');
+    expect(routeOf(reqOf(ok), ORIGIN, ASSETS)).toBe('logo');
+    for (const p of [
+      '/api/player/logo/',
+      `/api/player/logo/${'a'.repeat(64)}`, // the bare hash is not an address
+      `/api/player/logo/${'a'.repeat(63)}-${TOKEN}`,
+      `/api/player/logo/${'A'.repeat(64)}-${TOKEN}`,
+      `/api/player/logo/${'a'.repeat(64)}-${'1'.repeat(31)}`,
+      `${ok}/x`,
+      `${ok}?x=1`,
+      `/api/player/logo/../state`,
+      '/api/settings/organization/logo',
+    ]) {
+      expect(routeOf(reqOf(p), ORIGIN, ASSETS), p).toBeNull();
+    }
+    expect(routeOf(reqOf(ok, { headers: { Authorization: 'x' } }), ORIGIN, ASSETS)).toBeNull();
+    expect(routeOf(reqOf(ok, { method: 'PUT' }), ORIGIN, ASSETS)).toBeNull();
+    expect(routeOf(reqOf(`https://evil.example${ok}`), ORIGIN, ASSETS)).toBeNull();
+  });
+
+  it('is cache first: the network once, then the copy (works offline for as long as it is kept)', async () => {
+    const { scope, handlers, caches } = makeScope(netFor('bytes'));
+    installWorker(scope, CFG);
+    const first = await fetchEvent(handlers.fetch!, reqOf(pathOf('bytes')));
+    expect(await (await first.response!).text()).toBe('bytes');
+    expect(caches.all.get(LOGO_CACHE)!.store.has(pathOf('bytes'))).toBe(true);
+    scope.fetch.mockRejectedValue(new TypeError('offline'));
+    const again = await fetchEvent(handlers.fetch!, reqOf(pathOf('bytes')));
+    expect(await (await again.response!).text()).toBe('bytes');
+  });
+
+  it('does not remember a body whose SHA-256 is not the one in the address (a forged 200 image/png)', async () => {
+    const { scope, handlers, caches } = makeScope(netFor('forged picture'));
+    installWorker(scope, CFG);
+    const answer = await fetchEvent(handlers.fetch!, reqOf(pathOf('the real picture')));
+    // The page still gets what the network said (the browser decides what to draw)...
+    expect(await (await answer.response!).text()).toBe('forged picture');
+    // ...but nothing is kept: the next request goes to the network again.
+    expect([...(caches.all.get(LOGO_CACHE)?.store.keys() ?? [])]).toEqual([]);
+    scope.fetch.mockImplementation(async () => img('the real picture'));
+    const next = await fetchEvent(handlers.fetch!, reqOf(pathOf('the real picture')));
+    expect(await (await next.response!).text()).toBe('the real picture');
+    expect(caches.all.get(LOGO_CACHE)!.store.has(pathOf('the real picture'))).toBe(true);
+  });
+
+  it('does not store a body over 512 KB even when its hash matches', async () => {
+    const big = 'x'.repeat(512 * 1024 + 1);
+    const { scope, handlers, caches } = makeScope(netFor(big));
+    installWorker(scope, CFG);
+    await (
+      await fetchEvent(handlers.fetch!, reqOf(pathOf(big)))
+    ).response;
+    expect([...(caches.all.get(LOGO_CACHE)?.store.keys() ?? [])]).toEqual([]);
+  });
+
+  it('stores only a clean image answer (not a 404, a portal page or an SVG) and keeps at most two logos', async () => {
+    for (const bad of [
+      res('x', { status: 404, ct: 'application/json' }),
+      res('<html>', { ct: 'text/html' }),
+      res('<svg/>', { ct: 'image/svg+xml' }),
+      res('x', { type: 'opaque', ct: 'image/png' }),
+    ]) {
+      const { scope, handlers, caches } = makeScope(async () => bad.clone());
+      installWorker(scope, CFG);
+      const body = (await bad.clone().text()) || 'x';
+      await (
+        await fetchEvent(handlers.fetch!, reqOf(pathOf(body)))
+      ).response;
+      expect([...(caches.all.get(LOGO_CACHE)?.store.keys() ?? [])]).toEqual([]);
+    }
+    const bodies = ['one', 'two', 'three'];
+    const { scope, handlers, caches } = makeScope(async (r) => {
+      const url = new URL(r.url).pathname;
+      return img(bodies.find((b) => url === pathOf(b)) ?? 'none');
+    });
+    installWorker(scope, CFG);
+    for (const b of bodies) await (await fetchEvent(handlers.fetch!, reqOf(pathOf(b)))).response;
+    expect([...caches.all.get(LOGO_CACHE)!.store.keys()]).toHaveLength(2);
+    expect(caches.all.get(LOGO_CACHE)!.store.has(pathOf('three'))).toBe(true);
+  });
+
+  it('survives a new shell generation (activate cleanup leaves the logo cache) and the kill switch wipes it', async () => {
+    const { scope, handlers, caches } = makeScope(netFor('x'));
+    await caches.open(LOGO_CACHE);
+    await caches.open(cacheName('old'));
+    installWorker(scope, CFG);
+    await lifecycle(handlers.activate!);
+    expect(caches.all.has(LOGO_CACHE)).toBe(true);
+    await wipeCaches(caches as unknown as CacheStorage);
+    expect(caches.all.has(LOGO_CACHE)).toBe(false);
   });
 });

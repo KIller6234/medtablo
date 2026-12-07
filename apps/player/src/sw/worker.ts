@@ -6,7 +6,7 @@
  *
  * What it does: precache the shell (`/index.html` + every hashed asset of the build) into
  * `medtablo-shell-<buildId>`; assets cache-first; navigations network-first (3 s) falling back to the
- * cached shell. What it never does: touch `/api/*`, `/ws*`, `/admin/*`, `/sw*.js`, non-GET, cross-origin,
+ * cached shell. What it never does: touch `/api/*` (the one exception is the content-addressed logo image), `/ws*`, `/admin/*`, `/sw*.js`, non-GET, cross-origin,
  * Range, Authorization or query-string requests (a plain `return` from the fetch handler = the browser
  * does what it would do without a worker), nor store a response that is not a clean same-origin 200.
  */
@@ -25,8 +25,19 @@ export const CACHE_PREFIX = 'medtablo-shell-';
 export const SHELL_PATH = '/index.html';
 export const NAV_TIMEOUT_MS = 3_000;
 export const cacheName = (buildId: string): string => CACHE_PREFIX + buildId;
+/**
+ * The organization logo (task A.1): the one `/api` path the worker caches. Its address is the SHA-256
+ * of its bytes (plus a random token), so a cached copy can never be stale; a new logo has a new address,
+ * and the worker verifies the hash of what it stores. Not part of the
+ * shell cache (a new build must not throw the logo away). At most `LOGO_KEEP` copies are kept.
+ */
+export const LOGO_CACHE = 'medtablo-logo';
+export const LOGO_KEEP = 2;
+const LOGO_PATH = /^\/api\/player\/logo\/([0-9a-f]{64})-[0-9a-f]{32}$/;
+/** The server never stores a logo above this; a bigger body is not one (and is not cached). */
+const LOGO_MAX_BYTES = 512 * 1024;
 
-export type Route = 'shell' | 'asset' | null;
+export type Route = 'shell' | 'asset' | 'logo' | null;
 
 /** The slice of a Request the router reads (a real `Request` fits). */
 export interface RouteRequest {
@@ -52,6 +63,7 @@ export function routeOf(req: RouteRequest, origin: string, assets: ReadonlySet<s
   }
   if (url.origin !== origin) return null;
   const p = url.pathname;
+  if (url.search === '' && LOGO_PATH.test(p)) return 'logo';
   if (p === '/api' || p.startsWith('/api/')) return null;
   if (p === '/ws' || p.startsWith('/ws/')) return null;
   if (p === '/admin' || p.startsWith('/admin/')) return null;
@@ -66,9 +78,11 @@ export function routeOf(req: RouteRequest, origin: string, assets: ReadonlySet<s
  * response, not the result of a redirect (a captive portal or a login page in front of the server),
  * and of the right type (an HTML page where a script was asked for is a portal, not our asset).
  */
-export function isStorable(res: Response, kind: 'shell' | 'asset'): boolean {
+export function isStorable(res: Response, kind: 'shell' | 'asset' | 'logo'): boolean {
   if (!res.ok || res.status !== 200 || res.type !== 'basic' || res.redirected) return false;
   const type = res.headers.get('content-type') ?? '';
+  // A logo is one of the three raster types the server accepts (never SVG, never a portal page).
+  if (kind === 'logo') return /^image\/(png|jpeg|webp)$/i.test(type);
   const html = /text\/html/i.test(type);
   return kind === 'shell' ? html : !html;
 }
@@ -117,7 +131,7 @@ interface FetchEventLike extends ExtendableLike {
 export async function wipeCaches(caches: CacheStorage): Promise<void> {
   try {
     for (const key of await caches.keys()) {
-      if (key.startsWith(CACHE_PREFIX)) await caches.delete(key);
+      if (key.startsWith(CACHE_PREFIX) || key === LOGO_CACHE) await caches.delete(key);
     }
   } catch {
     /* nothing more to do */
@@ -229,6 +243,32 @@ export function installWorker(scope: SwScope, cfg: SwConfig): void {
     return res;
   }
 
+  async function logo(req: Request, path: string): Promise<Response> {
+    const cache = await scope.caches.open(LOGO_CACHE);
+    const hit = await cache.match(path);
+    if (hit) return hit;
+    const res = await scope.fetch(req);
+    if (isStorable(res, 'logo')) {
+      try {
+        // Store only the bytes the address names: a portal or proxy that answers `200 image/png` with
+        // another picture must not be remembered for a year under this address.
+        const buf = await res.clone().arrayBuffer();
+        if (buf.byteLength > LOGO_MAX_BYTES) return res;
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+        const hex = Array.from(digest, (x) => x.toString(16).padStart(2, '0')).join('');
+        if (hex !== LOGO_PATH.exec(path)?.[1]) return res;
+        await cache.put(path, res.clone());
+        // A replaced logo leaves its old copy behind: keep the newest few only.
+        const keys = await cache.keys();
+        for (const old of keys.slice(0, Math.max(0, keys.length - LOGO_KEEP)))
+          await cache.delete(old);
+      } catch {
+        /* served uncached */
+      }
+    }
+    return res;
+  }
+
   scope.addEventListener('install', (e: ExtendableLike) =>
     // `skipWaiting` only after the whole shell is stored: a failed precache leaves the old worker.
     e.waitUntil(precache().then(() => scope.skipWaiting())),
@@ -240,5 +280,6 @@ export function installWorker(scope: SwScope, cfg: SwConfig): void {
     const kind = routeOf(e.request, scope.location.origin, assets);
     if (kind === 'shell') e.respondWith(shell(e.request, e));
     else if (kind === 'asset') e.respondWith(asset(e.request, new URL(e.request.url).pathname));
+    else if (kind === 'logo') e.respondWith(logo(e.request, new URL(e.request.url).pathname));
   });
 }

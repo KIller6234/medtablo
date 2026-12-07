@@ -46,7 +46,7 @@ afterAll(async () => {
 describe(`migration ${LAST} on a database seeded before task 4.1`, () => {
   it('applies on top of the old seed rows (uk + en, builtin, enabled, old strings)', async () => {
     const all = readdirSync(MIGRATIONS)
-      .filter((n) => /^\d{14}_/.test(n))
+      .filter((n) => /^\d{14}_/.test(n) && n <= LAST) // later migrations are not part of this test
       .sort();
     expect(all.at(-1)).toBe(LAST);
     for (const n of all.slice(0, -1)) await apply(n);
@@ -109,7 +109,7 @@ describe(`migration ${LAST} on a database with wrong rows`, () => {
     await c.connect();
     try {
       const all = readdirSync(MIGRATIONS)
-        .filter((n) => /^\d{14}_/.test(n))
+        .filter((n) => /^\d{14}_/.test(n) && n <= LAST)
         .sort();
       for (const n of all.slice(0, -1))
         await c.query(readFileSync(join(MIGRATIONS, n, 'migration.sql'), 'utf8'));
@@ -172,7 +172,7 @@ describe(`migration ${LAST} on a database with wrong rows`, () => {
     await c.connect();
     try {
       const all = readdirSync(MIGRATIONS)
-        .filter((n) => /^\d{14}_/.test(n))
+        .filter((n) => /^\d{14}_/.test(n) && n <= LAST)
         .sort();
       for (const n of all.slice(0, -1))
         await c.query(readFileSync(join(MIGRATIONS, n, 'migration.sql'), 'utf8'));

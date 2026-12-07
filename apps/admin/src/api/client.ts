@@ -7,6 +7,8 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface RequestOptions<S extends z.ZodType | undefined = undefined> {
   body?: unknown;
+  /** Raw file bytes instead of JSON (the logo upload); the server decides the type from the content. */
+  file?: Blob;
   schema?: S;
   signal?: AbortSignal;
   /** Startup probe (`auth/me`): 401 means "anonymous", not "session expired". */
@@ -60,7 +62,10 @@ export async function request<S extends z.ZodType | undefined = undefined>(
   const headers = new Headers({ Accept: 'application/json' });
   const init: RequestInit = { method, headers, credentials: 'include' };
   if (method === 'GET') init.cache = 'no-store';
-  if (options.body !== undefined) {
+  if (options.file !== undefined) {
+    headers.set('Content-Type', options.file.type || 'application/octet-stream');
+    init.body = options.file;
+  } else if (options.body !== undefined) {
     headers.set('Content-Type', 'application/json');
     init.body = JSON.stringify(options.body);
   }

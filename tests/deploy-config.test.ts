@@ -54,6 +54,22 @@ describe('deploy/nginx-site.conf /ws block', () => {
     expect(api).toMatch(/^\s*proxy_send_timeout \d+s;/m);
   });
 
+  it('logo block keeps the route CSP (sandbox) and the other security headers', () => {
+    const logo = locationBlock(conf, '^~ /api/player/logo/');
+    expect(logo).toMatch(
+      /add_header Content-Security-Policy "default-src 'none'; sandbox" always;/,
+    );
+    for (const h of [
+      'X-Content-Type-Options',
+      'X-Frame-Options',
+      'Referrer-Policy',
+      'Strict-Transport-Security',
+    ])
+      expect(logo).toMatch(new RegExp(`add_header ${h} `));
+    expect(logo).toMatch(/proxy_set_header X-Forwarded-For \$remote_addr;/);
+    expect(logo).not.toMatch(/add_header Cache-Control/); // the route's immutable header passes through
+  });
+
   it('documents the single-process requirement', () => {
     expect(conf).toMatch(/SINGLE PROCESS ONLY/);
   });

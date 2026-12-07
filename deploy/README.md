@@ -197,6 +197,8 @@ curl -sI https://<домен>/ | head -20    # 200, заголовки CSP/HSTS
 
 ## 9. Бекапи
 
+Логотипи закладів (ADR 0016) зберігаються в PostgreSQL (таблиця `OrganizationLogo`), тож входять у `pg_dump`; окремого каталогу для файлів немає.
+
 ```bash
 sudo systemctl enable --now medtablo-backup.timer      # щодня о 03:15
 systemctl list-timers medtablo-backup.timer

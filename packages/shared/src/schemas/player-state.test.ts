@@ -83,3 +83,26 @@ describe('translationsFor', () => {
     expect(touched).toBe(1);
   });
 });
+
+describe('organization.logoUrl', () => {
+  const hash = `${'b'.repeat(64)}-${'c'.repeat(32)}`;
+  const parse = (logoUrl: unknown) =>
+    playerStateSchema.parse({ ...base, organization: { name: 'a', subtitle: '', logoUrl } });
+  it('accepts a content-addressed logo path and null', () => {
+    expect(parse(`/api/player/logo/${hash}`).organization.logoUrl).toBe(`/api/player/logo/${hash}`);
+    expect(parse(null).organization.logoUrl).toBeNull();
+  });
+  it('anything else (old cache, external URL, script) becomes no logo instead of failing the state', () => {
+    for (const bad of [
+      'https://evil.example/x.png',
+      '/missing.png',
+      'javascript:alert(1)',
+      `/api/player/logo/${hash}x`,
+      `/api/player/logo/${'b'.repeat(64)}`,
+      7,
+      undefined,
+    ]) {
+      expect(parse(bad).organization.logoUrl).toBeNull();
+    }
+  });
+});

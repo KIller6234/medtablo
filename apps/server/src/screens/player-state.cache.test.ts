@@ -2,7 +2,8 @@ import { SCREEN_LIMITS } from '@medtablo/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildPlayerState } from './player-state.js';
 import { DEFAULT_LIMITS } from './limits.js';
-import { errCode, makeKit, type Kit } from './test-kit.js';
+import { errCode, makeKit, sha256, type Kit } from './test-kit.js';
+import { png } from '../logo/fixtures.js';
 
 // 5.1a: state cache, ETag / 304, invalidation through the tenant write hook (ADR 0012).
 let k: Kit;
@@ -13,6 +14,7 @@ const orgs = () => ({ organizationId: { in: [k.ids.org, k.ids.other] } });
 const wipe = async () => {
   await k.db.doctor.deleteMany({ where: orgs() });
   await k.db.settings.deleteMany({ where: orgs() });
+  await k.db.organizationLogo.deleteMany({ where: orgs() });
   await k.db.language.deleteMany({ where: orgs() });
   await k.db.organization.updateMany({
     where: { id: { in: [k.ids.org, k.ids.other] } },
@@ -225,6 +227,8 @@ describe('invalidation: EVERY mutating admin route reaches the cached state', ()
     route: string;
     /** The route changes what the bound screen shows (a new ETag), or only bumps the version. */
     visible: boolean;
+    /** The organization already has a logo before the route runs (replace / delete cases). */
+    seedLogo?: boolean;
     act: (c: Ctx) => Promise<{ statusCode: number; body: string; json(): unknown }>;
   }
   const admin = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: unknown) =>
@@ -413,6 +417,19 @@ describe('invalidation: EVERY mutating admin route reaches the cached state', ()
       act: () => admin('PUT', '/api/organization', { name: 'Інша назва', subtitle: 'Ще' }),
     },
     {
+      route: 'PUT /api/settings/organization/logo',
+      visible: true,
+      seedLogo: true,
+      act: () =>
+        k.call('PUT', '/api/settings/organization/logo', 'admin', png(20, 20, { rgb: [9, 9, 9] })),
+    },
+    {
+      route: 'DELETE /api/settings/organization/logo',
+      visible: true,
+      seedLogo: true,
+      act: () => admin('DELETE', '/api/settings/organization/logo'),
+    },
+    {
       route: 'POST /api/screens/pair',
       visible: false,
       act: async () => {
@@ -451,6 +468,21 @@ describe('invalidation: EVERY mutating admin route reaches the cached state', ()
         queue: {},
       },
     });
+    if (c.seedLogo) {
+      const data = png(30, 30);
+      await k.db.organizationLogo.create({
+        data: {
+          organizationId: org(),
+          mime: 'image/png',
+          data: new Uint8Array(data),
+          width: 30,
+          height: 30,
+          bytes: data.length,
+          sha256: sha256(data.toString('latin1')),
+          token: 'a'.repeat(32),
+        },
+      });
+    }
     k.app.changes.versions.bump(org()); // the plain-db setup above has no hook
     const bound = await k.pairScreen('bound', floor);
     const other = await k.pairScreen('other', floor);

@@ -12,6 +12,7 @@ const TENANT_MODELS = new Set([
   'Session',
   'AuditLog',
   'Settings',
+  'OrganizationLogo',
 ]);
 /**
  * Realtime classification of EVERY Prisma model (ADR 0012 decision 5). A write to a notifying
@@ -26,6 +27,7 @@ export const REALTIME_MODELS: ReadonlySet<string> = new Set([
   'Language',
   'Settings',
   'Screen',
+  'OrganizationLogo',
 ]);
 export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'User',

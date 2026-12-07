@@ -10,6 +10,7 @@ export * from './schemas/player-state.js';
 export * from './schemas/doctor-import.js';
 export * from './excel/index.js';
 export * from './schemas/appearance.js';
+export * from './schemas/logo.js';
 export * from './appearance/index.js';
 export * from './schemas/language.js';
 export * from './schemas/translations.js';

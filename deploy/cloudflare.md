@@ -41,6 +41,8 @@
 
 1. Bypass cache, коли шлях починається з `/api/` або дорівнює `/ws`: вираз
    `(starts_with(http.request.uri.path, "/api/")) or (http.request.uri.path eq "/ws")`.
+   Виняток за задумом: `/api/player/logo/<адреса>` (логотип закладу, ADR 0016) віддається з `Cache-Control: public, max-age=31536000, immutable`
+   (адреса змінюється разом із вмістом); його кешують лише браузер і service worker табло, а Cloudflare його не кешує (правило Bypass діє на весь `/api/`).
 2. Bypass cache, коли шлях дорівнює `/index.html`, `/sw.js`, `/admin/index.html`, або `/` чи `/admin/` (сторінка входу):
    `(http.request.uri.path in {"/" "/index.html" "/sw.js" "/sw-kill.js" "/admin/" "/admin/index.html" "/manifest.webmanifest"})`.
 3. Eligible for cache, Edge TTL «Use cache-control header from origin» (`Respect origin`): шлях збігається з `^/(admin/)?assets/`.

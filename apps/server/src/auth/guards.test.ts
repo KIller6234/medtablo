@@ -28,6 +28,9 @@ const PUBLIC = new Set([
   'GET /api/player/state',
   'HEAD /api/player/state',
   'POST /api/player/heartbeat',
+  // Content-addressed logo image (an <img> cannot send a token; the SHA-256 is the capability).
+  'GET /api/player/logo/:address',
+  'HEAD /api/player/logo/:address',
   'GET /ws/player',
   'GET /api/health',
   'HEAD /api/health',
@@ -39,6 +42,8 @@ const PUBLIC = new Set([
 const ADMIN_ONLY = new Set([
   'PUT /api/appearance',
   'PUT /api/organization',
+  'PUT /api/settings/organization/logo',
+  'DELETE /api/settings/organization/logo',
   'PUT /api/settings/lang-rotation',
   'PUT /api/settings/alerts',
   'POST /api/settings/alerts/test',
