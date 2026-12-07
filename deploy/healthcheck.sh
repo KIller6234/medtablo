@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # MedTablo health check. Uses the existing GET /api/health (apps/server/src/routes/health.ts):
 # 200 {"status":"ok","db":"ok"} or 503 {"status":"degraded","db":"down"}.
-# It only proves the process is alive and the database answers. The age of the last alert poll is
-# not part of the endpoint yet (it will arrive with the alerts module), so this script says nothing about it.
+# It only proves the process is alive and the database answers. The state of the alert polling is
+# not part of the endpoint (see the "Тривоги" tab of the admin), so this script says nothing about it.
 #
 # Usage: healthcheck.sh [--retries N] [--delay SEC] [URL]
 #   URL defaults to http://127.0.0.1:3000/api/health (bypasses the proxy).

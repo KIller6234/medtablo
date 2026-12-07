@@ -24,16 +24,16 @@
 
 ## 2. Налаштування Cloudflare
 
-| Розділ                       | Значення                                                                                                                                                  | Чому                                                                                                                          |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| SSL/TLS -> Overview          | **Full (strict)**                                                                                                                                         | Cloudflare перевіряє сертифікат на VPS (Let's Encrypt у FastPanel); «Flexible» дає незашифрований відрізок і цикли редиректів |
-| SSL/TLS -> Edge Certificates | Always Use HTTPS: увімкнено; Minimum TLS 1.2                                                                                                              | HSTS уже віддає сервер (nginx), другий HSTS у Cloudflare не вмикайте                                                          |
-| Speed -> Optimization        | **Rocket Loader: вимкнено**                                                                                                                               | вставляє свій скрипт, CSP `script-src 'self'` його блокує                                                                     |
-| Analytics -> Web Analytics   | **вимкнено** (без автоматичного JS-beacon)                                                                                                                | beacon завантажується з чужого домену, CSP блокує, помилки в консолі                                                          |
-| Scrape Shield                | **Email Address Obfuscation: вимкнено**                                                                                                                   | вставляє скрипт `email-decode.min.js`                                                                                         |
-| Speed -> Optimization        | Auto Minify не потрібен; Mirage, Polish: вимкнено                                                                                                         | змінюють відповіді                                                                                                            |
-| Network                      | **WebSockets: увімкнено**                                                                                                                                 | потрібно для `/ws`                                                                                                            |
-| Security                     | Bot Fight Mode і Browser Integrity Check можуть блокувати телевізійні WebView/плеєр: спершу вимкніть для `/api/player/*`, перевірте на справжньому екрані |                                                                                                                               |
+| Розділ                       | Значення                                                                                                                                                  | Чому                                                                                                                                                   |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SSL/TLS -> Overview          | **Full (strict)**                                                                                                                                         | Cloudflare перевіряє сертифікат на VPS (Cloudflare Origin CA або Let's Encrypt у FastPanel); «Flexible» дає незашифрований відрізок і цикли редиректів |
+| SSL/TLS -> Edge Certificates | Always Use HTTPS: увімкнено; Minimum TLS 1.2                                                                                                              | HSTS уже віддає сервер (nginx), другий HSTS у Cloudflare не вмикайте                                                                                   |
+| Speed -> Optimization        | **Rocket Loader: вимкнено**                                                                                                                               | вставляє свій скрипт, CSP `script-src 'self'` його блокує                                                                                              |
+| Analytics -> Web Analytics   | **вимкнено** (без автоматичного JS-beacon)                                                                                                                | beacon завантажується з чужого домену, CSP блокує, помилки в консолі                                                                                   |
+| Scrape Shield                | **Email Address Obfuscation: вимкнено**                                                                                                                   | вставляє скрипт `email-decode.min.js`                                                                                                                  |
+| Speed -> Optimization        | Auto Minify не потрібен; Mirage, Polish: вимкнено                                                                                                         | змінюють відповіді                                                                                                                                     |
+| Network                      | **WebSockets: увімкнено**                                                                                                                                 | потрібно для `/ws`                                                                                                                                     |
+| Security                     | Bot Fight Mode і Browser Integrity Check можуть блокувати телевізійні WebView/плеєр: спершу вимкніть для `/api/player/*`, перевірте на справжньому екрані |                                                                                                                                                        |
 
 Перевірте також, що в Cloudflare не вмикається «Cloudflare Zaraz» та «Page Shield», які вставляють скрипти.
 
@@ -45,7 +45,9 @@
    (адреса змінюється разом із вмістом); його кешують лише браузер і service worker табло, а Cloudflare його не кешує (правило Bypass діє на весь `/api/`).
 2. Bypass cache, коли шлях дорівнює `/index.html`, `/sw.js`, `/admin/index.html`, або `/` чи `/admin/` (сторінка входу):
    `(http.request.uri.path in {"/" "/index.html" "/sw.js" "/sw-kill.js" "/admin/" "/admin/index.html" "/manifest.webmanifest"})`.
-3. Eligible for cache, Edge TTL «Use cache-control header from origin» (`Respect origin`): шлях збігається з `^/(admin/)?assets/`.
+3. Eligible for cache, Edge TTL «Use cache-control header from origin» (`Respect origin`):
+   `(starts_with(http.request.uri.path, "/assets/")) or (starts_with(http.request.uri.path, "/admin/assets/"))`
+   (регулярні вирази `matches` на безкоштовному плані недоступні).
    Файли з хешем у назві віддаються з `Cache-Control: public, max-age=31536000, immutable` (nginx), тож безпечно.
 
 Походження цих значень: nginx (`nginx-site.conf`) віддає `no-cache` для `index.html`, `sw.js`; сервер Node.js віддає `Cache-Control: no-store`
@@ -65,6 +67,9 @@
    (`if ($http_x_origin_secret != "...") { return 444; }`; значення не комітити).
 3. Сервер за замовчуванням (`default_server`) повертає 444 для невідомого `Host`, щоб прямий доступ за IP чи з чужим доменом нічого не віддавав.
 4. Порти 3000 і 5432 назовні закриті.
+
+Зауваження до пункту 2: спільний сертифікат Authenticated Origin Pulls доводить лише, що запит прийшов від Cloudflare, а не саме з вашої
+зони. Від чужих зон захищає секретний заголовок або власний сертифікат AOP.
 
 Без пунктів 1-3 заголовок `CF-Connecting-IP` вважайте підробленим.
 

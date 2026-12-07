@@ -59,6 +59,17 @@ const boolEnv = z
   .pipe(z.enum(['', 'true', 'false'], { message: 'must be "true" or "false"' }))
   .transform((v) => v === 'true');
 
+/** A queue key secret: long enough, and not the `<...>` placeholder copied from the instruction. */
+const queueSecret = (name: string) =>
+  z
+    .string()
+    .min(MIN_SECRET_LENGTH, `${name} must be at least ${MIN_SECRET_LENGTH} characters`)
+    .refine(
+      (v) => !v.trimStart().startsWith('<'),
+      `${name} is still the placeholder: put a random value there`,
+    )
+    .optional();
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -111,19 +122,10 @@ const schema = z.object({
   ALERTS_TOKEN: z.string().optional(),
   // Queue integration (task 7.1, ADR 0014): secret that encrypts the clinics' queue API keys at
   // rest. Not the session secret in production: rotating one must not destroy the other.
-  QUEUE_KEY_SECRET: z
-    .string()
-    .min(MIN_SECRET_LENGTH, `QUEUE_KEY_SECRET must be at least ${MIN_SECRET_LENGTH} characters`)
-    .optional(),
+  QUEUE_KEY_SECRET: queueSecret('QUEUE_KEY_SECRET'),
   // Previous value of QUEUE_KEY_SECRET during a rotation: keys saved under it still open and are
   // re-encrypted with the current secret on the next save of the queue settings.
-  QUEUE_KEY_SECRET_PREVIOUS: z
-    .string()
-    .min(
-      MIN_SECRET_LENGTH,
-      `QUEUE_KEY_SECRET_PREVIOUS must be at least ${MIN_SECRET_LENGTH} characters`,
-    )
-    .optional(),
+  QUEUE_KEY_SECRET_PREVIOUS: queueSecret('QUEUE_KEY_SECRET_PREVIOUS'),
   // Explicit opt-in for a developer machine / tests: the queue URL may be http and point at
   // loopback (the dev mock lives on this server), the dev mock is registered, and the key vault may
   // fall back to SESSION_SECRET. Never allowed in production.

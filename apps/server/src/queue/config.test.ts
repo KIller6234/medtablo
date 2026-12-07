@@ -42,6 +42,13 @@ describe('queue config', () => {
       'k'.repeat(40),
     );
   });
+  it('refuses the unreplaced placeholder of the install instruction', () => {
+    const placeholder = '<long random value: openssl rand -hex 32>';
+    for (const name of ['QUEUE_KEY_SECRET', 'QUEUE_KEY_SECRET_PREVIOUS']) {
+      expect(() => loadConfig({ ...prod, [name]: placeholder }), name).toThrow(name);
+      expect(() => loadConfig({ ...prod, [name]: `  ${placeholder}` }), name).toThrow(name);
+    }
+  });
 });
 
 describe('app wiring', () => {

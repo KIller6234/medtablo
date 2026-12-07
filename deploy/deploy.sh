@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy / update / roll back MedTablo on the VPS (Ubuntu 22.04). Run as the `medtablo` user.
+# Deploy / update / roll back MedTablo on the VPS (Ubuntu 22.04 / 24.04). Run as the `medtablo` user.
 #
 # Usage:
 #   deploy.sh [--ref REF] [--force] [--dry-run]   build and deploy revision REF (default origin/main)
@@ -164,6 +164,8 @@ main() {
   (
     cd "$building"
     env -u NODE_ENV npm ci --ignore-scripts --no-audit --no-fund
+    # argon2: its prebuilt binary segfaults on Node 20.20; node-gyp-build detects that and compiles from
+    # source, so build-essential and python3 are REQUIRED on the server (the smoke test below loads it).
     env -u NODE_ENV npm rebuild argon2 esbuild prisma @prisma/engines
     env -u NODE_ENV node scripts/prisma.mjs generate
     env -u NODE_ENV ADMIN_BASE="$ADMIN_BASE" npm run build

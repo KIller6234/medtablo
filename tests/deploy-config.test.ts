@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -102,5 +103,87 @@ describe('deploy process managers run a single instance', () => {
     const md = read('cloudflare.md');
     expect(md).toMatch(/25 с/);
     expect(md).toMatch(/ОДИН екземпляр/);
+  });
+});
+
+describe('deploy: production mode cannot be overridden by the environment file', () => {
+  const unit = read('medtablo.service');
+
+  it('systemd sets NODE_ENV on the command line (EnvironmentFile overrides Environment=)', () => {
+    expect(unit).toMatch(/^ExecStart=\/usr\/bin\/env NODE_ENV=production \/usr\/bin\/node /m);
+  });
+
+  it('PM2 sets NODE_ENV in its env block (real variables win over --env-file)', () => {
+    expect(read('ecosystem.config.cjs')).toMatch(/env: \{ NODE_ENV: 'production' \}/);
+  });
+
+  it('the dev template does not set NODE_ENV and the README prod block has the secrets', () => {
+    expect(read('../.env.example')).not.toMatch(/^NODE_ENV=/m);
+    const readme = read('README.md');
+    for (const name of ['QUEUE_KEY_SECRET', 'UKRAINEALARM_TOKEN'])
+      expect(readme).toMatch(new RegExp(`^${name}=<`, 'm'));
+  });
+});
+
+describe('deploy: a crash loop stays within the alert API budget (2 requests/min)', () => {
+  it('systemd waits at least 30 s before a restart', () => {
+    const m = /^RestartSec=(\d+)$/m.exec(read('medtablo.service'));
+    expect(Number(m?.[1])).toBeGreaterThanOrEqual(30);
+  });
+
+  it('PM2 waits at least 30 s before a restart', () => {
+    const m = /restart_delay: (\d+),/.exec(read('ecosystem.config.cjs'));
+    expect(Number(m?.[1])).toBeGreaterThanOrEqual(30_000);
+  });
+});
+
+describe('the password reset tool of the server owner', () => {
+  it('is built into the release, smoke-tested and the one the instruction names', () => {
+    expect(read('../apps/server/build.mjs')).toContain(
+      "'reset-password': 'src/reset-password-cli.ts'",
+    );
+    expect(read('../scripts/check-server-bundle.mjs')).toContain('reset-password.js');
+    expect(read('README.md')).toContain('/opt/medtablo/current/apps/server/dist/reset-password.js');
+    expect(read('README.md')).not.toContain('set-password.mjs');
+  });
+});
+
+describe('the runbook for display.itbells.app (Ubuntu 24.04)', () => {
+  const md = read('../docs/DEPLOY_DISPLAY.md');
+  const blocks = [...md.matchAll(/^```bash\n([\s\S]*?)^```$/gm)].map((m) => m[1] ?? '');
+
+  it('every command block is valid bash', () => {
+    expect(blocks.length).toBeGreaterThan(10);
+    for (const block of blocks) execFileSync('bash', ['-n'], { input: block });
+  });
+
+  it('a prompt for a secret sits inside ( ... ), so pasted lines cannot answer it', () => {
+    for (const block of blocks.filter((b) => /\bread\b[^\n]* -p /.test(b)))
+      expect(block.startsWith('(\n')).toBe(true);
+  });
+
+  it('installs the compiler argon2 needs on Node 20', () => {
+    expect(md).toMatch(/apt-get install [^\n]*build-essential python3/);
+  });
+
+  it('clones main (the GitHub default branch is not main) and takes PostgreSQL from the archive', () => {
+    expect(md).toMatch(/git clone --branch main git@github\.com:/);
+    expect(md).not.toMatch(/pgdg|jammy/);
+  });
+
+  it('writes the variables the production server needs', () => {
+    for (const line of [
+      'PUBLIC_URL=https://display.itbells.app',
+      'CLOUDFLARE_MODE=true',
+      'UKRAINEALARM_TOKEN=',
+      'SESSION_SECRET=$session',
+      'QUEUE_KEY_SECRET=$queue',
+    ])
+      expect(md.split('\n')).toContain(line);
+  });
+
+  it('includes nginx configuration only from a root-owned path', () => {
+    expect(md).toContain('include /etc/nginx/medtablo-site.conf;');
+    expect(md).not.toMatch(/include \/opt\//);
   });
 });

@@ -1,4 +1,7 @@
-# Розгортання МедТабло на VPS Contabo (Ubuntu 22.04 + FastPanel)
+# Розгортання МедТабло на VPS Contabo (Ubuntu 22.04 / 24.04 + FastPanel)
+
+Для `display.itbells.app` (Ubuntu 24.04, Cloudflare Origin-сертифікат) є коротка покрокова інструкція: `docs/DEPLOY_DISPLAY.md`.
+Цей файл містить пояснення й загальний випадок.
 
 > Статус: скрипти написані й перевірені лише локально (`bash -n`, shellcheck, `systemd-analyze verify`, сценарії deploy/відкату
 > з підставними npm/prisma/health, логіка бекапу з підставним pg_dump, команда першого адміна на тимчасовій БД).
@@ -41,11 +44,19 @@ sudo install -d -o medtablo -g medtablo -m 700 /var/backups/medtablo
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt-get install -y nodejs git curl build-essential   # build-essential: запасний варіант збірки argon2
+sudo apt-get install -y nodejs git curl build-essential python3   # обов'язкові: argon2 збирається з коду (див. нижче)
 node -v   # має бути v20.x
 ```
 
+Готовий бінарник `argon2@0.45.2` на Node 20.20.2 падає з Segmentation fault (перевірено локально). `npm rebuild argon2` у `deploy.sh`
+це помічає й збирає бібліотеку з коду, тому без `build-essential` і `python3` розгортання не вдасться.
+
 ## 3. PostgreSQL 16
+
+**Ubuntu 24.04:** PostgreSQL 16 є в стандартному архіві, репозиторій PGDG не потрібен:
+`sudo apt-get update && sudo apt-get install -y postgresql-16 postgresql-client-16`.
+
+**Ubuntu 22.04** (в архіві лише 14), репозиторій PGDG:
 
 ```bash
 sudo apt-get install -y curl ca-certificates
@@ -76,7 +87,8 @@ unset DB_PASS
 
 ## 4. Файл змінних `/etc/medtablo/medtablo.env`
 
-Шаблон: `.env.example` у корені репозиторію (там усі змінні без реальних значень). Для продакшену потрібні мінімум:
+`.env.example` у корені репозиторію це шаблон для РОЗРОБКИ (локальна база, адреси localhost): у прод його не копіюйте.
+Він лише довідник назв і пояснень усіх змінних. Для продакшену створіть файл із блоком нижче:
 
 ```bash
 sudo install -m 640 -o root -g medtablo /dev/null /etc/medtablo/medtablo.env
@@ -90,8 +102,23 @@ HOST=127.0.0.1
 DATABASE_URL=postgresql://medtablo:<пароль з кроку 3>@127.0.0.1:5432/medtablo
 PUBLIC_URL=https://<ваш-домен>
 CORS_ORIGINS=
-SESSION_SECRET=<node -e "console.log(require('crypto').randomBytes(32).toString('hex'))">
+SESSION_SECRET=<openssl rand -hex 32>
+QUEUE_KEY_SECRET=<openssl rand -hex 32, ОКРЕМЕ значення>
+UKRAINEALARM_TOKEN=<ключ Ukraine Alarm>
+CLOUDFLARE_MODE=<true лише коли домен справді проксується Cloudflare, інакше false>
 ```
+
+Кожен секрет згенеруйте окремим запуском `openssl rand -hex 32` на сервері й одразу вставте у файл.
+
+- `QUEUE_KEY_SECRET` (не менше 32 символів) шифрує в базі ключі систем черги. Без нього сервер стартує, але зберегти ключ черги
+  в адмінці не вдасться. **Не змінюйте його** після першого використання: збережені ключі перестануть розшифровуватися, і їх
+  доведеться вводити заново. **Зробіть окрему копію** (менеджер паролів): у `pg_dump` і в бекапах цього файлу немає, тож після
+  втрати сервера без цього значення ключі з відновленої бази прочитати не вдасться. Заміна лише у разі витоку: старе значення
+  тимчасово перенесіть у `QUEUE_KEY_SECRET_PREVIOUS`, нове впишіть у `QUEUE_KEY_SECRET`, перезапустіть сервіс і заново
+  збережіть налаштування черги в кожному закладі.
+- `UKRAINEALARM_TOKEN` видає Ukraine Alarm; вноситься лише в цей файл. Без нього розклад працює, а карта показує «Немає даних».
+  Той самий ключ не запускайте паралельно на іншому компʼютері чи сервері: ліміт запитів спільний.
+- `NODE_ENV=production` юніт і PM2-конфіг задають самі, значення з файлу їх не перекриває.
 
 Сервер у продакшені не стартує без `DATABASE_URL`, `SESSION_SECRET` (>= 32 символи) і `PUBLIC_URL`. `CORS_ORIGINS` лишіть порожнім:
 табло й адмінка на тому самому домені. Файл не потрапляє в git і не показується в логах.
@@ -106,7 +133,7 @@ sudo -u medtablo install -d -m 700 /opt/medtablo/.ssh
 sudo -u medtablo ssh-keygen -t ed25519 -N "" -f /opt/medtablo/.ssh/id_ed25519
 sudo cat /opt/medtablo/.ssh/id_ed25519.pub        # додайте як Deploy key (read-only) у репозиторії
 sudo -u medtablo ssh -o StrictHostKeyChecking=ask git@<хост-репозиторію> true   # звірте відбиток хоста з офіційним
-sudo -u medtablo git clone git@<хост>:<організація>/<репозиторій>.git /opt/medtablo/src
+sudo -u medtablo git clone --branch main git@<хост>:<організація>/<репозиторій>.git /opt/medtablo/src
 ```
 
 `deploy.sh` на кожному запуску оновлює `src` до розгортаної ревізії (`git fetch` + `checkout --detach`) і перезапускає
@@ -138,6 +165,9 @@ sudo -u medtablo /opt/medtablo/src/deploy/deploy.sh --dry-run
 sudo -u medtablo /opt/medtablo/src/deploy/deploy.sh --ref origin/main
 ```
 
+**Не розгортайте й не перезапускайте сервер під час повітряної тривоги** (це стосується і оновлення, і відкату з розділу 10):
+дочекайтеся відбою. Скрипт стан тривоги сам не перевіряє.
+
 Скрипт: збирає реліз у `/opt/medtablo/releases/<час>-<коміт>` (`npm ci --ignore-scripts`, потім явне `npm rebuild` лише для
 argon2, esbuild, prisma), збирає сервер в один файл `apps/server/dist/index.js` (`apps/server/build.mjs`: код `@medtablo/shared` вбудовано, у `node_modules` лишаються лише залежності сервера) поруч лежить `index.js.map` (для читабельних стеків; сервіс запускається з `--enable-source-maps`; карта лишається в `apps/server/dist/`, у `www/` копіюються лише збірки табло й адмінки, nginx її не віддає) і запускає його смоук-тест (`scripts/check-server-bundle.mjs`), залежності для розробки (`devDependencies`) у релізі навмисно лишаються: `prisma migrate deploy` потребує Prisma CLI; робить бекап БД (крім першого розгортання), застосовує міграції (`prisma migrate deploy`), перемикає `current`,
 перезапускає сервіс і перевіряє `/api/health`. Якщо перевірка не пройшла, повертає попередній реліз, а зламаний видаляє.
@@ -158,8 +188,31 @@ unset ADMIN_PW; set -o history
 ```
 
 Очікується `seed: done`. Ця команда перевірена на тимчасовій локальній БД (створився `admin` з роллю `admin`); на сервері не запускалась.
-Після входу змініть демо-назви закладу й імпортуйте реальний розклад з Excel, демо-лікарів видаліть. Відоме обмеження:
-окремого «чистого» початкового скрипта ще немає (питання в QUESTIONS.md).
+Відоме обмеження: окремого «чистого» початкового скрипта ще немає (питання в QUESTIONS.md).
+
+### Обовʼязково після сіду (до підключення екранів)
+
+1. **Область тривог.** Сід записує демо-значення (область № 10, Київська). Увійдіть в адмінку (`https://<домен>/admin/`),
+   вкладка «Тривоги»: виберіть СВОЮ область (за потреби район або громаду) і натисніть «Зберегти». Інакше табло показуватиме
+   тривоги чужої області й мовчатиме під час ваших.
+2. **Пароль адміністратора.** Замініть пароль, заданий під час сіду (його бачив той, хто розгортав): в адмінці кнопка
+   «Змінити пароль» угорі праворуч (потрібен поточний пароль; повторний запуск сіду пароль НЕ змінює). Тут же, на вкладці
+   «Користувачі», заведіть окремі облікові записи персоналу (адміністратор, редактор, перегляд), щоб `admin` не був спільним.
+
+3. Замініть демо-назву закладу, імпортуйте реальний розклад з Excel, видаліть демо-лікарів, перевірте адреси укриттів поверхів.
+
+### Забутий пароль адміністратора
+
+Звичайні зміни паролів робляться в адмінці: власний — кнопка «Змінити пароль», чужий — вкладка «Користувачі». Якщо ж увійти
+не може жоден адміністратор, власник сервера задає новий пароль командою:
+
+```bash
+sudo -u medtablo node --env-file=/etc/medtablo/medtablo.env /opt/medtablo/current/apps/server/dist/reset-password.js admin
+```
+
+Пароль (10–128 символів) запитується двічі й не показується; в аргументах команди його немає. Очікується
+`Password changed. All sessions of this user are signed out.` Блокування після невдалих спроб знімається, у «Журналі»
+зʼявляється запис від `server-cli`. На сервері команда ще не запускалась.
 
 ## 7. Сайт у FastPanel і SSL
 
@@ -168,7 +221,8 @@ unset ADMIN_PW; set -o history
 1. DNS: запис A домену на IP сервера (якщо перед сервером Cloudflare: `deploy/cloudflare.md`).
 2. Створіть сайт на домені. Тип: звичайний/статичний сайт з власним кореневим каталогом (не PHP).
    Кореневий каталог: `/opt/medtablo/current/www`.
-3. SSL: у картці сайту випустіть сертифікат Let's Encrypt, увімкніть редирект HTTP -> HTTPS.
+3. SSL: у картці сайту випустіть сертифікат Let's Encrypt (або вставте Cloudflare Origin-сертифікат, якщо домен проксується
+   Cloudflare), увімкніть редирект HTTP -> HTTPS.
 4. У додатковій nginx-конфігурації сайту вставте вміст `deploy/nginx-site.conf` (заголовки безпеки, `/api/` і `/ws`
    на `127.0.0.1:3000`, правила кешу, `client_max_body_size 5m`). Збережіть: панель перевірить конфіг і перезавантажить nginx.
    Якщо панель не приймає директиву, не обходьте її; опишіть помилку.
@@ -190,10 +244,11 @@ journalctl -u medtablo -n 50 --no-pager
 curl -sI https://<домен>/ | head -20    # 200, заголовки CSP/HSTS
 ```
 
-Очікується `OK ...  {"status":"ok",...,"db":"ok"}`. Ендпоінт перевіряє процес і зʼєднання з БД; вік опитування тривог він
-поки не перевіряє (модуля тривог на сервері ще немає). Зовнішній моніторинг: безкоштовний UptimeRobot на `https://<домен>/api/health`.
+Очікується `OK ...  {"status":"ok",...,"db":"ok"}`. Ендпоінт перевіряє лише процес і зʼєднання з БД. Стан звʼязку з
+Ukraine Alarm дивіться окремо: адмінка, вкладка «Тривоги». Зовнішній моніторинг: безкоштовний UptimeRobot на `https://<домен>/api/health`.
 
-Перевірка «саме піднімається»: `sudo systemctl kill -s SIGKILL medtablo`, за ~3 с `systemctl is-active medtablo` = `active`.
+Перевірка «саме піднімається»: `sudo systemctl kill -s SIGKILL medtablo`, приблизно за 35 с `systemctl is-active medtablo` = `active`
+(пауза перед перезапуском 30 с навмисна: щоб цикл падінь не перевищив ліміт запитів до Ukraine Alarm, 2 на хвилину).
 
 ## 9. Бекапи
 
@@ -249,26 +304,74 @@ sudo -u medtablo /opt/medtablo/current/deploy/deploy.sh --rollback    # наза
 Відкат НЕ скасовує міграції БД. Якщо оновлення зіпсувало дані, відновіть із `medtablo-predeploy-*.dump` (розділ 9).
 Невдале розгортання саме повертає попередній реліз і не псує `--rollback`; повторний `--rollback` повертає назад.
 Так само обробляється збій самої команди перезапуску. Якщо невдало вперше (попереднього релізу немає), скрипт прибирає `current` і ЗУПИНЯЄ сервіс (`STOP_CMD`), а в журналі пише про це; якщо зупинити не вдалося, він просить зупинити вручну: `sudo systemctl stop medtablo`.
-Старі релізи (5 останніх) лежать у `/opt/medtablo/releases`.
+Старі релізи (5 останніх) лежать у `/opt/medtablo/releases`. Під час повітряної тривоги не оновлюйте й не відкочуйте.
+
+### Оновлення з версії v0.3 (тег `v0.3-mvp`)
+
+Виконуйте по порядку, не під час тривоги.
+
+1. У `/etc/medtablo/medtablo.env` (`sudoedit`): видаліть `ALERTS_TOKEN` (старе джерело тривог, значення більше не
+   використовується й до нового сервісу не підходить), додайте `UKRAINEALARM_TOKEN` і `QUEUE_KEY_SECRET` (розділ 4).
+2. Розгорніть: `sudo -u medtablo /opt/medtablo/src/deploy/deploy.sh --ref <тег-або-origin/main>`.
+3. Оновіть юніт (`deploy.sh` цього не робить):
+
+   ```bash
+   sudo cp /opt/medtablo/current/deploy/medtablo.service /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl restart medtablo
+   /opt/medtablo/current/deploy/healthcheck.sh --retries 15
+   ```
+
+4. FastPanel: замініть раніше вставлений фрагмент nginx повним вмістом нового `/opt/medtablo/current/deploy/nginx-site.conf`
+   (змінилися `/ws`, логотип, `sw-kill.js`). `deploy.sh` налаштування панелі не змінює.
+5. Адмінка, вкладка «Тривоги»: перевірте область, заново виберіть район або громаду (стара привʼязка до громади видаляється
+   міграцією) і стан звʼязку з Ukraine Alarm.
+6. Перезавантажте вже відкриті табло (F5 у браузері на ПК; на Android TV закрийте й відкрийте застосунок): відкрита сторінка
+   інакше працює на старому коді. Те саме з відкритими вкладками адмінки.
 
 ## Аварійне вимкнення Service Worker (kill switch)
 
 Табло ставить `sw.js` (кеш оболонки для старту без інтернету, ADR 0012). Якщо новий воркер зламав екрани, не чекаючи виправлення:
 
+Nginx віддає табло з `/opt/medtablo/current/www` (туди `deploy.sh` копіює збірку):
+
 ```bash
-cd /var/www/medtablo/apps/player/dist    # каталог, який віддає nginx для табло (у вас шлях може бути іншим)
-mkdir -p /var/backups/medtablo && cp sw.js /var/backups/medtablo/sw.js.orig   # копія ПОЗА каталогом сайту: файли в webroot публічні
-cp sw-kill.js sw.js
+cd /opt/medtablo/current/www
+sudo -u medtablo cp -n sw.js /var/backups/medtablo/sw.js.orig   # копія ПОЗА каталогом сайту: файли в webroot публічні
+sudo -u medtablo cp sw-kill.js sw.js
+curl -s https://<домен>/sw.js | grep -c '"kill":true'            # очікується 1
 ```
 
 `sw.js` віддається з `no-cache`, плеєр перевіряє його щогодини, при появі мережі й при показі сторінки: кожне табло встановить kill-версію,
-видалить кеші `medtablo-shell-*`, зніме реєстрацію й перезавантажить сторінку вже без воркера (до 1 години). Потім розгорніть виправлений реліз
-звичайним порядком (`npm run build`): `sw.js` знову стане робочим, і табло зареєструють його заново. Перевірка: `curl -s $D/sw.js | grep -c '"kill":true'` дає 1. Kill-версія перезавантажує лише ті сторінки, які ще були під старим воркером, тож якщо `sw.js` довго лишається kill-версією, табло не перезавантажуються в циклі (кожне зареєструє kill-воркер, той знімає себе і нічого не чіпає).
+видалить кеші `medtablo-shell-*`, зніме реєстрацію й перезавантажить сторінку вже без воркера (до 1 години). Kill-версія перезавантажує
+лише ті сторінки, які ще були під старим воркером, тож якщо `sw.js` довго лишається kill-версією, табло не перезавантажуються в циклі.
+
+Потім розгорніть виправлений реліз звичайним порядком (розділ 10): новий реліз має власний робочий `sw.js`, і табло зареєструють
+його заново. Увага: змінений файл лишається в старому релізі; якщо `--rollback` повертає на нього, спершу поверніть оригінал
+(`sudo -u medtablo cp /var/backups/medtablo/sw.js.orig <каталог того релізу>/www/sw.js`). Після інциденту видаліть копію:
+`sudo -u medtablo rm /var/backups/medtablo/sw.js.orig`.
 
 ## 11. PM2 замість systemd (лише якщо потрібно)
 
-`sudo npm i -g pm2`, потім від `medtablo`: `pm2 start /opt/medtablo/current/deploy/ecosystem.config.cjs && pm2 save`, `pm2 startup`
-(виконайте команду, яку він надрукує). Тоді в `deploy.sh` задайте `RESTART_CMD="pm2 restart medtablo"` і `STOP_CMD="pm2 stop medtablo"`, а `medtablo.service` не вмикайте.
+**Правило: на сервері працює рівно ОДИН екземпляр застосунку: або systemd, або PM2, ніколи обидва**, і без cluster-режиму.
+Реєстр підключених табло й ліміт запитів до Ukraine Alarm живуть у памʼяті одного процесу: з двома частина екранів не отримає
+змін, а ліміт ключа буде перевищено.
+
+Перехід на PM2: спершу приберіть юніт systemd (так випадковий запуск `deploy.sh` без змінних не підніме другий екземпляр):
+
+```bash
+sudo systemctl disable --now medtablo
+sudo rm /etc/systemd/system/medtablo.service && sudo systemctl daemon-reload
+sudo npm i -g pm2
+sudo -u medtablo -H pm2 start /opt/medtablo/current/deploy/ecosystem.config.cjs
+sudo -u medtablo -H pm2 save
+sudo -u medtablo -H pm2 startup      # виконайте команду, яку він надрукує
+```
+
+Кожен запуск `deploy.sh` (і `--rollback`) тоді робіть так:
+
+```bash
+sudo -u medtablo -H env RESTART_CMD="pm2 restart medtablo" STOP_CMD="pm2 stop medtablo" /opt/medtablo/src/deploy/deploy.sh --ref <тег-або-origin/main>
+```
 
 > Безпека: `RESTART_CMD` і `STOP_CMD` виконуються як є (розбиваються на слова) від імені користувача розгортання. Вони ніколи не повинні надходити з недовіреного джерела (введення користувача, файл із репозиторію, змінна CI, яку можуть змінити сторонні): задавайте їх лише в оболонці оператора або у файлі, який належить root.
 
