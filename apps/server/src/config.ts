@@ -19,10 +19,38 @@ const origin = z
     'must be a bare http(s) origin (scheme://host[:port], no path, no wildcard)',
   );
 
-/** alerts.in.ua token: printable ASCII only (it goes into a header). Never logged or returned. */
-const TOKEN_SHAPE = /^[\x21-\x7e]{8,512}$/;
-export const DEFAULT_ALERTS_API_BASE = 'https://api.alerts.in.ua';
-const ALERTS_API_HOST = 'api.alerts.in.ua';
+/**
+ * Ukraine Alarm key (ADR 0015): printable ASCII without whitespace, 16-128 characters (it goes into
+ * the Authorization header as is). Never logged or returned.
+ */
+const TOKEN_SHAPE = /^[\x21-\x7e]{16,128}$/;
+export const DEFAULT_ALERTS_API_BASE = 'https://api.ukrainealarm.com';
+const ALERTS_API_HOST = 'api.ukrainealarm.com';
+/** Polling interval of the alerts service: allowed range and default, seconds. */
+export const ALERTS_POLL_INTERVAL_SEC = { min: 20, max: 300, default: 30 } as const;
+/** Hard cap of requests per rolling minute to the provider (process-wide). */
+export const ALERTS_MAX_REQ_PER_MIN = { min: 1, max: 6, default: 2 } as const;
+
+/** Integer env value clamped to the range; `clamped` tells the caller to warn (the value is not echoed). */
+function clampedInt(
+  raw: string | undefined,
+  r: { min: number; max: number; default: number },
+): { value: number; clamped: boolean } {
+  const t = raw?.trim();
+  if (!t) return { value: r.default, clamped: false };
+  const n = /^\d{1,9}$/.test(t) ? Number(t) : NaN;
+  if (!Number.isFinite(n)) return { value: r.default, clamped: true };
+  const value = Math.min(r.max, Math.max(r.min, n));
+  return { value, clamped: value !== n };
+}
+
+/** Like boolEnv, but unset means true. */
+const boolEnvOn = z
+  .string()
+  .default('')
+  .transform((v) => v.trim().toLowerCase())
+  .pipe(z.enum(['', 'true', 'false'], { message: 'must be "true" or "false"' }))
+  .transform((v) => v !== 'false');
 
 const boolEnv = z
   .string()
@@ -69,12 +97,18 @@ const schema = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.string().min(1))),
-  // alerts.in.ua (task 6.1): the token is a secret of the server; the base URL is fixed
+  // Ukraine Alarm (ADR 0015): the key is a secret of the server; the base URL is fixed
   // configuration (a test points it at a local fake), never user input.
+  UKRAINEALARM_TOKEN: z.string().optional(),
+  UKRAINEALARM_API_BASE: origin.optional(),
+  /** Production only: allows a base URL other than api.ukrainealarm.com (a mirror, a proxy). */
+  UKRAINEALARM_API_BASE_ALLOW_CUSTOM: boolEnv,
+  UKRAINEALARM_POLL_INTERVAL_SEC: z.string().optional(),
+  UKRAINEALARM_MAX_REQ_PER_MIN: z.string().optional(),
+  /** Whole-oblast promotion (ADR 0015); "false" switches it off. */
+  UKRAINEALARM_PROMOTE_OBLAST: boolEnvOn,
+  /** The variable of the replaced provider: only detected, to log one warning; never used. */
   ALERTS_TOKEN: z.string().optional(),
-  ALERTS_API_BASE: origin.optional(),
-  /** Production only: allows a base URL other than api.alerts.in.ua (a mirror, a proxy). */
-  ALERTS_API_BASE_ALLOW_CUSTOM: boolEnv,
   // Queue integration (task 7.1, ADR 0014): secret that encrypts the clinics' queue API keys at
   // rest. Not the session secret in production: rotating one must not destroy the other.
   QUEUE_KEY_SECRET: z
@@ -126,12 +160,21 @@ export interface Config {
   cloudflareMode: boolean;
   /** CIDR override of the Cloudflare list; empty = the embedded default list. */
   cloudflareCidrs: string[];
-  /** alerts.in.ua token; undefined = not set or malformed (the alerts service reports `no_token`). */
+  /** Ukraine Alarm key; undefined = not set or malformed (the alerts service reports `no_token`). */
   alertsToken: string | undefined;
-  /** True when ALERTS_TOKEN was set but is not a usable header value (ignored, a warning is logged). */
+  /** True when UKRAINEALARM_TOKEN was set but is not a usable header value (ignored, a warning is logged). */
   alertsTokenMalformed: boolean;
   /** Base URL of the alerts API (origin, https in production). */
   alertsApiBase: string;
+  /** Polling interval, seconds (20-300, default 30). */
+  alertsPollIntervalSec: number;
+  /** Hard cap of provider requests per rolling minute (1-6, default 2). */
+  alertsMaxReqPerMin: number;
+  alertsPromoteOblast: boolean;
+  /** An interval/cap value was out of range or not a number: clamped, the caller warns once. */
+  alertsLimitsClamped: boolean;
+  /** The old provider's token variable is still set: ignored, the caller warns once. */
+  legacyAlertsTokenSet: boolean;
   /**
    * Secret for the encryption of queue API keys. Only with QUEUE_ALLOW_LOCAL=true does it fall
    * back to the session secret; otherwise without QUEUE_KEY_SECRET a key cannot be stored
@@ -182,21 +225,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       'Invalid environment configuration:\nQUEUE_ALLOW_LOCAL: not allowed in production',
     );
   }
-  const rawToken = e.ALERTS_TOKEN?.trim();
-  const alertsApiBase = e.ALERTS_API_BASE ?? DEFAULT_ALERTS_API_BASE;
+  const rawToken = e.UKRAINEALARM_TOKEN?.trim();
+  const interval = clampedInt(e.UKRAINEALARM_POLL_INTERVAL_SEC, ALERTS_POLL_INTERVAL_SEC);
+  const maxReq = clampedInt(e.UKRAINEALARM_MAX_REQ_PER_MIN, ALERTS_MAX_REQ_PER_MIN);
+  const alertsApiBase = e.UKRAINEALARM_API_BASE ?? DEFAULT_ALERTS_API_BASE;
   if (isProduction && !alertsApiBase.startsWith('https://')) {
     throw new Error(
-      'Invalid environment configuration:\nALERTS_API_BASE: must be https in production',
+      'Invalid environment configuration:\nUKRAINEALARM_API_BASE: must be https in production',
     );
   }
   // The token goes to this host: in production only the real API unless the operator opts in.
   if (
     isProduction &&
-    !e.ALERTS_API_BASE_ALLOW_CUSTOM &&
-    new URL(alertsApiBase).hostname !== ALERTS_API_HOST
+    !e.UKRAINEALARM_API_BASE_ALLOW_CUSTOM &&
+    new URL(alertsApiBase).host !== ALERTS_API_HOST
   ) {
     throw new Error(
-      `Invalid environment configuration:\nALERTS_API_BASE: must be ${ALERTS_API_HOST} in production (set ALERTS_API_BASE_ALLOW_CUSTOM=true to override)`,
+      `Invalid environment configuration:\nUKRAINEALARM_API_BASE: must be ${ALERTS_API_HOST} in production (set UKRAINEALARM_API_BASE_ALLOW_CUSTOM=true to override)`,
     );
   }
   const sessionSecret = e.SESSION_SECRET ?? randomBytes(32).toString('hex');
@@ -219,6 +264,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     alertsToken: rawToken && TOKEN_SHAPE.test(rawToken) ? rawToken : undefined,
     alertsTokenMalformed: Boolean(rawToken) && !TOKEN_SHAPE.test(rawToken ?? ''),
     alertsApiBase,
+    alertsPollIntervalSec: interval.value,
+    alertsMaxReqPerMin: maxReq.value,
+    alertsPromoteOblast: e.UKRAINEALARM_PROMOTE_OBLAST,
+    alertsLimitsClamped: interval.clamped || maxReq.clamped,
+    legacyAlertsTokenSet: Boolean(e.ALERTS_TOKEN?.trim()) && !rawToken,
     queueKeySecret: e.QUEUE_KEY_SECRET ?? (e.QUEUE_ALLOW_LOCAL ? sessionSecret : undefined),
     queueKeySecretPrevious: e.QUEUE_KEY_SECRET_PREVIOUS,
     queueAllowLocal: e.QUEUE_ALLOW_LOCAL,

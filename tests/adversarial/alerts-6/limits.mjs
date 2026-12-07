@@ -1,4 +1,4 @@
-// 6.1 upstream failure modes + request budget over time. ~12 min real time.
+// Upstream failure modes + request budget over time (Ukraine Alarm v3). ~12 min real time.
 // node --import tsx tests/adversarial/alerts-6/limits.mjs
 import { clearInterval, setInterval } from 'node:timers';
 import {
@@ -6,7 +6,7 @@ import {
   seed,
   login,
   pairScreen,
-  oblastString,
+  setAlerts,
   check,
   finish,
   waitFor,
@@ -15,11 +15,7 @@ import {
 } from './lib.mjs';
 
 const ctl = await startEnv();
-let stamp = 0;
-const setOblasts = (map) => {
-  ctl.fake.state.oblasts = oblastString(map);
-  ctl.fake.state.lastModified = new Date(Date.UTC(2026, 0, 1, 0, 0, ++stamp)).toUTCString();
-};
+const setOblasts = (map) => setAlerts(ctl, map);
 const maxPerWindow = (reqs, w = 60_000) => {
   let m = 0;
   for (const r of reqs) m = Math.max(m, reqs.filter((x) => x.at >= r.at && x.at < r.at + w).length);
@@ -32,7 +28,7 @@ try {
   const db = ctl.db;
   await db.settings.update({
     where: { organizationId: 'org_demo' },
-    data: { alerts: { oblast: 21, hromadaUid: '', partialAsYellow: true, siren: true } },
+    data: { alerts: { oblast: 21, regionId: null, partialAsYellow: true, siren: true } },
   });
   setOblasts({ 21: 'R' });
   await ctl.startServer();
@@ -48,14 +44,16 @@ try {
     ctl.fake.state.mode = 'too_many';
     ctl.fake.state.retryAfter = undefined;
     await waitFor(
-      async () => (await status()).lastError?.kind === 'rate_limited',
+      async () => (await status()).lastError?.kind === 'rate_limit',
       45_000,
       'first 429',
     );
     let st = await status();
     check(
       '429: status degraded (not yet no_data), alert still shown with data',
-      st.status === 'degraded' && st.consecutiveErrors === 1 && st.hasData === true,
+      st.status === 'degraded' &&
+        st.consecutiveErrors === 0 /* a 429 alone is not counted (ADR 0015 d.5) */ &&
+        st.hasData === true,
       JSON.stringify(st),
     );
     check(
@@ -65,17 +63,17 @@ try {
     );
     await sleep(200_000 - (Date.now() - tA));
     const p1 = ctl.fake.requests.filter((r) => r.at >= tA);
-    const g1 = gapsOf(p1.filter((r) => r.path.includes('by_oblast')));
+    const g1 = gapsOf(p1.filter((r) => r.path === '/api/v3/alerts'));
     console.log('P1 429 request gaps (s):', g1.map((g) => Math.round(g / 1000)).join(','));
     check(
-      '429 (no header): >= 2 skipped cycles (gaps >= 85 s)',
-      g1.length >= 1 && g1.every((g) => g >= 85_000),
+      '429 (no header): a pause of at least 60 s (gaps >= 55 s)',
+      g1.length >= 1 && g1.every((g) => g >= 55_000),
       JSON.stringify(g1),
     );
     st = await status();
     check(
-      'after >=3 failures: no_data, hasData false',
-      st.consecutiveErrors >= 3 ? st.status === 'no_data' && st.hasData === false : true,
+      'repeated 429s: no_data, hasData false, not counted as errors',
+      st.status === 'no_data' && st.hasData === false && st.consecutiveErrors === 0,
       JSON.stringify(st),
     );
     const a1 = await sA.alert();
@@ -121,15 +119,14 @@ try {
     );
     check(
       'recovered: ok, errors reset, lastError kept with time',
-      st.consecutiveErrors === 0 && st.lastError?.kind === 'rate_limited' && st.lastError.at,
+      st.consecutiveErrors === 0 && st.lastError?.kind === 'rate_limit' && st.lastError.at,
       JSON.stringify(st),
     );
     const all = ctl.fake.requests;
     const m1 = maxPerWindow(all),
       m5 = maxPerWindow(all, 300_000);
     console.log(`429 phase: ${all.length} requests, max/60 s = ${m1}, max/300 s = ${m5}`);
-    check('request count: never > 12 in any minute (hard API limit)', m1 <= 12, String(m1));
-    check('request count: never > 8 in any minute (our budget)', m1 <= 8, String(m1));
+    check('request count: never > 2 in any minute (our hard budget)', m1 <= 2, String(m1));
     check(
       'during 429s the poller backed off: <= 6 requests in the first 5 min',
       all.filter((r) => r.at < tA + 300_000).length <= 6,
@@ -138,7 +135,7 @@ try {
   }
   // ---- b. each failure kind from a fresh boot (first poll is 2-5 s after start)
   const kinds = [
-    ['server_error', 'http_error', 500],
+    ['server_error', 'upstream', 500],
     ['garbage', 'bad_response'],
     ['wrong_shape', 'bad_response'],
     ['huge', 'bad_response'],
@@ -146,7 +143,7 @@ try {
     ['hang', 'timeout'],
     ['proxy:gzip_bomb', 'bad_response'],
     ['proxy:slow_body', 'timeout'],
-    ['proxy:redirect', 'http_error'],
+    ['proxy:redirect', 'network'],
     ['proxy:bad_chunk', 'network'],
   ];
   const text = [];

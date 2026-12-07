@@ -1,56 +1,57 @@
-// The only code that talks to api.alerts.in.ua (docs/ALERTS.md). Security properties, all tested:
-// - the base URL is fixed configuration (env), never taken from a request or from settings; the
-//   only variable part of a URL is a uid that must be 1-8 digits;
-// - the token goes in the `Authorization` header only (never the query), and no value derived from
-//   an upstream answer (body text, headers) is ever put into a returned error or a log line;
-// - redirects are not followed (the header must not leave for another host);
-// - 10 s timeout, 1 MiB body limit, strict shape check: a bad answer is an error, not a guess;
+// The only code that talks to api.ukrainealarm.com (ADR 0015, docs/ALERTS.md). Security properties,
+// all tested:
+// - the URL is fixed configuration (base from env + the constant path `/api/v3/alerts`): nothing
+//   from a request, a setting or an upstream answer ever becomes part of it;
+// - the key goes in the `Authorization` header AS IS (no "Bearer"), never in a URL, and no value
+//   derived from the key or from an upstream answer (body text, headers) is put into a returned
+//   error or a log line;
+// - redirects are not followed (the key must not leave for another host);
+// - ONE hard deadline covers connect, headers AND the body read (race + abort);
+// - the body is read in a stream and cut at a cap on DECODED bytes (a compressed bomb included);
+// - a bad answer is an error, never a guess: the caller keeps its previous snapshot;
 // - it never throws: every failure is a typed result.
-import {
-  ALERT_UID_PATTERN,
-  parseOblastStatuses,
-  parseRegionStatus,
-  type AlertStatusChar,
-} from '@medtablo/shared';
+import { BadSnapshotError, normalizeAlerts, type AlertSnapshot } from './normalize.js';
 
-export const UPSTREAM_TIMEOUT_MS = 10_000;
-export const MAX_BODY_BYTES = 1024 * 1024;
-const MAX_RETRY_AFTER_SEC = 300;
+/** Whole request including the body read. */
+export const REQUEST_DEADLINE_MS = 15_000;
+/** Decoded body cap for /alerts (the real answer is ~20 KB). */
+export const ALERTS_MAX_BODY_BYTES = 2 * 1024 * 1024;
+export const MAX_RETRY_AFTER_SEC = 300;
+/** The only path the service ever requests. */
+export const ALERTS_PATH = '/api/v3/alerts';
 
 export type UpstreamErrorKind =
-  | 'unauthorized' // 401: token missing, wrong, revoked
-  | 'forbidden' // 403: IP blocked or API unavailable in the country
-  | 'rate_limited' // 429
-  | 'http_error' // any other non-2xx
+  | 'auth' // 401 / 403: key wrong, revoked, blocked
+  | 'rate_limit' // 429
+  | 'upstream' // any other non-2xx (5xx, Cloudflare 52x, a redirect answer)
   | 'timeout'
-  | 'network'
-  | 'bad_response' // not JSON, wrong shape, too big
-  | 'bad_request'; // a uid that is not digits (a bug upstream of us)
+  | 'network' // DNS, connection, TLS, a redirect refused by fetch
+  | 'bad_response'; // not JSON, wrong shape, too big
 
 export interface UpstreamError {
   kind: UpstreamErrorKind;
   httpStatus?: number;
-  /** From a 429's `Retry-After`, seconds, capped. */
+  /** From a 429's `Retry-After`, seconds, capped at 5 min. */
   retryAfterSec?: number;
 }
 
-export type UpstreamResult<T> =
-  | { kind: 'ok'; value: T; lastModified: string | null }
-  | { kind: 'not_modified' }
-  | { kind: 'error'; error: UpstreamError };
+export type UpstreamResult =
+  { kind: 'ok'; snapshot: AlertSnapshot } | { kind: 'error'; error: UpstreamError };
 
 export interface AlertsClientOptions {
+  /** An origin, e.g. `https://api.ukrainealarm.com`. */
   baseUrl: string;
+  /** The key, sent as the `Authorization` header value exactly as given. */
   token: string;
-  timeoutMs?: number;
+  deadlineMs?: number;
   maxBytes?: number;
   /** Test seam. */
   fetchImpl?: typeof fetch;
 }
 
-const fail = (error: UpstreamError): UpstreamResult<never> => ({ kind: 'error', error });
+const fail = (error: UpstreamError): UpstreamResult => ({ kind: 'error', error });
 
-/** Reads at most `max` bytes; null when the body is bigger. */
+/** Reads at most `max` decoded bytes; null when the body is bigger. */
 async function readCapped(res: Response, max: number): Promise<string | null> {
   const declared = Number(res.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > max) {
@@ -74,49 +75,38 @@ async function readCapped(res: Response, max: number): Promise<string | null> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function retryAfter(h: string | null): number | undefined {
+/** Seconds from a numeric `Retry-After`; an HTTP-date or anything else is "not given". */
+export function parseRetryAfter(h: string | null): number | undefined {
   if (!h || !/^\d{1,6}$/.test(h.trim())) return undefined;
   return Math.min(Number(h.trim()), MAX_RETRY_AFTER_SEC);
 }
 
-const IMS_OK = /^[\x20-\x7e]{1,64}$/;
-
 export function createAlertsClient(o: AlertsClientOptions) {
-  const timeoutMs = o.timeoutMs ?? UPSTREAM_TIMEOUT_MS;
-  const maxBytes = o.maxBytes ?? MAX_BODY_BYTES;
+  const deadlineMs = o.deadlineMs ?? REQUEST_DEADLINE_MS;
+  const maxBytes = o.maxBytes ?? ALERTS_MAX_BODY_BYTES;
   const doFetch = o.fetchImpl ?? fetch;
   const base = o.baseUrl.replace(/\/+$/, '');
 
-  async function get<T>(
-    path: string,
-    parse: (v: unknown) => T | null,
-    ifModifiedSince?: string | null,
-  ): Promise<UpstreamResult<T>> {
-    const headers: Record<string, string> = {
-      authorization: `Bearer ${o.token}`,
-      accept: 'application/json',
-      'user-agent': 'alerts-poller/1',
-    };
-    if (ifModifiedSince && IMS_OK.test(ifModifiedSince)) {
-      headers['if-modified-since'] = ifModifiedSince;
-    }
+  /** `GET /api/v3/alerts`: one request, no retries (the service decides when to ask again). */
+  async function alerts(): Promise<UpstreamResult> {
     // ONE hard deadline for the whole exchange (connect, headers AND body). `AbortSignal.timeout`
-    // alone did not end a body that stalls after the headers were sent (a half-dead proxy): the
-    // request never settled and the poller froze. The deadline aborts the request and also
-    // rejects the race, so this function returns no matter what the transport does.
+    // alone does not end a body that stalls after the headers were sent (a half-dead proxy): the
+    // request never settles and the poller freezes. The deadline aborts the request AND rejects
+    // the race, so this function returns no matter what the transport does.
     const controller = new AbortController();
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort();
         reject(Object.assign(new Error('deadline'), { name: 'TimeoutError' }));
-      }, timeoutMs);
+      }, deadlineMs);
     });
     const exchange = exchangeWith(controller.signal);
     exchange.catch(() => undefined); // a late failure of the abandoned exchange is not an error
     try {
       return await Promise.race([exchange, deadline]);
     } catch (err) {
+      // Only the error NAME is looked at: a message may quote the header value.
       const name = (err as { name?: string } | null)?.name;
       return fail({
         kind: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'network',
@@ -125,31 +115,25 @@ export function createAlertsClient(o: AlertsClientOptions) {
       clearTimeout(timer);
     }
 
-    async function exchangeWith(signal: AbortSignal): Promise<UpstreamResult<T>> {
-      const res = await doFetch(`${base}${path}`, {
+    async function exchangeWith(signal: AbortSignal): Promise<UpstreamResult> {
+      const res = await doFetch(`${base}${ALERTS_PATH}`, {
         method: 'GET',
-        headers,
-        // Never followed (the token must not leave for another host); a 3xx is an error below.
-        // `redirect: 'error'` also made a stalled body outlive the timeout.
-        redirect: 'manual',
+        headers: {
+          authorization: o.token,
+          accept: 'application/json',
+          'accept-encoding': 'identity',
+          'user-agent': 'alerts-poller/2',
+        },
+        // A redirect makes fetch throw (network): the key must not leave for another host.
+        redirect: 'error',
         signal,
       });
-      if (res.status === 304) {
-        await res.body?.cancel().catch(() => undefined);
-        return { kind: 'not_modified' };
-      }
-      if (!res.ok) {
-        const ra = retryAfter(res.headers.get('retry-after'));
-        await res.body?.cancel().catch(() => undefined); // the text of an error answer is never used
+      if (res.status !== 200) {
+        const ra = parseRetryAfter(res.headers.get('retry-after'));
+        await res.body?.cancel().catch(() => undefined); // an error body is never read or used
         const status = res.status;
         const kind: UpstreamErrorKind =
-          status === 401
-            ? 'unauthorized'
-            : status === 403
-              ? 'forbidden'
-              : status === 429
-                ? 'rate_limited'
-                : 'http_error';
+          status === 401 || status === 403 ? 'auth' : status === 429 ? 'rate_limit' : 'upstream';
         return fail({
           kind,
           httpStatus: status,
@@ -164,30 +148,15 @@ export function createAlertsClient(o: AlertsClientOptions) {
       } catch {
         return fail({ kind: 'bad_response' });
       }
-      const value = parse(json);
-      if (value === null) return fail({ kind: 'bad_response' });
-      const lm = res.headers.get('last-modified');
-      return { kind: 'ok', value, lastModified: lm && IMS_OK.test(lm) ? lm : null };
+      try {
+        return { kind: 'ok', snapshot: normalizeAlerts(json) };
+      } catch (e) {
+        if (e instanceof BadSnapshotError) return fail({ kind: 'bad_response' });
+        throw e;
+      }
     }
   }
 
-  return {
-    /** All 27 oblasts in one request. */
-    oblasts: (ifModifiedSince?: string | null) =>
-      get<string>(
-        '/v2/iot/active_air_raid_alerts_by_oblast.json',
-        parseOblastStatuses,
-        ifModifiedSince,
-      ),
-    /** One oblast, raion or hromada by uid. */
-    region(uid: string, ifModifiedSince?: string | null): Promise<UpstreamResult<AlertStatusChar>> {
-      if (!ALERT_UID_PATTERN.test(uid)) return Promise.resolve(fail({ kind: 'bad_request' }));
-      return get<AlertStatusChar>(
-        `/v2/iot/active_air_raid_alerts/${uid}.json`,
-        parseRegionStatus,
-        ifModifiedSince,
-      );
-    },
-  };
+  return { alerts };
 }
 export type AlertsClient = ReturnType<typeof createAlertsClient>;

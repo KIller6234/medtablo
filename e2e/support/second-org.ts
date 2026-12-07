@@ -48,7 +48,7 @@ export async function createSecondOrg(oblast: number): Promise<SecondOrg> {
       data: {
         organizationId: id,
         langRotation: { langs: ['uk'], seconds: 15 },
-        alerts: { oblast, hromadaUid: '', partialAsYellow: true, siren: false },
+        alerts: { oblast, regionId: null, partialAsYellow: true, siren: false },
         queue: {
           enabled: false,
           url: '',

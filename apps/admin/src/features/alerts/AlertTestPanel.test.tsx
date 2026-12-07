@@ -13,8 +13,9 @@ let failPost: (() => Response) | null;
 const base: AlertStatusView = {
   status: 'ok',
   hasData: true,
-  hromadaFresh: null,
   consecutiveErrors: 0,
+  unknownRegions: 0,
+  ignoredTypes: {},
   lastError: null,
   lastSuccessAt: null,
   nextAttemptAt: null,

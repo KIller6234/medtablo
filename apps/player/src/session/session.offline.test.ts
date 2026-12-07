@@ -442,6 +442,7 @@ describe('an alert in a cached state (ADR 0012 section 5)', () => {
     map: 'N'.repeat(27),
     clearedAt: null,
     siren: true,
+    sirenSeconds: 30,
     showMap: true,
   };
   const withAlert = (savedAgoMs: number) =>

@@ -374,10 +374,23 @@ describe('invalidation: EVERY mutating admin route reaches the cached state', ()
       act: () =>
         admin('PUT', '/api/settings/alerts', {
           oblast: 21,
-          hromadaUid: '',
+          regionId: null,
           partialAsYellow: false,
           siren: false,
           showMap: false,
+        }),
+    },
+    {
+      route: 'PUT /api/settings/alerts (siren duration)',
+      visible: true, // the block carries sirenSeconds: the board must hear the new length
+      act: () =>
+        admin('PUT', '/api/settings/alerts', {
+          oblast: 10,
+          regionId: null,
+          partialAsYellow: true,
+          siren: true,
+          sirenSeconds: 45,
+          showMap: true,
         }),
     },
     {

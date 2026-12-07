@@ -1,9 +1,9 @@
-// Wiring of the alerts service into the app (task 6.1, ADR 0013).
+// Wiring of the alerts service into the app (task 6.1, ADR 0013; provider and limits: ADR 0015).
 import type { FastifyInstance } from 'fastify';
 import type { AuditWriter } from '../audit/index.js';
 import type { Config } from '../config.js';
 import type { PrismaClient } from '../db.js';
-import type { RequestBudget } from './budget.js';
+import { createRequestBudget, type RequestBudget } from './budget.js';
 import { createAlertsService, type AlertsService } from './service.js';
 import { createAlertsClient, type AlertsClient } from './upstream.js';
 
@@ -22,7 +22,7 @@ export interface AlertsOptions {
   intervalMs?: number;
   holdMaxMs?: number;
   firstDelayMs?: number;
-  /** Test seam: the request budget (the default 8/min would block a test that cycles quickly). */
+  /** Test seam: the request governor (the default 2/min would block a test that cycles quickly). */
   budget?: RequestBudget;
 }
 
@@ -40,7 +40,18 @@ export function registerAlerts(
         : null;
   if (config.alertsTokenMalformed) {
     // The value is never printed.
-    app.log.warn('ALERTS_TOKEN is set but is not a valid token (ignored): alerts are disabled');
+    app.log.warn('UKRAINEALARM_TOKEN is set but is not a valid key (ignored): alerts are disabled');
+  }
+  if (config.legacyAlertsTokenSet) {
+    app.log.warn(
+      'ALERTS_TOKEN is no longer used (alert source is Ukraine Alarm): set UKRAINEALARM_TOKEN',
+    );
+  }
+  if (config.alertsLimitsClamped) {
+    app.log.warn(
+      { intervalSec: config.alertsPollIntervalSec, maxReqPerMin: config.alertsMaxReqPerMin },
+      'alerts: UKRAINEALARM_POLL_INTERVAL_SEC / UKRAINEALARM_MAX_REQ_PER_MIN out of range, clamped',
+    );
   }
   const service = createAlertsService({
     db,
@@ -49,9 +60,11 @@ export function registerAlerts(
     changes: app.changes,
     audit,
     log: app.log,
-    ...(o.intervalMs ? { intervalMs: o.intervalMs } : {}),
+    intervalMs: o.intervalMs ?? config.alertsPollIntervalSec * 1000,
+    promoteOblast: config.alertsPromoteOblast,
     ...(o.holdMaxMs ? { holdMaxMs: o.holdMaxMs } : {}),
-    ...(o.budget ? { budget: o.budget } : {}),
+    // One governor for the whole process: every provider request passes it.
+    budget: o.budget ?? createRequestBudget({ max: config.alertsMaxReqPerMin }),
   });
   app.decorate('alerts', service);
   const autoStart = o.autoStart ?? config.nodeEnv !== 'test';

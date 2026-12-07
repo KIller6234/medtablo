@@ -1,11 +1,11 @@
-// Stale-snapshot guard: after > 6 min of idle (nobody has a region), setting an oblast must not show
-// the old red. ~8 min real time.   node --import tsx tests/adversarial/alerts-6/stale.mjs
+// Stale-snapshot guard: after > 5 min of idle (nobody has a region), setting an oblast must not show
+// the old red. ~7 min real time.   node --import tsx tests/adversarial/alerts-6/stale.mjs
 import {
   startEnv,
   seed,
   login,
   pairScreen,
-  oblastString,
+  setAlerts,
   check,
   finish,
   waitFor,
@@ -18,9 +18,9 @@ try {
   await seed(ctl);
   await ctl.db.settings.update({
     where: { organizationId: 'org_demo' },
-    data: { alerts: { oblast: 21, hromadaUid: '', partialAsYellow: true, siren: true } },
+    data: { alerts: { oblast: 21, regionId: null, partialAsYellow: true, siren: true } },
   });
-  ctl.fake.state.oblasts = oblastString({ 21: 'R' });
+  await setAlerts(ctl, { 21: 'R' });
   await ctl.startServer();
   const adminA = await login(ctl, 'admin');
   const sA = await pairScreen(ctl, adminA, 'A');
@@ -28,7 +28,7 @@ try {
   const put = (oblast) =>
     adminA.call('PUT', '/api/settings/alerts', {
       oblast,
-      hromadaUid: '',
+      regionId: null,
       partialAsYellow: true,
       siren: true,
     });
@@ -43,11 +43,10 @@ try {
   await sleep(2_000);
   const reqsAtIdle = ctl.fake.requests.length;
   // upstream: the alert ended long ago, and from now on the API hangs
-  ctl.fake.state.oblasts = oblastString({});
-  ctl.fake.state.lastModified = 'Thu, 01 Jan 2026 00:00:01 GMT';
-  await sleep(6.5 * 60_000 - (Date.now() - idleFrom));
+  await setAlerts(ctl, {});
+  await sleep(5.5 * 60_000 - (Date.now() - idleFrom));
   check(
-    'idle: no upstream request while nobody has a region (6.5 min)',
+    'idle: no upstream request while nobody has a region (5.5 min)',
     ctl.fake.requests.length === reqsAtIdle,
     `${reqsAtIdle} -> ${ctl.fake.requests.length}`,
   );

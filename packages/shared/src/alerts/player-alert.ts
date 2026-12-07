@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ALERT_LEVELS, OBLAST_COUNT } from './level.js';
+import { ALERT_LEVELS, OBLAST_COUNT, OBLAST_STRING, SIREN_SECONDS } from './level.js';
 
 /**
  * A cached state older than this does not show its alert (ADR 0012 section 5, open question to
@@ -24,7 +24,7 @@ export const playerAlertSchema = z.object({
   level: z.enum(ALERT_LEVELS),
   /** ISO time the current alert (of this source) began; null while there is none. */
   since: z.string().nullable(),
-  /** `test` = started by an admin ("ТЕСТ" mark); `api` = alerts.in.ua. */
+  /** `test` = started by an admin ("ТЕСТ" mark); `api` = Ukraine Alarm. */
   source: z.enum(['api', 'test']),
   /**
    * false = the alert service has no fresh data (no token, errors): the map says "Немає даних".
@@ -38,15 +38,19 @@ export const playerAlertSchema = z.object({
     .min(0)
     .max(OBLAST_COUNT - 1)
     .nullable(),
-  /** 27 characters of R/Y/P/N for the map; null when there is no data. */
-  map: z
-    .string()
-    .regex(/^[RYPN]{27}$/)
-    .nullable(),
+  /** 27 characters of R/Y/P/N/U (U = no provider data for the slot) for the map; null when there is no data. */
+  map: z.string().regex(OBLAST_STRING).nullable(),
   /** When the last alert ended (for the 60 s clear screen); null if none ended since the start. */
   clearedAt: z.string().nullable(),
   /** The siren setting of the organization. */
   siren: z.boolean(),
+  /** Length of one siren sound, seconds (10-60); absent in a block cached by an older build = 30. */
+  sirenSeconds: z
+    .number()
+    .int()
+    .min(SIREN_SECONDS.min)
+    .max(SIREN_SECONDS.max)
+    .default(SIREN_SECONDS.default),
   /** Whether the board draws the side map (6.3); absent in a block cached by an older build = true. */
   showMap: z.boolean().default(true),
 });
@@ -62,5 +66,6 @@ export const NO_ALERT: PlayerAlert = {
   map: null,
   clearedAt: null,
   siren: true,
+  sirenSeconds: SIREN_SECONDS.default,
   showMap: true,
 };

@@ -28,7 +28,7 @@ model Organization {
   theme        String    @default("blue")
   /// Large-letters mode of the board: upper case on doctor rows and the organization name.
   largeText    Boolean   @default(false)
-  /// Region index 0..26 (alerts.in.ua oblast list), validated by Zod.
+  /// Unused since ADR 0015: the alert region lives in Settings.alerts (oblast slot 0..26 + regionId).
   region       Int       @default(0)
   hromadaUid   String?
   /// { [lang]: { name, subtitle } }
@@ -223,7 +223,7 @@ model AuditLog {
   @@index([organizationId, action, createdAt])
 }
 
-/// One row per organization. ALERTS_TOKEN is NOT stored here; the queue API key is stored ONLY encrypted (queue.keyEnc, ADR 0014).
+/// One row per organization. the alerts key (UKRAINEALARM_TOKEN) is NOT stored here; the queue API key is stored ONLY encrypted (queue.keyEnc, ADR 0014).
 /// Created by `ensureSettings` (apps/server/src/settings/ensure.ts); every writer updates ONLY its
 /// own column (updateMany with just that column), never the whole row.
 model Settings {
@@ -231,7 +231,7 @@ model Settings {
   organizationId String   @unique
   /// { langs: string[], seconds: 10..60 }
   langRotation   Json
-  /// { oblast, hromadaUid, partialAsYellow, siren }
+  /// { oblast: slot 0..26, regionId: Ukraine Alarm District/Community id | null, partialAsYellow, siren, sirenSeconds, showMap }
   alerts         Json
   /// { enabled, url, intervalSec, listField, ticketField, cabinetField, keyEnc? (ciphertext, never returned) }
   queue          Json

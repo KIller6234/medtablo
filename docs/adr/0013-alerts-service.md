@@ -1,6 +1,6 @@
 # ADR 0013: Alerts service (task 6.1)
 
-Status: accepted. Extends ADR 0012 (writers without a request must call `changes.touch`; the alert block is "data, not time" and goes through `versions.bump`).
+Status: accepted; PARTLY SUPERSEDED by ADR 0015 (2026-12-06): provider (alerts.in.ua dropped, Ukraine Alarm v3), API, level mapping, request budget, per-hromada polling, hromada cap/rate limit and uid validation are replaced; per-org evaluation, hold <= 2 h, snapshot-age guard, map coalescing, test mode, audit rows and server-only token remain. Read this file for those; see ADR 0015 "Kept from ADR 0013". Extends ADR 0012 (writers without a request must call `changes.touch`; the alert block is "data, not time" and goes through `versions.bump`).
 
 ## Context
 

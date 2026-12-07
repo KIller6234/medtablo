@@ -1,54 +1,95 @@
-// A local stand-in for api.alerts.in.ua (v2 IoT), for tests and manual runs. NEVER the real API:
-// the service is pointed at it with ALERTS_API_BASE / the `baseUrl` option. The answer shapes are
-// the ones documented at https://devs.alerts.in.ua/ (a JSON string of R/Y/P/N characters; errors
-// are JSON objects; `Last-Modified` / `If-Modified-Since` / 304 as the docs describe).
+// A local stand-in for api.ukrainealarm.com (API v3), for tests and manual runs. NEVER the real
+// API: the service is pointed at it with UKRAINEALARM_API_BASE / the `baseUrl` option. The answer
+// shapes are the ones in `docs/ALERTS.md` / ADR 0015 (a flat array of regions with `activeAlerts`).
+// It checks `Authorization` equals the test key EXACTLY (no "Bearer") and counts requests, so tests
+// can assert the request governor.
+import { gzipSync } from 'node:zlib';
 import Fastify, { type FastifyInstance } from 'fastify';
 
 export type FakeMode =
   | 'ok'
   | 'unauthorized' // 401
   | 'forbidden' // 403
-  | 'too_many' // 429 (+ Retry-After when `retryAfter` is set)
+  | 'too_many' // 429, text/plain like Cloudflare (+ Retry-After when `retryAfter` is set)
   | 'server_error' // 500
-  | 'not_found' // 404 (an unknown uid)
-  | 'hang' // never answers (client timeout)
+  | 'cloudflare_html' // 520 with an HTML page
+  | 'hang' // never answers (client deadline)
+  | 'stall_body' // 200 headers, then the body never ends
+  | 'trickle' // 200 headers, then one byte every 50 ms forever
   | 'garbage' // 200 with a body that is not JSON
-  | 'wrong_shape' // 200, valid JSON, not a 27-character R/Y/P/N string
+  | 'wrong_shape' // 200, valid JSON, not an array
+  | 'bad_entry' // 200, an array whose entry has no activeAlerts
   | 'huge' // 200 with a body over the size limit
+  | 'bomb' // 200 gzip (Content-Encoding) that expands far over the limit
+  | 'redirect' // 302 to /redirected
   | 'drop'; // closes the connection without an answer
 
 export interface FakeUpstreamState {
   mode: FakeMode;
-  /** Answer of the by-oblast endpoint. */
-  oblasts: string;
-  /** Answer of `active_air_raid_alerts/{uid}.json` per uid (404-like `N` when missing). */
-  regions: Record<string, string>;
-  /** Mode applied only to the region endpoint (default: `mode`). */
-  regionMode?: FakeMode;
+  /** The `/api/v3/alerts` answer: the provider's flat array of regions with active alerts. */
+  alerts: unknown[];
+  /** The optional `/api/v3/regions` answer. */
+  regions?: unknown;
   retryAfter?: number;
-  /** Sent as `Last-Modified`; a matching `If-Modified-Since` gets a 304. null = no header. */
-  lastModified: string | null;
-  /** Token the fake accepts. Anything else is a 401. */
+  /** The key the fake accepts, compared as is. Anything else (also "Bearer <key>") is a 401. */
   token: string;
 }
 
 export interface FakeRequest {
   path: string;
   authorization: string | undefined;
-  ifModifiedSince: string | undefined;
   hadQuery: boolean;
   at: number;
 }
 
-export const QUIET = 'N'.repeat(27);
-/** Index 21 (Харківська) red, 3 (Дніпропетровська) partial, 13 yellow. */
-export const SAMPLE = (() => {
-  const a = QUIET.split('');
-  a[21] = 'R';
-  a[3] = 'P';
-  a[13] = 'Y';
-  return a.join('');
-})();
+export const FAKE_TOKEN = 'test-key-not-real-0123456789abcdef';
+
+type Level = 'Red' | 'Yellow';
+const NOW = '2026-12-06T10:00:00Z';
+
+/** One entry of the provider's list about `regionId` with its own alert (the shape of the sample). */
+export function alertEntry(
+  regionId: string,
+  level: Level,
+  opts: {
+    regionType?: 'State' | 'District' | 'Community';
+    type?: string;
+    /** Extra alerts inherited from the parent district, as the provider copies them. */
+    inherited?: { regionId: string; level: Level }[];
+  } = {},
+): unknown {
+  const regionType = opts.regionType ?? 'State';
+  const mk = (id: string, rt: string, type: string, lv: Level) => ({
+    regionId: id,
+    regionType: rt,
+    type,
+    lastUpdate: NOW,
+    activeAlertLevels: [{ alertLevel: lv, reason: '', createdAt: NOW }],
+  });
+  return {
+    regionId,
+    regionType,
+    regionName: `region ${regionId}`,
+    regionEngName: '',
+    lastUpdate: NOW,
+    activeAlerts: [
+      mk(regionId, regionType, opts.type ?? 'AIR', level),
+      ...(opts.inherited ?? []).map((i) => mk(i.regionId, 'District', 'AIR', i.level)),
+    ],
+  };
+}
+
+/** No alerts anywhere. */
+export const QUIET: unknown[] = [];
+/**
+ * Kharkiv oblast (slot 21, id 22) red, ONE Dnipropetrovsk district (slot 3, oblast id 9) red so the
+ * oblast is partial, Lviv oblast (slot 13, id 27) yellow.
+ */
+export const SAMPLE: unknown[] = [
+  alertEntry('22', 'Red'),
+  alertEntry('47', 'Red', { regionType: 'District' }),
+  alertEntry('27', 'Yellow'),
+];
 
 export interface FakeUpstream {
   url: string;
@@ -58,84 +99,112 @@ export interface FakeUpstream {
 }
 
 export async function startFakeUpstream(
-  init: Partial<FakeUpstreamState> & { token?: string } = {},
+  init: Partial<FakeUpstreamState> = {},
 ): Promise<FakeUpstream> {
   const state: FakeUpstreamState = {
     mode: 'ok',
-    oblasts: QUIET,
-    regions: {},
-    lastModified: null,
-    token: 'test-token-not-real-0123456789',
+    alerts: QUIET,
+    token: FAKE_TOKEN,
     ...init,
   };
   const requests: FakeRequest[] = [];
   const app: FastifyInstance = Fastify({ logger: false });
-  const answer = async (
-    mode: FakeMode,
-    req: { headers: Record<string, string | string[] | undefined>; raw: { destroy(): void } },
-    reply: import('fastify').FastifyReply,
-    body: string,
-  ) => {
-    if (req.headers.authorization !== `Bearer ${state.token}`) {
-      return reply.status(401).send({ message: 'API error. Please contact support for details.' });
-    }
-    switch (mode) {
-      case 'unauthorized':
-        return reply.status(401).send({ message: 'API error. Please contact support.' });
-      case 'forbidden':
-        return reply.status(403).send({ message: 'API error. Please contact support.' });
-      case 'too_many':
-        if (state.retryAfter !== undefined) reply.header('retry-after', String(state.retryAfter));
-        return reply.status(429).send({ message: 'Too many requests' });
-      case 'not_found':
-        return reply.status(404).send({ message: 'not found' });
-      case 'server_error':
-        return reply.status(500).send({ message: 'boom' });
-      case 'hang':
-        return new Promise(() => undefined); // the test client times out
-      case 'garbage':
-        return reply.status(200).type('application/json').send('<html>not json{{');
-      case 'wrong_shape':
-        return reply.status(200).type('application/json').send(JSON.stringify('RRR'));
-      case 'huge':
-        return reply
-          .status(200)
-          .type('application/json')
-          .send(JSON.stringify('R'.repeat(2 * 1024 * 1024)));
-      case 'drop':
-        req.raw.destroy();
-        return reply;
-      case 'ok': {
-        const ims = req.headers['if-modified-since'];
-        if (state.lastModified) {
-          reply.header('last-modified', state.lastModified);
-          if (ims === state.lastModified) return reply.status(304).send();
-        }
-        return reply.status(200).type('application/json').send(JSON.stringify(body));
-      }
-    }
-  };
   const record = (req: { url: string; headers: Record<string, string | string[] | undefined> }) => {
     requests.push({
       path: req.url.split('?')[0]!,
       authorization: req.headers.authorization as string | undefined,
-      ifModifiedSince: req.headers['if-modified-since'] as string | undefined,
       hadQuery: req.url.includes('?'),
       at: Date.now(),
     });
   };
-  app.get('/v2/iot/active_air_raid_alerts_by_oblast.json', async (req, reply) => {
-    record(req);
-    return answer(state.mode, req, reply, state.oblasts);
-  });
-  app.get<{ Params: { uidFile: string } }>(
-    '/v2/iot/active_air_raid_alerts/:uidFile',
-    async (req, reply) => {
-      record(req);
-      const uid = req.params.uidFile.replace(/\.json$/, '');
-      return answer(state.regionMode ?? state.mode, req, reply, state.regions[uid] ?? 'N');
+  const answer = async (
+    req: {
+      headers: Record<string, string | string[] | undefined>;
+      raw: { destroy(): void };
     },
-  );
+    reply: import('fastify').FastifyReply,
+    body: unknown,
+  ) => {
+    // The key AS IS: "Bearer <key>" is refused, exactly as the real API treats it.
+    if (req.headers.authorization !== state.token) {
+      return reply.status(401).type('application/json').send({ message: 'Unauthorized' });
+    }
+    switch (state.mode) {
+      case 'unauthorized':
+        return reply.status(401).send({ message: 'Unauthorized' });
+      case 'forbidden':
+        return reply.status(403).send({ message: 'Forbidden' });
+      case 'too_many':
+        if (state.retryAfter !== undefined) reply.header('retry-after', String(state.retryAfter));
+        return reply
+          .status(429)
+          .type('text/plain')
+          .send('The number of requests in 1 minute has been exceeded. Please wait 60 seconds');
+      case 'server_error':
+        return reply.status(500).send({ message: 'boom' });
+      case 'cloudflare_html':
+        return reply
+          .status(520)
+          .type('text/html')
+          .send('<html><body>Web server error</body></html>');
+      case 'hang':
+        return new Promise(() => undefined); // the client deadline ends it
+      case 'stall_body':
+      case 'trickle': {
+        reply.hijack();
+        const raw = reply.raw;
+        raw.writeHead(200, { 'content-type': 'application/json' });
+        raw.write('[');
+        if (state.mode === 'trickle') {
+          const t = setInterval(() => raw.write(' '), 50);
+          raw.on('close', () => clearInterval(t));
+        }
+        return reply;
+      }
+      case 'garbage':
+        return reply.status(200).type('application/json').send('<html>not json{{');
+      case 'wrong_shape':
+        return reply
+          .status(200)
+          .type('application/json')
+          .send(JSON.stringify({ alerts: [] }));
+      case 'bad_entry':
+        return reply
+          .status(200)
+          .type('application/json')
+          .send(JSON.stringify([{ regionId: '1' }]));
+      case 'huge':
+        return reply
+          .status(200)
+          .type('application/json')
+          .send(JSON.stringify(['x'.repeat(3 * 1024 * 1024)]));
+      case 'bomb':
+        return reply
+          .status(200)
+          .type('application/json')
+          .header('content-encoding', 'gzip')
+          .send(gzipSync(Buffer.from(`["${' '.repeat(6 * 1024 * 1024)}"]`)));
+      case 'redirect':
+        return reply.status(302).header('location', '/redirected').send();
+      case 'drop':
+        req.raw.destroy();
+        return reply;
+      case 'ok':
+        return reply.status(200).type('application/json').send(JSON.stringify(body));
+    }
+  };
+  app.get('/api/v3/alerts', async (req, reply) => {
+    record(req);
+    return answer(req, reply, state.alerts);
+  });
+  app.get('/api/v3/regions', async (req, reply) => {
+    record(req);
+    return answer(req, reply, state.regions ?? { states: [] });
+  });
+  app.get('/redirected', async (req, reply) => {
+    record(req);
+    return reply.status(200).send('[]');
+  });
   await app.listen({ port: 0, host: '127.0.0.1' });
   const addr = app.server.address();
   const port = typeof addr === 'object' && addr ? addr.port : 0;

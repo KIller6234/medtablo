@@ -29,6 +29,7 @@ const state: PlayerState = {
     map: null,
     clearedAt: null,
     siren: true,
+    sirenSeconds: 30,
     showMap: true,
   },
 };

@@ -1,7 +1,9 @@
 import {
+  alertRegionListSchema,
   alertSettingsViewSchema,
   alertTestViewSchema,
   alertStatusViewSchema,
+  type AlertRegionOption,
   type AlertSettingsView,
   type AlertTestBody,
   type AlertTestView,
@@ -26,3 +28,13 @@ export const getAlertStatus = (signal?: AbortSignal): Promise<AlertStatusView> =
 
 export const postAlertTest = (body: AlertTestBody): Promise<AlertTestView> =>
   request('POST', '/api/settings/alerts/test', { body, schema: alertTestViewSchema });
+
+/** Districts and communities of one oblast slot (static list on the server, no provider request). */
+export const getAlertRegions = (
+  oblast: number,
+  signal?: AbortSignal,
+): Promise<AlertRegionOption[]> =>
+  request('GET', `/api/alerts/regions?oblast=${oblast}`, {
+    schema: alertRegionListSchema,
+    ...(signal ? { signal } : {}),
+  });

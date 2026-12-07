@@ -58,8 +58,9 @@ export function useSiren(
   );
   const running = alert !== undefined && alert.level !== 'none';
   const siren = alert?.siren === true;
+  const seconds = alert?.sirenSeconds;
   useEffect(() => {
-    if (live) sirenRef.current?.sync(running, siren);
-  }, [running, siren, live]);
+    if (live) sirenRef.current?.sync(running, siren, seconds);
+  }, [running, siren, seconds, live]);
   return { locked };
 }

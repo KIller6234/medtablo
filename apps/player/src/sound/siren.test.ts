@@ -1,7 +1,7 @@
 import type { PlayerAlert } from '@medtablo/shared';
 import { describe, expect, it, vi } from 'vitest';
 import type { AlertTransition } from '../alert/transition.js';
-import { REPLAY_WINDOW_MS, SIREN_MS, SIREN_REPEAT_MS, createSiren } from './siren.js';
+import { REPLAY_WINDOW_MS, SIREN_MS, SIREN_REPEAT_MS, createSiren, sirenMs } from './siren.js';
 
 const alert = (over: Partial<PlayerAlert> = {}): PlayerAlert => ({
   level: 'yellow',
@@ -12,6 +12,7 @@ const alert = (over: Partial<PlayerAlert> = {}): PlayerAlert => ({
   map: null,
   clearedAt: null,
   siren: true,
+  sirenSeconds: 30,
   showMap: true,
   ...over,
 });
@@ -47,7 +48,7 @@ function make(clock = { t: 1_000_000 }) {
 }
 
 describe('siren scheduling', () => {
-  it('sounds ~10 s at a start, then every 60 s while the alert lasts', () => {
+  it('sounds at a start, then every 60 s while the alert lasts', () => {
     const { siren, audio, tick } = make();
     siren.handle(tr('start', alert()));
     expect(audio.play).toHaveBeenCalledTimes(1);
@@ -55,6 +56,47 @@ describe('siren scheduling', () => {
     tick();
     tick();
     expect(audio.play).toHaveBeenCalledTimes(3);
+  });
+
+  it('the length follows the setting: 30 s by default, 10 and 60 at the edges, repeats keep it', () => {
+    for (const seconds of [10, 30, 45, 60]) {
+      const { siren, audio, tick } = make();
+      siren.handle(tr('start', alert({ sirenSeconds: seconds })));
+      expect(audio.play).toHaveBeenLastCalledWith(seconds * 1000);
+      tick();
+      expect(audio.play).toHaveBeenCalledTimes(2);
+      expect(audio.play).toHaveBeenLastCalledWith(seconds * 1000);
+    }
+    expect(SIREN_MS).toBe(30_000);
+  });
+
+  it('an out-of-range or missing length falls back to 30 s (never a silent or endless siren)', () => {
+    for (const bad of [0, 5, 9, 61, 600, 12.5, Number.NaN]) {
+      const { siren, audio } = make();
+      siren.handle(tr('start', alert({ sirenSeconds: bad })));
+      expect(audio.play, String(bad)).toHaveBeenCalledWith(30_000);
+    }
+    expect(sirenMs(undefined)).toBe(30_000);
+    expect(sirenMs(10)).toBe(10_000);
+    expect(sirenMs(60)).toBe(60_000);
+  });
+
+  it('a changed length applies to the NEXT repeat and never cuts the running sound', () => {
+    const { siren, audio, tick } = make();
+    siren.handle(tr('start', alert({ sirenSeconds: 20 })));
+    siren.sync(true, true, 50);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(audio.stop).not.toHaveBeenCalled();
+    tick();
+    expect(audio.play).toHaveBeenLastCalledWith(50_000);
+  });
+
+  it('the siren still stops when the alert ends or the flag is turned off, whatever the length', () => {
+    const { siren, audio, live } = make();
+    siren.handle(tr('start', alert({ sirenSeconds: 60 })));
+    siren.sync(true, false, 60);
+    expect(audio.stop).toHaveBeenCalled();
+    expect(live()).toBe(0);
   });
 
   it('the repeat delay is 60 s', () => {

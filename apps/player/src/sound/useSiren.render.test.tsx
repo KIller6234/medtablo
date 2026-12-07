@@ -17,6 +17,7 @@ const alert = (over: Partial<PlayerAlert> = {}): PlayerAlert => ({
   map: null,
   clearedAt: null,
   siren: true,
+  sirenSeconds: 30,
   showMap: true,
   ...over,
 });
@@ -64,6 +65,21 @@ afterEach(() => {
 });
 
 describe('useSiren', () => {
+  it('plays for the length in the alert block (sirenSeconds), repeats with it', () => {
+    const audio = fakeAudio(false);
+    const { rerender } = render(<Probe alert={none} live audio={audio} />);
+    rerender(<Probe alert={alert({ sirenSeconds: 45 })} live audio={audio} />);
+    expect(audio.play).toHaveBeenLastCalledWith(45_000);
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.play).toHaveBeenLastCalledWith(45_000);
+    // the organization changes the length mid-alert: the next repeat uses it, nothing is cut
+    rerender(<Probe alert={alert({ sirenSeconds: 15 })} live audio={audio} />);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    act(() => void vi.advanceTimersByTime(60_000));
+    expect(audio.play).toHaveBeenLastCalledWith(15_000);
+  });
+
   it('a live start sounds; the repeat comes every 60 s; the end stops it', () => {
     const audio = fakeAudio(false);
     const { rerender } = render(<Probe alert={none} live audio={audio} />);

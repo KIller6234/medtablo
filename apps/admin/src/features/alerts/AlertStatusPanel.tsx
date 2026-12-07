@@ -2,12 +2,12 @@ import type { AlertStatusView } from '@medtablo/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { getAlertStatus } from '../../api/alerts.js';
 import { useAsync } from '../../app/hooks/useAsync.js';
-import { t } from '../../i18n/uk.js';
+import { t, tf } from '../../i18n/uk.js';
 import schedule from '../schedule/Schedule.module.css';
 import { AlertMapPreview } from './AlertMapPreview.js';
 import styles from './Alerts.module.css';
 
-/** Re-read while the page is open; the service itself polls every 30 s. */
+/** Re-read while the page is open; the service itself polls about every 30 s. */
 const REFRESH_MS = 20_000;
 
 const when = (iso: string | null): string =>
@@ -17,10 +17,10 @@ const BAD = new Set(['no_token', 'no_data', 'degraded']);
 
 function errorText(e: NonNullable<AlertStatusView['lastError']>): string {
   const extra = e.httpStatus ? ` (HTTP ${e.httpStatus})` : '';
-  return `${t(`alerts.error.${e.kind}`)}${extra}, ${t(`alerts.scope.${e.scope}`)}, ${t('alerts.errorAt')} ${when(e.at)}`;
+  return `${t(`alerts.error.${e.kind}`)}${extra}, ${t('alerts.errorAt')} ${when(e.at)}`;
 }
 
-/** Status of the connection to alerts.in.ua and the last error (task 6.2). Read-only for all roles. */
+/** Status of the connection to Ukraine Alarm and the last error (task 6.2). Read-only for all roles. */
 export function AlertStatusPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   const state = useAsync((signal) => getAlertStatus(signal), [refreshKey]);
   const [spin, setSpin] = useState(false);
@@ -72,10 +72,34 @@ export function AlertStatusPanel({ refreshKey = 0 }: { refreshKey?: number }) {
           <dd>{when(s.lastSuccessAt)}</dd>
           <dt>{t('alerts.nextAttempt')}</dt>
           <dd>{s.nextAttemptAt ? when(s.nextAttemptAt) : t('common.dash')}</dd>
-          {s.hromadaFresh === false ? (
+          {s.effectiveIntervalSec ? (
             <>
-              <dt>{t('alerts.hromadaLabel')}</dt>
-              <dd className={styles.stateBad}>{t('alerts.hromadaStale')}</dd>
+              <dt>{t('alerts.intervalLabel')}</dt>
+              <dd>{tf('alerts.intervalValue', { n: s.effectiveIntervalSec })}</dd>
+            </>
+          ) : null}
+          {s.snapshotAgeSec !== null && s.snapshotAgeSec !== undefined ? (
+            <>
+              <dt>{t('alerts.dataAgeLabel')}</dt>
+              <dd>{tf('alerts.dataAgeValue', { n: s.snapshotAgeSec })}</dd>
+            </>
+          ) : null}
+          {s.unknownRegions > 0 ? (
+            <>
+              <dt>{t('alerts.unknownRegionsLabel')}</dt>
+              <dd className={styles.stateBad}>
+                {tf('alerts.unknownRegionsHint', { n: s.unknownRegions })}
+              </dd>
+            </>
+          ) : null}
+          {Object.keys(s.ignoredTypes).length > 0 ? (
+            <>
+              <dt>{t('alerts.ignoredLabel')}</dt>
+              <dd>
+                {Object.entries(s.ignoredTypes)
+                  .map(([type, n]) => `${type}: ${n}`)
+                  .join(', ')}
+              </dd>
             </>
           ) : null}
           <dt>{t('alerts.lastErrorLabel')}</dt>

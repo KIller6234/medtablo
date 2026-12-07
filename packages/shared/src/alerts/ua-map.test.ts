@@ -41,6 +41,12 @@ describe('buildMapModel', () => {
     expect(m.regions.filter((r) => r.selected).map((r) => r.index)).toEqual([21]);
     expect(m.selected).toMatchObject({ index: 21, status: 'R' });
   });
+  it('U in the string is "no data" for that slot (Crimea, Sevastopol)', () => {
+    const m = buildMapModel({ map: map({ 0: 'U', 18: 'U', 3: 'R' }), oblast: 3 });
+    const by = (i: number) => m.regions.find((r) => r.index === i)!;
+    expect([by(0).status, by(3).status, by(2).status]).toEqual(['U', 'R', 'N']);
+    expect(m.hasData).toBe(true);
+  });
   it('no data: every region is unknown, the held level still colours the selected oblast', () => {
     const none = buildMapModel({ map: null, oblast: 21 });
     expect(none.hasData).toBe(false);

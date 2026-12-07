@@ -15,8 +15,8 @@ Node.js працює під systemd (`deploy/medtablo.service`), сам підн
 
 ## 0. Що знадобиться
 
-SSH-доступ із правами sudo, доступ до FastPanel, домен `.com`, адреса git-репозиторію проєкту. Токен alerts.in.ua
-(ALERTS_TOKEN) вносить замовник у `.env` сервера (ніколи не в git). `ALERTS_API_BASE` у проді лишати порожнім: токен надсилається лише на `api.alerts.in.ua`; інший хост дозволено тільки з `ALERTS_API_BASE_ALLOW_CUSTOM=true`.
+SSH-доступ із правами sudo, доступ до FastPanel, домен `.com`, адреса git-репозиторію проєкту. Ключ Ukraine Alarm
+(`UKRAINEALARM_TOKEN`) вносить замовник у `.env` сервера (ніколи не в git). `UKRAINEALARM_API_BASE` у проді лишати порожнім: ключ надсилається лише на `api.ukrainealarm.com`; інший хост дозволено тільки з `UKRAINEALARM_API_BASE_ALLOW_CUSTOM=true`.
 
 Рекомендовано одразу: вхід SSH лише за ключем, `PermitRootLogin no`, `ufw allow 22,80,443/tcp` (і `ufw enable`; це лише до підключення Cloudflare — потім дозволити 80/443 тільки діапазонам Cloudflare за `deploy/cloudflare.md`, розділ 4),
 `fail2ban`, `unattended-upgrades`; у FastPanel сильний пароль і 2FA. Порт 3000 і 5432 назовні не відкривати.

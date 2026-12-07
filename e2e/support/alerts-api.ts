@@ -1,7 +1,7 @@
 // An API server of the spec's own, on the stack's database, pointed at the LOCAL fake of
-// api.alerts.in.ua (apps/server/src/alerts/fake-upstream.ts). Never the real service: the base
+// api.ukrainealarm.com (API v3, apps/server/src/alerts/fake-upstream.ts). Never the real service: the base
 // URL is the fake, the token is the fake's. Development mode (the host rule of production does
-// not apply), `ALERTS_API_BASE_ALLOW_CUSTOM` is set anyway so the spec also works against a build
+// not apply), `UKRAINEALARM_API_BASE_ALLOW_CUSTOM` is set anyway so the spec also works against a build
 // that starts in production mode.
 import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
@@ -53,9 +53,9 @@ export async function startAlertsApi(): Promise<AlertsApi> {
         PUBLIC_URL: url,
         CORS_ORIGINS: url,
         SESSION_SECRET: 'e2e-alerts-api-secret-e2e-alerts-api-secret-0123456789',
-        ALERTS_TOKEN: fake.state.token,
-        ALERTS_API_BASE: fake.url,
-        ALERTS_API_BASE_ALLOW_CUSTOM: 'true',
+        UKRAINEALARM_TOKEN: fake.state.token,
+        UKRAINEALARM_API_BASE: fake.url,
+        UKRAINEALARM_API_BASE_ALLOW_CUSTOM: 'true',
       },
       stdio: ['ignore', 'ignore', 'inherit'],
     },

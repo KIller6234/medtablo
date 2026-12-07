@@ -1,0 +1,141 @@
+{
+  "states": [
+    { "regionId": "9999", "regionName": "Автономна Республіка Крим", "regionType": "State" },
+    { "regionId": "8", "regionName": "Волинська область", "regionType": "State" },
+    {
+      "regionId": "25",
+      "regionName": "Чернігівська область",
+      "regionType": "State",
+      "regionChildIds": [
+        {
+          "regionId": "143",
+          "regionName": "Прилуцький район",
+          "regionType": "District",
+          "regionChildIds": [
+            {
+              "regionId": "1600",
+              "regionName": "Сухополов'янська територіальна громада",
+              "regionType": "Community"
+            }
+          ]
+        },
+        { "regionId": "140", "regionName": "Чернігівський район", "regionType": "District" },
+        { "regionId": "141", "regionName": "Новгород-Сіверський район", "regionType": "District" },
+        { "regionId": "142", "regionName": "Ніжинський район", "regionType": "District" },
+        { "regionId": "144", "regionName": "Корюківський район", "regionType": "District" }
+      ]
+    },
+    { "regionId": "14", "regionName": "Київська область", "regionType": "State" },
+    {
+      "regionId": "16",
+      "regionName": "Луганська область",
+      "regionType": "State",
+      "regionChildIds": [
+        { "regionId": "86", "regionName": "Старобільський район", "regionType": "District" },
+        { "regionId": "85", "regionName": "Сватівський район", "regionType": "District" },
+        { "regionId": "84", "regionName": "Сєвєродонецький район", "regionType": "District" },
+        { "regionId": "87", "regionName": "Щастинський район", "regionType": "District" }
+      ]
+    },
+    {
+      "regionId": "9",
+      "regionName": "Дніпропетровська область",
+      "regionType": "State",
+      "regionChildIds": [
+        { "regionId": "45", "regionName": "Павлоградський район", "regionType": "District" },
+        { "regionId": "48", "regionName": "Синельниківський район", "regionType": "District" },
+        { "regionId": "42", "regionName": "Кам’янський район", "regionType": "District" },
+        { "regionId": "43", "regionName": "Самарівський район", "regionType": "District" },
+        { "regionId": "44", "regionName": "Дніпровський район", "regionType": "District" },
+        { "regionId": "46", "regionName": "Криворізький район", "regionType": "District" },
+        {
+          "regionId": "47",
+          "regionName": "Нікопольський район",
+          "regionType": "District",
+          "regionChildIds": [
+            {
+              "regionId": "349",
+              "regionName": "м. Марганець та Марганецька територіальна громада",
+              "regionType": "Community"
+            },
+            {
+              "regionId": "356",
+              "regionName": "Червоногригорівська територіальна громада",
+              "regionType": "Community"
+            },
+            {
+              "regionId": "353",
+              "regionName": "Покровська територіальна громада",
+              "regionType": "Community"
+            },
+            {
+              "regionId": "351",
+              "regionName": "м. Нікополь та Нікопольська територіальна громада",
+              "regionType": "Community"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "regionId": "22",
+      "regionName": "Харківська область",
+      "regionType": "State",
+      "regionChildIds": [
+        { "regionId": "123", "regionName": "Куп’янський район", "regionType": "District" },
+        {
+          "regionId": "122",
+          "regionName": "Чугуївський район",
+          "regionType": "District",
+          "regionChildIds": [
+            {
+              "regionId": "1313",
+              "regionName": "Вовчанська територіальна громада",
+              "regionType": "Community"
+            }
+          ]
+        },
+        { "regionId": "125", "regionName": "Ізюмський район", "regionType": "District" },
+        { "regionId": "128", "regionName": "Лозівський район", "regionType": "District" },
+        { "regionId": "127", "regionName": "Красноградський район", "regionType": "District" },
+        {
+          "regionId": "124",
+          "regionName": "Харківський район",
+          "regionType": "District",
+          "regionChildIds": [
+            {
+              "regionId": "1284",
+              "regionName": "Липецька територіальна громада",
+              "regionType": "Community"
+            }
+          ]
+        },
+        { "regionId": "126", "regionName": "Богодухівський район", "regionType": "District" }
+      ]
+    },
+    {
+      "regionId": "12",
+      "regionName": "Запорізька область",
+      "regionType": "State",
+      "regionChildIds": [
+        { "regionId": "149", "regionName": "Запорізький район", "regionType": "District" },
+        { "regionId": "145", "regionName": "Пологівський район", "regionType": "District" },
+        { "regionId": "146", "regionName": "Василівський район", "regionType": "District" },
+        { "regionId": "147", "regionName": "Бердянський район", "regionType": "District" },
+        { "regionId": "148", "regionName": "Мелітопольський район", "regionType": "District" }
+      ]
+    },
+    {
+      "regionId": "564",
+      "regionName": "м. Запоріжжя та Запорізька територіальна громада",
+      "regionType": "State"
+    },
+    {
+      "regionId": "1293",
+      "regionName": "м. Харків та Харківська територіальна громада",
+      "regionType": "State"
+    },
+    { "regionId": "31", "regionName": "м. Київ", "regionType": "State" },
+    { "regionId": "0", "regionName": "Тестовий регіон", "regionType": "State" }
+  ]
+}

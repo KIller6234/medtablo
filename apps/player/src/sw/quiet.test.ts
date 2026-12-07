@@ -13,6 +13,7 @@ const alert = (over: Partial<PlayerAlert>): PlayerAlert => ({
   map: null,
   clearedAt: null,
   siren: true,
+  sirenSeconds: 30,
   showMap: true,
   ...over,
 });

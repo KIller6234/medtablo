@@ -215,7 +215,7 @@ export async function seedDatabase(db: PrismaClient, opts: SeedOptions = {}): Pr
     create: {
       organizationId,
       langRotation: { langs: ['uk', 'en'], seconds: 15 },
-      alerts: { oblast: 10, hromadaUid: '', partialAsYellow: true, siren: true },
+      alerts: { oblast: 10, regionId: null, partialAsYellow: true, siren: true },
       queue: {
         enabled: false,
         url: '',

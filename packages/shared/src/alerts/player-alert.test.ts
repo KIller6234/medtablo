@@ -23,6 +23,11 @@ describe('playerAlertSchema', () => {
       }).success,
     ).toBe(true);
   });
+  it('accepts U (no provider data) in the map, rejects any other letter', () => {
+    const ok = { ...NO_ALERT, map: `U${'N'.repeat(17)}U${'R'.repeat(8)}` };
+    expect(playerAlertSchema.safeParse(ok).success).toBe(true);
+    expect(playerAlertSchema.safeParse({ ...NO_ALERT, map: 'X'.repeat(27) }).success).toBe(false);
+  });
   it.each([
     ['unknown level', { ...NO_ALERT, level: 'orange' }],
     ['unknown source', { ...NO_ALERT, source: 'other' }],
@@ -31,6 +36,15 @@ describe('playerAlertSchema', () => {
     ['map with the v1 letter', { ...NO_ALERT, map: 'A'.repeat(27) }],
   ])('rejects %s', (_n, v) => {
     expect(playerAlertSchema.safeParse(v).success).toBe(false);
+  });
+  it('sirenSeconds defaults to 30 for a block cached by an older build and is bounded 10-60', () => {
+    const old: Partial<PlayerAlert> = { ...NO_ALERT };
+    delete old.sirenSeconds;
+    expect(playerAlertSchema.parse(old).sirenSeconds).toBe(30);
+    expect(NO_ALERT.sirenSeconds).toBe(30);
+    expect(playerAlertSchema.parse({ ...NO_ALERT, sirenSeconds: 60 }).sirenSeconds).toBe(60);
+    for (const v of [9, 61, 'a', 20.5])
+      expect(playerAlertSchema.safeParse({ ...NO_ALERT, sirenSeconds: v }).success).toBe(false);
   });
   it('showMap defaults to true for a block cached by an older build', () => {
     const old: Partial<PlayerAlert> = { ...NO_ALERT };

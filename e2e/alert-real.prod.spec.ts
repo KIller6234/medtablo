@@ -1,11 +1,12 @@
-// Task 6.7, the REAL alert path: the server polls a local fake of alerts.in.ua (never the real
+// Task 6.7, the REAL alert path: the server polls a local fake of Ukraine Alarm API v3 (never the real
 // service). The organization's oblast turns red upstream -> after the poll that sees it, the open
 // boards of that organization show the red warning within 5 s, with the shelter of their floor and
 // WITHOUT the «ТЕСТ» mark (source `api`); a board of another organization (another oblast) is
-// untouched; when upstream clears, the boards show «ВІДБІЙ…». The boards are the PRODUCTION build
+// untouched; when upstream clears, the SECOND poll without the alert ends it and the boards show
+// «ВІДБІЙ…». The boards are the PRODUCTION build
 // of the player behind the board proxy (service worker, IndexedDB).
 //
-// The poll interval is the server's 30 s (not configurable from the environment), so the spec waits
+// The poll interval is the server's 30 s default, so the spec waits
 // for the fake to SEE the next request (a polling expect on its request log) and measures from it.
 //
 // Run: LD_LIBRARY_PATH=/home/yusig/pwlibs/root/usr/lib/x86_64-linux-gnu npx playwright test --project=player-prod e2e/alert-real.prod.spec.ts
@@ -17,6 +18,8 @@ import {
   type BrowserContext,
   type Page,
 } from '@playwright/test';
+import { ALERT_OBLAST_REGION_IDS } from '@medtablo/shared';
+import { alertEntry } from '../apps/server/src/alerts/fake-upstream.js';
 import { adminApi, pairingCode, type AdminApi } from './support/admin-api.js';
 import { startAlertsApi, type AlertsApi } from './support/alerts-api.js';
 import { loginGate } from './support/login-gate.js';
@@ -28,8 +31,12 @@ import {
   type SecondOrg,
 } from './support/second-org.js';
 
-const OBLAST = 10; // the demo organization's oblast (seed)
+const OBLAST = 10; // the demo organization's oblast slot (seed): Kyivska, provider id 14
 const OTHER_OBLAST = 5;
+const LVIV = 13;
+// Districts of Kyivska oblast (provider ids): Buchanskyi (the organization will select it), Brovarskyi.
+const DISTRICT_SELECTED = '75';
+const DISTRICT_OTHER = '79';
 const SHELTER_1 = 'Підвал корпусу А, вхід 1 (e2e real)';
 const SHELTER_2 = 'Паркінг під корпусом Б (e2e real)';
 const DOC = 'Реальний Лікарович';
@@ -55,14 +62,13 @@ const shelterBefore: Record<string, string> = {};
 const screens: string[] = [];
 const contexts: BrowserContext[] = [];
 
-function quiet(): string[] {
-  return 'N'.repeat(27).split('');
-}
-const oblasts = (marks: Record<number, string>) => {
-  const a = quiet();
-  for (const [i, m] of Object.entries(marks)) a[Number(i)] = m;
-  return a.join('');
-};
+/** The provider answer: an oblast-level alert per slot (R = Red, Y = Yellow). */
+const oblasts = (marks: Record<number, 'R' | 'Y'>): unknown[] =>
+  Object.entries(marks).map(([slot, m]) =>
+    alertEntry(ALERT_OBLAST_REGION_IDS[Number(slot)]!, m === 'R' ? 'Red' : 'Yellow'),
+  );
+const district = (id: string, level: 'Red' | 'Yellow'): unknown =>
+  alertEntry(id, level, { regionType: 'District' });
 
 test.beforeAll(async () => {
   mainApi = await adminApi(apiUrl(), adminUrl());
@@ -101,6 +107,8 @@ async function openBoard(
   ctx: AdminApi['ctx'],
   name: string,
   floorId: string | null,
+  // The previous test may have just cleared its alert: the schedule is back after the 60 s all-clear.
+  scheduleTimeout = 10_000,
 ): Promise<Page> {
   const context = await browser.newContext({ locale: 'uk-UA' });
   contexts.push(context);
@@ -111,7 +119,9 @@ async function openBoard(
   });
   expect(res.status(), await res.text()).toBe(201);
   screens.push(((await res.json()) as { id: string }).id);
-  await expect(page.locator('table.sched:not(.measure)')).toBeVisible();
+  await expect(page.locator('table.sched:not(.measure)')).toBeVisible({
+    timeout: scheduleTimeout,
+  });
   return page;
 }
 
@@ -129,7 +139,7 @@ const alertOf = (p: Page) => p.locator('.alert-screen:not(.alert-clear)');
 test('real alert: red upstream -> every board of the organization shows it <= 5 s after the poll, own shelter, no ТЕСТ mark; other organization untouched; upstream clear -> Відбій', async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(260_000);
   const o2 = await request.newContext({ baseURL: own.url, extraHTTPHeaders: { origin: own.url } });
   await loginGate();
   expect(
@@ -150,7 +160,7 @@ test('real alert: red upstream -> every board of the organization shows it <= 5 
   expect(d.status(), await d.text()).toBe(201);
 
   // The poller starts working on the fake: the organizations are quiet.
-  own.fake.state.oblasts = oblasts({});
+  own.fake.state.alerts = oblasts({});
   const b1 = await openBoard(browser, api.ctx, 'real 1', floor1);
   const b2 = await openBoard(browser, api.ctx, 'real 2', floor2);
   const b3 = await openBoard(browser, api.ctx, 'real all', null);
@@ -159,7 +169,7 @@ test('real alert: red upstream -> every board of the organization shows it <= 5 
 
   // 1. Upstream: the demo organization's oblast turns red (the other organization's does not).
   const changedAt = Date.now();
-  own.fake.state.oblasts = oblasts({ [OBLAST]: 'R' });
+  own.fake.state.alerts = oblasts({ [OBLAST]: 'R' });
   await polledAfter(changedAt);
   const polledAt = Date.now();
   for (const [b, address] of [
@@ -184,23 +194,91 @@ test('real alert: red upstream -> every board of the organization shows it <= 5 
   await expect(alertOf(b4)).toHaveCount(0);
   await expect(b4.locator('table.sched:not(.measure)')).toContainText('Чужий Реальнович');
 
+  // The map shows EVERY oblast with an alert from the single response, not only the own one.
+  const t0 = Date.now();
+  own.fake.state.alerts = oblasts({ [OBLAST]: 'R', [LVIV]: 'Y' });
+  await polledAfter(t0);
+  // the map is coalesced to one board refresh a minute (ADR 0013): the data reaches the board by then
+  await expect(b3.locator('.alert-screen .amap path[data-status="Y"]')).toHaveCount(1, {
+    timeout: 70_000,
+  });
+  await expect(b3.locator('.alert-screen .amap path[data-status="R"]')).toHaveCount(1);
+  await expect(b3.locator('.alert-screen .amap path[data-status="U"]')).toHaveCount(1); // Crimea: no data
+
   // 2. Escalation seen from the other side: yellow upstream on the next poll replaces red.
   const t1 = Date.now();
-  own.fake.state.oblasts = oblasts({ [OBLAST]: 'Y' });
+  own.fake.state.alerts = oblasts({ [OBLAST]: 'Y' });
   await polledAfter(t1);
   for (const b of [b1, b2, b3]) {
     await expect(alertOf(b)).toHaveAttribute('data-alert', 'yellow', { timeout: 5_000 });
     await expect(alertOf(b).locator('.alert-level')).toHaveText(T.yellow);
   }
 
-  // 3. Upstream clears: «ВІДБІЙ ПОВІТРЯНОЇ ТРИВОГИ» on every board of the organization.
+  // 3. Upstream clears: one answer without the alert keeps it, the second one ends it with
+  // «ВІДБІЙ ПОВІТРЯНОЇ ТРИВОГИ» on every board of the organization.
   const t2 = Date.now();
-  own.fake.state.oblasts = oblasts({});
+  own.fake.state.alerts = oblasts({});
   await polledAfter(t2);
+  await expect(alertOf(b1)).toHaveAttribute('data-alert', 'yellow');
+  await polledAfter(Date.now());
   for (const b of [b1, b2, b3]) {
     await expect(b.locator('.alert-clear h1')).toHaveText(T.clear, { timeout: 5_000 });
     await expect(b.locator('.alert-clear').getByTestId('alert-test')).toHaveCount(0);
   }
   await expect(b4.locator('.alert-clear')).toHaveCount(0);
   await o2.dispose();
+});
+
+test('real alert, partial and a selected district: P follows partialAsYellow, a known district status overrides the oblast', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const before = (await (await api.ctx.get('/api/settings/alerts')).json()) as Record<
+    string,
+    unknown
+  >;
+  const put = async (over: Record<string, unknown>) => {
+    const r = await api.ctx.put('/api/settings/alerts', { data: { ...before, ...over } });
+    expect(r.status(), await r.text()).toBe(200);
+  };
+  try {
+    await put({ oblast: OBLAST, regionId: null, partialAsYellow: true });
+    own.fake.state.alerts = [];
+    const b = await openBoard(browser, api.ctx, 'real partial', floor1, 75_000);
+    await expect(alertOf(b)).toHaveCount(0);
+
+    // 1. One OTHER district Red: the oblast is partial (P), no district selected -> yellow.
+    const t1 = Date.now();
+    own.fake.state.alerts = [district(DISTRICT_OTHER, 'Red')];
+    await polledAfter(t1);
+    await expect(alertOf(b)).toHaveAttribute('data-alert', 'yellow', { timeout: 6_000 });
+    await expect(alertOf(b)).toHaveAttribute('data-source', 'api');
+
+    // 2. partialAsYellow off: the same P shows nothing (the admin save reaches the board at once).
+    await put({ partialAsYellow: false });
+    await expect(alertOf(b)).toHaveCount(0, { timeout: 6_000 });
+
+    // 3. Select the quiet district: a KNOWN status overrides even a partial oblast; Red there -> red.
+    await put({ regionId: DISTRICT_SELECTED, partialAsYellow: true });
+    await expect(alertOf(b)).toHaveCount(0, { timeout: 6_000 }); // district N beats oblast P(yellow)
+    const t2 = Date.now();
+    own.fake.state.alerts = [district(DISTRICT_OTHER, 'Red'), district(DISTRICT_SELECTED, 'Red')];
+    await polledAfter(t2);
+    await expect(alertOf(b)).toHaveAttribute('data-alert', 'red', { timeout: 6_000 });
+    await expect(alertOf(b).getByTestId('alert-test')).toHaveCount(0);
+
+    // 4. A server error from the provider keeps the running alert; the map says "no data".
+    own.fake.state.mode = 'server_error';
+    const t3 = Date.now();
+    await polledAfter(t3);
+    await expect(alertOf(b)).toHaveAttribute('data-alert', 'red');
+  } finally {
+    own.fake.state.mode = 'ok';
+    own.fake.state.alerts = [];
+    await put({
+      oblast: before.oblast,
+      regionId: before.regionId ?? null,
+      partialAsYellow: before.partialAsYellow,
+    }).catch(() => {});
+  }
 });

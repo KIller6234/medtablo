@@ -1,3 +1,4 @@
+import { SIREN_SECONDS } from '@medtablo/shared';
 import type { AlertTransition } from '../alert/transition.js';
 
 /** What the controller needs from the sound card (the WebAudio wrapper, or a fake in tests). */
@@ -13,9 +14,20 @@ export interface SirenDeps {
   setTimer?: (fn: () => void, ms: number) => () => void;
 }
 
-/** The siren lasts this long, and repeats this often while the alert lasts (CLAUDE.md). */
-export const SIREN_MS = 10_000;
+/**
+ * One siren sound lasts `sirenSeconds` of the alert settings (10-60 s, default 30: customer
+ * decision, task A.3) and repeats every 60 s while the alert lasts (CLAUDE.md).
+ */
+export const SIREN_MS = SIREN_SECONDS.default * 1000;
 export const SIREN_REPEAT_MS = 60_000;
+
+/** Milliseconds of one sound for a settings value; anything out of range falls back to the default. */
+export function sirenMs(seconds: number | undefined): number {
+  const { min, max } = SIREN_SECONDS;
+  return Number.isInteger(seconds) && seconds! >= min && seconds! <= max
+    ? seconds! * 1000
+    : SIREN_MS;
+}
 /**
  * A `start` this soon after an ABRUPT end (the alert vanished without a `clearedAt`: the server
  * restarted and forgot it, ADR 0013 decisions 8-9) is the same alert seen again, not a new one.
@@ -25,8 +37,11 @@ export const REPLAY_WINDOW_MS = 180_000;
 export interface Siren {
   /** A live transition of the alert block (never a cached one: `useAlertTransition` guarantees it). */
   handle(t: AlertTransition): void;
-  /** The alert block of the latest live state: the organization turned the siren off, or the alert is gone. */
-  sync(running: boolean, siren: boolean): void;
+  /**
+   * The alert block of the latest live state: the organization turned the siren off, or the alert
+   * is gone. `seconds` (the length setting) is used by the next repeat, never cuts a running sound.
+   */
+  sync(running: boolean, siren: boolean, seconds?: number): void;
   stop(): void;
 }
 
@@ -47,6 +62,7 @@ export function createSiren({
 }: SirenDeps): Siren {
   let cancel: (() => void) | null = null;
   let abruptAt: number | null = null;
+  let ms = SIREN_MS;
 
   const halt = () => {
     cancel?.();
@@ -56,9 +72,9 @@ export function createSiren({
   /** `immediate` false = a silent replay: only the 60 s repeat is (re)armed. */
   const sound = (immediate = true) => {
     cancel?.();
-    if (immediate) audio.play(SIREN_MS);
+    if (immediate) audio.play(ms);
     const again = () => {
-      audio.play(SIREN_MS);
+      audio.play(ms);
       cancel = setTimer(again, SIREN_REPEAT_MS);
     };
     cancel = setTimer(again, SIREN_REPEAT_MS);
@@ -71,6 +87,7 @@ export function createSiren({
         abruptAt = t.abrupt ? now() : null;
         return;
       }
+      ms = sirenMs(t.to.sirenSeconds);
       if (!t.to.siren) return;
       if (t.kind === 'start') {
         const replay = abruptAt !== null && now() - abruptAt <= REPLAY_WINDOW_MS;
@@ -79,7 +96,8 @@ export function createSiren({
       }
       sound();
     },
-    sync(running, siren) {
+    sync(running, siren, seconds) {
+      if (seconds !== undefined) ms = sirenMs(seconds);
       if (!running || !siren) halt();
     },
     stop: halt,

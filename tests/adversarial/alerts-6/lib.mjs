@@ -1,6 +1,6 @@
 // Adversarial harness for tasks 6.1/6.2 against the BUILT server (NODE_ENV=production).
 // Run a scenario with: node --import tsx tests/adversarial/alerts-6/<scenario>.mjs
-// Everything is temporary: embedded Postgres in a tmp dir, a fake alerts.in.ua behind a local
+// Everything is temporary: embedded Postgres in a tmp dir, a fake Ukraine Alarm (API v3) behind a local
 // TLS proxy (production requires https), the server bundle apps/server/dist/index.js.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, createWriteStream, readFileSync } from 'node:fs';
@@ -164,7 +164,7 @@ export async function startEnv(opts = {}) {
   const redirectHits = [];
   const redirectSrv = http.createServer((req, res) => {
     redirectHits.push({ url: req.url, auth: req.headers.authorization });
-    res.end('"NNNNNNNNNNNNNNNNNNNNNNNNNNN"');
+    res.end('[]');
   });
   await new Promise((r) => redirectSrv.listen(0, HOST, r));
   proxy.state.redirectPort = redirectSrv.address().port;
@@ -181,9 +181,9 @@ export async function startEnv(opts = {}) {
     PUBLIC_URL: apiUrl,
     SESSION_SECRET: 'adversarial-session-secret-0123456789-0123456789',
     LOG_LEVEL: 'debug',
-    ALERTS_TOKEN: TOKEN,
-    ALERTS_API_BASE: `https://${HOST}:${proxy.port}`,
-    ALERTS_API_BASE_ALLOW_CUSTOM: 'true',
+    UKRAINEALARM_TOKEN: TOKEN,
+    UKRAINEALARM_API_BASE: `https://${HOST}:${proxy.port}`,
+    UKRAINEALARM_API_BASE_ALLOW_CUSTOM: 'true',
     NODE_EXTRA_CA_CERTS: proxy.cert,
     ...(opts.env ?? {}),
   };
@@ -320,10 +320,27 @@ export async function pairScreen(ctl, adminSession, name) {
   };
 }
 
-export function oblastString(map) {
-  const a = 'N'.repeat(27).split('');
-  for (const [i, c] of Object.entries(map)) a[Number(i)] = c;
-  return a.join('');
+/**
+ * Sets what the fake provider answers from a map `slot -> 'R' | 'Y' | 'P'` (slots 0..26 of the
+ * oblast list): R/Y = an oblast-level (State) alert, P = ONE district of that oblast alerted (so
+ * the oblast is partial). Returns the alerts array it installed.
+ */
+export async function setAlerts(ctl, map) {
+  const { alertEntry } = await import(path.join(root, 'apps/server/src/alerts/fake-upstream.ts'));
+  const { ALERT_OBLAST_REGION_IDS } = await import('@medtablo/shared');
+  const { listForOblast } = await import(
+    path.join(root, 'apps/server/src/alerts/regions/regions.ts')
+  );
+  const alerts = [];
+  for (const [slot, c] of Object.entries(map)) {
+    const stateId = ALERT_OBLAST_REGION_IDS[Number(slot)];
+    if (c === 'P') {
+      const district = listForOblast(Number(slot)).find((r) => r.type === 'District');
+      alerts.push(alertEntry(district.id, 'Red', { regionType: 'District' }));
+    } else alerts.push(alertEntry(stateId, c === 'R' ? 'Red' : 'Yellow'));
+  }
+  ctl.fake.state.alerts = alerts;
+  return alerts;
 }
 
 /** Opens /ws/player for a token and counts `changed` messages. */

@@ -1,9 +1,9 @@
-// Air-raid alert service (task 6.1, ADR 0013). The ONLY poller of alerts.in.ua; boards never call
-// it. Responsibilities, each tested in service.test.ts:
-//  - one by-oblast request per cycle serves every organization (27 characters = every region);
-//    one extra request per DISTINCT hromada uid (shared by organizations), at most
-//    MAX_HROMADA_PER_CYCLE per cycle, round robin, behind a hard budget of 8 requests per minute;
-//  - cache in memory, If-Modified-Since, 10 s timeout, backoff 30 s -> 5 min, 429 skips 2 cycles;
+// Air-raid alert service (ADR 0013 kept parts, ADR 0015). The ONLY poller of Ukraine Alarm; boards
+// never call it. Responsibilities, each tested in service.test.ts:
+//  - ONE `GET /api/v3/alerts` per interval serves every organization (the answer lists every region
+//    with an alert), behind a process-wide governor of N requests per rolling minute (default 2);
+//  - one derived snapshot in memory (`ingest` is the single evaluation entry: poll today, a webhook
+//    later); adaptive interval (429 -> x2 until 10 good polls), backoff on errors, snapshot-age guard;
 //  - a state per organization (level, since, source, clearedAt, data flag, map) that the state
 //    builder reads; when it changes the organization is told through `changes.touch` AFTER the
 //    in-memory state is updated (writers without a request must touch, ADR 0012 amendment 7);
@@ -11,7 +11,10 @@
 //  - a running alert is never dropped because the feed failed (better one alarm too many), except
 //    after `holdMaxMs` without any confirmation: then it ends with reason "stale".
 import {
+  ALERT_NO_DATA_SLOTS,
+  ALERT_OBLAST_REGION_IDS,
   ALERT_TEST_MAX_MS,
+  OBLAST_COUNT,
   computeLevel,
   testOutranks,
   NO_ALERT,
@@ -24,47 +27,68 @@ import {
 } from '@medtablo/shared';
 import type { AuditWriter } from '../audit/index.js';
 import type { PrismaClient } from '../db.js';
-import { backoffMs, BASE_INTERVAL_MS, createLoop, type Loop } from '../jobs/poller.js';
+import { backoffMs, createLoop, type Loop } from '../jobs/poller.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { createRequestBudget, type RequestBudget } from './budget.js';
+import { derive, type Derived } from './derive.js';
+import type { AlertSnapshot } from './normalize.js';
+import { regionBelongsToOblast } from './regions/regions.js';
 import { listAlertConfigs } from './unscoped.js';
 import type { AlertsClient, UpstreamError, UpstreamErrorKind, UpstreamResult } from './upstream.js';
 
-export const MAX_HROMADA_PER_CYCLE = 3;
-/** Requests kept free for the oblast request: hromadas use at most 6 of the 8 per minute. */
-export const HROMADA_BUDGET_RESERVE = 2;
 export const HOLD_MAX_MS = 2 * 3_600_000;
-export const HROMADA_MAX_AGE_MS = 10 * 60_000;
-/** After this many failures in a row the data is "no data" (docs/ALERTS.md). */
+/** After this many failures in a row the data is "no data" (docs/ALERTS.md). A 429 does not count. */
 export const ERRORS_TO_NO_DATA = 3;
 /** A map-only change (another oblast) reaches an organization's boards at most this often. */
 export const MAP_TOUCH_MIN_MS = 60_000;
-/** The oblast snapshot is data only while younger than this many polling intervals. */
-export const OBLAST_MAX_AGE_INTERVALS = 12;
-/** Distinct hromada uids polled by the whole process (the request budget is shared, 6.2). */
+/** Default polling interval and its ceiling (config clamps the setting to 20-300 s). */
+export const DEFAULT_INTERVAL_MS = 30_000;
+export const MAX_INTERVAL_MS = 300_000;
+/**
+ * The snapshot is data only while younger than 3 effective intervals, held between 3 and 5 min
+ * (and never shorter than one interval plus a minute, for slow configured intervals).
+ */
+export const SNAPSHOT_MAX_AGE_MIN_MS = 3 * 60_000;
+export const SNAPSHOT_MAX_AGE_CAP_MS = 5 * 60_000;
+export const SNAPSHOT_MAX_AGE_INTERVALS = 3;
+/** This many 429 answers in a row: the snapshot is no longer data. */
+export const RATE_LIMITS_TO_NO_DATA = 2;
+/** After a 429 the interval doubles until this many polls in a row succeed. */
+export const OK_POLLS_TO_RESTORE = 10;
+/** 429: wait at least this long (the provider says "wait 60 seconds"), at most MAX_WAIT_MS. */
+export const RATE_LIMIT_MIN_WAIT_MS = 60_000;
+export const MAX_WAIT_MS = 300_000;
+/** A rejected key is retried only this often (hammering a wrong key can get it blocked). */
+export const AUTH_RETRY_MS = 300_000;
+/** Backoff base for plain errors: 30, 60, 120, 240 s, then 5 min. */
+const ERROR_BACKOFF_BASE_MS = 30_000;
 /** No upstream call may block a polling cycle longer than this, whatever the client does. */
 export const REQUEST_DEADLINE_MS = 15_000;
-export const MAX_DISTINCT_HROMADAS = 30;
-/** A uid that answered "not found" (or any 4xx but 429) is asked again after this long. */
-export const HROMADA_NOT_FOUND_RETRY_MS = 3_600_000;
 
 export type AlertsStatus = 'starting' | 'no_token' | 'idle' | 'ok' | 'degraded' | 'no_data';
 
 export interface AlertsHealth {
   status: AlertsStatus;
-  /** true while the oblast data is fresh enough to show on the map. */
+  /** true while the snapshot is fresh enough to show on the map. */
   hasData: boolean;
   consecutiveErrors: number;
-  /** Last failure (kept after recovery, with its time); never contains upstream text or the token. */
+  /** Last failure (kept after recovery, with its time); never contains upstream text or the key. */
   lastError: {
     kind: UpstreamErrorKind;
     httpStatus?: number;
     retryAfterSec?: number;
-    scope: 'oblasts' | 'hromada';
     at: string;
   } | null;
   lastSuccessAt: string | null;
   nextAttemptAt: string | null;
+  /** Seconds between polls right now (doubled after a 429). */
+  effectiveIntervalSec: number;
+  /** Distinct region ids of the last answer that the region list does not know. */
+  unknownRegions: number;
+  /** Non-AIR alerts of the last answer by type (never shown, for the admin). */
+  ignoredTypes: Record<string, number>;
+  /** Age of the snapshot, seconds; null = none yet. */
+  snapshotAgeSec: number | null;
 }
 
 export interface TestActor {
@@ -82,16 +106,18 @@ type Logger = {
 
 export interface AlertsServiceOptions {
   db: PrismaClient;
-  /** null = no token (ALERTS_TOKEN unset): nothing is requested, status `no_token`. */
+  /** null = no key (UKRAINEALARM_TOKEN unset): nothing is requested, status `no_token`. */
   client: AlertsClient | null;
   changes: { touch(organizationId: string): void };
   audit: Pick<AuditWriter, 'write'>;
   now?: () => number;
   log?: Logger;
   budget?: RequestBudget;
+  /** Base polling interval (config: 20-300 s). */
   intervalMs?: number;
+  /** Whole-oblast promotion (default on; UKRAINEALARM_PROMOTE_OBLAST). */
+  promoteOblast?: boolean;
   holdMaxMs?: number;
-  hromadaMaxAgeMs?: number;
   /** Test seam: how long a test alert lasts (default ALERT_TEST_MAX_MS). */
   testMaxMs?: number;
   /** Test seam: the cycle-level cap on one upstream call (default REQUEST_DEADLINE_MS). */
@@ -100,10 +126,10 @@ export interface AlertsServiceOptions {
   onlyOrganizations?: string[];
 }
 
-interface Snapshot<T> {
-  value: T;
+interface Snapshot {
+  derived: Derived;
+  map: string;
   at: number;
-  lastModified: string | null;
 }
 
 interface OrgEntry {
@@ -119,6 +145,8 @@ interface OrgEntry {
   apiLevel: AlertLevel;
   /** Region the apiLevel was computed for: a held level does not survive a region change. */
   apiKey: string;
+  /** Poll number that first answered without a running alert; the next quiet poll ends it. */
+  quietSince: number | null;
   /** The real (API) level as last journaled or shown: lets a change hidden by a test be recorded. */
   apiSeen: AlertLevel;
   json: string;
@@ -129,23 +157,34 @@ interface OrgEntry {
   touchedAt: number;
 }
 
-const DEFINITIVE: ReadonlySet<UpstreamErrorKind> = new Set(['unauthorized', 'forbidden']);
 const SYSTEM = { actor: 'system' } as const;
+
+/** Slots the demo map of the test mode paints (an invented picture, shown only under «ТЕСТ»). */
+const DEMO_RED = [3, 4, 7, 21];
+const DEMO_YELLOW = [14, 19, 22, 26];
+
+/** 27 characters: some oblasts red, some yellow, the clinic's own = the tested level. */
+function demoMap(oblast: number | null, level: TestLevel): string {
+  return Array.from({ length: OBLAST_COUNT }, (_, i) => {
+    if (i === oblast) return level === 'red' ? 'R' : 'Y';
+    if (ALERT_NO_DATA_SLOTS.includes(i)) return 'U';
+    return DEMO_RED.includes(i) ? 'R' : DEMO_YELLOW.includes(i) ? 'Y' : 'N';
+  }).join('');
+}
 
 export function createAlertsService(o: AlertsServiceOptions) {
   const now = o.now ?? Date.now;
   const log: Logger = o.log ?? { info() {}, warn() {}, error() {}, debug() {} };
-  const intervalMs = o.intervalMs ?? BASE_INTERVAL_MS;
+  const baseIntervalMs = Math.min(MAX_INTERVAL_MS, o.intervalMs ?? DEFAULT_INTERVAL_MS);
   const holdMaxMs = o.holdMaxMs ?? HOLD_MAX_MS;
-  const hromadaMaxAgeMs = o.hromadaMaxAgeMs ?? HROMADA_MAX_AGE_MS;
   const budget = o.budget ?? createRequestBudget({ now });
   const client = o.client;
 
   const requestDeadlineMs = o.requestDeadlineMs ?? REQUEST_DEADLINE_MS;
   /** Defence in depth: the client has its own deadline, this one guarantees the cycle returns. */
-  async function bounded<T>(p: Promise<UpstreamResult<T>>): Promise<UpstreamResult<T>> {
+  async function bounded(p: Promise<UpstreamResult>): Promise<UpstreamResult> {
     let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<UpstreamResult<T>>((resolve) => {
+    const late = new Promise<UpstreamResult>((resolve) => {
       timer = setTimeout(
         () => resolve({ kind: 'error', error: { kind: 'timeout' } }),
         requestDeadlineMs,
@@ -160,6 +199,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
       clearTimeout(timer);
     }
   }
+
   const testMaxMs = o.testMaxMs ?? ALERT_TEST_MAX_MS;
   const testTimers = new Map<string, NodeJS.Timeout>();
   const clearTestTimer = (id: string) => {
@@ -180,41 +220,57 @@ export function createAlertsService(o: AlertsServiceOptions) {
 
   const entries = new Map<string, OrgEntry>();
   const loading = new Map<string, Promise<OrgEntry>>();
-  let oblasts: Snapshot<string> | null = null;
-  const hromadas = new Map<string, Snapshot<AlertStatusChar>>();
-  /** When each uid was last asked (oldest first = fair) and when a failed one may be asked again. */
-  const hromadaTried = new Map<string, number>();
-  const hromadaNotBefore = new Map<string, number>();
-  /** Last failure per scope: the oblast request and each hromada uid (statusFor filters by org). */
-  let oblastLastError: AlertsHealth['lastError'] = null;
-  const hromadaErrors = new Map<string, NonNullable<AlertsHealth['lastError']>>();
+  let snapshot: Snapshot | null = null;
+  /** Counts successful polls (an alert ends only after two of them in a row without it). */
+  let pollSeq = 0;
+  let rateLimited = 0;
+  let expiryTimer: NodeJS.Timeout | undefined;
+  /** Unknown region ids already logged (once per id). */
+  const loggedUnknown = new Set<string>();
 
   // ---- health -----------------------------------------------------------------------------
   let attempted = false;
+  /** Consecutive failed polls, a 429 not counted (it is not "the feed is broken"). */
   let failures = 0;
-  let oblastFailure: UpstreamError | null = null;
+  /** The last poll failed (any kind): the status is not `ok` until a poll succeeds. */
+  let lastPollFailed = false;
+  let lastFailure: UpstreamError | null = null;
   let lastError: AlertsHealth['lastError'] = null;
   let lastSuccessAt: number | null = null;
   let nextAttemptAt: number | null = null;
   let anyActive = false;
   let lastStatus: AlertsStatus | null = null;
+  /** After a 429 the interval doubles until OK_POLLS_TO_RESTORE polls in a row succeed. */
+  let slowMode = false;
+  let okInSlowMode = 0;
+
+  const effectiveIntervalMs = () =>
+    slowMode ? Math.min(MAX_INTERVAL_MS, baseIntervalMs * 2) : baseIntervalMs;
+  const maxAgeMs = () => {
+    const i = effectiveIntervalMs();
+    return Math.max(
+      SNAPSHOT_MAX_AGE_MIN_MS,
+      Math.min(SNAPSHOT_MAX_AGE_CAP_MS, SNAPSHOT_MAX_AGE_INTERVALS * i),
+      i + 60_000,
+    );
+  };
+  const authFailed = () => lastFailure?.kind === 'auth';
+  const starved = () => rateLimited >= RATE_LIMITS_TO_NO_DATA;
 
   // A snapshot from before a long idle period (nobody had a region) must never look fresh.
-  const oblastMaxAgeMs = intervalMs * OBLAST_MAX_AGE_INTERVALS;
   const hasData = () =>
-    oblasts !== null &&
-    now() - oblasts.at <= oblastMaxAgeMs &&
+    snapshot !== null &&
+    now() - snapshot.at <= maxAgeMs() &&
     failures < ERRORS_TO_NO_DATA &&
-    !(oblastFailure && DEFINITIVE.has(oblastFailure.kind));
+    !starved() &&
+    !authFailed();
 
   function status(): AlertsStatus {
     if (!client) return 'no_token';
     if (!attempted) return 'starting';
     if (!anyActive) return 'idle';
-    if (failures === 0) return 'ok';
-    return failures >= ERRORS_TO_NO_DATA || (oblastFailure && DEFINITIVE.has(oblastFailure.kind))
-      ? 'no_data'
-      : 'degraded';
+    if (!lastPollFailed) return 'ok';
+    return failures >= ERRORS_TO_NO_DATA || starved() || authFailed() ? 'no_data' : 'degraded';
   }
 
   function testUntil(id: string): string | null {
@@ -222,31 +278,27 @@ export function createAlertsService(o: AlertsServiceOptions) {
     return until === undefined ? null : new Date(until).toISOString();
   }
 
-  /** The newest error that concerns the organization with this hromada uid (or none). */
-  function relevantError(uid: string | null): AlertsHealth['lastError'] {
-    const h = uid ? (hromadaErrors.get(uid) ?? null) : null;
-    if (h && oblastLastError) return h.at > oblastLastError.at ? h : oblastLastError;
-    return h ?? oblastLastError;
-  }
-
-  function health(uid: string | null | undefined = undefined): AlertsHealth {
+  function health(): AlertsHealth {
     const s = status();
     return {
       status: s,
       hasData: client !== null && (s === 'ok' || s === 'degraded') && hasData(),
       consecutiveErrors: failures,
-      lastError: uid === undefined ? lastError : relevantError(uid),
+      lastError,
       lastSuccessAt: lastSuccessAt === null ? null : new Date(lastSuccessAt).toISOString(),
       nextAttemptAt: nextAttemptAt === null ? null : new Date(nextAttemptAt).toISOString(),
+      effectiveIntervalSec: Math.round(effectiveIntervalMs() / 1000),
+      unknownRegions: snapshot?.derived.unknownRegions.length ?? 0,
+      ignoredTypes: snapshot ? { ...snapshot.derived.ignoredTypes } : {},
+      snapshotAgeSec:
+        snapshot === null ? null : Math.max(0, Math.round((now() - snapshot.at) / 1000)),
     };
   }
 
-  function noteFailure(error: UpstreamError, scope: 'oblasts' | 'hromada', uid?: string): void {
-    lastError = { ...error, scope, at: new Date(now()).toISOString() };
-    if (scope === 'oblasts') oblastLastError = lastError;
-    else if (uid) hromadaErrors.set(uid, lastError);
+  function noteFailure(error: UpstreamError): void {
+    lastError = { ...error, at: new Date(now()).toISOString() };
     // Kind and status code only: never the answer's text, never a header.
-    log.debug({ kind: error.kind, httpStatus: error.httpStatus, scope }, 'alerts request failed');
+    log.debug({ kind: error.kind, httpStatus: error.httpStatus }, 'alerts request failed');
   }
 
   function logStatusChange(): void {
@@ -257,20 +309,27 @@ export function createAlertsService(o: AlertsServiceOptions) {
     const level = s === 'ok' || s === 'idle' || s === 'starting' ? 'info' : 'warn';
     log[level](
       { from: prev, to: s, kind: lastError?.kind, httpStatus: lastError?.httpStatus, failures },
-      'alerts.in.ua status changed',
+      'alerts status changed',
     );
   }
 
   // ---- per-organization state ---------------------------------------------------------------
+  /** A test with no real alert behind it shows the demo map (never stored, never journaled). */
+  const demoOf = (e: OrgEntry): string | null =>
+    e.source === 'test' && e.level !== 'none' && e.apiLevel === 'none'
+      ? demoMap(e.config.oblast, e.level)
+      : null;
+
   const blockOf = (e: OrgEntry): PlayerAlert => ({
     level: e.level,
     since: e.since === null ? null : new Date(e.since).toISOString(),
     source: e.source,
-    data: e.data,
+    data: demoOf(e) !== null || e.data,
     oblast: e.config.oblast,
-    map: e.data ? e.map : null,
+    map: demoOf(e) ?? (e.data ? e.map : null),
     clearedAt: e.clearedAt === null ? null : new Date(e.clearedAt).toISOString(),
     siren: e.config.siren,
+    sirenSeconds: e.config.sirenSeconds,
     showMap: e.config.showMap,
   });
 
@@ -312,6 +371,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
       map: null,
       apiLevel: 'none',
       apiKey: '',
+      quietSince: null,
       apiSeen: 'none',
       json: '',
       ownJson: '',
@@ -341,24 +401,42 @@ export function createAlertsService(o: AlertsServiceOptions) {
       reason = 'test_expired';
     }
     const cfg = e.config;
-    const key = `${cfg.oblast}|${cfg.hromadaUid ?? ''}|${cfg.partialAsYellow}`;
+    const key = `${cfg.oblast}|${cfg.regionId ?? ''}|${cfg.partialAsYellow}`;
     if (cfg.oblast === null) {
       e.apiLevel = 'none';
       e.apiKey = key;
       e.data = false;
       e.map = null;
-    } else if (hasData() && oblasts) {
-      const uid = cfg.hromadaUid;
-      const h = uid ? hromadas.get(uid) : undefined;
-      e.apiLevel = computeLevel({
-        oblast: oblasts.value[cfg.oblast] as AlertStatusChar,
-        hromadaUid: uid,
-        hromada: h && t - h.at <= hromadaMaxAgeMs ? h.value : null,
+    } else if (hasData() && snapshot) {
+      const oblastId = ALERT_OBLAST_REGION_IDS[cfg.oblast] ?? null;
+      // A slot the provider does not cover (Sevastopol) never has an alert.
+      const oblastStatus: AlertStatusChar =
+        oblastId === null ? 'N' : snapshot.derived.statusOf(oblastId);
+      // A stored selection that is unknown to the region list, or does not belong to the oblast
+      // (a manual edit, a refreshed list), is ignored: the oblast decides, never a wrong override.
+      const regionId =
+        cfg.regionId && regionBelongsToOblast(cfg.regionId, cfg.oblast) ? cfg.regionId : null;
+      const next = computeLevel({
+        oblast: oblastStatus,
+        regionId,
+        region: regionId ? snapshot.derived.statusOf(regionId) : null,
         partialAsYellow: cfg.partialAsYellow,
       });
+      // Raise at once; end only when a SECOND successful poll still says nothing (one empty or
+      // truncated answer must not show "Відбій"). A settings change applies at once.
+      if (next === 'none' && e.apiLevel !== 'none' && e.apiKey === key) {
+        e.quietSince ??= pollSeq;
+        if (pollSeq > e.quietSince) {
+          e.apiLevel = 'none';
+          e.quietSince = null;
+        }
+      } else {
+        e.apiLevel = next;
+        e.quietSince = null;
+      }
       e.apiKey = key;
       e.data = true;
-      e.map = oblasts.value;
+      e.map = snapshot.map;
     } else {
       e.data = false;
       e.map = null;
@@ -372,6 +450,8 @@ export function createAlertsService(o: AlertsServiceOptions) {
       if (e.apiLevel !== 'none' && !holdable && e.apiKey === key) reason = 'stale';
       if (!holdable) e.apiLevel = 'none';
       e.apiKey = key;
+      // `quietSince` stays: an outage must not forget the first all-clear, or a flaky feed renews
+      // the hold with every success and the alert never ends.
     }
 
     // The more severe wins: a test never LOWERS a real alert, and on equal severity the real one
@@ -388,7 +468,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
           from: e.apiSeen,
           oblast: cfg.oblast,
           hiddenByTest: true,
-          ...(cfg.hromadaUid ? { hromadaUid: cfg.hromadaUid } : {}),
+          ...(cfg.regionId ? { regionId: cfg.regionId } : {}),
         },
         SYSTEM,
       );
@@ -403,7 +483,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
       const base = {
         source,
         oblast: cfg.oblast,
-        ...(cfg.hromadaUid ? { hromadaUid: cfg.hromadaUid } : {}),
+        ...(cfg.regionId ? { regionId: cfg.regionId } : {}),
       };
       if (prevLevel === 'none') {
         e.since = t;
@@ -509,7 +589,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
         if (raced) return raced;
         const e = freshEntry(toAlertSettings(row?.alerts));
         entries.set(id, e);
-        activated(e.config.oblast !== null);
+        activated([...entries.values()].some((x) => x.config.oblast !== null));
         evaluate(id, e, SYSTEM, true);
         return e;
       })().finally(() => loading.delete(id));
@@ -519,27 +599,67 @@ export function createAlertsService(o: AlertsServiceOptions) {
   }
 
   // ---- polling ------------------------------------------------------------------------------
-  function wantedHromadas(): string[] {
-    const set = new Set<string>();
-    for (const e of entries.values()) {
-      if (e.config.oblast !== null && e.config.hromadaUid) set.add(e.config.hromadaUid);
-    }
-    // The cap is enforced when settings are written; a configured uid is never silently ignored here
-    // (if more than the cap exist anyway, they are served by staleness, see pollHromadas).
-    return [...set].sort();
-  }
-
-  function cycleDelay(error: UpstreamError | null, extraMs: number): number {
-    if (!error) return Math.max(intervalMs, extraMs);
-    let d = backoffMs(failures, intervalMs);
-    if (error.kind === 'rate_limited') {
-      // Skip two cycles at least, and whatever Retry-After asks for.
-      d = Math.max(d, 3 * intervalMs, (error.retryAfterSec ?? 0) * 1000);
-    }
-    return Math.max(d, extraMs);
-  }
-
   let running: Promise<number> | null = null;
+
+  /**
+   * THE evaluation entry (ADR 0015): a normalized snapshot -> derived statuses -> every
+   * organization re-evaluated. A poll feeds it today; a webhook handler may feed it later
+   * (`'push'`), after its own review. A push is not proof that polling works, so it touches no
+   * failure counters.
+   */
+  function ingest(snap: AlertSnapshot, source: 'poll' | 'push'): void {
+    const derived = derive(snap, undefined, { promoteOblast: o.promoteOblast ?? true });
+    snapshot = { derived, map: derived.mapString(), at: now() };
+    if (source === 'poll') {
+      lastSuccessAt = now();
+      pollSeq++;
+    }
+    if (snap.skipped) {
+      log.warn({ skipped: snap.skipped }, 'alerts: malformed entries of the answer were skipped');
+    }
+    for (const id of derived.unknownRegions) {
+      if (loggedUnknown.size < 50 && !loggedUnknown.has(id)) {
+        loggedUnknown.add(id);
+        // Ids are the provider's public numbers: not secret, useful to refresh the region list.
+        log.warn({ regionId: id }, 'alerts: region id not in the shipped region list');
+      }
+    }
+    log.debug(
+      {
+        source,
+        entries: snap.entries,
+        air: derived.airAlerts,
+        unknown: derived.unknownRegions.length,
+        ignored: Object.values(derived.ignoredTypes).reduce((a, b) => a + b, 0),
+      },
+      'alerts snapshot ingested',
+    );
+    evaluateAll();
+    armExpiry();
+  }
+
+  /** The data must expire on time even when no poll runs then (a long Retry-After, a backoff). */
+  function armExpiry(): void {
+    clearTimeout(expiryTimer);
+    if (!snapshot) return;
+    const left = snapshot.at + maxAgeMs() - now();
+    if (left < 0) return;
+    expiryTimer = setTimeout(() => {
+      evaluateAll();
+      logStatusChange();
+    }, left + 1);
+    expiryTimer.unref?.();
+  }
+
+  /** Delay before the next poll after a failure (a 429 and a rejected key have their own rules). */
+  function failureDelay(error: UpstreamError): number {
+    if (error.kind === 'auth') return AUTH_RETRY_MS;
+    if (error.kind === 'rate_limit') {
+      const wait = Math.max(RATE_LIMIT_MIN_WAIT_MS, (error.retryAfterSec ?? 0) * 1000);
+      return Math.min(MAX_WAIT_MS, wait);
+    }
+    return Math.max(backoffMs(failures, ERROR_BACKOFF_BASE_MS), effectiveIntervalMs());
+  }
 
   async function cycle(): Promise<number> {
     attempted = true;
@@ -549,88 +669,46 @@ export function createAlertsService(o: AlertsServiceOptions) {
       // The database is down: keep the configs we have, the boards keep what they show.
       log.warn({ err: (err as Error).name }, 'alerts: could not read the organization settings');
     }
-    if (!client) {
+    if (!client || !anyActive) {
       evaluateAll();
       logStatusChange();
-      return nextDelay(intervalMs);
+      return nextDelay(effectiveIntervalMs());
     }
-    if (!anyActive) {
-      evaluateAll();
-      logStatusChange();
-      return nextDelay(intervalMs);
-    }
+    // Every request of the service passes the governor (poll, forced poll, later a webhook trigger).
     if (!budget.tryTake()) {
       return nextDelay(Math.max(1000, budget.retryAfterMs()));
     }
-    const r = await bounded(client.oblasts(oblasts?.lastModified));
-    let oblastError: UpstreamError | null = null;
+    const started = now();
+    const r = await bounded(client.alerts());
     if (r.kind === 'ok') {
-      oblasts = { value: r.value, at: now(), lastModified: r.lastModified };
-    } else if (r.kind === 'not_modified' && oblasts) {
-      oblasts = { ...oblasts, at: now() };
-    } else {
-      oblastError = r.kind === 'error' ? r.error : { kind: 'bad_response' };
-    }
-    let extra = 0;
-    if (oblastError) {
-      failures++;
-      oblastFailure = oblastError;
-      noteFailure(oblastError, 'oblasts');
-    } else {
       failures = 0;
-      oblastFailure = null;
-      lastSuccessAt = now();
-      // Hromadas only when the oblast answer is good (a failing upstream is not hammered).
-      extra = await pollHromadas();
-    }
-    evaluateAll();
-    logStatusChange();
-    return nextDelay(cycleDelay(oblastError, extra));
-  }
-
-  async function pollHromadas(): Promise<number> {
-    const uids = wantedHromadas();
-    if (uids.length === 0 || !client) return 0;
-    let extra = 0;
-    // Oldest attempt first (never asked = first), uids waiting after a "not found" are skipped.
-    const t0 = now();
-    const due = uids
-      .filter((u) => (hromadaNotBefore.get(u) ?? 0) <= t0)
-      .sort((x, y) => (hromadaTried.get(x) ?? 0) - (hromadaTried.get(y) ?? 0) || (x < y ? -1 : 1));
-    const take = Math.min(MAX_HROMADA_PER_CYCLE, due.length);
-    for (let i = 0; i < take; i++) {
-      if (!budget.tryTake({ reserve: HROMADA_BUDGET_RESERVE })) break;
-      const uid = due[i]!;
-      hromadaTried.set(uid, now());
-      const prev = hromadas.get(uid);
-      const r = await bounded(client.region(uid, prev?.lastModified));
-      if (r.kind === 'ok') {
-        hromadas.set(uid, { value: r.value, at: now(), lastModified: r.lastModified });
-        hromadaErrors.delete(uid);
-      } else if (r.kind === 'not_modified' && prev) {
-        hromadas.set(uid, { ...prev, at: now() });
-        hromadaErrors.delete(uid);
-      } else {
-        const error = r.kind === 'error' ? r.error : ({ kind: 'bad_response' } as UpstreamError);
-        noteFailure(error, 'hromada', uid);
-        const code = error.httpStatus ?? 0;
-        if (error.kind === 'http_error' && code >= 400 && code < 500) {
-          // Unknown uid: asked at most once an hour, and its old answer is dropped so the
-          // oblast decides (never a stale override, never a false red).
-          hromadaNotBefore.set(uid, now() + HROMADA_NOT_FOUND_RETRY_MS);
-          hromadas.delete(uid);
-        }
-        if (error.kind === 'rate_limited') {
-          extra = Math.max(extra, 3 * intervalMs, (error.retryAfterSec ?? 0) * 1000);
-          break;
-        }
+      rateLimited = 0;
+      lastPollFailed = false;
+      lastFailure = null;
+      if (slowMode && ++okInSlowMode >= OK_POLLS_TO_RESTORE) {
+        slowMode = false;
+        okInSlowMode = 0;
       }
+      ingest(r.snapshot, 'poll');
+      logStatusChange();
+      return nextDelay(effectiveIntervalMs());
     }
-    // Forget uids nobody uses any more.
-    for (const m of [hromadas, hromadaTried, hromadaNotBefore, hromadaErrors]) {
-      for (const uid of [...m.keys()]) if (!uids.includes(uid)) m.delete(uid);
+    const error = r.error;
+    lastPollFailed = true;
+    lastFailure = error;
+    if (error.kind === 'rate_limit') {
+      slowMode = true;
+      okInSlowMode = 0;
+      rateLimited++;
+    } else {
+      failures++;
     }
-    return extra;
+    noteFailure(error);
+    log.debug({ ms: now() - started }, 'alerts poll failed');
+    evaluateAll();
+    armExpiry();
+    logStatusChange();
+    return nextDelay(failureDelay(error));
   }
 
   function nextDelay(ms: number): number {
@@ -638,7 +716,6 @@ export function createAlertsService(o: AlertsServiceOptions) {
     return ms;
   }
 
-  // ---- public API -----------------------------------------------------------------------------
   let loop: Loop | null = null;
 
   /** One polling cycle (tests, and "refresh now"); returns the delay before the next one. */
@@ -666,6 +743,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
 
   return {
     health,
+    ingest,
     runCycle,
     idle,
     playerAlert,
@@ -693,6 +771,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
       await loop?.stop();
       loop = null;
       await running?.catch(() => undefined);
+      clearTimeout(expiryTimer);
       await idle();
     },
 
@@ -704,10 +783,9 @@ export function createAlertsService(o: AlertsServiceOptions) {
     /** Status for the admin screen (6.2): service health plus this organization's alert. */
     async statusFor(id: string) {
       const alert = await playerAlert(id);
-      // Only errors of this organization's own requests: the oblast one and its own hromada uid.
       const cfg = entries.get(id)?.config;
       if (!cfg || cfg.oblast === null) {
-        // Nothing of this organization is polled: say nothing about the others' requests.
+        // Nothing of this organization is polled: say nothing about the service's requests.
         return {
           status: (client ? 'idle' : 'no_token') as AlertsStatus,
           hasData: false,
@@ -715,40 +793,21 @@ export function createAlertsService(o: AlertsServiceOptions) {
           lastError: null,
           lastSuccessAt: null,
           nextAttemptAt: null,
-          hromadaFresh: null as boolean | null,
+          effectiveIntervalSec: null as number | null,
+          unknownRegions: 0,
+          ignoredTypes: {} as Record<string, number>,
+          snapshotAgeSec: null as number | null,
           testActiveUntil: testUntil(id),
           testLevel: entries.get(id)?.test?.level ?? null,
           alert,
         };
       }
-      const uid = cfg.hromadaUid;
-      const h = uid ? hromadas.get(uid) : undefined;
-      // false: the uid is configured but there is no trusted answer (not asked yet, stale, unknown):
-      // the oblast decides, and the admin is told.
-      const hromadaFresh: boolean | null = uid
-        ? Boolean(h && now() - h.at <= hromadaMaxAgeMs)
-        : null;
       return {
-        ...health(uid),
-        hromadaFresh,
+        ...health(),
         testActiveUntil: testUntil(id),
         testLevel: entries.get(id)?.test?.level ?? null,
         alert,
       };
-    },
-
-    /**
-     * May this organization poll `uid`? false when it would be the 31st distinct uid of the
-     * process (the request budget is shared). Reads the freshly stored configs of everyone.
-     */
-    async canUseHromada(id: string, uid: string): Promise<boolean> {
-      const rows = await listAlertConfigs(o.db, o.onlyOrganizations);
-      const others = new Set<string>();
-      for (const r of rows) {
-        const c = toAlertSettings(r.alerts);
-        if (r.organizationId !== id && c.oblast !== null && c.hromadaUid) others.add(c.hromadaUid);
-      }
-      return others.has(uid) || others.size < MAX_DISTINCT_HROMADAS;
     },
 
     /** Call after a settings commit (6.2): re-reads the organization, recomputes, tells the boards. */

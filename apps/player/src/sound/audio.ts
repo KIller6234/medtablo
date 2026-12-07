@@ -14,7 +14,12 @@ type Ctor = new () => AudioContext;
 const VOLUME = 0.09; // the prototype's level: loud enough in a corridor, no clipping on a TV speaker
 const LOW_HZ = 420;
 const HIGH_HZ = 900;
+/** A sweep (low -> high -> low) is about this long; the count is chosen so sweeps fill the sound exactly. */
 const SWEEP_S = 4;
+/** The level rises over the first tenth of the sound: at least 1 s (a 10 s siren), at most 5 s (60 s). */
+const RISE_MIN_S = 1;
+const RISE_MAX_S = 5;
+const FADE_OUT_S = 0.3;
 
 /** The browser's AudioContext, or null (old WebView, tests): the board then simply has no sound. */
 export function createWebAudio(
@@ -60,15 +65,20 @@ export function createWebAudio(
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sawtooth';
-        for (let x = 0; x < sec; x += SWEEP_S) {
+        // Whole sweeps of about SWEEP_S fill the sound (no cut-off mid-sweep, any length 10-60 s).
+        const sweeps = Math.max(1, Math.round(sec / SWEEP_S));
+        const sweep = sec / sweeps;
+        for (let i = 0; i < sweeps; i++) {
+          const x = i * sweep;
           osc.frequency.setValueAtTime(LOW_HZ, t0 + x);
-          osc.frequency.linearRampToValueAtTime(HIGH_HZ, t0 + x + SWEEP_S / 2);
-          osc.frequency.linearRampToValueAtTime(LOW_HZ, t0 + x + SWEEP_S);
+          osc.frequency.linearRampToValueAtTime(HIGH_HZ, t0 + x + sweep / 2);
+          osc.frequency.linearRampToValueAtTime(LOW_HZ, t0 + x + sweep);
         }
-        // Rising: the level fades in over the first second, out over the last 0.3 s.
+        // Rising: the level fades in over the first tenth (1-5 s), out over the last 0.3 s.
+        const rise = Math.min(RISE_MAX_S, Math.max(RISE_MIN_S, sec / 10));
         gain.gain.setValueAtTime(0.01, t0);
-        gain.gain.linearRampToValueAtTime(VOLUME, t0 + 1);
-        gain.gain.setValueAtTime(VOLUME, t0 + sec - 0.3);
+        gain.gain.linearRampToValueAtTime(VOLUME, t0 + rise);
+        gain.gain.setValueAtTime(VOLUME, t0 + sec - FADE_OUT_S);
         gain.gain.linearRampToValueAtTime(0, t0 + sec);
         osc.connect(gain).connect(ctx.destination);
         osc.start(t0);

@@ -93,6 +93,43 @@ describe('createWebAudio', () => {
     expect(Math.max(...levels)).toBeLessThanOrEqual(0.15); // never loud
   });
 
+  it.each([10, 30, 45, 60])(
+    'a %i s siren: whole sweeps fill it exactly, the level rises over a tenth (1-5 s), the end is at t0 + duration',
+    (seconds) => {
+      const { Ctor, made } = fakeContext('running');
+      const a = createWebAudio(Ctor)!;
+      a.play(seconds * 1000);
+      const { osc, gain } = made[0]! as {
+        osc: {
+          start: ReturnType<typeof vi.fn>;
+          stop: ReturnType<typeof vi.fn>;
+          frequency: {
+            setValueAtTime: ReturnType<typeof vi.fn>;
+            linearRampToValueAtTime: ReturnType<typeof vi.fn>;
+          };
+        };
+        gain: {
+          gain: {
+            setValueAtTime: ReturnType<typeof vi.fn>;
+            linearRampToValueAtTime: ReturnType<typeof vi.fn>;
+          };
+        };
+      };
+      expect(osc.stop).toHaveBeenCalledWith(100 + seconds);
+      // sweeps of about 4 s, each = 1 start + 2 ramps; the last sweep ends exactly at the end
+      const sweeps = Math.max(1, Math.round(seconds / 4));
+      expect(osc.frequency.setValueAtTime).toHaveBeenCalledTimes(sweeps);
+      expect(osc.frequency.linearRampToValueAtTime).toHaveBeenCalledTimes(sweeps * 2);
+      const ramps = osc.frequency.linearRampToValueAtTime.mock.calls.map((c) => c[1] as number);
+      expect(ramps.at(-1)).toBeCloseTo(100 + seconds, 6);
+      // rising: first ramp of the level at t0 + clamp(seconds / 10, 1, 5)
+      const rise = Math.min(5, Math.max(1, seconds / 10));
+      expect(gain.gain.linearRampToValueAtTime.mock.calls[0]![0]).toBeLessThanOrEqual(0.15);
+      expect(gain.gain.linearRampToValueAtTime.mock.calls[0]![1]).toBeCloseTo(100 + rise, 6);
+      expect(gain.gain.linearRampToValueAtTime.mock.calls.at(-1)).toEqual([0, 100 + seconds]);
+    },
+  );
+
   it('a new play replaces the old one; stop() and close() silence it and close the context', () => {
     const { ctx, Ctor, made } = fakeContext('running');
     const a = createWebAudio(Ctor)!;

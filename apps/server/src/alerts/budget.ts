@@ -1,7 +1,8 @@
-// A hard in-process ceiling on requests to alerts.in.ua: at most `max` in any rolling window,
-// whatever the loop does (restarts of the timer, bugs, manual "refresh now"). The documented limit
-// is 12/min with a soft 8-10, so the default is 8 (docs/ALERTS.md, skill integrations).
-export const UPSTREAM_BUDGET_PER_MINUTE = 8;
+// A hard in-process ceiling on requests to Ukraine Alarm: at most `max` in any rolling window,
+// whatever the loop does (restarts of the timer, bugs, a forced poll, later a webhook trigger).
+// The provider's real limit is unknown and low (a 429 came after ~5 requests in a minute), so the
+// default is 2 per minute (ADR 0015 decision 1); `UKRAINEALARM_MAX_REQ_PER_MIN` changes it.
+export const UPSTREAM_BUDGET_PER_MINUTE = 2;
 
 export interface RequestBudgetOptions {
   max?: number;
@@ -18,14 +19,11 @@ export function createRequestBudget(o: RequestBudgetOptions = {}) {
     stamps = stamps.filter((s) => s > t - windowMs);
   };
   return {
-    /**
-     * Takes one slot. `reserve` keeps that many slots free for a more important caller (the
-     * oblast request is never starved by hromada requests).
-     */
-    tryTake(opts: { reserve?: number } = {}): boolean {
+    /** Takes one slot; false = the cap is reached (nothing is recorded). */
+    tryTake(): boolean {
       const t = now();
       prune(t);
-      if (stamps.length >= max - (opts.reserve ?? 0)) return false;
+      if (stamps.length >= max) return false;
       stamps.push(t);
       return true;
     },
