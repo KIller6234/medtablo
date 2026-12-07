@@ -5,8 +5,8 @@ import type { Role } from './service.js';
 
 const unauthorized = () => new AppError(401, 'unauthorized', 'Потрібна авторизація');
 
-/** preHandler: requires a valid session cookie; sets req.auth. Roles are checked on the server only. */
-export async function requireAuth(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+/** Hook body: requires a valid session cookie; sets req.auth. Roles are checked on the server only. */
+async function requireAuth(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   const token = req.cookies[SESSION_COOKIE];
   if (!token) throw unauthorized();
   const result = await req.server.authService.authenticate(token);
@@ -17,12 +17,31 @@ export async function requireAuth(req: FastifyRequest, reply: FastifyReply): Pro
   }
 }
 
-/** preHandler factory: authenticated AND one of the given roles, otherwise 403. */
-export function requireRole(...roles: Role[]) {
+/** Hook factory: authenticated AND one of the given roles, otherwise 403. */
+function requireRole(...roles: Role[]) {
   return async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     await requireAuth(req, reply);
     if (!req.auth || !roles.includes(req.auth.user.role)) {
       throw new AppError(403, 'forbidden', 'Недостатньо прав');
     }
   };
+}
+
+const GUARDS = new WeakSet<object>();
+
+/** True for hooks produced by `guard()`: lets the route-table test prove no route is unguarded. */
+export const isGuard = (hook: unknown): boolean => typeof hook === 'function' && GUARDS.has(hook);
+
+/**
+ * THE way to protect an admin route: returns an `onRequest` hook (runs before the body is read and
+ * parsed, so an anonymous caller never makes the server buffer anything). No roles = any signed-in
+ * user; otherwise one of the given roles. Use as `{ onRequest: guard('admin') }`; a route table test
+ * fails for any non-public route registered without it.
+ */
+export function guard(...roles: Role[]) {
+  const hook = roles.length > 0 ? requireRole(...roles) : requireAuth;
+  // The wrapper exists only to give every guard() call a unique identity for `isGuard`.
+  const wrapped = (req: FastifyRequest, reply: FastifyReply) => hook(req, reply);
+  GUARDS.add(wrapped);
+  return wrapped;
 }

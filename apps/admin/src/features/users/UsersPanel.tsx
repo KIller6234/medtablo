@@ -1,0 +1,210 @@
+import type { Role, UserView } from '@medtablo/shared';
+import { useEffect, useRef, useState } from 'react';
+import { changeUserRole, deleteUser, listUsers } from '../../api/users.js';
+import { useAnnouncer } from '../../app/hooks/useAnnouncer.js';
+import { useAsync } from '../../app/hooks/useAsync.js';
+import { t, tf } from '../../i18n/uk.js';
+import { ConfirmDialog } from '../../ui/ConfirmDialog.js';
+import schedule from '../schedule/Schedule.module.css';
+import { messageOf } from './password.js';
+import { RoleSelect } from './RoleSelect.js';
+import { NewUserDialog, SetPasswordDialog } from './UserDialogs.js';
+import styles from './Users.module.css';
+
+type Action =
+  | { kind: 'new' }
+  | { kind: 'password'; user: UserView }
+  | { kind: 'role'; user: UserView; role: Role }
+  | { kind: 'delete'; user: UserView };
+
+/** Accounts of the organization (admin only; the server enforces it). */
+export function UsersPanel({ selfId }: { selfId: string }) {
+  const state = useAsync((signal) => listUsers(signal), []);
+  const { message, announce } = useAnnouncer();
+  const [action, setAction] = useState<Action | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const focusAdd = useRef(false);
+
+  // The deleted row (with the button that opened the dialog) is gone: keep the focus on the page.
+  useEffect(() => {
+    if (!focusAdd.current || action) return;
+    focusAdd.current = false;
+    addRef.current?.focus();
+  });
+
+  const close = () => {
+    setAction(null);
+    setError(null);
+  };
+  const replace = (user: UserView) =>
+    state.setData((list) =>
+      [...(list ?? []).filter((u) => u.id !== user.id), user].sort((a, b) =>
+        a.login.localeCompare(b.login),
+      ),
+    );
+
+  async function confirm() {
+    if (!action || (action.kind !== 'role' && action.kind !== 'delete')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      if (action.kind === 'role') {
+        replace(await changeUserRole(action.user.id, action.role));
+        announce(tf('users.roleChanged', { login: action.user.login }));
+      } else {
+        await deleteUser(action.user.id);
+        focusAdd.current = true;
+        state.setData((list) => list?.filter((u) => u.id !== action.user.id));
+        announce(tf('users.deleted', { login: action.user.login }));
+      }
+      close();
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={schedule.panel}>
+      <p className={schedule.muted}>{t('users.intro')}</p>
+      <div className={schedule.toolbar}>
+        <button
+          type="button"
+          ref={addRef}
+          className={schedule.primary}
+          onClick={() => setAction({ kind: 'new' })}
+        >
+          {t('users.add')}
+        </button>
+      </div>
+      <p role="status" className={message ? schedule.status : 'sr-only'}>
+        {message}
+      </p>
+      {state.error ? (
+        <div role="alert" className={schedule.alert}>
+          <p>
+            {t('users.loadError')}: {state.error}
+          </p>
+          <button type="button" className={schedule.btn} onClick={() => void state.reload()}>
+            {t('users.retry')}
+          </button>
+        </div>
+      ) : null}
+      {!state.data && !state.error ? (
+        <p role="status" className={schedule.muted}>
+          {t('users.loading')}
+        </p>
+      ) : null}
+      {state.data ? (
+        <table className={styles.table}>
+          <caption className="sr-only">{t('tabs.users')}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('users.login')}</th>
+              <th scope="col">{t('users.name')}</th>
+              <th scope="col">{t('users.role')}</th>
+              <th scope="col">{t('users.actions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {state.data.map((user) => {
+              const self = user.id === selfId;
+              return (
+                <tr key={user.id}>
+                  <th scope="row">
+                    {user.login}
+                    {self ? <span className={styles.badge}>{t('users.you')}</span> : null}
+                    {user.locked ? <span className={styles.badge}>{t('users.locked')}</span> : null}
+                  </th>
+                  <td data-label={t('users.name')}>{user.name || t('common.dash')}</td>
+                  <td data-label={t('users.role')}>
+                    {self ? (
+                      t(`roles.${user.role}`)
+                    ) : (
+                      <RoleSelect
+                        aria-label={`${t('users.role')}: ${user.login}`}
+                        value={user.role}
+                        onValue={(role) => setAction({ kind: 'role', user, role })}
+                      />
+                    )}
+                  </td>
+                  <td>
+                    <div className={styles.actions}>
+                      {self ? (
+                        <span className={schedule.muted}>{t('users.selfNote')}</span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className={schedule.btn}
+                            aria-label={`${t('users.setPassword')}: ${user.login}`}
+                            onClick={() => setAction({ kind: 'password', user })}
+                          >
+                            {t('users.setPassword')}
+                          </button>
+                          <button
+                            type="button"
+                            className={`${schedule.btn} ${schedule.danger}`}
+                            aria-label={`${t('users.delete')}: ${user.login}`}
+                            onClick={() => setAction({ kind: 'delete', user })}
+                          >
+                            {t('users.delete')}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : null}
+      {action?.kind === 'new' ? (
+        <NewUserDialog
+          onClose={close}
+          onCreated={(user) => {
+            replace(user);
+            announce(tf('users.created', { login: user.login }));
+            close();
+          }}
+        />
+      ) : null}
+      {action?.kind === 'password' ? (
+        <SetPasswordDialog
+          user={action.user}
+          onClose={close}
+          onDone={() => {
+            announce(tf('users.passwordSet', { login: action.user.login }));
+            close();
+          }}
+        />
+      ) : null}
+      {action?.kind === 'role' ? (
+        <ConfirmDialog
+          title={t('users.roleTitle')}
+          text={`${action.user.login}: ${t(`roles.${action.user.role}`)} → ${t(`roles.${action.role}`)}. ${t('users.roleText')}`}
+          confirmLabel={t('users.roleYes')}
+          error={error}
+          busy={busy}
+          onConfirm={() => void confirm()}
+          onCancel={close}
+        />
+      ) : null}
+      {action?.kind === 'delete' ? (
+        <ConfirmDialog
+          title={tf('users.deleteTitle', { login: action.user.login })}
+          text={t('users.deleteText')}
+          confirmLabel={t('users.delete')}
+          error={error}
+          busy={busy}
+          onConfirm={() => void confirm()}
+          onCancel={close}
+        />
+      ) : null}
+    </div>
+  );
+}

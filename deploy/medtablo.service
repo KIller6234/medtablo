@@ -17,10 +17,13 @@ Group=medtablo
 WorkingDirectory=/opt/medtablo/current
 # systemd reads the file as root before dropping privileges, so it can be root:medtablo 640.
 EnvironmentFile=/etc/medtablo/medtablo.env
-Environment=NODE_ENV=production
-ExecStart=/usr/bin/node apps/server/dist/index.js
+# NODE_ENV is set on the command line on purpose: values from EnvironmentFile override Environment=,
+# so a stray NODE_ENV=development in the file would silently switch off the production checks.
+ExecStart=/usr/bin/env NODE_ENV=production /usr/bin/node --enable-source-maps apps/server/dist/index.js
 Restart=on-failure
-RestartSec=3
+# 30 s: every new process starts with an empty in-memory request budget for the alert API (limit
+# 2 requests/min) and polls a few seconds after boot. A shorter delay lets a crash loop exceed it.
+RestartSec=30
 # The server closes connections on SIGTERM within 10 s (apps/server/src/index.ts).
 TimeoutStopSec=15
 KillSignal=SIGTERM

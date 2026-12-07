@@ -25,6 +25,22 @@ export function createCloudflareMatcher(cidrs?: string[]): CidrMatcher {
 }
 
 /**
+ * `onRequest` hook body: one warn line when traffic from a Cloudflare range shows that
+ * CLOUDFLARE_MODE was forgotten. `req.ip` is undefined for a request whose socket our upgrade
+ * layer already destroyed (the matcher would throw, once per hostile upgrade).
+ */
+export function createCloudflareHint(isCloudflare: CidrMatcher) {
+  let warned = false;
+  return async (req: FastifyRequest): Promise<void> => {
+    if (warned || typeof req.ip !== 'string' || !isCloudflare(req.ip)) return;
+    warned = true;
+    req.log.warn(
+      'request from a Cloudflare address while CLOUDFLARE_MODE is off: set CLOUDFLARE_MODE=true',
+    );
+  };
+}
+
+/**
  * The one place that decides which IP a request is attributed to (rate-limit buckets,
  * "same network" hint, audit journal, request logs).
  *
@@ -46,6 +62,9 @@ export function createClientIpResolver(opts: ResolverOptions): ClientIpResolver 
   const enabled = opts.enabled;
 
   return (req: FastifyRequest): string => {
+    // A request whose socket was destroyed before routing (a refused upgrade) has no `ip`; the
+    // log serializer still asks. Never throw there.
+    if (typeof req.ip !== 'string') return 'unknown';
     // Canonical text (IPv6 case/compression, IPv4-mapped -> IPv4): one client, one value.
     const trustedHop = canonicalAddress(req.ip) ?? req.ip;
     if (!enabled || !match(trustedHop)) return trustedHop;

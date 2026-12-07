@@ -78,6 +78,7 @@ const bulk = (n: number) =>
 
 beforeAll(async () => {
   app = await buildApp({
+    apiRateLimit: { read: 1_000_000, write: 1_000_000 }, // the global limit has its own test
     config,
     db,
     checkDb: async () => {},

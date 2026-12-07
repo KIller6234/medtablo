@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { AppError } from '../http-errors.js';
 import type { PrismaClient } from '../db.js';
-import { forOrganization } from '../tenant.js';
-import { verifyAgainstDummy, verifyPassword } from './passwords.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
+import { hashPassword, verifyAgainstDummy, verifyPassword } from './passwords.js';
 import { unscopedAuthRepo } from './unscoped.js';
 
 export type Role = 'admin' | 'editor' | 'viewer';
@@ -23,7 +23,9 @@ export type AuthEvent =
   | { type: 'login_success'; user: AuthUser; ip: string }
   | { type: 'login_failed'; login: string; organizationId?: string; ip: string }
   | { type: 'login_locked'; login: string; organizationId?: string; ip: string }
-  | { type: 'logout'; user: AuthUser; ip: string };
+  | { type: 'logout'; user: AuthUser; ip: string }
+  /** A wrong current password on the own password change; `locked` = this attempt set the lock. */
+  | { type: 'password_change_failed'; user: AuthUser; locked: boolean; ip: string };
 
 export interface AuthOptions {
   /** Session lifetime; sliding (renewed when less than half is left). Default 12 h. */
@@ -104,7 +106,7 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
         throw isLocked ? locked() : invalidCredentials();
       }
 
-      const scoped = forOrganization(db, user.organizationId);
+      const scoped = forOrganization(db, user.organizationId, NOOP_HOOKS);
       const event = { login, organizationId: user.organizationId, ip };
 
       // 1. Take an attempt slot atomically BEFORE checking the password (no check-then-act race).
@@ -127,24 +129,42 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
 
       // 2. Re-check after the slow hash: if parallel failures locked the account while we were
       // verifying, the lock wins (only a lock set by this very attempt may be cleared).
-      const reset = await scoped.user.updateMany({
-        where: { id: user.id, OR: [{ lockedUntil: null }, { lockedUntil: slot.lockedUntil }] },
-        data: { failedAttempts: 0, lockedUntil: null },
+      // The session is created in the same transaction, and only while the hash is the one just
+      // verified: a password change that runs in parallel either wins here or deletes this session.
+      const token = randomBytes(32).toString('base64url');
+      const created = await scoped.$transaction(async (tx) => {
+        const reset = await tx.user.updateMany({
+          where: {
+            id: user.id,
+            passwordHash: user.passwordHash,
+            OR: [{ lockedUntil: null }, { lockedUntil: slot.lockedUntil }],
+          },
+          data: { failedAttempts: 0, lockedUntil: null },
+        });
+        if (reset.count === 0) return false;
+        await tx.session.create({
+          data: {
+            organizationId: user.organizationId,
+            userId: user.id,
+            tokenHash: hashToken(token),
+            expiresAt: new Date(nowMs + ttlMs),
+          },
+        });
+        return true;
       });
-      if (reset.count === 0) {
+      if (!created) {
+        const current = await scoped.user.findFirst({
+          where: { id: user.id },
+          select: { passwordHash: true },
+        });
+        if (current?.passwordHash !== user.passwordHash) {
+          await emit({ type: 'login_failed', ...event });
+          throw invalidCredentials();
+        }
         await emit({ type: 'login_locked', ...event });
         throw locked();
       }
       phantom.delete(login);
-      const token = randomBytes(32).toString('base64url');
-      await scoped.session.create({
-        data: {
-          organizationId: user.organizationId,
-          userId: user.id,
-          tokenHash: hashToken(token),
-          expiresAt: new Date(nowMs + ttlMs),
-        },
-      });
       const authUser: AuthUser = {
         id: user.id,
         organizationId: user.organizationId,
@@ -163,7 +183,7 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
       const session = await repo.findSessionByTokenHash(hashToken(token));
       if (!session) return undefined;
       const now = Date.now();
-      const scoped = forOrganization(db, session.organizationId);
+      const scoped = forOrganization(db, session.organizationId, NOOP_HOOKS);
       if (session.expiresAt.getTime() <= now || session.organization.deletedAt) {
         await scoped.session.deleteMany({ where: { id: session.id } });
         return undefined;
@@ -179,13 +199,70 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
       return { user: session.user, sessionId: session.id, renewed };
     },
 
+    /**
+     * Read-only: the user id behind a cookie token, or undefined (unknown, expired, organization
+     * removed). No renewal and no deletion: the global rate limiter uses it as a bucket key.
+     */
+    async peekUserId(token: string): Promise<string | undefined> {
+      const session = await repo.findSessionByTokenHash(hashToken(token));
+      if (!session || session.expiresAt.getTime() <= Date.now() || session.organization.deletedAt) {
+        return undefined;
+      }
+      return session.user.id;
+    },
+
     async logout(token: string, ip: string) {
       const session = await repo.findSessionByTokenHash(hashToken(token));
       if (!session) return;
-      await forOrganization(db, session.organizationId).session.deleteMany({
+      await forOrganization(db, session.organizationId, NOOP_HOOKS).session.deleteMany({
         where: { id: session.id },
       });
       await emit({ type: 'logout', user: session.user, ip });
+    },
+
+    /**
+     * The signed-in user changes the own password. The current one is checked under the same
+     * attempt counter and lock as sign-in (a stolen session must not allow guessing). EVERY session
+     * of the user ends, the calling one too (its token may be the leaked one); returns the token of
+     * a fresh session for the caller's cookie.
+     */
+    async changeOwnPassword(
+      user: AuthUser,
+      currentPassword: string,
+      newPassword: string,
+      ip: string,
+    ): Promise<string> {
+      const found = await repo.findUserByLogin(user.login);
+      if (!found || found.id !== user.id) throw invalidCredentials();
+      const slot = await repo.reserveLoginAttempt(user.id, new Date(), maxFailed, lockMs);
+      if (!slot.granted) throw locked();
+      if (!(await verifyPassword(found.passwordHash, currentPassword))) {
+        const isLocked = slot.lockedUntil !== null;
+        await emit({ type: 'password_change_failed', user, locked: isLocked, ip });
+        if (isLocked) throw locked();
+        throw new AppError(400, 'wrong_password', 'Поточний пароль невірний');
+      }
+      const passwordHash = await hashPassword(newPassword);
+      const token = randomBytes(32).toString('base64url');
+      await forOrganization(db, user.organizationId, NOOP_HOOKS).$transaction(async (tx) => {
+        const { count } = await tx.user.updateMany({
+          where: { id: user.id, passwordHash: found.passwordHash },
+          data: { passwordHash, failedAttempts: 0, lockedUntil: null },
+        });
+        if (count === 0) {
+          throw new AppError(409, 'write_conflict', 'Дані змінилися одночасно, повторіть дію');
+        }
+        await tx.session.deleteMany({ where: { userId: user.id } });
+        await tx.session.create({
+          data: {
+            organizationId: user.organizationId,
+            userId: user.id,
+            tokenHash: hashToken(token),
+            expiresAt: new Date(Date.now() + ttlMs),
+          },
+        });
+      });
+      return token;
     },
 
     async purgeExpired() {

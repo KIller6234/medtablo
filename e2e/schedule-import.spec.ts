@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -11,6 +12,7 @@ async function login(page: Page) {
   await page.goto(adminUrl());
   await page.getByLabel('Логін').fill(ADMIN_LOGIN);
   await page.getByLabel('Пароль').fill(ADMIN_PASSWORD);
+  await loginGate();
   await page.getByRole('button', { name: 'Увійти' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Розклад' })).toBeVisible();
 }

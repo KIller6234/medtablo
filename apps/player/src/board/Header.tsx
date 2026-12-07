@@ -1,8 +1,11 @@
 import type { PlayerState } from '@medtablo/shared';
-import { useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { LONG_ORG_NAME_CHARS } from '../config.js';
-import { uk } from '../i18n.js';
+import { useI18n, type LocalField } from '../i18n.js';
 import { Clock } from './Clock.js';
+
+/** Pauses before a failed logo is tried again (server down at boot, a 429 on a shared network); then only a new address or `online`. */
+const LOGO_RETRY_MS = [30_000, 120_000, 600_000];
 
 function Cross() {
   return (
@@ -13,26 +16,74 @@ function Cross() {
   );
 }
 
+/** Plain text in the page language; a span with lang/dir only where the fragment differs. */
+const frag = ({ text, attrs }: LocalField) =>
+  Object.keys(attrs).length > 0 ? <span {...attrs}>{text}</span> : text;
+
 export function Header({ state, now }: { state: PlayerState; now: () => Date }) {
-  const [broken, setBroken] = useState(false);
+  const { t, field } = useI18n();
   const { organization: org, floor } = state;
-  const where = floor ? uk.floor(floor.number) : uk.allFloors;
+  // The address that failed to load (a new address, the network coming back or a pause retries).
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const attempts = useRef({ url: '', n: 0 });
+  const broken = failedUrl !== null && failedUrl === org.logoUrl;
+  useEffect(() => {
+    if (!broken) return;
+    const retry = () => setFailedUrl(null);
+    window.addEventListener('online', retry);
+    const wait = LOGO_RETRY_MS[attempts.current.n - 1];
+    const timer = wait === undefined ? undefined : setTimeout(retry, wait);
+    return () => {
+      window.removeEventListener('online', retry);
+      clearTimeout(timer);
+    };
+  }, [broken]);
+  const where = floor ? t('floorTitle', { n: floor.number }) : t('allFloors');
+  const name = field(org.tr, 'name', org.name);
+  const subtitle = field(org.tr, 'subtitle', org.subtitle);
+  const floorName = floor ? field(floor.tr, 'name', floor.name) : null;
+  const showFloorName = floorName && floorName.text && floorName.text !== String(floor?.number);
+  // Each fragment carries its own language (a Ukrainian fallback inside English text stays uk).
+  const parts = [
+    subtitle.text ? frag(subtitle) : null,
+    showFloorName ? (
+      <>
+        {where} · {frag(floorName)}
+      </>
+    ) : (
+      where
+    ),
+  ].filter(Boolean);
   return (
     <header className="bh">
       {org.logoUrl && !broken ? (
-        <img className="logo" src={org.logoUrl} alt={uk.logoAlt} onError={() => setBroken(true)} />
+        <img
+          className="logo logo-img"
+          src={org.logoUrl}
+          alt="" // decorative: the institution name is the heading next to it
+          onError={() => {
+            const url = org.logoUrl!;
+            attempts.current = {
+              url,
+              n: attempts.current.url === url ? attempts.current.n + 1 : 1,
+            };
+            setFailedUrl(url);
+          }}
+        />
       ) : (
         <Cross />
       )}
       <div className="bh-title">
-        <h1 className={org.name.length > LONG_ORG_NAME_CHARS ? 'org long' : 'org'}>{org.name}</h1>
+        <h1 className={name.text.length > LONG_ORG_NAME_CHARS ? 'org long' : 'org'} {...name.attrs}>
+          {name.text}
+        </h1>
         <div className="sub">
-          {[
-            org.subtitle,
-            floor?.name && floor.name !== String(floor.number) ? `${where} · ${floor.name}` : where,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          {parts.map((p, i) => (
+            <Fragment key={i}>
+              {i > 0 && ' · '}
+              {p}
+            </Fragment>
+          ))}
         </div>
       </div>
       <Clock now={now} />

@@ -7,6 +7,8 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface RequestOptions<S extends z.ZodType | undefined = undefined> {
   body?: unknown;
+  /** Raw file bytes instead of JSON (the logo upload); the server decides the type from the content. */
+  file?: Blob;
   schema?: S;
   signal?: AbortSignal;
   /** Startup probe (`auth/me`): 401 means "anonymous", not "session expired". */
@@ -24,6 +26,13 @@ export function onUnauthorized(listener: Listener): () => void {
 
 const LOGIN_PATH = '/api/auth/login';
 
+/** `Retry-After` in seconds (a date form is not used by our server and is ignored). */
+function retryAfterOf(res: Response): number | undefined {
+  if (res.status !== 429) return undefined;
+  const raw = res.headers.get('retry-after');
+  return raw !== null && /^\d{1,5}$/.test(raw.trim()) ? Number(raw) : undefined;
+}
+
 async function readError(res: Response): Promise<ApiError> {
   try {
     const parsed = apiErrorSchema.parse(await res.json());
@@ -34,9 +43,10 @@ async function readError(res: Response): Promise<ApiError> {
       code,
       res.status === 403 ? t('common.forbidden') : message,
       details,
+      retryAfterOf(res),
     );
   } catch {
-    return new ApiError(res.status, 'unknown', t('common.error'));
+    return new ApiError(res.status, 'unknown', t('common.error'), undefined, retryAfterOf(res));
   }
 }
 
@@ -52,7 +62,10 @@ export async function request<S extends z.ZodType | undefined = undefined>(
   const headers = new Headers({ Accept: 'application/json' });
   const init: RequestInit = { method, headers, credentials: 'include' };
   if (method === 'GET') init.cache = 'no-store';
-  if (options.body !== undefined) {
+  if (options.file !== undefined) {
+    headers.set('Content-Type', options.file.type || 'application/octet-stream');
+    init.body = options.file;
+  } else if (options.body !== undefined) {
     headers.set('Content-Type', 'application/json');
     init.body = JSON.stringify(options.body);
   }

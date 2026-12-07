@@ -89,3 +89,36 @@ export const isUniqueViolation = (e: unknown): boolean =>
 /** A foreign key was violated (SQLSTATE 23503): referenced row missing, or still referenced. */
 export const isForeignKeyViolation = (e: unknown): boolean =>
   matches(e, FK_PRISMA_CODES, FK_PG_CODES, 'ForeignKeyConstraintViolation');
+
+const isClosedTransaction = (e: unknown): boolean => {
+  for (const s of chain(e)) if (s.code === 'P2028' && !isOverloadMessage(s.message)) return true;
+  return false;
+};
+
+export interface RetryOptions {
+  attempts?: number;
+  /** Pause before the next attempt (injectable for tests). Default: 10-50 ms of jitter. */
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Repeats a whole read-check-write transaction when Postgres aborts it with a serialization failure
+ * or deadlock (SERIALIZABLE may abort a correct transaction, also because of unrelated rows: the
+ * predicate locks of small tables are coarse). A small jittered pause spreads the retries; the last
+ * conflict is rethrown (the error handler answers 409 `write_conflict`). Other errors are not retried.
+ */
+export async function withConflictRetry<T>(
+  run: (attempt: number) => Promise<T>,
+  { attempts = 3, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }: RetryOptions = {},
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run(attempt);
+    } catch (err) {
+      // P2028 "transaction already closed" is NOT retried: the first attempt may have committed, a
+      // repeat would then report changed=false or a 404. It still ends as 409 via the error handler.
+      if (attempt >= attempts || !isTransactionConflict(err) || isClosedTransaction(err)) throw err;
+      await sleep(10 + Math.random() * 40);
+    }
+  }
+}

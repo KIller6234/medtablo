@@ -21,9 +21,10 @@ admin --REST (cookie session)--> server --> PostgreSQL
                                    |
                                    +--WS /ws/player: "something changed" + type only--> player
 player --GET /api/player/state (one JSON, screen token)--> server
-pollers (server only): alerts.in.ua every 30 s, queue API every 5-30 s -> in-memory state (+ DB log)
+pollers (server only): Ukraine Alarm `/api/v3/alerts` every 30 s (one request for all organizations, hard cap 2/min), queue API every 5-30 s -> in-memory state (+ DB log)
 ```
 
+- (Details: ADR 0012.) One socket per screen at `/ws/player`, first-message auth, `changed`/`revoked` messages only; a single write hook in `tenant.ts` (marks the request dirty, `onResponse` bumps the organization version and publishes after commit) feeds the registry and the per-(organization, floor) state cache with ETag/304. Production topology is ONE Node process (registry, versions, cache and pairing store are in memory; several instances would need Postgres LISTEN/NOTIFY). `serverOffset` comes only from fresh network responses, never from the IndexedDB state.
 - WS carries no data; the player re-fetches `/api/player/state` (<= 50 KB gzip) and caches it in IndexedDB (24 h offline). On WS loss: backoff reconnect plus polling every 30 s.
 - Alerts must always show: the poller failing never breaks the schedule; state = "no data".
 
@@ -33,12 +34,12 @@ Every table has `organizationId`; all queries go through a Prisma extension that
 
 ## Secrets
 
-`ALERTS_TOKEN`, queue keys, session secret: server `.env` only (or encrypted in DB). Never in `/api/player/state`, admin responses, or logs (pino redaction). Clients never call external APIs.
+`UKRAINEALARM_TOKEN`, queue keys, session secret: server `.env` only (or encrypted in DB). Never in `/api/player/state`, admin responses, or logs (pino redaction). Clients never call external APIs.
 
 ## Environments
 
 - Dev/tests: embedded PostgreSQL 16 (ADR 0002). Prod (customer meeting 2026-12-01): Cloudflare -> FastPanel reverse proxy on a Contabo VPS (Ubuntu 22.04) -> systemd (or PM2) Node service -> PostgreSQL 16, daily `pg_dump`, 14-day rotation. Client IP comes from `CF-Connecting-IP`, trusted only from Cloudflare ranges (task 3.4a). The player is one bundle for two display modes: a regular desktop browser and an Android TV WebView app.
-- See ADR 0001 (tooling), 0002 (database), 0003 (admin app: hash router, fetch client with shared Zod schemas, Vite proxy, folder layout). 0004 (Excel import/export: client-side parse with `read-excel-file`/`write-excel-file`, server gets JSON only, preview + one-transaction commit, merge by default; deviates from SheetJS in CLAUDE.md). 0006 (player session, floor filtering on the server, bundle budget), 0007 (appearance columns on Organization), 0008 (Cloudflare IP trust, FastPanel deploy), 0009 (E2E harness), 0010 (extension points for days 4-6: PlayerState growth, alerts, WebSocket, locales). 0005 (screens: pairing by 6-digit code kept in process memory, token-first device token with SHA-256 only in DB, Bearer-only `/api/player/*`, server-computed online status with throttled `lastSeenAt` writes; no migration).
+- See ADR 0001 (tooling), 0002 (database), 0003 (admin app: hash router, fetch client with shared Zod schemas, Vite proxy, folder layout). 0004 (Excel import/export: client-side parse with `read-excel-file`/`write-excel-file`, server gets JSON only, preview + one-transaction commit, merge by default; deviates from SheetJS in CLAUDE.md). 0006 (player session, floor filtering on the server, bundle budget), 0007 (appearance columns on Organization), 0008 (Cloudflare IP trust, FastPanel deploy), 0009 (E2E harness), 0010 (extension points for days 4-6: PlayerState growth, alerts, WebSocket, locales), 0012 (realtime channel, state cache, offline: IndexedDB + Service Worker). 0005 (screens: pairing by 6-digit code kept in process memory, token-first device token with SHA-256 only in DB, Bearer-only `/api/player/*`, server-computed online status with throttled `lastSeenAt` writes; no migration).
 
 ## Cross-tenant references
 
@@ -121,3 +122,10 @@ The tenant extension scopes queries but does not validate foreign keys in payloa
 - Admin routes: `GET /api/screens` (any role; `{items, serverTime}` ordered by name, id), `PATCH /api/screens/:id` (`name`, `floorId`; foreign floor 400 `floor_not_found`), `DELETE /api/screens/:id` (204; a lost race is 404 and journals nothing). Audit is explicit: `entity: 'screen'`, `action: pair | update | delete`, `details` = `{ floorId }` / `{ fields, floorId? }`, never the code, token or name; `req.audit.skip` (new) keeps the read-only preview out of the journal.
 - Admin tab: `useScreenList` polls every 20 s only while `document.hidden` is false (hidden tab: timer and request dropped; visible again: immediate refresh; the poll has no loading state), the offline set drives one polite live region (`useOfflineAnnouncement`), the status is text plus a distinct icon shape, the pair dialog is a two-step modal (`usePairFlow`) with the uniform code error, `ConfirmDialog` for disconnecting, focus returns after the dialog is unmounted (inert).
 - Known limits: single process (pending codes, liveness, throttles are in memory; a second process needs a table-backed `PairingStore` and a new ADR); a restart drops pending codes (the player asks again within 5 s); per-IP buckets are coarse behind Cloudflare until 3.4a replaces `clientIp()`; `closeScreen` for WS (5.1, now written into the PLAN task) and `POST /api/player/unpair` (8.5) are not built; the 30 live codes per IP also count codes issued to one NAT for several TVs; `sameNetwork` is advisory and meaningless behind Cloudflare; a claimed pairing entry outlives its TTL until the insert ends.
+
+## Languages tab and translations (task 4.3, ADR 0011)
+
+- Storage is unchanged and needs no migration: `Doctor/Floor/Organization.translations` JSON (`{lang:{field}}`), `Language.strings` (overrides only). New server feature folder `apps/server/src/languages/` (`routes.ts` + `service.ts` without Fastify); shared holds the schemas, limits and the merge/count helpers. `uk` is never stored in `translations`; blank = missing = Ukrainian per field (`localized()`).
+- API: `/api/languages` CRUD (admin), `/api/languages/:code/strings` (per-key PATCH merge, admin), `/api/languages/:code/translations` (one GET/PATCH per language with a diff of doctors/floors; doctors and floors admin + editor, organization admin), export/import of the folder format (interface strings only). Writes: Serializable transaction + 409 `write_conflict`, no-op saves are not audited, audit has counters only.
+- Folder format: zip is built/read in the admin (`fflate` shim, guard in `apps/admin/src/lib/zip/`); the server exchanges JSON only and re-validates. `locales/<code>/` in the repo remains `uk`/`en` only.
+- Player (4.3d): `translations` per doctor/floor/organization only for rotation languages, inside the same one JSON; the 50 KB gzip budget is guarded by a test. New languages do not join the rotation automatically.

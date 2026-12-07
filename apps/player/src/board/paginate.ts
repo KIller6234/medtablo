@@ -36,3 +36,25 @@ export function pageSlice<T>(items: readonly T[], counts: readonly number[], pag
   const start = counts.slice(0, p).reduce((s, c) => s + c, 0);
   return items.slice(start, start + (counts[p] ?? 0));
 }
+
+/** Index of the first row of `page` (0 for an empty list; the page is clamped into range). */
+export function pageStart(counts: readonly number[], page: number): number {
+  const p = Math.min(Math.max(0, page), Math.max(0, counts.length - 1));
+  return counts.slice(0, p).reduce((s, c) => s + c, 0);
+}
+
+/** The page that holds `row` (clamped: a row beyond the end is on the last page). */
+export function pageOfRow(counts: readonly number[], row: number): number {
+  let start = 0;
+  for (let p = 0; p < counts.length; p++) {
+    start += counts[p] ?? 0;
+    if (row < start) return p;
+  }
+  return Math.max(0, counts.length - 1);
+}
+
+/** First row of the page after the one holding `row`; the last page wraps to row 0. */
+export function nextPageStart(counts: readonly number[], row: number): number {
+  if (counts.length <= 1) return 0;
+  return pageStart(counts, (pageOfRow(counts, row) + 1) % counts.length);
+}

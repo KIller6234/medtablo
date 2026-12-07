@@ -1,7 +1,16 @@
 import { paletteOf, paletteVars } from '@medtablo/shared';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Board } from './board/Board.js';
+import { OfflineBadge } from './board/OfflineBadge.js';
+import { SoundMark } from './sound/SoundMark.js';
+import { createWebAudio, type WebAudio } from './sound/audio.js';
+import { useSiren } from './sound/useSiren.js';
+import { AlertFallback, AlertScreen } from './alert/AlertScreen.js';
+import { useAlertView } from './alert/view.js';
 import { PairingScreen } from './pairing/PairingScreen.js';
+import { FullscreenControl, isAndroidApp } from './shell/Fullscreen.js';
+import { RenderGuard } from './shell/RenderGuard.js';
+import { reportAlert } from './sw/quiet.js';
 import { createApi } from './session/api.js';
 import {
   createPlayerSession,
@@ -9,9 +18,20 @@ import {
   type SessionSnapshot,
 } from './session/session.js';
 import { createTokenStore } from './session/storage.js';
-import { uk } from './i18n.js';
+import { I18nProvider, i18nOf } from './i18n.js';
+import { rotationOf, useRotation } from './rotation.js';
 
-export function App({ session: injected }: { session?: PlayerSession }) {
+export function App({
+  session: injected,
+  makeAudio = createWebAudio,
+  recover,
+}: {
+  session?: PlayerSession;
+  /** Test seam: the sound card (default: the browser's AudioContext). */
+  makeAudio?: () => WebAudio | null;
+  /** Test seam: what to do after a render error (default: reload with a backoff and a loop guard). */
+  recover?: () => () => void;
+}) {
   const session = useMemo(
     () => injected ?? createPlayerSession({ api: createApi(), store: createTokenStore() }),
     [injected],
@@ -33,23 +53,94 @@ export function App({ session: injected }: { session?: PlayerSession }) {
 
   // The look (theme, large letters) comes with the schedule; before pairing the stage keeps the
   // blue defaults of styles.css.
+  // Which language is on screen right now: the rotation of the state, switched by the wall clock.
+  const rotation = rotationOf(snap.state);
+  // The slot comes from server time: device clock + the offset the session learned from a fresh
+  // answer (`snap.clock`, outside the state so a clock reading never rebuilds the schedule). No
+  // clock yet (cold start from the cache, no answer so far) = offset 0: the `serverTime` inside a
+  // state is old for a cached one and is never used (ADR 0012 amendment 48/56).
+  const offset = snap.clock?.offsetMs ?? 0;
+  // `offlineSince` is a device-clock moment: shown in server (corrected) time.
+  const badgeSince = snap.offlineSince == null ? null : snap.offlineSince + offset;
+  const clock = useCallback(() => Date.now() + offset, [offset]);
+  // The header clock and the "today" column use the same corrected instant (not the raw device clock).
+  const boardNow = useCallback(() => new Date(Date.now() + offset), [offset]);
+  const { code, step } = useRotation(rotation, clock);
+  const alertNow = snap.state?.alert;
+  const alertView = useAlertView(alertNow, clock);
+  useEffect(() => reportAlert(alertNow), [alertNow]);
+  // The siren (6.5) only from a state that came from the network; the mark (8.2) while sound is blocked.
+  const { locked } = useSiren(alertNow, snap.source === 'network', makeAudio);
+  const cur = snap.state?.languages?.find((l) => l.code === code);
+  // Memoised by what the language is made of, not by the state object: a refreshed schedule
+  // does not rebuild the catalogue. Deliberate deps: `langKey` stands for `cur` (same code and
+  // strings); the react-hooks lint plugin is not installed here, so there is no rule to silence.
+  const langKey = `${code}\n${JSON.stringify(cur?.strings ?? null)}`;
+  const i18n = useMemo(() => i18nOf(snap.state, code), [langKey]);
+  const rotating = rotation.langs.length > 1 && snap.phase === 'board';
+  useEffect(() => {
+    document.documentElement.lang = i18n.code;
+  }, [i18n.code]);
   const look = snap.phase === 'board' ? (snap.state?.look ?? null) : null;
+  const soundMark =
+    snap.phase === 'board' &&
+    locked &&
+    alertNow?.siren &&
+    alertNow.oblast !== null &&
+    !isAndroidApp();
+  const [pagerSlot, setPagerSlot] = useState<HTMLElement | null>(null);
   const vars = look ? (paletteVars(paletteOf(look.theme)) as CSSProperties) : undefined;
   return (
-    <div
-      className={look?.largeText ? 'stage upper' : 'stage'}
-      style={vars}
-      data-theme={look?.theme}
-    >
-      {snap.phase === 'board' && snap.state ? (
-        <Board state={snap.state} />
-      ) : snap.phase === 'board' ? (
-        <p className="boot" role="status">
-          {uk.loading}
-        </p>
-      ) : (
-        <PairingScreen code={snap.code} offline={snap.offline} />
-      )}
-    </div>
+    <I18nProvider value={i18n}>
+      <div
+        className={look?.largeText ? 'stage upper' : 'stage'}
+        style={vars}
+        data-theme={look?.theme}
+        lang={i18n.code}
+        data-phase={rotating ? step % 2 : undefined}
+      >
+        {snap.phase === 'board' && snap.state ? (
+          alertView !== 'none' && alertNow ? (
+            // The warning replaces the schedule; only the offline note stays (the alert may be a
+            // cached one, and the staff must know the board is not live).
+            <RenderGuard
+              key="alert"
+              recover={recover}
+              fallback={<AlertFallback view={alertView} level={alertNow.level} />}
+            >
+              <AlertScreen view={alertView} alert={alertNow} floor={snap.state.floor} />
+            </RenderGuard>
+          ) : (
+            <RenderGuard key="board" recover={recover}>
+              <Board
+                state={snap.state}
+                now={boardNow}
+                pagerSlot={pagerSlot}
+                // Only a live answer: a cached or not-live state never shows calls (stale).
+                queue={
+                  snap.source === 'network' && !snap.offline && snap.offlineSince == null
+                    ? snap.state.queue
+                    : undefined
+                }
+              />
+            </RenderGuard>
+          )
+        ) : snap.phase === 'board' ? (
+          <p className="boot" role="status">
+            {i18n.t('loading')}
+          </p>
+        ) : (
+          <PairingScreen code={snap.code} offline={snap.offline} />
+        )}
+        {/* One row for everything at the bottom, so nothing can cover anything else. It sits above
+            the alert screen: the offline note stays there (the alert may be a cached one). */}
+        <div className="strip">
+          {snap.phase === 'board' && snap.state ? <OfflineBadge since={badgeSince} /> : null}
+          <div className="strip-pager" ref={setPagerSlot} />
+          {soundMark ? <SoundMark /> : null}
+          <FullscreenControl compact={!!soundMark} />
+        </div>
+      </div>
+    </I18nProvider>
   );
 }

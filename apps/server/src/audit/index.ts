@@ -3,7 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import type { AuthEvent } from '../auth/service.js';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
-import { forOrganization } from '../tenant.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { sanitizeDetails } from './redact.js';
 
 /**
@@ -23,6 +23,14 @@ export interface AuditInfo {
 declare module 'fastify' {
   interface FastifyRequest {
     audit: AuditInfo | null;
+  }
+  interface FastifyInstance {
+    /**
+     * Resolves when every journal write started by a finished request is done. The row is written
+     * in `onResponse` (after the answer is sent, so a slow journal never delays the client); tests
+     * and graceful shutdown wait here instead of sleeping.
+     */
+    auditIdle(): Promise<void>;
   }
 }
 
@@ -52,7 +60,7 @@ export function createAuditWriter(
   /** Never throws: a journal failure must not break the request. */
   async function write(e: AuditEntry): Promise<void> {
     try {
-      await forOrganization(db, e.organizationId).auditLog.create({
+      await forOrganization(db, e.organizationId, NOOP_HOOKS).auditLog.create({
         data: {
           organizationId: e.organizationId,
           actor: cut(e.actor) ?? '',
@@ -103,6 +111,16 @@ export function createAuditWriter(
           actor: ev.user.login,
           action: 'logout',
         });
+      case 'password_change_failed':
+        return write({
+          organizationId: ev.user.organizationId,
+          userId: ev.user.id,
+          actor: ev.user.login,
+          action: ev.locked ? 'password_change_locked' : 'password_change_failed',
+          entity: 'account',
+          entityId: ev.user.id,
+          ip: ev.ip,
+        });
       case 'login_failed':
       case 'login_locked': {
         // Unknown login: the organization is not known, so there is nothing to scope the row to.
@@ -151,6 +169,12 @@ export function registerAudit(
 ) {
   const { writer, clientIp } = deps;
   app.decorateRequest('audit', null);
+  const pending = new Set<Promise<void>>();
+  app.decorate('auditIdle', async () => {
+    // One turn of the event loop lets an `onResponse` hook that has just been triggered start.
+    await new Promise<void>((r) => setImmediate(r));
+    while (pending.size > 0) await Promise.allSettled([...pending]);
+  });
 
   app.addHook('onResponse', async (req, reply) => {
     const verb = VERB[req.method];
@@ -162,7 +186,7 @@ export function registerAudit(
     const params = (req.params ?? {}) as Record<string, unknown>;
     const idParam = typeof params.id === 'string' ? params.id : undefined;
     const user = req.auth.user;
-    await writer.write({
+    const write = writer.write({
       organizationId: user.organizationId,
       userId: user.id,
       actor: user.login,
@@ -178,5 +202,11 @@ export function registerAudit(
         status: reply.statusCode,
       },
     });
+    pending.add(write);
+    try {
+      await write;
+    } finally {
+      pending.delete(write);
+    }
   });
 }

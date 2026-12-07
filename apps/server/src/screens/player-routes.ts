@@ -18,7 +18,10 @@ import { MINUTE_MS, type ScreenLimits } from './limits.js';
 import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
-import { buildPlayerState } from './player-state.js';
+import type { QueueReader } from '../queue/service.js';
+import { buildPlayerStateBody, type AlertReader } from './player-state.js';
+import { etagMatches, spliceState, type StateCache } from './state-cache.js';
+import type { Receipt, UnknownThrottle } from './unknown-throttle.js';
 import { WindowLimiter } from './window-limiter.js';
 
 /** Public bodies and heartbeats are tiny; anything bigger is refused before it is parsed. */
@@ -33,6 +36,11 @@ export interface PlayerRouteDeps {
   limits: ScreenLimits;
   clock: () => number;
   clientIp: ClientIpResolver;
+  stateCache: StateCache;
+  alerts: AlertReader;
+  queue: QueueReader;
+  /** The unknown-token budget (shared with the WebSocket auth). */
+  unknown: UnknownThrottle;
 }
 
 const throttled = (retryAfterSec: number) =>
@@ -47,9 +55,6 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
   const unknownByIp = new WindowLimiter(l.statusUnknownPerMin, MINUTE_MS, clock);
   const stateByToken = new WindowLimiter(l.statePerMin, MINUTE_MS, clock);
   const beatByToken = new WindowLimiter(l.heartbeatPerMin, MINUTE_MS, clock);
-  // Failed lookups of tokens nobody knows (heartbeat): per IP and for the whole process.
-  const beatUnknownByIp = new WindowLimiter(l.heartbeatUnknownPerMin, MINUTE_MS, clock);
-  const beatUnknownGlobal = new WindowLimiter(l.heartbeatUnknownGlobalPerMin, MINUTE_MS, clock);
 
   // onRequest: runs before the body is read, so anonymous callers cannot make us parse anything.
   app.post(
@@ -101,51 +106,66 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     return status;
   });
 
-  /** Unknown token = not seen succeeding by this process. Peeked BEFORE the database is asked. */
-  const unknownVerdict = (ip: string) => {
-    const a = beatUnknownByIp.peek(ip);
-    return a.ok ? beatUnknownGlobal.peek('all') : a;
-  };
-
   /**
-   * Bearer-token routes: per-token limit and the unknown-token throttle run BEFORE the database;
-   * only a failed lookup of a token nobody knew is counted (after the fact, not before).
+   * Bearer-token routes (same rules as the WebSocket auth): a token this process has not seen
+   * succeed is CHARGED to the unknown-token budget before the database is asked (a concurrent burst
+   * cannot all slip under the limit) and refunded when the screen exists or the lookup failed for
+   * a reason that is not the token's (database error).
    */
+  const charges = new WeakMap<FastifyRequest, { ip: string; receipt: Receipt }>();
   const tokenHooks = (perToken: WindowLimiter, { body }: { body: boolean }) => ({
     ...(body ? { bodyLimit: BODY_LIMIT } : {}),
     onRequest: async (req: FastifyRequest) => {
       const token = bearerToken(req);
       const ip = d.clientIp(req);
       if (token && !d.known.has(hashScreenToken(token))) {
-        const u = unknownVerdict(ip);
+        const u = d.unknown.verdict(ip);
         if (!u.ok) {
           req.log.warn({ ipKey: ip }, 'requests with unknown tokens throttled');
           throw throttled(u.retryAfterSec);
         }
+        charges.set(req, { ip, receipt: d.unknown.record(ip) });
       }
       const v = perToken.hit(token ? hashScreenToken(token) : `ip:${ip}`);
-      if (!v.ok) throw throttled(v.retryAfterSec);
+      if (!v.ok) {
+        refundCharge(req);
+        throw throttled(v.retryAfterSec);
+      }
     },
     preHandler: async (req: FastifyRequest) => {
-      const token = bearerToken(req);
-      const wasKnown = token !== null && d.known.has(hashScreenToken(token));
       try {
         await d.requireScreen(req);
       } catch (e) {
-        if (token && !wasKnown) {
-          beatUnknownByIp.record(d.clientIp(req));
-          beatUnknownGlobal.record('all');
-        }
+        // 401 keeps the charge (a failed guess); anything else (database) gives it back.
+        if (!(e instanceof AppError && e.statusCode === 401)) refundCharge(req);
         throw e;
       }
+      refundCharge(req);
     },
   });
+  const refundCharge = (req: FastifyRequest) => {
+    const c = charges.get(req);
+    if (!c) return;
+    charges.delete(req);
+    d.unknown.refund(c.ip, c.receipt);
+  };
 
-  app.get('/api/player/state', tokenHooks(stateByToken, { body: false }), async (req) => {
+  app.get('/api/player/state', tokenHooks(stateByToken, { body: false }), async (req, reply) => {
     const s = req.screen!;
-    // A successful read is also a sign of life (ADR 0005 section 3).
+    // A successful read is also a sign of life (ADR 0005 section 3), a 304 included.
     await d.liveness.touch(s.id, s.organizationId, null);
-    return buildPlayerState(d.db, s, clock());
+    // Organization and floor come from the screen row read on THIS request; they are the cache key.
+    const cached = await d.stateCache.get(s.organizationId, s.floorId, () =>
+      buildPlayerStateBody(d.db, s, (msg) => req.log.warn(msg), d.alerts, d.queue),
+    );
+    reply.header('etag', cached.etag);
+    // The answer depends on the Bearer token (and only through it on the organization/floor).
+    const vary = reply.getHeader('vary');
+    reply.header('vary', vary ? `${String(vary)}, Authorization` : 'Authorization');
+    // A 304 carries no `serverTime`: the player takes its clock from 200s and heartbeats only.
+    if (etagMatches(req.headers['if-none-match'], cached.etag)) return reply.status(304).send();
+    reply.type('application/json; charset=utf-8');
+    return reply.send(spliceState(new Date(clock()).toISOString(), cached.rest));
   });
 
   app.post('/api/player/heartbeat', tokenHooks(beatByToken, { body: true }), async (req) => {

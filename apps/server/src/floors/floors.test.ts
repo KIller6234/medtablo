@@ -32,7 +32,7 @@ const call = (
     headers: H(who ? cookies[who] : undefined),
     ...(payload ? { payload } : {}),
   });
-const settle = () => new Promise((r) => setTimeout(r, 80));
+const settle = () => app.auditIdle();
 type Item = {
   id: string;
   number: number;
@@ -53,6 +53,7 @@ const add = async (number: number, extra: object = {}) => {
 beforeAll(async () => {
   const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', CORS_ORIGINS: ORIGIN });
   app = await buildApp({
+    apiRateLimit: { read: 1_000_000, write: 1_000_000 }, // the global limit has its own test
     config,
     db,
     checkDb: async () => {},

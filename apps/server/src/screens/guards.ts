@@ -19,7 +19,10 @@ declare module 'fastify' {
   }
 }
 
-const BEARER = /^Bearer (st_[A-Za-z0-9_-]{43})$/;
+/** A well-formed screen token (`st_` + 43 base64url characters); checked before any lookup. */
+export const SCREEN_TOKEN_RE = /^st_[A-Za-z0-9_-]{43}$/;
+// One definition of the token shape: the Bearer pattern is built from it.
+const BEARER = new RegExp(`^Bearer (${SCREEN_TOKEN_RE.source.slice(1, -1)})$`);
 
 /** The token from `Authorization: Bearer` only; never from a query string, cookie or body. */
 export function bearerToken(req: FastifyRequest): string | null {
@@ -37,18 +40,32 @@ export const invalidScreenToken = () =>
  * every request, so deleting the screen revokes it at once) and sets `req.screen`.
  */
 export function createRequireScreen(db: PrismaClient, known: KnownTokens) {
-  const repo = unscopedAuthRepo(db);
+  const resolve = createResolveScreen(db, known);
   return async function requireScreen(req: FastifyRequest): Promise<void> {
     const token = bearerToken(req);
     if (!token) throw invalidScreenToken();
+    const screen = await resolve(token);
+    if (!screen) throw invalidScreenToken();
+    req.screen = screen;
+  };
+}
+
+/**
+ * The token -> screen core shared by HTTP (`requireScreen`) and the WebSocket (ADR 0012 section 2),
+ * so the two cannot diverge: SHA-256 lookup on EVERY call (no cache: deleting the screen revokes
+ * the token at once), a screen of a soft-deleted organization is refused. Null = unknown.
+ */
+export function createResolveScreen(db: PrismaClient, known: KnownTokens) {
+  const repo = unscopedAuthRepo(db);
+  return async function resolveScreen(token: string): Promise<ScreenIdentity | null> {
     const hash = hashScreenToken(token);
     const row = await repo.findScreenByTokenHash(hash);
     if (!row || row.organization.deletedAt) {
       known.delete(hash);
-      throw invalidScreenToken();
+      return null;
     }
     known.add(hash);
-    req.screen = {
+    return {
       id: row.id,
       organizationId: row.organizationId,
       floorId: row.floorId,

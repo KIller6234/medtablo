@@ -8,7 +8,7 @@ description: Багатомовність МедТабло — рядки інт
 ## Модель
 
 - `Language { code, name, enabled, builtIn, strings: Record<StringKey, string> }`. `uk` і `en` — `builtIn`, не видаляються.
-- Ключі рядків — у `packages/shared/i18n/keys.ts` (єдиний список). Значення за замовчуванням `uk` і `en` — з об'єкта `I18N` у `reference/prototype/public/index.html`.
+- Ключі рядків — у `packages/shared/src/i18n/keys.ts` (єдиний список; файли значень — `packages/shared/locales/<код>/*.json`). Значення за замовчуванням `uk` і `en` — з об'єкта `I18N` у `reference/prototype/public/index.html`.
 - Дані з перекладами: лікар (`spec`, `name`, `note`), поверх (`name`, `shelter`), заклад (`name`).
 - Фолбек: переклад поля → українська. Порожній рядок = немає перекладу.
 

@@ -1,11 +1,54 @@
 import { z } from 'zod';
-import { DEFAULT_THEME, themeSchema } from './appearance.js';
-import { DAYS_COUNT } from './doctor.js';
+import {
+  MAX_LANGUAGE_CODE,
+  MAX_LANGUAGE_NAME,
+  MAX_LANGUAGE_STRING,
+  MAX_LANGUAGE_STRINGS,
+  MAX_PLAYER_LANGUAGES,
+} from '../i18n/limits.js';
+import { playerAlertSchema } from '../alerts/player-alert.js';
+import { playerQueueSchema } from '../queue/player-queue.js';
+import { DEFAULT_THEME, ORGANIZATION_LIMITS, themeSchema } from './appearance.js';
+import { DAYS_COUNT, DOCTOR_LIMITS } from './doctor.js';
+import { FLOOR_LIMITS } from './floor.js';
+import { logoUrlSchema } from './logo.js';
+import { DEFAULT_LANG_ROTATION, langRotationSchema } from './lang-rotation.js';
 
 /**
  * What a paired screen may read (ADR 0005, section 2: explicit allow-list, never a spread of rows).
- * No ids of other screens/floors, no organizationId, no settings, no translations yet (4.x).
+ * No ids of other screens/floors, no organizationId, no settings.
  */
+
+/**
+ * Translations that travel with an entity (4.3d, ADR 0011 amendment): `tr[lang][field]`, only for
+ * the languages of the screen's rotation, only non-empty fields, omitted when there is none. The
+ * shape is the one `localized()` reads. Limits are twice the write limits (UTF-16 units versus
+ * code points) so that a legal value can never fail the whole state.
+ */
+const trText = (max: number) => z.string().max(max * 2);
+const trLangs = <T extends z.ZodTypeAny>(fields: T) =>
+  z
+    .record(z.string().max(MAX_LANGUAGE_CODE), fields)
+    .refine((o) => Object.keys(o).length <= MAX_PLAYER_LANGUAGES);
+export const doctorTrSchema = trLangs(
+  z.object({
+    spec: trText(DOCTOR_LIMITS.spec).optional(),
+    name: trText(DOCTOR_LIMITS.name).optional(),
+    note: trText(DOCTOR_LIMITS.note).optional(),
+  }),
+);
+export const floorTrSchema = trLangs(
+  z.object({
+    name: trText(FLOOR_LIMITS.name).optional(),
+    shelter: trText(FLOOR_LIMITS.shelter).optional(),
+  }),
+);
+export const organizationTrSchema = trLangs(
+  z.object({
+    name: trText(ORGANIZATION_LIMITS.name).optional(),
+    subtitle: trText(ORGANIZATION_LIMITS.subtitle).optional(),
+  }),
+);
 export const playerDoctorSchema = z.object({
   id: z.string(),
   /** Number of the doctor's floor; null for a legacy row without a floor. */
@@ -16,20 +59,70 @@ export const playerDoctorSchema = z.object({
   hours: z.array(z.string()).length(DAYS_COUNT),
   note: z.string(),
   isOff: z.boolean(),
+  /** Translations of spec/name/note; absent = none (also a state cached before 4.3d). */
+  tr: doctorTrSchema.optional(),
 });
 export type PlayerDoctor = z.infer<typeof playerDoctorSchema>;
+
+/** A language the screen may show: its code, display name and the strings it translated itself
+ *  (known keys only; the player fills the rest from the built-in catalogue, then Ukrainian). */
+export const playerLanguageSchema = z.object({
+  code: z.string().max(MAX_LANGUAGE_CODE),
+  name: z.string().max(MAX_LANGUAGE_NAME),
+  strings: z
+    .record(z.string().max(40), z.string().max(MAX_LANGUAGE_STRING))
+    .refine((o) => Object.keys(o).length <= MAX_LANGUAGE_STRINGS),
+});
+export type PlayerLanguage = z.infer<typeof playerLanguageSchema>;
 
 export const playerStateSchema = z.object({
   serverTime: z.string(),
   organization: z.object({
     name: z.string(),
     subtitle: z.string(),
-    logoUrl: z.string().nullable(),
+    /** `/api/player/logo/<sha256>` or null; anything else (an old cached state) is shown as no logo. */
+    logoUrl: logoUrlSchema.nullable().catch(null),
+    tr: organizationTrSchema.optional(),
   }),
   /** The floor this screen is bound to; null = all floors. */
-  floor: z.object({ number: z.number().int(), name: z.string() }).nullable(),
+  floor: z
+    .object({
+      number: z.number().int(),
+      name: z.string(),
+      /**
+       * Address of the nearest shelter in Ukrainian (the alert screen, 6.4); line breaks kept.
+       * Optional: a state from an older server/cache has none (the alert screen shows a fallback).
+       */
+      shelter: z
+        .string()
+        .max(FLOOR_LIMITS.shelter * 2)
+        .optional(),
+      tr: floorTrSchema.optional(),
+    })
+    .nullable(),
   /** Board look: only what the player needs to draw (no ids, no other settings). */
   look: z.object({ theme: themeSchema.catch(DEFAULT_THEME), largeText: z.boolean() }),
   doctors: z.array(playerDoctorSchema),
+  /**
+   * Language DATA: Ukrainian first (the fallback source of every string, even when it is not
+   * shown), then the languages of the rotation. Which ones are shown, and in what order, is
+   * `langRotation`.
+   */
+  languages: z.array(playerLanguageSchema).max(MAX_PLAYER_LANGUAGES).default([]),
+  /** Languages the board shows in turn (enabled ones only, never empty) and the switch interval. */
+  langRotation: langRotationSchema.default({
+    langs: [...DEFAULT_LANG_ROTATION.langs],
+    seconds: DEFAULT_LANG_ROTATION.seconds,
+  }),
+  /**
+   * Air-raid alert (6.1). Optional: a state cached by an older build, or a test double, has none
+   * (= no alert, no data). A malformed block is dropped, never fails the schedule.
+   */
+  alert: playerAlertSchema.optional().catch(undefined),
+  /**
+   * Queue calls (7.2, ADR 0014), already filtered for this screen's floor. Optional: absent when the
+   * queue is not enabled, and a malformed block is dropped, never fails the schedule.
+   */
+  queue: playerQueueSchema.optional().catch(undefined),
 });
 export type PlayerState = z.infer<typeof playerStateSchema>;

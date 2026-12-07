@@ -1,0 +1,388 @@
+# Розгортання на display.itbells.app
+
+VPS `185.185.82.41`, Ubuntu 24.04.5, FastPanel (`:8888`), перед сервером Cloudflare з **Origin-сертифікатом** (Let's Encrypt не потрібен).
+Подробиці й пояснення: `deploy/README.md`, `deploy/cloudflare.md`. На цьому сервері інструкція ще **не запускалась**.
+
+Правила:
+
+- Усе виконуєте ви, під `root`, по одному блоку за раз. Помилка або результат не такий, як «Очікується»: зупиніться й надішліть вивід.
+- **Не надсилайте** вміст `/etc/medtablo/medtablo.env`, приватні ключі, паролі. Команди з «Надішліть мені» секретів не виводять.
+- Не розгортайте, не перезапускайте й не відкочуйте **під час повітряної тривоги**.
+- MySQL-базу й PHP, які могла створити FastPanel, не чіпайте: МедТабло працює з PostgreSQL.
+- **До кроку 5** дочекайтеся мого підтвердження, що гілка `main` на GitHub оновлена (зараз там стара версія).
+
+## 1. Огляд сервера (нічого не змінює)
+
+```bash
+cd /
+grep PRETTY_NAME /etc/os-release; free -h; df -h /
+ss -tlnp
+ufw status verbose
+node -v; command -v pg_lsclusters && pg_lsclusters
+echo "порт SSH: ${SSH_CONNECTION##* }"
+```
+
+`node: command not found` тут нормально. Якщо Node уже стоїть і це не 20, або порт 5432 чи 3000 зайнятий: далі не йдіть.
+
+**Надішліть мені:** увесь вивід.
+
+## 2. Cloudflare (у браузері, зона `itbells.app`)
+
+1. **DNS:** запис `A`, ім'я `display`, значення `185.185.82.41`, **Proxied** (помаранчева хмарка).
+2. **SSL/TLS:** режим **Full (strict)**; Edge Certificates: Always Use HTTPS увімкнено, Minimum TLS 1.2.
+   Якщо в зоні є інші сайти, задайте Full (strict) не для всієї зони, а через Rules -> Configuration Rules (Hostname = `display.itbells.app`).
+3. **Network -> WebSockets:** увімкнено.
+4. **Вимкніть** (вони вставляють скрипти, які блокує захист сайту): Rocket Loader, Email Address Obfuscation, Web Analytics, Zaraz.
+   Bot Fight Mode і Browser Integrity Check поки вимкніть: можуть блокувати телевізори.
+5. **Caching -> Cache Rules**, три правила (Edit expression):
+
+   | Правило | Вираз | Дія |
+   |---|---|---|
+   | api-ws | `(http.host eq "display.itbells.app" and (starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/ws")))` | Bypass cache |
+   | pages | `(http.host eq "display.itbells.app" and http.request.uri.path in {"/" "/index.html" "/sw.js" "/sw-kill.js" "/admin/" "/admin/index.html" "/manifest.webmanifest"})` | Bypass cache |
+   | assets | `(http.host eq "display.itbells.app" and (starts_with(http.request.uri.path, "/assets/") or starts_with(http.request.uri.path, "/admin/assets/")))` | Eligible for cache, Edge TTL: use cache-control header |
+
+6. **SSL/TLS -> Origin Server -> Create Certificate:** hostname `display.itbells.app`, формат PEM. Сторінку з сертифікатом і ключем не закривайте до кроку 8
+   (ключ показують один раз; нікуди, крім FastPanel, його не вставляйте).
+
+**Надішліть мені:** «зроблено» і що в зоні ще є (інші сайти), без сертифіката й ключа.
+
+## 3. Пакети: PostgreSQL 16 і Node.js 20
+
+`build-essential` і `python3` обов'язкові: на Node 20 готовий бінарник бібліотеки паролів (argon2) падає, тож вона збирається з коду під час розгортання.
+
+```bash
+cd /
+export DEBIAN_FRONTEND=noninteractive
+apt-get update && apt-get install -y git curl ca-certificates openssl sudo build-essential python3 nano postgresql-16 postgresql-client-16
+curl -fsSL https://deb.nodesource.com/setup_20.x -o /root/nodesource_setup.sh && bash /root/nodesource_setup.sh && apt-get install -y nodejs
+```
+
+```bash
+node -v; pg_lsclusters; sudo -u postgres psql -Atc 'show listen_addresses'
+```
+
+Очікується: `v20.x`; кластер `16 main 5432 online`; `localhost`.
+
+**Надішліть мені:** вивід другого блоку.
+
+## 4. Користувач, база, секрети
+
+Паролі й секрети генеруються на сервері одразу у файл і на екран не виводяться. Повторний запуск наявний файл не змінює.
+
+```bash
+adduser --system --group --home /opt/medtablo --shell /usr/sbin/nologin medtablo
+install -d -m 755 -o medtablo -g medtablo /opt/medtablo
+install -d -m 700 -o medtablo -g medtablo /var/backups/medtablo
+install -d -m 755 /etc/medtablo
+```
+
+```bash
+(
+set -euo pipefail
+f=/etc/medtablo/medtablo.env
+if [ -s "$f" ]; then echo "$f уже є: нічого не змінюю"; exit 0; fi
+sql() { sudo -u postgres psql -X -q -At -v ON_ERROR_STOP=1 "$@"; }
+db_pass=$(openssl rand -hex 24)
+verb=CREATE
+if [ "$(sql -c "select 1 from pg_roles where rolname='medtablo'")" = 1 ]; then verb=ALTER; fi
+printf "%s ROLE medtablo LOGIN PASSWORD '%s';\n" "$verb" "$db_pass" | sql
+if [ "$(sql -c "select 1 from pg_database where datname='medtablo'")" != 1 ]; then sql -c 'CREATE DATABASE medtablo OWNER medtablo'; fi
+sql -c 'REVOKE ALL ON DATABASE medtablo FROM PUBLIC'
+session=$(openssl rand -hex 32)
+queue=$(openssl rand -hex 32)
+install -m 640 -o root -g medtablo /dev/null "$f"
+cat > "$f" <<EOF
+NODE_ENV=production
+PORT=3000
+HOST=127.0.0.1
+DATABASE_URL=postgresql://medtablo:$db_pass@127.0.0.1:5432/medtablo
+PUBLIC_URL=https://display.itbells.app
+CORS_ORIGINS=
+SESSION_SECRET=$session
+QUEUE_KEY_SECRET=$queue
+UKRAINEALARM_TOKEN=
+CLOUDFLARE_MODE=true
+EOF
+echo "OK: $f створено"
+)
+```
+
+Впишіть ключ Ukraine Alarm після `UKRAINEALARM_TOKEN=` (Ctrl+O, Enter, Ctrl+X). Тут же скопіюйте `QUEUE_KEY_SECRET` у менеджер паролів:
+у бекапах бази його немає. Без ключа тривог розклад працює, а карта показує «Немає даних».
+
+```bash
+nano /etc/medtablo/medtablo.env
+```
+
+```bash
+awk -F= '/^[A-Z]/ { print $1 ": " (length($2) ? "задано" : "порожньо") }' /etc/medtablo/medtablo.env
+ls -l /etc/medtablo/medtablo.env
+```
+
+Очікується: порожнє лише `CORS_ORIGINS`; права `-rw-r----- root medtablo`.
+
+**Надішліть мені:** вивід останнього блоку.
+
+## 5. Ключ доступу до GitHub (лише читання) і клон
+
+```bash
+cd /
+sudo -u medtablo -H install -d -m 700 /opt/medtablo/.ssh
+sudo -u medtablo -H sh -c '[ -f /opt/medtablo/.ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N "" -C medtablo-vps -f /opt/medtablo/.ssh/id_ed25519'
+cat /opt/medtablo/.ssh/id_ed25519.pub
+```
+
+GitHub -> `KIller6234/medtablo` -> Settings -> Deploy keys -> Add deploy key: вставте виведений рядок, **Allow write access не вмикайте**.
+
+```bash
+sudo -u medtablo -H ssh -T git@github.com
+```
+
+Відбиток ED25519 має бути `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU` (звірте з docs.github.com, «GitHub's SSH key fingerprints»), тоді `yes`.
+Очікується `Hi KIller6234/medtablo! You've successfully authenticated, but GitHub does not provide shell access.`
+
+```bash
+sudo -u medtablo -H git clone --branch main git@github.com:KIller6234/medtablo.git /opt/medtablo/src
+sudo -u medtablo -H git -C /opt/medtablo/src log -1 --oneline
+ls /opt/medtablo/src/deploy/deploy.sh /opt/medtablo/src/apps/server/src/reset-password-cli.ts
+```
+
+Якщо `ls` пише `No such file`, у `main` стара версія: зупиніться.
+
+**Надішліть мені:** вивід останнього блоку.
+
+## 6. Перше розгортання
+
+```bash
+(
+set -euo pipefail
+tmp=/root/medtablo.sudoers.tmp
+echo 'medtablo ALL=(root) NOPASSWD: /usr/bin/systemctl restart medtablo, /usr/bin/systemctl stop medtablo' > "$tmp"
+visudo -cf "$tmp"
+install -m 440 -o root -g root "$tmp" /etc/sudoers.d/medtablo
+cp /opt/medtablo/src/deploy/medtablo.service /opt/medtablo/src/deploy/medtablo-backup.service /opt/medtablo/src/deploy/medtablo-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable medtablo
+)
+```
+
+```bash
+cd / && sudo -u medtablo -H /opt/medtablo/src/deploy/deploy.sh --ref origin/main
+```
+
+Кілька хвилин. Очікується в кінці `розгорнуто: <час>-<коміт>, сервіс здоровий`.
+
+**Надішліть мені:** останні 30 рядків; при помилці також `journalctl -u medtablo -n 50 --no-pager`.
+
+## 7. Перший адміністратор і демо-дані
+
+Придумайте тимчасовий пароль (від 10 символів); під час набору його не видно. У кроці 10 його заміните.
+
+```bash
+(
+IFS= read -r -s -p "Пароль admin: " pw; echo
+printf '%s\n' "$pw" | sudo -u medtablo -H sh -c 'cd /opt/medtablo/current && IFS= read -r SEED_ADMIN_PASSWORD && export SEED_ADMIN_PASSWORD && exec node --env-file=/etc/medtablo/medtablo.env --import tsx apps/server/src/seed-cli.ts'
+)
+```
+
+Очікується `seed: done`.
+
+**Надішліть мені:** цей рядок.
+
+## 8. Сайт у FastPanel, сертифікат, nginx
+
+Назви пунктів меню FastPanel я не перевіряв: якщо відрізняються, опишіть, що бачите.
+
+1. FastPanel (`https://185.185.82.41:8888`): створіть сайт `display.itbells.app` (якщо вже є, використайте його). PHP і база не потрібні.
+2. Сертифікати сайту -> додати **наявний** (власний) сертифікат: вставте certificate і private key з Cloudflare (крок 2.6). Увімкніть HTTPS і редирект з HTTP.
+   Let's Encrypt не випускайте.
+3. Поставте наш фрагмент nginx у файл, який належить root:
+
+```bash
+install -m 644 -o root -g root /opt/medtablo/current/deploy/nginx-site.conf /etc/nginx/medtablo-site.conf
+sudo -u nobody test -r /opt/medtablo/current/www/index.html && echo "статика читається"
+grep -rl "display.itbells.app" /etc/nginx/
+```
+
+4. Покажіть мені поточну конфігурацію сайту **до** змін (файл зі списку вище, ключів у ній немає):
+
+```bash
+cat /etc/nginx/fastpanel2-sites/*/display.itbells.app.conf
+nginx -T 2>/dev/null | grep -nE '^\s*(listen|server_name)|default_server'
+```
+
+**Надішліть мені:** вивід пунктів 3 і 4. Я скажу, які саме рядки замінити. Загальне правило для редактора конфігурації сайту, у блоці `server` з `443`:
+
+- кореневий каталог (`root` або `set $root_path`) -> `/opt/medtablo/current/www`;
+- видалити всі наявні блоки `location` (PHP, статика, `location /`): вони заважають `/api/` і `/ws`;
+- додати рядок `include /etc/nginx/medtablo-site.conf;`
+- якщо `nginx -t` пише `directive is duplicate`, видаліть названий рядок із конфігурації FastPanel (не з нашого файлу).
+
+```bash
+nginx -t && systemctl reload nginx
+```
+
+Очікується `syntax is ok`, `test is successful`. Після будь-яких змін сайту в панелі перевіряйте, що рядок `include` не зник.
+
+## 9. Перевірка
+
+```bash
+systemctl is-active medtablo postgresql nginx
+/opt/medtablo/current/deploy/healthcheck.sh
+D=https://display.itbells.app
+for p in / /sw.js /api/health; do echo "== $p"; curl -sI "$D$p" | grep -iE '^(HTTP|cache-control|cf-cache-status|content-security-policy|strict-transport)'; done
+A=$(curl -s "$D/" | grep -oE '/assets/[^"]+\.js' | head -1); echo "== $A"; curl -sI "$D$A" | grep -iE '^(HTTP|cache-control|cf-cache-status)'
+echo "== admin"; curl -s -o /dev/null -w '%{http_code}\n' "$D/admin/"
+echo "== websocket"; curl -s -i --http1.1 --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$D/ws/player" | head -1
+```
+
+Очікується:
+
+| Що | Результат |
+|---|---|
+| `is-active` | три рядки `active` |
+| healthcheck | `OK (...): {"status":"ok",...,"db":"ok"}` |
+| `/`, `/sw.js` | `200`, `cache-control: no-cache`; CSP і HSTS по **одному** разу |
+| `/api/health` | `200`, `cache-control: no-store`, `cf-cache-status: DYNAMIC` або `BYPASS` |
+| `/assets/...js` | `cache-control: public, max-age=31536000, immutable` |
+| admin | `200` |
+| websocket | `HTTP/1.1 101 Switching Protocols` |
+
+`526` означає проблему з Origin-сертифікатом; `502` означає, що nginx не бачить застосунок.
+
+Саме піднімається після падіння:
+
+```bash
+systemctl kill -s SIGKILL medtablo; sleep 45; systemctl is-active medtablo
+```
+
+Очікується `active`.
+
+**Надішліть мені:** увесь вивід кроку.
+
+## 10. Адмінка: пароль, область, екран
+
+`https://display.itbells.app/admin/`, логін `admin`:
+
+1. «Змінити пароль» угорі праворуч. Для персоналу окремі облікові записи на вкладці «Користувачі».
+2. Вкладка «Тривоги»: виберіть **свою область** (за потреби район чи громаду), «Зберегти». Сід ставить Київську. Перевірте, що стан зв'язку без помилки.
+3. Замініть демо-назву, поверхи, укриття й лікарів на справжні.
+4. На ПК біля табло відкрийте `https://display.itbells.app`, введіть код в адмінці. Змініть лікаря: табло оновиться за 5 с.
+   Натисніть «Тест жовтий», потім «Відбій».
+5. У «Журналі» IP має бути вашим, а не Cloudflare.
+
+Забули пароль: `sudo -u medtablo node --env-file=/etc/medtablo/medtablo.env /opt/medtablo/current/apps/server/dist/reset-password.js admin`
+
+**Надішліть мені:** що спрацювало, а що ні (скриншот без паролів).
+
+## 11. Бекапи й пробне відновлення
+
+```bash
+systemctl enable --now medtablo-backup.timer
+systemctl start medtablo-backup.service
+systemctl list-timers medtablo-backup.timer --no-pager
+ls -l /var/backups/medtablo
+```
+
+Пробне відновлення в окрему базу (робочу не чіпає):
+
+```bash
+(
+set -euo pipefail
+cd /
+F=$(ls -t /var/backups/medtablo/medtablo-daily-*.dump | head -1)
+sudo -u postgres psql -q -v ON_ERROR_STOP=1 -c 'CREATE DATABASE medtablo_restore_test OWNER medtablo'
+sudo -u medtablo /opt/medtablo/current/deploy/restore.sh "$F" --target-db medtablo_restore_test --yes
+sudo -u postgres psql -d medtablo_restore_test -Atc 'select count(*) from "Doctor"'
+sudo -u postgres psql -d medtablo -Atc 'select count(*) from "Doctor"'
+sudo -u postgres psql -q -c 'DROP DATABASE medtablo_restore_test'
+)
+```
+
+Очікується: `застосованих міграцій = N` (N > 0), два однакові числа лікарів.
+
+Бекапи лежать на тому самому сервері. Напишіть, куди їх копіювати назовні (перед копіюванням їх треба шифрувати).
+
+**Надішліть мені:** вивід обох блоків.
+
+## 12. Файрвол
+
+Увага: `ufw enable` закриє **всі** інші порти (пошта, FTP, DNS). Якщо у виводі кроку 1 є потрібні вам служби, спершу напишіть мені.
+Другу SSH-сесію відкрийте для перевірки, поточну не закривайте.
+
+```bash
+(
+set -euo pipefail
+p=${SSH_CONNECTION:-}; p=${p##* }
+[[ $p =~ ^[0-9]+$ ]] || { echo "не визначив порт SSH: зупиніться"; exit 1; }
+for port in "$p" 8888 80 443; do ufw allow "$port/tcp"; done
+ufw show added
+)
+```
+
+Якщо в списку є ваш порт SSH і 8888:
+
+```bash
+ufw enable
+ufw status
+```
+
+**Рекомендовано (після того як крок 9 пройшов):** пускати на 80/443 лише Cloudflare, щоб сервер не відкривався напряму за IP.
+Діє на всі сайти цього сервера.
+
+```bash
+(
+set -euo pipefail
+v4=$(curl -fsS https://www.cloudflare.com/ips-v4)
+v6=$(curl -fsS https://www.cloudflare.com/ips-v6)
+n=0
+for c in $v4 $v6; do
+  [[ $c =~ ^[0-9a-f.:]+/[0-9]+$ ]] || { echo "несподівана відповідь Cloudflare"; exit 1; }
+  ufw allow proto tcp from "$c" to any port 80,443
+  n=$((n + 1))
+done
+[ "$n" -ge 15 ] || { echo "замало діапазонів, старі правила лишаю"; exit 1; }
+ufw delete allow 80/tcp
+ufw delete allow 443/tcp
+ufw status
+)
+```
+
+Перевірка **з вашого комп'ютера** (не з сервера): `curl -k --max-time 8 --resolve display.itbells.app:443:185.185.82.41 https://display.itbells.app/api/health`
+має закінчитися тайм-аутом, а `https://display.itbells.app/api/health` у браузері відкриватися.
+
+Цього ще не досить проти чужих клієнтів Cloudflare: сервер за замовчуванням і секретний заголовок описані в `deploy/cloudflare.md`, розділ 4;
+налаштуємо за виводом кроку 8. Також увімкніть 2FA у FastPanel і, коли перевірите вхід SSH за ключем, вимкніть вхід за паролем.
+
+**Надішліть мені:** `ufw status` і результат перевірки.
+
+## 13. Оновлення і відкат
+
+Оновлення (після мого повідомлення, що `main` оновлено):
+
+```bash
+cd / && sudo -u medtablo -H /opt/medtablo/src/deploy/deploy.sh --ref origin/main
+for f in medtablo.service medtablo-backup.service medtablo-backup.timer; do diff "/opt/medtablo/current/deploy/$f" "/etc/systemd/system/$f"; done
+diff /opt/medtablo/current/deploy/nginx-site.conf /etc/nginx/medtablo-site.conf
+```
+
+Порожні `diff`: нічого більше не треба. Є різниця: надішліть її мені. Після оновлення перезавантажте відкриті табло (F5).
+
+Відкат коду на попередній реліз (невдале оновлення відкочується саме):
+
+```bash
+cd / && sudo -u medtablo -H /opt/medtablo/current/deploy/deploy.sh --rollback
+```
+
+Відкат не повертає базу. Якщо зіпсовані **дані** (втрачає все, що змінили після копії; спершу напишіть мені):
+
+```bash
+ls -t /var/backups/medtablo/*.dump | head
+```
+
+```bash
+systemctl stop medtablo
+sudo -u medtablo /opt/medtablo/current/deploy/restore.sh /var/backups/medtablo/ФАЙЛ.dump --production
+systemctl start medtablo && /opt/medtablo/current/deploy/healthcheck.sh --retries 15
+```

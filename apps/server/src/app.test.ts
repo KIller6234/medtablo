@@ -200,6 +200,26 @@ describe('security headers', () => {
 });
 
 describe('log redaction', () => {
+  it('never prints a logo address (the address is the access key)', async () => {
+    const lines: string[] = [];
+    const a = await make({
+      config: baseConfig({ logLevel: 'info' }),
+      logStream: { write: (m) => lines.push(m) },
+    });
+    const address = `${'a'.repeat(64)}-${'B'.repeat(32)}`;
+    for (const url of [
+      `/api/player/logo/${address}`,
+      `/api/player/logo/${address}?x=1`,
+      `/api/player/logo/${address}/more`,
+    ])
+      await a.inject({ url });
+    await a.inject({ method: 'DELETE', url: `/api/player/logo/${address}` }); // not a route: 404
+    const all = lines.join('');
+    expect(all).toContain('/api/player/logo/[Redacted]');
+    expect(all).not.toContain('a'.repeat(64));
+    expect(all).not.toContain('B'.repeat(32));
+  });
+
   it('does not print authorization, cookie, password or token values', async () => {
     const lines: string[] = [];
     const a = await make({
@@ -260,6 +280,14 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ ...prod, PUBLIC_URL: undefined, CORS_ORIGINS: 'https://a.example' }),
     ).toThrow(/PUBLIC_URL/);
+  });
+
+  it('refuses LOG_LEVEL=trace in production, allows it elsewhere, allows debug in production', () => {
+    expect(() => loadConfig({ ...prod, LOG_LEVEL: 'trace' })).toThrow(
+      /LOG_LEVEL.*trace.*production/,
+    );
+    expect(loadConfig({ ...prod, LOG_LEVEL: 'debug' }).logLevel).toBe('debug');
+    expect(loadConfig({ NODE_ENV: 'development', LOG_LEVEL: 'trace' }).logLevel).toBe('trace');
   });
 
   it('rejects a short SESSION_SECRET without echoing it', () => {

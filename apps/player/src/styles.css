@@ -80,6 +80,19 @@ body {
   object-fit: contain;
 }
 
+/* An uploaded logo: the same height as the cross (the header and the table below never move), the
+   width follows the picture up to a cap, on a white plate so a dark or transparent logo reads in
+   every theme. `contain` never crops or stretches it. */
+.logo-img {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 4.3cqw;
+  max-width: 14cqw;
+  padding: 0.35cqw;
+  border-radius: 0.7cqw;
+  background: #fff;
+}
+
 .bh-title {
   flex: 1;
 }
@@ -125,7 +138,8 @@ body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 1.1cqw;
+  /* The bottom is the room of `.strip`, which lies over the stage. */
+  padding: 1.1cqw 1.1cqw 3.5cqw;
 }
 
 .tarea {
@@ -198,24 +212,82 @@ body {
 
 .c-spec {
   width: 26%;
-  /* Upper case "ГАСТРОЕНТЕРОЛОГ" is the longest word: never spill into the next column. */
-  overflow-wrap: anywhere;
+  --bw: 22cqw;
 }
 .c-name {
   width: 31%;
-  overflow-wrap: anywhere;
+  --bw: 26cqw;
 }
+/* A long word first gets a slightly smaller font (--n = its length, --bw = the room, --ch = the
+   width of a letter); if that is not enough it breaks at a soft hyphen (board/hyphen.ts), and only
+   a word without any breaks anywhere. */
+.sched tbody .c-spec,
+.sched tbody .c-name {
+  font-size: clamp(1.45cqw, calc(var(--bw) / (var(--n, 1) * var(--ch, 0.65))), 1.6cqw);
+  overflow-wrap: break-word;
+}
+.sched tbody .c-spec {
+  --ch: 0.69; /* bold */
+}
+.stage.upper .sched tbody :is(.c-spec, .c-name) {
+  --ch: 0.76;
+}
+/* Column headings are one line in every language: a long label gets a smaller font, sized from
+   its length (--n, set by the component) and the width of its column (--w); never broken inside a
+   word, never a second line or a taller header row, so the table does not move when the language changes. */
+.sched thead th.fit {
+  font-size: clamp(1.1cqw, calc(var(--w, 7cqw) / (var(--n, 1) * 0.9)), 1.6cqw);
+  overflow-wrap: normal;
+  /* One line, always: the header row keeps its height in every language. */
+  white-space: nowrap;
+  /* The shrinking above is a best effort; this is the guarantee. A label that still does not fit
+     at the smallest legible size is cut with an ellipsis (full text in `title`) inside ITS OWN
+     cell, so it can never run into the neighbouring column. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sched thead th.c-spec {
+  --w: 24cqw;
+}
+.sched thead th.c-name {
+  --w: 28cqw;
+}
+.sched thead th.c-cab,
+.sched thead th.c-floor {
+  --w: 4.9cqw;
+}
+.sched thead th.c-day {
+  --w: 7.2cqw;
+}
+/* Centered headings of the narrow columns use the whole cell: the usual side padding would cut
+   a 4-letter label such as ROOM. */
+.sched thead th.c-cab,
+.sched thead th.c-floor,
+.sched thead th.c-day {
+  padding-inline: 0.3cqw;
+}
+
 .c-cab,
 .c-floor {
-  width: 5.5%;
+  width: 8%;
   text-align: center !important;
   font-weight: 700;
 }
+.sched td.c-cab,
+.sched td.c-floor {
+  padding-inline: 0.2cqw;
+}
+.has-floor .c-cab,
+.has-floor .c-floor {
+  width: 6%;
+}
 .has-floor .c-spec {
   width: 24%;
+  --bw: 21cqw;
 }
 .has-floor .c-name {
   width: 28%;
+  --bw: 25cqw;
 }
 .c-day {
   text-align: center !important;
@@ -226,6 +298,14 @@ body {
   /* Free text ("за записом") must wrap inside the narrow day column, never be clipped. */
   overflow-wrap: anywhere;
   min-width: 0;
+}
+/* Hours of neighbouring days never read as one string: a rule between the day cells. */
+.sched td.c-day {
+  padding-inline: 0.2cqw;
+  border-left: 0.12cqw solid var(--th);
+}
+.free {
+  font-size: 1.4cqw;
 }
 
 .sched td.c-day.today {
@@ -272,12 +352,28 @@ body {
   color: var(--mute);
 }
 
+/* The bottom strip: offline badge, page counter, sound mark, fullscreen button in ONE row, so they
+   can never cover one another whatever the language makes of their widths. */
+.strip {
+  position: absolute;
+  left: 2cqw;
+  right: 2cqw;
+  bottom: 0.4cqw;
+  z-index: 150; /* above the alert screen (100): the board must say it is not live */
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+  min-height: 2.6cqw;
+  pointer-events: none;
+}
+.strip > * {
+  pointer-events: auto;
+}
 .pager {
   flex: none;
-  padding-top: 0.5cqw;
-  text-align: right;
   font-size: 1.6cqw;
   color: var(--mute);
+  white-space: nowrap;
 }
 
 .empty,
@@ -355,4 +451,589 @@ body {
 
 .gen::before {
   content: attr(data-t);
+}
+
+/* Language switch: a short fade of the texts that change. The two animations alternate with the
+   rotation slot (data-phase 0/1), so the browser restarts the fade on every switch without
+   remounting the table; the layout itself (fixed columns, fixed row height) does not move. */
+/* lang-fade-a and lang-fade-b MUST stay two separate keyframes with the same body: the browser
+   restarts an animation only when its name changes, and the two names alternate per slot. */
+@keyframes lang-fade-a {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes lang-fade-b {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.stage[data-phase='0'] :is(.bh-title, .sched:not(.measure), .pager, .empty, .qlabel) {
+  animation: lang-fade-a 0.5s ease-out;
+}
+.stage[data-phase='1'] :is(.bh-title, .sched:not(.measure), .pager, .empty, .qlabel) {
+  animation: lang-fade-b 0.5s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage[data-phase] :is(.bh-title, .sched:not(.measure), .pager, .empty, .qlabel) {
+    animation: none;
+  }
+}
+
+/* "Офлайн з HH:MM": the left end of the bottom strip, never over the table.
+   Fixed dark pill with white text (> 15:1) and a ring shape, so it reads in every theme and not by colour. */
+.offline-badge {
+  flex: none;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 0.6cqw;
+  padding: 0.2cqw 1cqw;
+  border-radius: 1cqw;
+  background: #10243a;
+  color: #fff;
+  border: 0.15cqw solid #ffd666;
+  font-size: 1.5cqw;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.offline-badge:empty {
+  display: none;
+}
+.offline-badge::before {
+  content: '';
+  width: 1cqw;
+  height: 1cqw;
+  border-radius: 50%;
+  border: 0.22cqw solid #ffd666;
+}
+
+/* Side column with the alert map (6.3): a light plate in every theme, so the red/yellow/grey of
+   the map keep the same contrast against it (theme independent). */
+.bmid {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.bmid > .bbody {
+  flex: 1;
+}
+.bside {
+  flex: none;
+  width: 19%;
+  padding: 1.1cqw 1.1cqw 1.1cqw 0;
+  display: flex;
+  flex-direction: column;
+}
+.amap {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8cqw;
+}
+.bside .amap {
+  background: #fff;
+  color: #10243a;
+  border-radius: 0.8cqw;
+  padding: 1cqw;
+}
+.amap-pic {
+  position: relative;
+}
+.amap-pic svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.amap-nodata {
+  margin: 0.6cqw 0 0;
+  padding: 0.4cqw 0.8cqw;
+  border-radius: 0.6cqw;
+  background: #10243a;
+  color: #fff;
+  font-size: 1.5cqw;
+  font-weight: 700;
+  text-align: center;
+}
+.amap-region {
+  margin: 0 0 0.6cqw;
+  font-size: 1.7cqw;
+  font-weight: 800;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.amap-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35cqw;
+  font-size: 1.6cqw;
+  font-weight: 600;
+}
+.amap-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.6cqw;
+}
+.amap-sw {
+  flex: none;
+  width: 1.8cqw;
+  height: 1.1cqw;
+  border-radius: 0.2cqw;
+  border: 0.1cqw solid #10243a;
+}
+
+/* The side column takes 19% of the width: the table gives it back from the text columns and the
+   narrow Каб./Пов.; the day columns stay wide enough for a time at full size. */
+.bmid.with-side .c-spec {
+  width: 24%;
+  --bw: 17cqw;
+}
+.bmid.with-side .c-name {
+  width: 25%;
+  --bw: 18cqw;
+}
+.bmid.with-side .c-cab {
+  width: 6.5%;
+}
+.bmid.with-side .has-floor .c-spec {
+  width: 23.5%;
+}
+.bmid.with-side .has-floor .c-name {
+  width: 23.5%;
+  --bw: 17cqw;
+}
+.bmid.with-side .has-floor .c-cab,
+.bmid.with-side .has-floor .c-floor {
+  width: 6%;
+}
+.bmid.with-side .has-floor td.c-day {
+  font-size: 1.52cqw;
+}
+.bmid.with-side .sched thead th.c-spec {
+  --w: 17cqw;
+}
+.bmid.with-side .sched thead th.c-name {
+  --w: 17cqw;
+}
+.bmid.with-side .sched thead th.c-cab,
+.bmid.with-side .sched thead th.c-floor {
+  --w: 4.1cqw;
+  /* Not less: a cut label still keeps a visible gap to its neighbour. */
+  padding-inline: 0.15cqw;
+}
+/* Today's label carries "▼ ": the real column is narrower here, the fit must know it. */
+.bmid.with-side .sched thead th.c-day {
+  --w: 5.8cqw;
+}
+
+/* Alert screen (6.4): above everything, level colour as the background. Red #B91C1C + white and
+   yellow #FACC15 + near-black are the pairs of the ui-design skill (>= 6:1 and >= 11:1). */
+.alert-screen {
+  --a-bg: #b91c1c;
+  --a-fg: #ffffff;
+  --a-plaque-bg: #ffffff;
+  --a-plaque-fg: #b91c1c;
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  /* Headline + corner map on top, the address takes the rest of the height at full width; the
+     bottom strip is kept free for the offline note and the sound mark. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 25cqw;
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 3cqw;
+  row-gap: 1.2cqw;
+  padding: 2.6cqw 4cqw 4.6cqw;
+  background: var(--a-bg);
+  color: var(--a-fg);
+  overflow: hidden;
+}
+.alert-screen[data-alert='yellow'] {
+  --a-bg: #facc15;
+  --a-fg: #111827;
+  --a-plaque-bg: #111827;
+  --a-plaque-fg: #facc15;
+}
+.alert-screen.alert-clear {
+  --a-bg: #0e6b49;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+/* Slow pulse of the background (2 s); only a light veil moves, never the text. */
+.alert-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: alert-pulse 2s ease-in-out infinite;
+}
+.alert-clear::before {
+  animation: none;
+}
+@keyframes alert-pulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.12;
+  }
+}
+.alert-head {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.2cqw;
+}
+.alert-shelterbox {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.8cqw;
+}
+.alert-head p,
+.alert-head h1,
+.alert-shelterbox p,
+.alert-clear h1,
+.alert-clear p {
+  margin: 0;
+}
+.alert-title {
+  font-size: 4.2cqw;
+  font-weight: 800;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+.alert-level {
+  padding: 0.4cqw 1.4cqw;
+  border-radius: 0.6cqw;
+  background: var(--a-plaque-bg);
+  color: var(--a-plaque-fg);
+  font-size: 3.2cqw;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.alert-go {
+  font-size: 3.2cqw;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.alert-shelter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3cqw;
+  max-width: 100%;
+  font-size: 2.4cqw;
+  line-height: 1.25;
+}
+.alert-address {
+  font-weight: 800;
+  font-size: 1.2em;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.alert-shelter[data-size='m'] {
+  font-size: 1.9cqw;
+}
+.alert-shelter[data-size='s'] {
+  font-size: 1.5cqw;
+}
+.alert-shelter[data-size='xs'] {
+  font-size: 1.25cqw;
+}
+.alert-since {
+  font-size: 1.6cqw;
+  font-weight: 600;
+}
+.alert-corner {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+}
+.alert-corner .amap {
+  background: #fff;
+  color: #10243a;
+  border-radius: 1cqw;
+  padding: 1cqw;
+}
+.alert-test {
+  /* A tab hanging from the top edge, inside the screen's top padding: never over the map. */
+  position: absolute;
+  top: 0;
+  right: 4cqw;
+  z-index: 1;
+  margin: 0;
+  padding: 0 1.4cqw;
+  border: 0.2cqw solid currentColor;
+  border-top: 0;
+  border-radius: 0 0 0.6cqw 0.6cqw;
+  background: #111827;
+  color: #fff;
+  font-size: 1.9cqw;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+.alert-clear-title {
+  position: relative;
+  font-size: 5.4cqw;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.alert-clear-sub {
+  position: relative;
+  font-size: 2.6cqw;
+  font-weight: 600;
+}
+.stage[data-phase='0'] :is(.alert-head, .alert-shelterbox, .alert-clear-title, .alert-clear-sub) {
+  animation: lang-fade-a 0.5s ease-out;
+}
+.stage[data-phase='1'] :is(.alert-head, .alert-shelterbox, .alert-clear-title, .alert-clear-sub) {
+  animation: lang-fade-b 0.5s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert-screen::before {
+    animation: none;
+  }
+  .stage[data-phase] :is(.alert-head, .alert-shelterbox, .alert-clear-title, .alert-clear-sub) {
+    animation: none;
+  }
+}
+
+/* «Натисніть будь-де…»: a small pill in the middle of the bottom strip. Dark pill, white text
+   (> 15:1), icon + text. The alert screen reserves a bottom strip for it. */
+.sound-mark {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.7cqw;
+  padding: 0.25cqw 1.2cqw;
+  border-radius: 1cqw;
+  background: #10243a;
+  color: #fff;
+  border: 0.15cqw solid #ffd666;
+  font-size: 1.5cqw;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.sound-mark svg {
+  width: 1.8cqw;
+  height: 1.8cqw;
+  flex: none;
+}
+
+/* «На весь екран» + «F11 — повний екран» (8.1): the right end of the bottom strip (App drops the hint
+   text while the sound mark shows). Dark pill, white text (> 15:1), ring on focus. */
+.fs-ctl {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.8cqw;
+  font-size: 1.3cqw;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.fs-btn {
+  font: inherit;
+  font-weight: 700;
+  padding: 0.25cqw 1cqw;
+  border-radius: 1cqw;
+  background: #10243a;
+  color: #fff;
+  border: 0.15cqw solid #ffd666;
+  cursor: pointer;
+}
+.fs-btn:focus-visible {
+  outline: 0.3cqw solid #fff;
+  outline-offset: 0.2cqw;
+  box-shadow: 0 0 0 0.5cqw #10243a;
+}
+.fs-hint {
+  padding: 0.25cqw 0.8cqw;
+  border-radius: 1cqw;
+  background: #10243a;
+  color: #fff;
+}
+
+/* Fallback of the alert screen (8.3): the plain warning, centred, in the level colours. */
+.alert-fallback {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  gap: 2cqw;
+  font-size: 3.6cqw;
+  font-weight: 800;
+}
+.alert-fallback h1,
+.alert-fallback p {
+  margin: 0;
+}
+
+/* Queue calls (7.2): «Запрошуємо: талон → кабінет». A strip under the header, so it never meets the
+   side map, the pager or the bottom pills. Only palette pairs that the palette test already checks:
+   todayHeadText on todayHead (the strip) and headText on head (a call and a badge). The shape
+   (arrow, plate) carries the meaning, not the colour. */
+.qstrip {
+  flex: none;
+  /* At most 22 % of the stage height (56.25cqw): the rest is for the table. QueueStrip drops the
+     calls that do not fit and counts them in "ще N". */
+  max-height: 12.3cqw;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 1.4cqw;
+  padding: 0.6cqw 2cqw;
+  background: var(--today-head);
+  color: var(--today-head-text);
+  border-bottom: 0.3cqw solid var(--today-head-text);
+}
+.qlabel {
+  flex: none;
+  margin: 0;
+  font-size: 2.2cqw;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.qlabel::after {
+  content: ':';
+}
+.qlist {
+  flex: 1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6cqw 1cqw;
+}
+.qchip {
+  max-width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 0.7cqw;
+  padding: 0.3cqw 1.1cqw;
+  border-radius: 0.8cqw;
+  background: var(--head);
+  color: var(--head-text);
+  border: 0.15cqw solid var(--head-text);
+  font-size: 2.5cqw;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.qarr {
+  font-weight: 600;
+}
+.qmore {
+  font-size: 2.2cqw;
+  font-weight: 800;
+}
+/* A new call: one calm ring that fades in 2.4 s (no flashing, no movement). */
+.qchip.fresh {
+  animation: q-new 2.4s ease-out;
+}
+@keyframes q-new {
+  from {
+    box-shadow: 0 0 0 0.6cqw var(--today-head-text);
+  }
+  to {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* No motion, but still a cue: a static outline that stays until the calls change. */
+  .qchip.fresh {
+    animation: none;
+    outline: 0.35cqw solid var(--today-head-text);
+    outline-offset: 0.2cqw;
+  }
+}
+/* The badge under the cabinet number of the row that is being called. */
+.qbadge {
+  /* Never wider than its cell: while there are calls the column widens (`.has-calls`) enough for
+     the longest badge text (BADGE_MAX_CHARS) at full size. */
+  width: max-content;
+  max-width: 100%;
+  margin: 0.15cqw auto 0;
+  padding: 0.05cqw 0.2cqw;
+  border-radius: 0.5cqw;
+  background: var(--head);
+  color: var(--head-text);
+  border: 0.2cqw solid var(--head-text);
+  font-size: 1.6cqw;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  /* Breaks only where the ticket cannot fit whole (the hyphen of "A-40" is not a break). */
+  word-break: break-all;
+}
+/* Black plate on a dark row (contrast theme) needs a heavier white outline to be seen. */
+.stage[data-theme='contrast'] .qbadge {
+  border-width: 0.32cqw;
+}
+.sched tbody tr.called > :first-child {
+  box-shadow: inset 0.7cqw 0 0 var(--text);
+}
+/* Room for the rule above in every row, so a called row does not shift its text. */
+.sched th.c-spec {
+  padding-left: 1.1cqw;
+}
+/* While a row is being called the «Каб.» column takes room for the badge, from the name and (beside
+   the map) the day columns; the speciality column keeps its width. */
+.sched.has-calls .c-cab {
+  width: 11%;
+}
+.sched.has-calls .c-name {
+  width: 28%;
+  --bw: 25cqw;
+}
+.sched.has-calls.has-floor .c-cab {
+  width: 11%;
+}
+.sched.has-calls.has-floor .c-name {
+  width: 23%;
+  --bw: 20cqw;
+}
+.bmid.with-side .sched.has-calls .c-cab {
+  width: 13%;
+}
+.bmid.with-side .sched.has-calls .c-name {
+  width: 22%;
+  --bw: 15.5cqw;
+}
+.bmid.with-side .sched.has-calls.has-floor .c-cab {
+  width: 13%;
+}
+.bmid.with-side .sched.has-calls.has-floor .c-name {
+  width: 19%;
+  --bw: 13.4cqw;
 }

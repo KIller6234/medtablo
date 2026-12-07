@@ -12,7 +12,7 @@
    git commit -m "chore: project kit"
    ```
    Щоб коміти одразу йшли в резервну копію, створіть приватний репозиторій на GitHub і підключіть його: `git remote add origin <адреса>` — `git-committer` сам пушитиме після кожного завдання.
-4. Скопіюй `.env.example` у `.env` і впиши `SESSION_SECRET` (будь-який довгий випадковий рядок), `SEED_ADMIN_PASSWORD`, а коли буде — `ALERTS_TOKEN`.
+4. Скопіюй `.env.example` у `.env` і впиши `SESSION_SECRET` (будь-який довгий випадковий рядок), `SEED_ADMIN_PASSWORD`, а коли буде — `UKRAINEALARM_TOKEN`.
 
 ## 2. Старт
 
@@ -41,7 +41,7 @@ claude
 
 ## 4. Що робиш ти
 
-- Раз на день відкривай `docs/QUESTIONS.md` і відповідай на питання. Найімовірніше там буде: токен alerts.in.ua, доступ до VPS Hostpro, домен, розклад від замовника, адреси укриттів.
+- Раз на день відкривай `docs/QUESTIONS.md` і відповідай на питання. Найімовірніше там буде: ключ Ukraine Alarm, доступ до VPS Hostpro, домен, розклад від замовника, адреси укриттів.
 - Після кожного Milestone (дні 3, 6, 9, 12, 14) сам відкрий адмінку й табло і проклацай чекліст приймання з `docs/PLAN.md`.
 - Деплой на VPS виконуй сам за інструкцією, яку він підготує в `deploy/`: доступ по SSH агенту навмисно не дано.
 
@@ -52,7 +52,7 @@ claude
 | `CLAUDE.md` | Головна інструкція: стек, правила роботи, доменні правила (поверхи, мови, тривоги, черга), безпека |
 | `docs/PLAN.md` | 14-денний план із чекбоксами та чеклистами приймання |
 | `docs/SPEC.md` | Повне ТЗ (з .docx) |
-| `docs/ALERTS.md` | Інтеграція з alerts.in.ua: запити, коди статусів, порядок областей, ліміти |
+| `docs/ALERTS.md` | Інтеграція з Ukraine Alarm: запити, правила рівня, області, ліміти |
 | `docs/PROGRESS.md`, `docs/QUESTIONS.md` | Сюди Claude пише прогрес і питання до тебе |
 | `.claude/agents/` | 16 агентів: 9 будують (architect, developer, database-engineer, ui-designer, i18n-specialist, integrations-engineer, android-developer, devops-engineer, technical-writer), git-committer — пише коміти, гілки й теги, 6 перевіряють (code-reviewer, test-engineer, security-auditor, performance-engineer, accessibility-auditor, product-owner) |
 | `.claude/skills/` | 15 скілів: git-workflow, architecture, feature-dev, database, ui-design, accessibility, i18n, integrations, android-tv, devops, performance, testing, security, code-review, documentation |

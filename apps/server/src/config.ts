@@ -19,12 +19,56 @@ const origin = z
     'must be a bare http(s) origin (scheme://host[:port], no path, no wildcard)',
   );
 
+/**
+ * Ukraine Alarm key (ADR 0015): printable ASCII without whitespace, 16-128 characters (it goes into
+ * the Authorization header as is). Never logged or returned.
+ */
+const TOKEN_SHAPE = /^[\x21-\x7e]{16,128}$/;
+export const DEFAULT_ALERTS_API_BASE = 'https://api.ukrainealarm.com';
+const ALERTS_API_HOST = 'api.ukrainealarm.com';
+/** Polling interval of the alerts service: allowed range and default, seconds. */
+export const ALERTS_POLL_INTERVAL_SEC = { min: 20, max: 300, default: 30 } as const;
+/** Hard cap of requests per rolling minute to the provider (process-wide). */
+export const ALERTS_MAX_REQ_PER_MIN = { min: 1, max: 6, default: 2 } as const;
+
+/** Integer env value clamped to the range; `clamped` tells the caller to warn (the value is not echoed). */
+function clampedInt(
+  raw: string | undefined,
+  r: { min: number; max: number; default: number },
+): { value: number; clamped: boolean } {
+  const t = raw?.trim();
+  if (!t) return { value: r.default, clamped: false };
+  const n = /^\d{1,9}$/.test(t) ? Number(t) : NaN;
+  if (!Number.isFinite(n)) return { value: r.default, clamped: true };
+  const value = Math.min(r.max, Math.max(r.min, n));
+  return { value, clamped: value !== n };
+}
+
+/** Like boolEnv, but unset means true. */
+const boolEnvOn = z
+  .string()
+  .default('')
+  .transform((v) => v.trim().toLowerCase())
+  .pipe(z.enum(['', 'true', 'false'], { message: 'must be "true" or "false"' }))
+  .transform((v) => v !== 'false');
+
 const boolEnv = z
   .string()
   .default('')
   .transform((v) => v.trim().toLowerCase())
   .pipe(z.enum(['', 'true', 'false'], { message: 'must be "true" or "false"' }))
   .transform((v) => v === 'true');
+
+/** A queue key secret: long enough, and not the `<...>` placeholder copied from the instruction. */
+const queueSecret = (name: string) =>
+  z
+    .string()
+    .min(MIN_SECRET_LENGTH, `${name} must be at least ${MIN_SECRET_LENGTH} characters`)
+    .refine(
+      (v) => !v.trimStart().startsWith('<'),
+      `${name} is still the placeholder: put a random value there`,
+    )
+    .optional();
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -64,6 +108,41 @@ const schema = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.string().min(1))),
+  // Ukraine Alarm (ADR 0015): the key is a secret of the server; the base URL is fixed
+  // configuration (a test points it at a local fake), never user input.
+  UKRAINEALARM_TOKEN: z.string().optional(),
+  UKRAINEALARM_API_BASE: origin.optional(),
+  /** Production only: allows a base URL other than api.ukrainealarm.com (a mirror, a proxy). */
+  UKRAINEALARM_API_BASE_ALLOW_CUSTOM: boolEnv,
+  UKRAINEALARM_POLL_INTERVAL_SEC: z.string().optional(),
+  UKRAINEALARM_MAX_REQ_PER_MIN: z.string().optional(),
+  /** Whole-oblast promotion (ADR 0015); "false" switches it off. */
+  UKRAINEALARM_PROMOTE_OBLAST: boolEnvOn,
+  /** The variable of the replaced provider: only detected, to log one warning; never used. */
+  ALERTS_TOKEN: z.string().optional(),
+  // Queue integration (task 7.1, ADR 0014): secret that encrypts the clinics' queue API keys at
+  // rest. Not the session secret in production: rotating one must not destroy the other.
+  QUEUE_KEY_SECRET: queueSecret('QUEUE_KEY_SECRET'),
+  // Previous value of QUEUE_KEY_SECRET during a rotation: keys saved under it still open and are
+  // re-encrypted with the current secret on the next save of the queue settings.
+  QUEUE_KEY_SECRET_PREVIOUS: queueSecret('QUEUE_KEY_SECRET_PREVIOUS'),
+  // Explicit opt-in for a developer machine / tests: the queue URL may be http and point at
+  // loopback (the dev mock lives on this server), the dev mock is registered, and the key vault may
+  // fall back to SESSION_SECRET. Never allowed in production.
+  QUEUE_ALLOW_LOCAL: boolEnv,
+  // Production: ports the queue URL may use (comma-separated). Default 443 only.
+  QUEUE_ALLOWED_PORTS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(/^\d{1,5}$/)).max(10)),
+  // Dev mock only: the Bearer key it accepts.
+  QUEUE_MOCK_KEY: z.string().min(8).max(200).optional(),
 });
 
 export interface Config {
@@ -83,6 +162,33 @@ export interface Config {
   cloudflareMode: boolean;
   /** CIDR override of the Cloudflare list; empty = the embedded default list. */
   cloudflareCidrs: string[];
+  /** Ukraine Alarm key; undefined = not set or malformed (the alerts service reports `no_token`). */
+  alertsToken: string | undefined;
+  /** True when UKRAINEALARM_TOKEN was set but is not a usable header value (ignored, a warning is logged). */
+  alertsTokenMalformed: boolean;
+  /** Base URL of the alerts API (origin, https in production). */
+  alertsApiBase: string;
+  /** Polling interval, seconds (20-300, default 30). */
+  alertsPollIntervalSec: number;
+  /** Hard cap of provider requests per rolling minute (1-6, default 2). */
+  alertsMaxReqPerMin: number;
+  alertsPromoteOblast: boolean;
+  /** An interval/cap value was out of range or not a number: clamped, the caller warns once. */
+  alertsLimitsClamped: boolean;
+  /** The old provider's token variable is still set: ignored, the caller warns once. */
+  legacyAlertsTokenSet: boolean;
+  /**
+   * Secret for the encryption of queue API keys. Only with QUEUE_ALLOW_LOCAL=true does it fall
+   * back to the session secret; otherwise without QUEUE_KEY_SECRET a key cannot be stored
+   * (polling without a key still works).
+   */
+  queueKeySecret: string | undefined;
+  queueKeySecretPrevious: string | undefined;
+  /** Soft SSRF policy, dev mock, session-secret vault fallback: only with QUEUE_ALLOW_LOCAL=true. */
+  queueAllowLocal: boolean;
+  /** null = any port (local mode); otherwise the allowed ports of the queue URL. */
+  queueAllowedPorts: number[] | null;
+  queueMockKey: string | undefined;
 }
 
 /** Validates the environment. Throws a readable error (never prints secret values). */
@@ -108,6 +214,39 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       );
     }
   }
+  // Trace logs every parsed frame and request detail (headers, socket events): never in production
+  // (log volume, and request data that must not be stored). Refusing to start beats clamping
+  // silently: the operator learns it from the first line of the unit's output.
+  if (isProduction && e.LOG_LEVEL === 'trace') {
+    throw new Error(
+      'Invalid environment configuration:\nLOG_LEVEL: "trace" is not allowed in production (use "debug" at most)',
+    );
+  }
+  if (isProduction && e.QUEUE_ALLOW_LOCAL) {
+    throw new Error(
+      'Invalid environment configuration:\nQUEUE_ALLOW_LOCAL: not allowed in production',
+    );
+  }
+  const rawToken = e.UKRAINEALARM_TOKEN?.trim();
+  const interval = clampedInt(e.UKRAINEALARM_POLL_INTERVAL_SEC, ALERTS_POLL_INTERVAL_SEC);
+  const maxReq = clampedInt(e.UKRAINEALARM_MAX_REQ_PER_MIN, ALERTS_MAX_REQ_PER_MIN);
+  const alertsApiBase = e.UKRAINEALARM_API_BASE ?? DEFAULT_ALERTS_API_BASE;
+  if (isProduction && !alertsApiBase.startsWith('https://')) {
+    throw new Error(
+      'Invalid environment configuration:\nUKRAINEALARM_API_BASE: must be https in production',
+    );
+  }
+  // The token goes to this host: in production only the real API unless the operator opts in.
+  if (
+    isProduction &&
+    !e.UKRAINEALARM_API_BASE_ALLOW_CUSTOM &&
+    new URL(alertsApiBase).host !== ALERTS_API_HOST
+  ) {
+    throw new Error(
+      `Invalid environment configuration:\nUKRAINEALARM_API_BASE: must be ${ALERTS_API_HOST} in production (set UKRAINEALARM_API_BASE_ALLOW_CUSTOM=true to override)`,
+    );
+  }
+  const sessionSecret = e.SESSION_SECRET ?? randomBytes(32).toString('hex');
   return {
     nodeEnv: e.NODE_ENV,
     isProduction,
@@ -118,11 +257,28 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: e.DATABASE_URL,
     // Without a secret (dev/test only; production is rejected above) use a random per-process one:
     // never a fixed, publicly known value. Sessions then do not survive a restart.
-    sessionSecret: e.SESSION_SECRET ?? randomBytes(32).toString('hex'),
+    sessionSecret,
     sessionSecretIsEphemeral: !e.SESSION_SECRET,
     corsOrigins: e.CORS_ORIGINS,
     publicUrl: e.PUBLIC_URL,
     cloudflareMode: e.CLOUDFLARE_MODE ?? false,
     cloudflareCidrs: e.CLOUDFLARE_CIDRS,
+    alertsToken: rawToken && TOKEN_SHAPE.test(rawToken) ? rawToken : undefined,
+    alertsTokenMalformed: Boolean(rawToken) && !TOKEN_SHAPE.test(rawToken ?? ''),
+    alertsApiBase,
+    alertsPollIntervalSec: interval.value,
+    alertsMaxReqPerMin: maxReq.value,
+    alertsPromoteOblast: e.UKRAINEALARM_PROMOTE_OBLAST,
+    alertsLimitsClamped: interval.clamped || maxReq.clamped,
+    legacyAlertsTokenSet: Boolean(e.ALERTS_TOKEN?.trim()) && !rawToken,
+    queueKeySecret: e.QUEUE_KEY_SECRET ?? (e.QUEUE_ALLOW_LOCAL ? sessionSecret : undefined),
+    queueKeySecretPrevious: e.QUEUE_KEY_SECRET_PREVIOUS,
+    queueAllowLocal: e.QUEUE_ALLOW_LOCAL,
+    queueAllowedPorts: e.QUEUE_ALLOW_LOCAL
+      ? null
+      : e.QUEUE_ALLOWED_PORTS.length > 0
+        ? e.QUEUE_ALLOWED_PORTS.map(Number)
+        : [443],
+    queueMockKey: e.QUEUE_MOCK_KEY,
   };
 }

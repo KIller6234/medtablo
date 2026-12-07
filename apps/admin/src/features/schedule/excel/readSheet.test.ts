@@ -4,9 +4,9 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import { afterEach, describe, expect, it } from 'vitest';
 import { IMPORT_LIMITS } from '@medtablo/shared';
 import { HEAD, makeXlsx } from './fixtures.js';
-import { createEntryLimiter, unzip, ZipLimitError } from './fflate-sync.js';
+import { createEntryLimiter, unzip, ZipLimitError } from '../../../lib/zip/fflate-sync.js';
 import { readScheduleFile } from './readSheet.js';
-import { guardZip } from './zip-guard.js';
+import { EXCEL_LIMITS, guardZip } from './zip-guard.js';
 
 const TEMPLATE = new URL('../../../../../../reference/schedule-template.xlsx', import.meta.url);
 const asFile = (bytes: Uint8Array, name = 'розклад.xlsx') => new File([bytes as BlobPart], name);
@@ -278,15 +278,18 @@ describe('inflate limits of the fflate alias (second line of defence)', () => {
   });
 
   it('limiter: total, ratio and count', () => {
-    const lim = createEntryLimiter();
+    const lim = createEntryLimiter(EXCEL_LIMITS);
     const e = IMPORT_LIMITS.zipEntryBytes;
     lim({ size: e, originalSize: e });
     lim({ size: e, originalSize: e });
     expect(() => lim({ size: e, originalSize: e })).toThrow(ZipLimitError);
     expect(() =>
-      createEntryLimiter()({ size: 100, originalSize: IMPORT_LIMITS.zipRatioFromBytes + 1e6 }),
+      createEntryLimiter(EXCEL_LIMITS)({
+        size: 100,
+        originalSize: IMPORT_LIMITS.zipRatioFromBytes + 1e6,
+      }),
     ).toThrow(ZipLimitError);
-    const many = createEntryLimiter();
+    const many = createEntryLimiter(EXCEL_LIMITS);
     for (let i = 0; i < IMPORT_LIMITS.zipEntries; i++) many({ size: 1, originalSize: 1 });
     expect(() => many({ size: 1, originalSize: 1 })).toThrow(ZipLimitError);
   });

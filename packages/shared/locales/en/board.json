@@ -1,0 +1,22 @@
+{
+  "locale": "en-GB",
+  "doctor": "Doctor",
+  "name": "Name",
+  "cab": "Room",
+  "floorCol": "Fl.",
+  "floorTitle": "Floor {n}",
+  "allFloors": "All floors",
+  "day1": "Mon",
+  "day2": "Tue",
+  "day3": "Wed",
+  "day4": "Thu",
+  "day5": "Fri",
+  "none": "No appointments",
+  "noHours": "no appointments",
+  "page": "Page {p} of {n}",
+  "empty": "No schedule yet",
+  "logoAlt": "Hospital logo",
+  "calls": "Now calling",
+  "callTo": "to room",
+  "callsMore": "{n} more"
+}

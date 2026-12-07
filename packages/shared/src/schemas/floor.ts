@@ -38,7 +38,8 @@ const number = z
   .min(FLOOR_LIMITS.floorMin, FLOOR_NUMBER_ERROR)
   .max(FLOOR_LIMITS.floorMax, FLOOR_NUMBER_ERROR);
 
-const name = nfc(
+/** Single-line floor text (name), also the shape of a translated name. */
+export const floorNameText = nfc(
   z
     .string()
     .trim()
@@ -47,7 +48,7 @@ const name = nfc(
 );
 
 /** Multi-line text: CRLF becomes LF, line feeds are allowed, every other control/format char is not. */
-const shelter = z
+export const shelterText = z
   .string()
   .transform((v) => v.normalize('NFC').replace(/\r\n?/g, '\n').trim())
   .pipe(
@@ -62,12 +63,12 @@ const shelter = z
 
 /** Only known fields: `translations` and `organizationId` are rejected (translations arrive in 4.3). */
 export const floorCreateSchema = z
-  .object({ number, name: name.default(''), shelter: shelter.default('') })
+  .object({ number, name: floorNameText.default(''), shelter: shelterText.default('') })
   .strict();
 export type FloorCreate = z.input<typeof floorCreateSchema>;
 
 export const floorPatchSchema = z
-  .object({ number, name, shelter })
+  .object({ number, name: floorNameText, shelter: shelterText })
   .partial()
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Немає полів для зміни' });

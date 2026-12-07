@@ -38,6 +38,8 @@ const state = (n: number, over: Partial<PlayerState> = {}): PlayerState => ({
   floor: { number: 2, name: '' },
   look: { theme: 'blue', largeText: false },
   doctors: Array.from({ length: n }, (_, i) => doc(i + 1)),
+  languages: [],
+  langRotation: { langs: ['uk'], seconds: 15 },
   ...over,
 });
 const boardSnap = (s: PlayerState): SessionSnapshot => ({
@@ -235,17 +237,70 @@ describe('board', () => {
     expect(screen.getByText('12:01')).toBeTruthy();
   });
 
+  const LOGO = `/api/player/logo/${'a'.repeat(64)}-${'1'.repeat(32)}`;
+
+  it('shows the uploaded logo in the header as a decorative image', () => {
+    const s = state(1, { organization: { name: 'Міська лікарня', subtitle: '', logoUrl: LOGO } });
+    const { session } = fakeSession(boardSnap(s));
+    const { container } = render(<App session={session} />);
+    const img = container.querySelector('header img.logo-img')!;
+    expect(img.getAttribute('src')).toBe(LOGO);
+    // Decorative: the institution name is the heading right next to it (no double reading).
+    expect(img.getAttribute('alt')).toBe('');
+    expect(container.querySelector('svg.logo')).toBeNull();
+  });
+
   it('falls back to the cross when the logo cannot be loaded', () => {
-    const s = state(1, {
-      organization: { name: 'X', subtitle: '', logoUrl: '/missing.png' },
-    });
+    const s = state(1, { organization: { name: 'X', subtitle: '', logoUrl: LOGO } });
     const { session } = fakeSession(boardSnap(s));
     const { container } = render(<App session={session} />);
     const img = container.querySelector('img')!;
-    expect(img.getAttribute('src')).toBe('/missing.png');
+    expect(img.getAttribute('src')).toBe(LOGO);
     act(() => void img.dispatchEvent(new Event('error')));
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('svg.logo')).toBeTruthy();
+  });
+
+  describe('a logo that failed to load', () => {
+    const LOGO2 = `/api/player/logo/${'b'.repeat(64)}-${'2'.repeat(32)}`;
+    const withLogo = (logoUrl: string) =>
+      boardSnap(state(1, { organization: { name: 'X', subtitle: '', logoUrl } }));
+    const fail = (c: HTMLElement) =>
+      act(() => void c.querySelector('img')!.dispatchEvent(new Event('error')));
+
+    it('a changed logoUrl shows the image again', () => {
+      const { session, push } = fakeSession(withLogo(LOGO));
+      const { container } = render(<App session={session} />);
+      fail(container);
+      expect(container.querySelector('img')).toBeNull();
+      push(withLogo(LOGO2));
+      expect(container.querySelector('img')!.getAttribute('src')).toBe(LOGO2);
+    });
+
+    it('is tried again when the network comes back', () => {
+      const { session } = fakeSession(withLogo(LOGO));
+      const { container } = render(<App session={session} />);
+      fail(container);
+      expect(container.querySelector('img')).toBeNull();
+      act(() => void window.dispatchEvent(new Event('online')));
+      expect(container.querySelector('img')!.getAttribute('src')).toBe(LOGO);
+    });
+
+    it('is tried again after a growing pause, three times, then left alone', () => {
+      const { session } = fakeSession(withLogo(LOGO));
+      const { container } = render(<App session={session} />);
+      for (const wait of [30_000, 120_000, 600_000]) {
+        fail(container);
+        expect(container.querySelector('img')).toBeNull();
+        act(() => void vi.advanceTimersByTime(wait - 1));
+        expect(container.querySelector('img')).toBeNull();
+        act(() => void vi.advanceTimersByTime(1));
+        expect(container.querySelector('img')).not.toBeNull();
+      }
+      fail(container);
+      act(() => void vi.advanceTimersByTime(3_600_000));
+      expect(container.querySelector('img')).toBeNull(); // only a new address or the network coming back
+    });
   });
 
   describe('look from the state', () => {

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">МедТабло</string>
+    <string name="offline_title">Немає зв\'язку</string>
+    <string name="offline_retry">Повтор через %1$d с</string>
+    <string name="settings_title">Налаштування МедТабло</string>
+    <string name="settings_save">Зберегти</string>
+    <string name="settings_cancel">Скасувати</string>
+    <string name="settings_reset">Скинути прив\'язку екрана</string>
+    <string name="settings_reset_confirm">Скинути прив\'язку екрана? Екран знову покаже код підключення.</string>
+    <string name="settings_reset_yes">Скинути</string>
+    <string name="settings_reset_done">Прив\'язку скинуто</string>
+    <string name="settings_invalid_url">Потрібна адреса https://… (без пробілів)</string>
+    <string name="settings_url_locked">Адресу зафіксовано в збірці застосунку</string>
+    <string name="settings_overlay_ok">Автозапуск: дозвіл «Показувати поверх інших вікон» є</string>
+    <string name="settings_overlay_missing">Автозапуск після ввімкнення не спрацює: немає дозволу «Показувати поверх інших вікон». Налаштування → Застосунки → Особливий доступ → Показувати поверх інших вікон → МедТабло. Або через adb: adb shell appops set %1$s SYSTEM_ALERT_WINDOW allow</string>
+    <string name="settings_overlay_open">Відкрити дозвіл «Поверх інших вікон»</string>
+    <string name="settings_overlay_unavailable">На цій приставці немає такого екрана. Видайте дозвіл через adb (див. підказку вище)</string>
+</resources>

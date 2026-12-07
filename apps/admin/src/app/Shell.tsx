@@ -1,7 +1,9 @@
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { PublicUser } from '@medtablo/shared';
+import { ChangePasswordDialog } from '../features/users/ChangePasswordDialog.js';
 import { t } from '../i18n/uk.js';
 import { useAuth } from './AuthProvider.js';
+import { useAnnouncer } from './hooks/useAnnouncer.js';
 import { useRoute } from './router.js';
 import { tabsFor } from './tabs.js';
 import { Logo } from '../ui/Logo.js';
@@ -23,6 +25,8 @@ export function Shell({
   const menuRef = useRef<HTMLButtonElement>(null);
   const shown = useRef(current);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const { message, announce } = useAnnouncer();
   const titleId = useId();
   const navId = useId();
   const title = active ? t(active.labelKey) : '';
@@ -112,9 +116,12 @@ export function Shell({
       <div className={styles.body}>
         <header className={styles.top}>
           <div className={styles.user}>
-            <span className={styles.name}>{user.name}</span>
+            <span className={styles.name}>{user.name || user.login}</span>
             <span className={styles.role}>{t(`roles.${user.role}`)}</span>
           </div>
+          <button type="button" className={styles.logout} onClick={() => setChangingPassword(true)}>
+            {t('users.ownButton')}
+          </button>
           <button type="button" className={styles.logout} onClick={() => void logout()}>
             {t('shell.logout')}
           </button>
@@ -123,11 +130,31 @@ export function Shell({
           <h1 id={titleId} ref={titleRef} tabIndex={-1} className={styles.title}>
             {title}
           </h1>
+          <p role="status" className={message ? styles.notice : 'sr-only'}>
+            {message}
+          </p>
           <Suspense fallback={<p role="status">{t('shell.loadingTab')}</p>}>
             <Active />
           </Suspense>
         </main>
+        <footer className={styles.about}>
+          <strong>{t('shell.about')}</strong> {t('shell.aboutMap')}{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+            CC BY 4.0
+          </a>
+          .
+        </footer>
       </div>
+      {changingPassword ? (
+        <ChangePasswordDialog
+          login={user.login}
+          onClose={() => setChangingPassword(false)}
+          onDone={() => {
+            setChangingPassword(false);
+            announce(t('users.ownDone'));
+          }}
+        />
+      ) : null}
     </div>
   );
 }

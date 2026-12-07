@@ -3,11 +3,20 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { SCREEN_LIMITS } from '@medtablo/shared';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
-import { forOrganization } from '../tenant.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { createAttempts } from './attempts.js';
-import { createRequireScreen } from './guards.js';
+import type { QueueReader } from '../queue/service.js';
+import type { AlertReader } from './player-state.js';
+import { createStateCache, STATE_GZIP_WARN_BYTES, type StateCache } from './state-cache.js';
+import { createRequireScreen, createResolveScreen } from './guards.js';
+import { createScreenAuth, type ScreenAuth } from './screen-auth.js';
+import { createUnknownThrottle } from './unknown-throttle.js';
 import { DEFAULT_LIMITS, type ScreensOptions } from './limits.js';
+import { unscopedAuthRepo } from '../auth/unscoped.js';
 import { createKnownTokens } from './known-tokens.js';
+
+/** Same size as the `KnownTokens` bound (the newest screens win). */
+const KNOWN_WARM_LIMIT = 10_000;
 import { createLiveness } from './liveness.js';
 import { createPairService } from './pair-service.js';
 import { createMemoryPairingStore } from './pairing-store.js';
@@ -16,16 +25,31 @@ import { registerScreenAdminRoutes } from './routes.js';
 
 export type { ScreensOptions } from './limits.js';
 
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** The player state cache (tests read its counters). */
+    stateCache: StateCache;
+  }
+}
+
 export async function registerScreens(
   app: FastifyInstance,
   deps: {
     db: PrismaClient;
+    /** Source of the `alert` block of the player state (6.1). */
+    alerts: AlertReader;
+    /** Source of the `queue` block of the player state (7.2). */
+    queue: QueueReader;
     clock: () => number;
     log: FastifyBaseLogger;
     clientIp: ClientIpResolver;
     options?: ScreensOptions;
+    stateCache?: { max?: number; ttlMs?: number; gzipWarnBytes?: number };
+    /** Warm `KnownTokens` from the Screen table at start (false when there is no database). */
+    warmKnown?: boolean;
+    authConcurrency?: number;
   },
-): Promise<void> {
+): Promise<ScreenAuth> {
   const { db, clock, log, clientIp } = deps;
   const limits = { ...DEFAULT_LIMITS, ...deps.options?.limits };
   app.decorateRequest('screen', null);
@@ -37,7 +61,7 @@ export async function registerScreens(
   const liveness = createLiveness({
     clock,
     write: async (screenId, organizationId, at) => {
-      const { count } = await forOrganization(db, organizationId).screen.updateMany({
+      const { count } = await forOrganization(db, organizationId, NOOP_HOOKS).screen.updateMany({
         where: { id: screenId },
         data: { lastSeenAt: at },
       });
@@ -45,7 +69,34 @@ export async function registerScreens(
     },
     onError: (err) => log.error({ err }, 'screen lastSeenAt write failed'),
   });
+  const stateCache = createStateCache({
+    versions: app.changes.versions,
+    settledAt: app.changes.settledAt,
+    ...deps.stateCache,
+    onLarge: (gzipBytes, organizationId) =>
+      log.warn(
+        {
+          gzipBytes,
+          organizationId,
+          limit: deps.stateCache?.gzipWarnBytes ?? STATE_GZIP_WARN_BYTES,
+        },
+        'player state is large (gzip): consider fewer languages or shorter texts',
+      ),
+  });
+  app.decorate('stateCache', stateCache);
   const known = createKnownTokens();
+  const unknown = createUnknownThrottle(limits, clock);
+  if (deps.warmKnown !== false) {
+    // After a restart every returning screen would count as an "unknown token" and an attacker
+    // with random tokens could spend the shared budget they need. `known` never authenticates
+    // (the row does), so warming it only decides which budget a lookup is charged to.
+    try {
+      const hashes = await unscopedAuthRepo(db).listScreenTokenHashes(KNOWN_WARM_LIMIT);
+      for (const hash of hashes.reverse()) known.add(hash); // newest last = most recent
+    } catch (err) {
+      log.warn({ err: (err as Error).name }, 'could not warm the known screen tokens');
+    }
+  }
   const service = createPairService({
     db,
     store,
@@ -59,7 +110,7 @@ export async function registerScreens(
     scope.addHook('onSend', async (_req, reply) => {
       reply.header('cache-control', 'no-store');
     });
-    registerScreenAdminRoutes(scope, { db, service, liveness, clock, clientIp });
+    registerScreenAdminRoutes(scope, { db, service, liveness, clock, clientIp, known });
     registerPlayerRoutes(scope, {
       db,
       service,
@@ -69,9 +120,21 @@ export async function registerScreens(
       limits,
       clock,
       clientIp,
+      stateCache,
+      unknown,
+      alerts: deps.alerts,
+      queue: deps.queue,
     });
   });
 
   // Newest heartbeats still held in memory are written once on shutdown.
   app.addHook('onClose', async () => liveness.flushAll());
+
+  // For the WebSocket (realtime/): same token rules and the same unknown-token budget.
+  return createScreenAuth({
+    resolve: createResolveScreen(db, known),
+    known,
+    unknown,
+    ...(deps.authConcurrency ? { concurrency: deps.authConcurrency } : {}),
+  });
 }

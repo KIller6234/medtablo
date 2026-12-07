@@ -1,13 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, type BuildAppOptions } from '../app.js';
-import { requireRole } from '../auth/index.js';
+import { guard } from '../auth/index.js';
 import { hashPassword } from '../auth/passwords.js';
 import { loadConfig } from '../config.js';
 import { createPrisma, type PrismaClient } from '../db.js';
 import { truncateLogin } from './index.js';
 import { MAX_DETAILS_SIZE, redactDetails, sanitizeDetails } from './redact.js';
-import { forOrganization } from '../tenant.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 
 const ORIGIN = 'https://admin.example.org';
 const PASSWORD = 'correct horse battery staple';
@@ -25,6 +25,7 @@ let app: FastifyInstance | undefined;
 async function make(over: Partial<BuildAppOptions> = {}) {
   const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', CORS_ORIGINS: ORIGIN });
   app = await buildApp({
+    apiRateLimit: { read: 1_000_000, write: 1_000_000 }, // the global limit has its own test
     config,
     db,
     checkDb: async () => {},
@@ -35,7 +36,7 @@ async function make(over: Partial<BuildAppOptions> = {}) {
       ...over.auth,
     },
   });
-  const edit = { preHandler: requireRole('admin', 'editor') };
+  const edit = { onRequest: guard('admin', 'editor') };
   app.post('/api/_t/items', edit, async (_req, reply) => reply.status(201).send({ ok: true }));
   app.patch('/api/_t/items/:id', edit, async () => ({ ok: true }));
   app.delete('/api/_t/items/:id', edit, async (_req, reply) => reply.status(204).send());
@@ -92,7 +93,9 @@ const failLogin = (a: FastifyInstance, login: string) =>
     headers: headers(),
   });
 /** The audit write runs in onResponse (after the reply); give it a tick. */
-const settle = () => new Promise((r) => setTimeout(r, 50));
+const settle = async () => {
+  await app?.auditIdle();
+};
 
 beforeAll(async () => {
   await (await make()).close();
@@ -181,7 +184,7 @@ describe('append-only AuditLog', () => {
     const row = await db.auditLog.create({
       data: { organizationId: ids.org, actor: 'seed', action: 'update' },
     });
-    const scoped = forOrganization(db, ids.org);
+    const scoped = forOrganization(db, ids.org, NOOP_HOOKS);
     await expect(
       scoped.auditLog.update({ where: { id: row.id }, data: { actor: 'x' } }),
     ).rejects.toThrow(/append-only/);

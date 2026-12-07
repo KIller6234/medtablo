@@ -69,6 +69,7 @@ const names = async (org = ids.org) =>
 
 beforeAll(async () => {
   app = await buildApp({
+    apiRateLimit: { read: 1_000_000, write: 1_000_000 }, // the global limit has its own test
     config,
     db,
     checkDb: async () => {},
@@ -526,6 +527,7 @@ describe('audit and rate limit', () => {
     ];
     const p = (await preview(rows)).json();
     await commit(rows, p.previewToken);
+    await app.auditIdle();
     const list = await db.auditLog.findMany({
       where: { organizationId: ids.org, entity: 'doctor-import' },
       orderBy: { createdAt: 'asc' },
@@ -548,7 +550,8 @@ describe('audit and rate limit', () => {
   it('a failed commit is not journaled as an import', async () => {
     await commit([R(2, { floor: 7 })], 'a'.repeat(64));
     expect(
-      await db.auditLog.count({ where: { organizationId: ids.org, entity: 'doctor-import' } }),
+      (await app.auditIdle(),
+      await db.auditLog.count({ where: { organizationId: ids.org, entity: 'doctor-import' } })),
     ).toBe(0);
   });
 

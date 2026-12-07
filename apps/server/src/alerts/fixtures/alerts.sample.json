@@ -1,0 +1,452 @@
+[
+  {
+    "regionId": "9999",
+    "regionType": "State",
+    "regionName": "Автономна Республіка Крим",
+    "regionEngName": "",
+    "lastUpdate": "2022-12-10T22:22:00Z",
+    "activeAlerts": [
+      {
+        "regionId": "9999",
+        "regionType": "State",
+        "type": "AIR",
+        "lastUpdate": "2022-12-10T22:22:00Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2022-12-10T22:22:00Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "1313",
+    "regionType": "Community",
+    "regionName": "Вовчанська територіальна громада",
+    "regionEngName": "Vovchanska community",
+    "lastUpdate": "2025-08-01T22:52:43Z",
+    "activeAlerts": [
+      {
+        "regionId": "1313",
+        "regionType": "Community",
+        "type": "ARTILLERY",
+        "lastUpdate": "2024-05-20T09:31:37Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2024-05-20T09:31:37Z" }
+        ]
+      },
+      {
+        "regionId": "1313",
+        "regionType": "Community",
+        "type": "URBAN_FIGHTS",
+        "lastUpdate": "2024-05-20T09:31:41Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2024-05-20T09:31:41Z" }
+        ]
+      },
+      {
+        "regionId": "122",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T19:08:28.236828Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T19:08:28.834459Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "1284",
+    "regionType": "Community",
+    "regionName": "Липецька територіальна громада",
+    "regionEngName": "Lypetska community",
+    "lastUpdate": "2026-09-08T07:11:48.117135Z",
+    "activeAlerts": [
+      {
+        "regionId": "1284",
+        "regionType": "Community",
+        "type": "AIR",
+        "lastUpdate": "2026-03-10T14:01:38.075992Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-03-10T14:01:38.075992Z" }
+        ]
+      },
+      {
+        "regionId": "1284",
+        "regionType": "Community",
+        "type": "ARTILLERY",
+        "lastUpdate": "2026-09-08T07:11:47.723964Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-09-08T07:11:48.117159Z" }
+        ]
+      },
+      {
+        "regionId": "124",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T19:08:27.755887Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T18:31:38.888668Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "353",
+    "regionType": "Community",
+    "regionName": "Покровська територіальна громада",
+    "regionEngName": "Pokrovska community",
+    "lastUpdate": "2026-09-17T12:19:54.778698Z",
+    "activeAlerts": [
+      {
+        "regionId": "353",
+        "regionType": "Community",
+        "type": "ARTILLERY",
+        "lastUpdate": "2026-08-29T12:30:13.395705Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-08-29T12:30:13.395705Z" }
+        ]
+      },
+      {
+        "regionId": "353",
+        "regionType": "Community",
+        "type": "AIR",
+        "lastUpdate": "2026-09-17T12:19:54.710441Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Yellow", "reason": "", "createdAt": "2026-09-17T10:06:09.751296Z" }
+        ]
+      },
+      {
+        "regionId": "47",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T19:03:44.639575Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T19:03:45.725953Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "16",
+    "regionType": "State",
+    "regionName": "Луганська область",
+    "regionEngName": "Luhanska region",
+    "lastUpdate": "2026-11-01T22:11:31.5825Z",
+    "activeAlerts": [
+      {
+        "regionId": "16",
+        "regionType": "State",
+        "type": "AIR",
+        "lastUpdate": "2026-11-02T02:06:27.934655Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-11-01T22:11:31.582527Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "349",
+    "regionType": "Community",
+    "regionName": "м. Марганець та Марганецька територіальна громада",
+    "regionEngName": "Marhanets and Marhanetska community",
+    "lastUpdate": "2026-11-03T06:38:45.580988Z",
+    "activeAlerts": [
+      {
+        "regionId": "349",
+        "regionType": "Community",
+        "type": "ARTILLERY",
+        "lastUpdate": "2026-11-03T06:38:45.43074Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-11-03T06:38:45.581031Z" }
+        ]
+      },
+      {
+        "regionId": "47",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T19:03:44.639575Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T19:03:45.725953Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "141",
+    "regionType": "District",
+    "regionName": "Новгород-Сіверський район",
+    "regionEngName": "Novhorod-Siverskyi district",
+    "lastUpdate": "2026-12-06T13:07:22.571823Z",
+    "activeAlerts": [
+      {
+        "regionId": "141",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T13:07:22.27093Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Yellow", "reason": "", "createdAt": "2026-12-06T09:09:33.539766Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "144",
+    "regionType": "District",
+    "regionName": "Корюківський район",
+    "regionEngName": "Koriukivskyi district",
+    "lastUpdate": "2026-12-06T13:07:41.779191Z",
+    "activeAlerts": [
+      {
+        "regionId": "144",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T13:07:41.546383Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Yellow", "reason": "", "createdAt": "2026-12-06T09:09:40.208124Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "351",
+    "regionType": "Community",
+    "regionName": "м. Нікополь та Нікопольська територіальна громада",
+    "regionEngName": "Nikopol and Nikopolska community",
+    "lastUpdate": "2026-12-06T17:13:04.418824Z",
+    "activeAlerts": [
+      {
+        "regionId": "351",
+        "regionType": "Community",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T17:13:01.710313Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T17:13:04.418947Z" }
+        ]
+      },
+      {
+        "regionId": "47",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T19:03:44.639575Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T19:03:45.725953Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "145",
+    "regionType": "District",
+    "regionName": "Пологівський район",
+    "regionEngName": "Polohivskyi district",
+    "lastUpdate": "2026-12-06T17:23:52.415112Z",
+    "activeAlerts": [
+      {
+        "regionId": "145",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T17:23:51.623298Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T17:23:52.415168Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "146",
+    "regionType": "District",
+    "regionName": "Василівський район",
+    "regionEngName": "Vasylivskyi district",
+    "lastUpdate": "2026-12-06T17:23:52.485633Z",
+    "activeAlerts": [
+      {
+        "regionId": "146",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T17:23:51.623878Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T17:23:52.485679Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "149",
+    "regionType": "District",
+    "regionName": "Запорізький район",
+    "regionEngName": "Zaporizkyi district",
+    "lastUpdate": "2026-12-06T17:23:52.485633Z",
+    "activeAlerts": [
+      {
+        "regionId": "149",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T17:23:51.783097Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T17:23:52.588039Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "147",
+    "regionType": "District",
+    "regionName": "Бердянський район",
+    "regionEngName": "Berdianskyi district",
+    "lastUpdate": "2026-12-06T17:23:52.458328Z",
+    "activeAlerts": [
+      {
+        "regionId": "147",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T17:23:51.619912Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T17:23:52.458384Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "148",
+    "regionType": "District",
+    "regionName": "Мелітопольський район",
+    "regionEngName": "Melitopolskyi district",
+    "lastUpdate": "2026-12-06T17:23:52.458328Z",
+    "activeAlerts": [
+      {
+        "regionId": "148",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T17:23:51.783085Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T17:23:52.589152Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "124",
+    "regionType": "District",
+    "regionName": "Харківський район",
+    "regionEngName": "Kharkivskyi district",
+    "lastUpdate": "2026-12-06T19:08:28.748106Z",
+    "activeAlerts": [
+      {
+        "regionId": "124",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T19:08:27.755887Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T18:31:38.888668Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "564",
+    "regionType": "State",
+    "regionName": "м. Запоріжжя та Запорізька територіальна громада",
+    "regionEngName": "Zaporizhzhia and Zaporizka community",
+    "lastUpdate": "2026-12-06T18:40:53.96941Z",
+    "activeAlerts": [
+      {
+        "regionId": "564",
+        "regionType": "State",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T18:40:53.187334Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T18:40:53.969447Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "47",
+    "regionType": "District",
+    "regionName": "Нікопольський район",
+    "regionEngName": "Nikopolskyi district",
+    "lastUpdate": "2026-12-06T19:03:45.725894Z",
+    "activeAlerts": [
+      {
+        "regionId": "47",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T19:03:44.639575Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T19:03:45.725953Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "1293",
+    "regionType": "State",
+    "regionName": "м. Харків та Харківська територіальна громада",
+    "regionEngName": "Kharkiv and Kharkivska community",
+    "lastUpdate": "2026-12-06T19:08:18.119533Z",
+    "activeAlerts": [
+      {
+        "regionId": "1293",
+        "regionType": "State",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T19:08:17.361394Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T19:08:18.119576Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "122",
+    "regionType": "District",
+    "regionName": "Чугуївський район",
+    "regionEngName": "Chuhuivskyi district",
+    "lastUpdate": "2026-12-06T19:08:28.778556Z",
+    "activeAlerts": [
+      {
+        "regionId": "122",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T19:08:28.236828Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T19:08:28.834459Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "1600",
+    "regionType": "Community",
+    "regionName": "Сухополов'янська територіальна громада",
+    "regionEngName": "",
+    "lastUpdate": "2026-12-06T10:00:00Z",
+    "activeAlerts": [
+      {
+        "regionId": "1600",
+        "regionType": "Community",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T10:00:00Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Yellow", "reason": "", "createdAt": "2026-12-06T10:00:00Z" }
+        ]
+      }
+    ]
+  },
+  {
+    "regionId": "99999",
+    "regionType": "District",
+    "regionName": "Невідомий район",
+    "regionEngName": "",
+    "lastUpdate": "2026-12-06T10:00:00Z",
+    "activeAlerts": [
+      {
+        "regionId": "99999",
+        "regionType": "District",
+        "type": "AIR",
+        "lastUpdate": "2026-12-06T10:00:00Z",
+        "activeAlertLevels": [
+          { "alertLevel": "Red", "reason": "", "createdAt": "2026-12-06T10:00:00Z" }
+        ]
+      }
+    ]
+  }
+]

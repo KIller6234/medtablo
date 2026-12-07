@@ -22,12 +22,13 @@ model Organization {
   id           String    @id @default(cuid())
   name         String
   subtitle     String    @default("")
+  /// DEAD: no longer read or written (the logo lives in OrganizationLogo, ADR 0016); dropped by a later migration.
   logoUrl      String?
   /// Board colour theme: blue | green | contrast (validated by Zod, unknown value = blue).
   theme        String    @default("blue")
   /// Large-letters mode of the board: upper case on doctor rows and the organization name.
   largeText    Boolean   @default(false)
-  /// Region index 0..26 (alerts.in.ua oblast list), validated by Zod.
+  /// Unused since ADR 0015: the alert region lives in Settings.alerts (oblast slot 0..26 + regionId).
   region       Int       @default(0)
   hromadaUid   String?
   /// { [lang]: { name, subtitle } }
@@ -45,6 +46,28 @@ model Organization {
   sessions  Session[]
   auditLogs AuditLog[]
   settings  Settings?
+  logo      OrganizationLogo?
+}
+
+/// Board logo (task A.1, ADR 0016): the sanitised image itself, one per organization. Kept out of the
+/// Organization row so reading the name never loads the bytes. Stored in the database (not on disk)
+/// so a pg_dump backup is complete and no directory permissions are needed on the server.
+model OrganizationLogo {
+  organizationId String       @id
+  /// image/png | image/jpeg | image/webp, derived from the bytes by the server.
+  mime           String
+  data           Bytes
+  width          Int
+  height         Int
+  bytes          Int
+  /// Lower-case hex SHA-256 of `data`: the content address in the public URL.
+  sha256         String
+  /// Random 128-bit hex token of this upload: part of the public address (unguessable, new per upload).
+  token          String       @unique
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
 }
 
 model Floor {
@@ -200,15 +223,17 @@ model AuditLog {
   @@index([organizationId, action, createdAt])
 }
 
-/// One row per organization. Secrets (ALERTS_TOKEN, queue key) are NOT stored here.
+/// One row per organization. the alerts key (UKRAINEALARM_TOKEN) is NOT stored here; the queue API key is stored ONLY encrypted (queue.keyEnc, ADR 0014).
+/// Created by `ensureSettings` (apps/server/src/settings/ensure.ts); every writer updates ONLY its
+/// own column (updateMany with just that column), never the whole row.
 model Settings {
   id             String   @id @default(cuid())
   organizationId String   @unique
   /// { langs: string[], seconds: 10..60 }
   langRotation   Json
-  /// { oblast, hromadaUid, partialAsYellow, siren }
+  /// { oblast: slot 0..26, regionId: Ukraine Alarm District/Community id | null, partialAsYellow, siren, sirenSeconds, showMap }
   alerts         Json
-  /// { enabled, url, intervalSec, listField, ticketField, cabinetField }
+  /// { enabled, url, intervalSec, listField, ticketField, cabinetField, keyEnc? (ciphertext, never returned) }
   queue          Json
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

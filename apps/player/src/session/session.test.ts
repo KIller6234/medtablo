@@ -16,6 +16,8 @@ const STATE: PlayerState = {
   floor: { number: 1, name: '' },
   look: { theme: 'blue', largeText: false },
   doctors: [],
+  languages: [],
+  langRotation: { langs: ['uk'], seconds: 15 },
 };
 const pairing = (token = TOKEN, code = '123456') =>
   ok({ code, token, expiresAt: '2026-01-05T10:15:00.000Z', pollSec: 5 });
@@ -40,7 +42,7 @@ let snap: SessionSnapshot;
 let stop: () => void;
 
 function start() {
-  const session = createPlayerSession({ api, store });
+  const session = createPlayerSession({ api, store, makeSocket: null, env: null });
   const unsub = session.subscribe((s) => (snap = s));
   session.start();
   stop = () => {
@@ -87,15 +89,15 @@ describe('pairing', () => {
     await flush(5_000);
     expect(snap.phase).toBe('board');
     expect(snap.state).toEqual(STATE);
-    expect(api.state).toHaveBeenCalledWith(TOKEN);
+    expect(api.state).toHaveBeenCalledWith(TOKEN, null);
     expect(api.heartbeat).toHaveBeenCalledWith(TOKEN, {
       v: expect.any(String),
       mode: 'schedule',
       client: 'browser',
     });
-    await flush(30_000);
+    await flush(30_001);
     expect(api.heartbeat).toHaveBeenCalledTimes(2);
-    await flush(30_000);
+    await flush(30_001);
     expect(api.heartbeat).toHaveBeenCalledTimes(3);
   });
 
@@ -119,7 +121,7 @@ describe('pairing', () => {
     let release: (r: ReturnType<typeof pairing>) => void = () => {};
     api.requestPair.mockReturnValueOnce(new Promise((res) => (release = res)));
     api.state.mockResolvedValueOnce(fail(401, 'invalid_screen_token'));
-    await flush(30_000);
+    await flush(30_001);
     expect(snap).toMatchObject({ phase: 'loading', code: null, state: null });
     release(pairing(TOKEN2, '777777'));
     await flush();
@@ -180,7 +182,7 @@ describe('board', () => {
     api.pairStatus.mockClear();
     api.pairStatus.mockResolvedValueOnce(paired());
     api.heartbeat.mockResolvedValueOnce(fail(429, 'rate_limited', 30));
-    await flush(30_000);
+    await flush(30_001);
     expect(api.pairStatus).toHaveBeenCalledTimes(1);
     expect(api.pairStatus).toHaveBeenCalledWith(TOKEN);
     expect(snap.phase).toBe('board');
@@ -192,7 +194,7 @@ describe('board', () => {
     api.pairStatus.mockResolvedValueOnce(ok({ status: 'unknown' as const }));
     api.requestPair.mockResolvedValueOnce(pairing(TOKEN2, '333333'));
     api.heartbeat.mockResolvedValueOnce(fail(429, 'rate_limited'));
-    await flush(30_000);
+    await flush(30_001);
     expect(snap).toMatchObject({ phase: 'pairing', code: '333333' });
     expect(store.get()).toBe(TOKEN2);
   });
@@ -201,17 +203,52 @@ describe('board', () => {
     await onBoard();
     api.heartbeat.mockResolvedValueOnce(fail(401, 'invalid_screen_token'));
     api.requestPair.mockResolvedValueOnce(pairing(TOKEN2, '444444'));
-    await flush(30_000);
+    await flush(30_001);
     expect(snap).toMatchObject({ phase: 'pairing', code: '444444' });
     expect(store.get()).toBe(TOKEN2);
+  });
+
+  it('a same-content poll keeps the doctors array (no re-render, no re-measure); a changed doctor does not', async () => {
+    await onBoard();
+    const withDoctor: PlayerState = {
+      ...STATE,
+      doctors: [
+        {
+          id: 'd1',
+          floorNumber: 1,
+          spec: 'Терапевт',
+          name: 'Лікар',
+          cabinet: '1',
+          hours: ['', '', '', '', ''],
+          note: '',
+          isOff: false,
+        },
+      ],
+    };
+    api.state.mockResolvedValueOnce(ok(withDoctor));
+    await flush(30_001);
+    const before = snap.state!;
+    api.state.mockResolvedValueOnce(
+      ok({ ...JSON.parse(JSON.stringify(withDoctor)), serverTime: '2030-01-01T00:00:00.000Z' }),
+    );
+    await flush(30_001);
+    expect(snap.state).not.toBe(before);
+    expect(snap.state!.serverTime).toBe('2030-01-01T00:00:00.000Z');
+    expect(snap.state!.doctors).toBe(before.doctors);
+    const changed = JSON.parse(JSON.stringify(withDoctor));
+    changed.doctors[0].name = 'Змінений';
+    api.state.mockResolvedValueOnce(ok(changed));
+    await flush(30_001);
+    expect(snap.state!.doctors).not.toBe(before.doctors);
+    expect(snap.state!.doctors[0]!.name).toBe('Змінений');
   });
 
   it('a network error or 5xx never clears the token', async () => {
     await onBoard();
     api.heartbeat.mockResolvedValueOnce(fail(0));
-    await flush(30_000);
+    await flush(30_001);
     api.heartbeat.mockResolvedValueOnce(fail(503, 'internal_error'));
-    await flush(30_000);
+    await flush(30_001);
     expect(store.get()).toBe(TOKEN);
     expect(snap.phase).toBe('board');
   });
@@ -220,11 +257,14 @@ describe('board', () => {
     await onBoard();
     const updated = { ...STATE, organization: { ...STATE.organization, name: 'Нова назва' } };
     api.state.mockResolvedValueOnce(ok(updated));
-    await flush(30_000);
+    await flush(30_001);
     expect(snap.state?.organization.name).toBe('Нова назва');
     api.state.mockResolvedValue(fail(503));
     api.heartbeat.mockClear();
-    await flush(30_000);
+    // State reads and heartbeats are separate loops: the heartbeat reports `stale` once the
+    // failure is known (at the latest on the next beat).
+    await flush(30_001);
+    await flush(30_001);
     expect(snap.state?.organization.name).toBe('Нова назва');
     expect(api.heartbeat).toHaveBeenLastCalledWith(
       TOKEN,
@@ -236,7 +276,7 @@ describe('board', () => {
     await onBoard();
     api.state.mockResolvedValueOnce(fail(401, 'invalid_screen_token'));
     api.requestPair.mockResolvedValueOnce(pairing(TOKEN2, '555555'));
-    await flush(30_000);
+    await flush(30_001);
     expect(snap).toMatchObject({ phase: 'pairing', code: '555555' });
   });
 

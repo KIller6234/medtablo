@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy / update / roll back MedTablo on the VPS (Ubuntu 22.04). Run as the `medtablo` user.
+# Deploy / update / roll back MedTablo on the VPS (Ubuntu 22.04 / 24.04). Run as the `medtablo` user.
 #
 # Usage:
 #   deploy.sh [--ref REF] [--force] [--dry-run]   build and deploy revision REF (default origin/main)
@@ -164,10 +164,18 @@ main() {
   (
     cd "$building"
     env -u NODE_ENV npm ci --ignore-scripts --no-audit --no-fund
+    # argon2: its prebuilt binary segfaults on Node 20.20; node-gyp-build detects that and compiles from
+    # source, so build-essential and python3 are REQUIRED on the server (the smoke test below loads it).
     env -u NODE_ENV npm rebuild argon2 esbuild prisma @prisma/engines
     env -u NODE_ENV node scripts/prisma.mjs generate
     env -u NODE_ENV ADMIN_BASE="$ADMIN_BASE" npm run build
+    # Smoke test of the built server (loads dist/index.js with a dummy env, no real DB, own port):
+    # a broken bundle fails here, before migrations and before the switch.
+    env -u NODE_ENV node scripts/check-server-bundle.mjs
   )
+
+  #    devDependencies are deliberately NOT pruned (no `npm prune --omit=dev`): step 5 runs
+  #    `prisma migrate deploy` from this release and the Prisma CLI is a devDependency.
 
   # 3. Static files: the board at the root of www/, the admin in www/admin/ (the FastPanel site root points here).
   mkdir -p "$building/www/admin"

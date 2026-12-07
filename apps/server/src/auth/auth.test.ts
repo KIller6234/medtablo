@@ -5,7 +5,7 @@ import { loadConfig } from '../config.js';
 import { createPrisma } from '../db.js';
 import { hashPassword } from './passwords.js';
 import { hashToken } from './service.js';
-import { requireAuth, requireRole, type AuthEvent } from './index.js';
+import { guard, type AuthEvent } from './index.js';
 import { tenantDb } from './index.js';
 
 const ORIGIN = 'https://admin.example.org';
@@ -43,14 +43,14 @@ async function make(over: Partial<BuildAppOptions> = {}, nodeEnv: 'test' | 'prod
     },
     ...(over.checkDb ? { checkDb: over.checkDb } : {}),
   });
-  app.get('/api/_t/any', { preHandler: requireAuth }, async (req) => ({
+  app.get('/api/_t/any', { onRequest: guard() }, async (req) => ({
     org: req.auth!.user.organizationId,
     users: await tenantDb(req, db).user.count(),
   }));
-  app.get('/api/_t/editor', { preHandler: requireRole('admin', 'editor') }, async () => ({
+  app.get('/api/_t/editor', { onRequest: guard('admin', 'editor') }, async () => ({
     ok: true,
   }));
-  app.get('/api/_t/admin', { preHandler: requireRole('admin') }, async () => ({ ok: true }));
+  app.get('/api/_t/admin', { onRequest: guard('admin') }, async () => ({ ok: true }));
   return app;
 }
 

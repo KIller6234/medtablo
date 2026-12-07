@@ -3,8 +3,11 @@ import { z } from 'zod';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { Config } from '../config.js';
 import { AppError, validate } from '../http-errors.js';
-import { requireAuth } from './guards.js';
+import { guard } from './guards.js';
 import { clearSessionCookie, SESSION_COOKIE, setSessionCookie } from './cookies.js';
+
+/** Pre-auth by design: login and logout take a tiny body (login + password need well under 1 KiB). */
+export const AUTH_BODY_LIMIT = 4 * 1024;
 
 const loginBody = z.object({
   login: z
@@ -32,7 +35,10 @@ export const authRoutes: FastifyPluginAsync<{
 
   app.post(
     '/login',
-    { config: { rateLimit: { max: loginLimit.max, timeWindow: loginLimit.timeWindowMs } } },
+    {
+      bodyLimit: AUTH_BODY_LIMIT,
+      config: { rateLimit: { max: loginLimit.max, timeWindow: loginLimit.timeWindowMs } },
+    },
     async (req, reply) => {
       const { login, password } = validate(req).body(loginBody);
       // The attributed IP goes into the audit journal of the auth events.
@@ -43,14 +49,14 @@ export const authRoutes: FastifyPluginAsync<{
     },
   );
 
-  app.post('/logout', async (req, reply) => {
+  app.post('/logout', { bodyLimit: AUTH_BODY_LIMIT }, async (req, reply) => {
     const token = req.cookies[SESSION_COOKIE];
     if (token) await service.logout(token, clientIp(req));
     clearSessionCookie(reply, config);
     return reply.status(204).send();
   });
 
-  app.get('/me', { preHandler: requireAuth }, async (req, reply) => {
+  app.get('/me', { onRequest: guard() }, async (req, reply) => {
     if (!req.auth) throw new AppError(401, 'unauthorized', 'Потрібна авторизація');
     reply.header('cache-control', 'no-store');
     return { user: publicUser(req.auth.user) };

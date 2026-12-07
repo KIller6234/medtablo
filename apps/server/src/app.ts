@@ -1,24 +1,56 @@
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import { registerAlerts, type AlertsOptions } from './alerts/index.js';
+import { registerQueue, type QueueOptions } from './queue/index.js';
 import { createAuditWriter, registerAudit } from './audit/index.js';
 import {
   createClientIpResolver,
+  createCloudflareHint,
   createCloudflareMatcher,
   ipBucketKey,
   type ClientIpResolver,
 } from './client-ip.js';
+import { clientErrorHandler } from './client-error.js';
 import { registerAppearanceRoutes } from './appearance/routes.js';
+import { registerLogoRoutes } from './logo/routes.js';
 import { registerAuditRoutes } from './audit/routes.js';
-import { registerAuth, type AuthOptions } from './auth/index.js';
-import { registerDoctorImportRoutes, type ImportRateLimit } from './doctors/import-routes.js';
+import { registerUserRoutes } from './users/routes.js';
+import { isGuard, registerAuth, type AuthOptions } from './auth/index.js';
+import { registerDoctorImportRoutes } from './doctors/import-routes.js';
+import type { ImportRateLimit } from './user-limiter.js';
 import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
+import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
+import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
+import { registerAlertSettingsRoutes } from './settings/alerts-routes.js';
+import { registerQueueSettingsRoutes } from './settings/queue-routes.js';
+import { registerChanges, type ChangesOptions } from './realtime/changes.js';
+import { DEFAULT_WS_LIMITS, type WsLimits } from './realtime/limits.js';
+import { createRegistry, type Registry } from './realtime/registry.js';
+import { registerRealtime, registerWebsocketPlugin } from './realtime/ws-player.js';
+import type { ScreenAuth } from './screens/screen-auth.js';
 import { registerScreens, type ScreensOptions } from './screens/index.js';
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
-import { registerErrorHandling } from './http-errors.js';
+import { pathnameOf } from './request-path.js';
+import { AppError, errorBody, registerErrorHandling } from './http-errors.js';
+import { registerApiRateLimit, type ApiRateLimit } from './rate-limit.js';
 import { healthRoutes, type DbCheck } from './routes/health.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** Every registered route and whether it has a `guard()` onRequest hook (tests only read it). */
+    routeTable: RouteInfo[];
+    /** The WebSocket registry (ADR 0012): `closeScreen`, `closeOrganization`, stats. */
+    realtime: Registry;
+  }
+}
+export interface RouteInfo {
+  method: string;
+  url: string;
+  guarded: boolean;
+}
 
 const SENSITIVE_KEYS = [
   'authorization',
@@ -28,6 +60,8 @@ const SENSITIVE_KEYS = [
   'x-api-key',
   'password',
   'passwordHash',
+  'currentPassword',
+  'newPassword',
   'token',
   'tokenHash',
   'apiKey',
@@ -42,6 +76,10 @@ export const LOG_REDACT_PATHS = SENSITIVE_KEYS.flatMap((k) =>
   ),
 );
 
+/** The path without the query string and without the logo address, which is its own access key. */
+const loggedPath = (url: string): string =>
+  url.split('?')[0]!.replace(/(\/api\/player\/logo\/).+/i, '$1[Redacted]');
+
 /** Request serializer without the query string (it may carry a screen token). */
 function makeSerializeReq(resolver: ClientIpResolver) {
   return (req: FastifyRequest): Record<string, unknown> => {
@@ -49,7 +87,7 @@ function makeSerializeReq(resolver: ClientIpResolver) {
     if (typeof req?.url !== 'string') return req as unknown as Record<string, unknown>;
     return {
       method: req.method,
-      url: req.url.split('?')[0],
+      url: loggedPath(req.url),
       host: req.host,
       // The attributed client IP, not the socket peer: behind Cloudflare that is the real client.
       remoteAddress: resolver(req),
@@ -70,10 +108,33 @@ export interface BuildAppOptions {
   auth?: AuthOptions;
   /** Per-user limit of the Excel import routes (tests); default 10 per minute. */
   importRateLimit?: ImportRateLimit;
+  /** Per-user limit of the operations that hash a password (tests); default 10 per minute. */
+  passwordRateLimit?: ImportRateLimit;
   /** Clock of the screens module (pairing TTL, throttles, online status); default `Date.now`. */
   clock?: () => number;
   /** Throttle overrides of the screens module (tests). */
   screens?: ScreensOptions;
+  /** Limits of the language import routes (tests). */
+  languages?: LanguageRoutesOptions;
+  /** Test seam of the settings routes (interleaving). */
+  settings?: Pick<SettingsRoutesOptions, 'afterRead' | 'isolationLevel'>;
+  /** Global limit of the authenticated API (tests); default 300 reads / 60 writes per minute per user. */
+  apiRateLimit?: Partial<ApiRateLimit>;
+  /**
+   * Realtime (ADR 0012): `publish` is where 5.1b plugs the WebSocket registry in; the rest are
+   * test seams (publish timing, first version, state cache size / TTL / gzip warning limit).
+   */
+  realtime?: ChangesOptions & {
+    stateCache?: { max?: number; ttlMs?: number; gzipWarnBytes?: number };
+    /** WebSocket limits and timings (tests). */
+    ws?: Partial<WsLimits>;
+    /** Test seam: wraps the screen authentication of the WebSocket (delays, failures). */
+    wrapScreenAuth?: (real: ScreenAuth) => ScreenAuth;
+  };
+  /** Alerts service (6.1): client / autostart seams for tests. */
+  alerts?: AlertsOptions;
+  /** Queue integration (7.x): fetcher / policy / autostart seams for tests. */
+  queue?: QueueOptions;
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -94,10 +155,39 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       ...(opts.logStream ? { stream: opts.logStream } : {}),
     },
     bodyLimit: 1024 * 1024,
+    // Default handler logs the peer's raw bytes at trace; ours logs the error code only.
+    clientErrorHandler,
+    // `onBadUrl` (an invalid percent-escape) answers WITHOUT running any hook, so the WebSocket
+    // plugin never gets to close an upgraded socket: drop it here (defence in depth, the
+    // `upgrade` listener of registerWebsocketPlugin already destroys such requests).
+    frameworkErrors: (err, req, reply) => {
+      const res = reply as FastifyReply;
+      if (req.raw.headers.upgrade) {
+        req.raw.socket.destroy();
+        return;
+      }
+      if (err.code === 'FST_ERR_BAD_URL') {
+        void res.status(400).send(errorBody('bad_request', 'Некоректна адреса запиту'));
+        return;
+      }
+      void res.send(err);
+    },
     // Same-host Nginx is the only trusted proxy hop. `CF-Connecting-IP` (when the origin is
     // behind Cloudflare) is handled separately by `clientIp`, not by Fastify's trustProxy.
     trustProxy: config.isProduction ? 'loopback' : false,
   });
+
+  const wsLimits = { ...DEFAULT_WS_LIMITS, ...opts.realtime?.ws };
+  const registry = createRegistry({
+    maxBufferedBytes: wsLimits.maxBufferedBytes,
+    maxMissedPongs: wsLimits.maxMissedPongs,
+    perScreen: wsLimits.perScreen,
+    closeGraceMs: wsLimits.closeGraceMs,
+  });
+  app.decorate('realtime', registry);
+  // First of all the hooks: the WebSocket plugin must see every request before any hook can refuse
+  // it (see registerWebsocketPlugin).
+  await registerWebsocketPlugin(app, { registry, limits: wsLimits });
 
   if (config.cloudflareCidrs.length > 0) {
     app.log.warn(
@@ -110,18 +200,30 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     );
     // One-time hint when traffic from a Cloudflare range shows the flag was forgotten.
     const isCloudflare = createCloudflareMatcher(config.cloudflareCidrs);
-    let warned = false;
-    app.addHook('onRequest', async (req) => {
-      if (!warned && isCloudflare(req.ip)) {
-        warned = true;
-        req.log.warn(
-          'request from a Cloudflare address while CLOUDFLARE_MODE is off: set CLOUDFLARE_MODE=true',
-        );
-      }
-    });
+    app.addHook('onRequest', createCloudflareHint(isCloudflare));
   }
 
   registerErrorHandling(app);
+
+  // Only origin-form targets (`/path`) or `*` are served. An absolute-form request line is routed
+  // like a path by the router but is invisible to every check that looks at the raw URL.
+  app.addHook('onRequest', async (req) => {
+    const target = req.raw.url ?? '';
+    if (!target.startsWith('/') && target !== '*') {
+      throw new AppError(400, 'bad_request', 'Некоректна адреса запиту');
+    }
+  });
+
+  // Must stay ABOVE every route registration (onRoute only sees routes added after it).
+  // Route table for the guard test: every route with whether it carries a `guard()` hook.
+  const routeTable: RouteInfo[] = [];
+  app.decorate('routeTable', routeTable);
+  app.addHook('onRoute', (r) => {
+    const hooks = ([] as unknown[]).concat(r.onRequest ?? []);
+    for (const method of ([] as string[]).concat(r.method)) {
+      routeTable.push({ method, url: r.url, guarded: hooks.some(isGuard) });
+    }
+  });
 
   await app.register(helmet, {
     contentSecurityPolicy: {
@@ -145,7 +247,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     // API answers (including errors and 404) must never be cached by Cloudflare or a browser;
     // routes that set their own Cache-Control keep it. The prefix check is case-sensitive on
     // purpose: Fastify routing is case-sensitive too, so `/API/x` is just a 404.
-    if (req.url.startsWith('/api/') && !reply.hasHeader('cache-control')) {
+    if (
+      (req.routeOptions?.url ?? pathnameOf(req.url)).startsWith('/api/') &&
+      !reply.hasHeader('cache-control')
+    ) {
       reply.header('cache-control', 'no-store');
     }
   });
@@ -153,8 +258,21 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // Imported lazily so that tests which inject their own client (or mock the DB check) never
   // load the generated Prisma client or open a connection pool.
   const db = opts.db ?? (await import('./db.js')).prisma();
+  // Before every route and before auth: tenantDb() and the screens module use `app.changes`.
+  registerChanges(app, {
+    ...opts.realtime,
+    // The 5.1a publisher sink: fan-out to the sockets of the organization (then the test hook).
+    publish: (organizationId, version) => {
+      registry.publish(organizationId, version);
+      opts.realtime?.publish?.(organizationId, version);
+    },
+  });
   const audit = createAuditWriter(db, app.log, opts.auth?.lockMs);
   registerAudit(app, { writer: audit, clientIp });
+  // Before the screens module: the player state reads the alert block from it.
+  registerAlerts(app, { config, db, audit, ...(opts.alerts ? { options: opts.alerts } : {}) });
+  // Before the screens module too: the player state reads the queue block from it.
+  registerQueue(app, { config, db, ...(opts.queue ? { options: opts.queue } : {}) });
 
   await registerAuth(app, {
     config,
@@ -171,22 +289,54 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     },
   });
 
+  // After auth (it provides the cookie parser and the session lookup), before every admin route.
+  await registerApiRateLimit(app, {
+    clientIp: (req) => clientIp(req),
+    ...(opts.apiRateLimit ? { limit: opts.apiRateLimit } : {}),
+  });
+
   await registerAuditRoutes(app, db);
+  await registerUserRoutes(app, db, (req) => clientIp(req), opts.passwordRateLimit);
   await registerFloorRoutes(app, db);
   await registerAppearanceRoutes(app, db);
+  await registerLogoRoutes(app, {
+    db,
+    clock: opts.clock ?? Date.now,
+    clientIp: (req) => ipBucketKey(clientIp(req)),
+  });
+  await registerSettingsRoutes(app, db, opts.settings);
+  await registerAlertSettingsRoutes(app, db, (req) => clientIp(req));
+  await registerQueueSettingsRoutes(app, db, opts.clock ?? Date.now);
+  await registerLanguageRoutes(app, db, opts.languages);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
-  await registerScreens(app, {
+  const screenAuth = await registerScreens(app, {
     db,
+    alerts: app.alerts,
+    queue: app.queue,
     clock: opts.clock ?? Date.now,
     log: app.log,
     // Buckets (pairing limits, same-network hint) use the IPv6 /64, not the single address.
     clientIp: (req) => ipBucketKey(clientIp(req)),
     ...(opts.screens ? { options: opts.screens } : {}),
+    ...(opts.realtime?.stateCache ? { stateCache: opts.realtime.stateCache } : {}),
+    // A mocked database check without a client means there is no database to read.
+    warmKnown: !(opts.checkDb && !opts.db),
+    authConcurrency: wsLimits.authConcurrency,
   });
 
-  // Realtime: `await app.register(websocket)` from
-  // @fastify/websocket goes here, before routes (added with the first WS route).
+  // GET /ws/player: public route with its own authentication (first message), see ws-player.ts.
+  await registerRealtime(app, {
+    config,
+    clientIp,
+    screenAuth: opts.realtime?.wrapScreenAuth
+      ? opts.realtime.wrapScreenAuth(screenAuth)
+      : screenAuth,
+    registry,
+    versions: app.changes.versions,
+    clock: opts.clock ?? Date.now,
+    limits: wsLimits,
+  });
 
   const checkDb = opts.checkDb ?? (await defaultDbCheck());
   await app.register(healthRoutes, { checkDb, timeoutMs: opts.dbCheckTimeoutMs ?? 2500 });

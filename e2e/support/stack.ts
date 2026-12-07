@@ -15,6 +15,8 @@ export const ADMIN_PASSWORD = 'e2e-Password-12345';
 export interface Stack {
   adminUrl: string;
   playerUrl: string;
+  /** The API server itself (no dev proxy in between), for checks of its raw answers. */
+  apiUrl: string;
   databaseUrl: string;
   stop: () => Promise<void>;
 }
@@ -106,6 +108,7 @@ export async function startStack(): Promise<Stack> {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
       NODE_ENV: 'development',
+      QUEUE_ALLOW_LOCAL: 'true',
       DATABASE_URL: databaseUrl,
       SEED_ADMIN_PASSWORD: ADMIN_PASSWORD,
       LOG_LEVEL: 'warn',
@@ -176,7 +179,7 @@ export async function startStack(): Promise<Stack> {
       waitFor(adminUrl, admin, 'admin dev server'),
       waitFor(playerUrl, player, 'player dev server'),
     ]);
-    return { adminUrl, playerUrl, databaseUrl, stop };
+    return { adminUrl, playerUrl, apiUrl, databaseUrl, stop };
   } catch (err) {
     await stop();
     throw err;

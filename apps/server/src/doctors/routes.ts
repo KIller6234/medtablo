@@ -8,7 +8,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Prisma } from '../generated/prisma/client.js';
-import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
+import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { assertFloor, floorGone } from '../floors/lookup.js';
@@ -38,11 +38,11 @@ async function nextSortOrder(scoped: DoctorDb, floorId: string): Promise<number>
 }
 
 export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClient): Promise<void> {
-  const write = { preHandler: requireRole('admin', 'editor') };
+  const write = { onRequest: guard('admin', 'editor') };
 
   // Search is done in memory: an organization has tens to hundreds of doctors, and a JS
   // case-insensitive match (uk locale) does not depend on the database collation for Cyrillic.
-  app.get('/api/doctors', { preHandler: requireAuth }, async (req, reply) => {
+  app.get('/api/doctors', { onRequest: guard() }, async (req, reply) => {
     const q = validate(req).query(doctorListQuerySchema);
     const rows = await tenantDb(req, db).doctor.findMany({
       where: q.floorId ? { floorId: q.floorId } : {},

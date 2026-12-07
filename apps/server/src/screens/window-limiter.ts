@@ -49,18 +49,35 @@ export class WindowLimiter {
     return v;
   }
 
-  /** Counts the event unconditionally (failed attempts are recorded after the fact). */
-  record(key: string): void {
+  /**
+   * Takes back one counted event (a charge that turned out unjustified). `windowStart` is what
+   * `record` returned: when the window rolled since, the event is gone with it and nothing else
+   * is touched.
+   */
+  refund(key: string, windowStart: number): void {
+    const b = this.live(key);
+    if (!b || b.start !== windowStart) return;
+    b.count -= 1;
+    if (b.count <= 0) this.buckets.delete(key);
+  }
+
+  /**
+   * Counts the event unconditionally (failed attempts are recorded after the fact). Returns the
+   * start of the window the event went into (the receipt `refund` needs).
+   */
+  record(key: string): number {
     const b = this.live(key);
     if (b) {
       b.count += 1;
-      return;
+      return b.start;
     }
     while (this.buckets.size >= this.cap) {
       const oldest = this.buckets.keys().next().value;
       if (oldest === undefined) break;
       this.buckets.delete(oldest);
     }
-    this.buckets.set(key, { start: this.clock(), count: 1 });
+    const start = this.clock();
+    this.buckets.set(key, { start, count: 1 });
+    return start;
   }
 }

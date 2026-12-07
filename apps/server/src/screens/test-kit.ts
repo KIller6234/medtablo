@@ -45,6 +45,12 @@ export interface Kit {
       payload?: unknown;
       ip?: string;
       headers?: Record<string, string | undefined>;
+      /**
+       * Bump the versions of the kit's organizations before a state read. Only for tests whose
+       * data was written through the plain `db` client (it has no tenant hook, so the cache would
+       * not know). Default: the cache is REAL, so a route that forgets the hook fails its test.
+       */
+      bumpFirst?: boolean;
     },
   ): Promise<Res>;
   /** POST /api/player/pair/request, returns { code, token }. */
@@ -63,6 +69,8 @@ export const errCode = (r: { json(): unknown }) =>
 
 export interface KitOptions {
   prefix: string;
+  /** Keep the production rate-limit defaults (the kit raises the limit so other tests are not throttled). */
+  productionRateLimit?: boolean;
   app?: Partial<BuildAppOptions>;
   logLevel?: string;
   clock?: Clock;
@@ -79,6 +87,7 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
       NODE_ENV: 'test',
       LOG_LEVEL: o.logLevel ?? 'silent',
       CORS_ORIGINS: ORIGIN,
+      QUEUE_ALLOW_LOCAL: 'true',
     }),
     db,
     checkDb: async () => {},
@@ -88,6 +97,7 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
       loginRateLimit: { max: 1000, timeWindowMs: 60_000 },
       authRateLimit: { max: 1000, timeWindowMs: 60_000 },
     },
+    ...(o.productionRateLimit ? {} : { apiRateLimit: { read: 1_000_000, write: 1_000_000 } }), // the global limit has its own tests
     ...o.app,
   });
   const L = (k: string) => `${o.prefix}-${k}`;
@@ -124,26 +134,40 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
   }
   for (const k of ['admin', 'admin2', 'editor', 'viewer', 'other']) await login(k);
 
+  // The journal row is written after the answer is sent: wait for it so tests never read too early.
+  const settled = async <T>(res: Promise<T>): Promise<T> => {
+    const r = await res;
+    await app.auditIdle();
+    return r;
+  };
   const call: Kit['call'] = (method, url, who, payload, ip) =>
-    app.inject({
-      method,
-      url,
-      headers: { origin: ORIGIN, ...(who ? { cookie: cookies[who]! } : {}) },
-      ...(payload !== undefined ? { payload: payload as object } : {}),
-      ...(ip ? { remoteAddress: ip } : {}),
-    });
+    settled(
+      app.inject({
+        method,
+        url,
+        headers: { origin: ORIGIN, ...(who ? { cookie: cookies[who]! } : {}) },
+        ...(payload !== undefined ? { payload: payload as object } : {}),
+        ...(ip ? { remoteAddress: ip } : {}),
+      }),
+    );
 
-  const player: Kit['player'] = (method, url, opts = {}) =>
-    app.inject({
-      method,
-      url,
-      headers: {
-        ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
-        ...opts.headers,
-      },
-      ...(opts.payload !== undefined ? { payload: opts.payload as object } : {}),
-      ...(opts.ip ? { remoteAddress: opts.ip } : {}),
-    });
+  const player: Kit['player'] = (method, url, opts = {}) => {
+    if (opts.bumpFirst && url.startsWith('/api/player/state')) {
+      for (const id of [ids.org, ids.other]) app.changes.versions.bump(id);
+    }
+    return settled(
+      app.inject({
+        method,
+        url,
+        headers: {
+          ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
+          ...opts.headers,
+        },
+        ...(opts.payload !== undefined ? { payload: opts.payload as object } : {}),
+        ...(opts.ip ? { remoteAddress: opts.ip } : {}),
+      }),
+    );
+  };
 
   const request: Kit['request'] = async (ip) => {
     const res = await player('POST', '/api/player/pair/request', {
@@ -175,12 +199,17 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
       return { id: (res.json() as { id: string }).id, token };
     },
     async reset() {
+      // Plain-db wipes below bypass the tenant hook: drop what the state cache may hold.
+      for (const id of [ids.org, ids.other]) app.changes.versions.bump(id);
       clock.advance(2 * 3_600_000); // every throttle window of the previous test is over
       await db.auditLog.deleteMany({ where: orgs() });
       await db.screen.deleteMany({ where: orgs() });
       await db.floor.deleteMany({ where: orgs() });
     },
     async close() {
+      // Nothing may still be scheduled for publishing when a suite ends (a leak between tests).
+      app.changes.publisher.flush();
+      expect(app.changes.publisher.pendingCount()).toBe(0);
       await app.close();
       if (o.shared) return;
       await db.auditLog.deleteMany({ where: orgs() });

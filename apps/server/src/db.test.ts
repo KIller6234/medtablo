@@ -2,7 +2,7 @@ import argon2 from 'argon2';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPrisma, type PrismaClient } from './db.js';
 import { DEMO_ORG_ID, seedDatabase } from './seed.js';
-import { forOrganization } from './tenant.js';
+import { forOrganization, NOOP_HOOKS } from './tenant.js';
 
 const db = createPrisma();
 const PASSWORD = 'test-only-password-1!';
@@ -34,6 +34,16 @@ describe('seed', () => {
     expect(doctor.translations).toMatchObject({ en: { name: 'Kalynichev Stanislav Yevhenovych' } });
   });
 
+  it('seeds uk and en as built-in, enabled rows holding no overrides (the catalogue covers them)', async () => {
+    for (const code of ['uk', 'en'] as const) {
+      const row = await db.language.findFirstOrThrow({
+        where: { organizationId: DEMO_ORG_ID, code },
+      });
+      expect(row).toMatchObject({ builtin: true, enabled: true });
+      expect(row.strings).toEqual({});
+    }
+  });
+
   it('stores the admin password as an argon2id hash', async () => {
     const admin = await db.user.findFirstOrThrow({ where: { login: 'admin' } });
     expect(admin.role).toBe('admin');
@@ -54,6 +64,24 @@ describe('seed', () => {
 });
 
 describe('constraints', () => {
+  it('guards languages: code format, uk always enabled, only uk/en built in', async () => {
+    const make = (data: { code: string; enabled?: boolean; builtin?: boolean }) =>
+      db.language.create({ data: { organizationId: DEMO_ORG_ID, name: 'x', ...data } });
+    await expect(make({ code: 'DE' })).rejects.toThrow();
+    await expect(make({ code: 'german' })).rejects.toThrow();
+    await expect(make({ code: 'de', builtin: true })).rejects.toThrow();
+    await expect(
+      db.language.update({
+        where: { organizationId_code: { organizationId: DEMO_ORG_ID, code: 'uk' } },
+        data: { enabled: false },
+      }),
+    ).rejects.toThrow();
+    const de = await make({ code: 'de', enabled: false });
+    await make({ code: 'pt-BR' });
+    await db.language.deleteMany({ where: { id: { in: [de.id] } } });
+    await db.language.deleteMany({ where: { organizationId: DEMO_ORG_ID, code: 'pt-BR' } });
+  });
+
   it('keeps screen pairing codes globally unique', async () => {
     const other = await db.organization.create({ data: { name: 'Other clinic' } });
     await db.screen.create({
@@ -99,8 +127,8 @@ describe('constraints', () => {
 describe('tenant isolation', () => {
   it('does not show one organization data to another', async () => {
     const other = await db.organization.create({ data: { name: 'Isolated clinic' } });
-    const demo = forOrganization(db, DEMO_ORG_ID);
-    const isolated = forOrganization(db, other.id);
+    const demo = forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS);
+    const isolated = forOrganization(db, other.id, NOOP_HOOKS);
 
     await isolated.doctor.create({
       data: { spec: 'x', name: 'Only Other', hours: ['', '', '', '', ''] } as never,
@@ -126,7 +154,7 @@ describe('tenant isolation', () => {
   });
 
   it('forces organizationId on create even if the caller passes another one', async () => {
-    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const scoped = forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS);
     const other = await db.organization.create({ data: { name: 'Spoof clinic' } });
     const row = await scoped.auditLog.create({
       data: { actor: 'a', action: 'b', organizationId: other.id } as never,
@@ -138,7 +166,7 @@ describe('tenant isolation', () => {
 describe('tenant-root protections', () => {
   it('rejects update data that moves a row to another organization', async () => {
     const other = await db.organization.create({ data: { name: 'Mover target' } });
-    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const scoped = forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS);
     const doc = await db.doctor.findFirstOrThrow({ where: { organizationId: DEMO_ORG_ID } });
     await expect(
       scoped.doctor.update({ where: { id: doc.id }, data: { organizationId: other.id } as never }),
@@ -160,7 +188,7 @@ describe('tenant-root protections', () => {
 
   it('scopes Organization to the current one and forbids create/delete/upsert', async () => {
     const other = await db.organization.create({ data: { name: 'Hidden clinic' } });
-    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const scoped = forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS);
     const all = await scoped.organization.findMany();
     expect(all.map((o) => o.id)).toEqual([DEMO_ORG_ID]);
     expect(await scoped.organization.findUnique({ where: { id: other.id } })).toBeNull();
@@ -226,7 +254,7 @@ describe('check constraints', () => {
 describe('tenant extension branches', () => {
   it('scopes upsert and createMany', async () => {
     const org = await db.organization.create({ data: { name: 'Branch clinic' } });
-    const scoped = forOrganization(db, org.id);
+    const scoped = forOrganization(db, org.id, NOOP_HOOKS);
     const row = await scoped.settings.upsert({
       where: { organizationId: org.id },
       update: {},
@@ -235,18 +263,18 @@ describe('tenant extension branches', () => {
     expect(row.organizationId).toBe(org.id);
     await scoped.floor.createMany({ data: [{ number: 1 }, { number: 2 }] as never });
     expect(await scoped.floor.count()).toBe(2);
-    expect(await forOrganization(db, DEMO_ORG_ID).floor.count()).toBe(3);
+    expect(await forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS).floor.count()).toBe(3);
   });
 
   it('rejects operations outside the allow-list', async () => {
-    const scoped = forOrganization(db, DEMO_ORG_ID);
+    const scoped = forOrganization(db, DEMO_ORG_ID, NOOP_HOOKS);
     await expect(
       scoped.doctor.createManyAndReturn({ data: [{ spec: 's', name: 'n', hours: [] }] as never }),
     ).rejects.toThrow(/not allowed/);
   });
 
   it('requires an organizationId', () => {
-    expect(() => forOrganization(db, '')).toThrow();
+    expect(() => forOrganization(db, '', NOOP_HOOKS)).toThrow();
   });
 
   it('seed without a password on an empty database throws', async () => {

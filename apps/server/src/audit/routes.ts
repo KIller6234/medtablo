@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requireRole, tenantDb } from '../auth/index.js';
+import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { redactDetails } from './redact.js';
@@ -16,7 +16,7 @@ const query = z.object({
 
 export async function registerAuditRoutes(app: FastifyInstance, db: PrismaClient): Promise<void> {
   // Admin only. The IP is part of the answer for that reason; organizationId never is.
-  app.get('/api/audit', { preHandler: requireRole('admin') }, async (req, reply) => {
+  app.get('/api/audit', { onRequest: guard('admin') }, async (req, reply) => {
     const q = validate(req).query(query);
     const scoped = tenantDb(req, db);
     if (q.cursor) {

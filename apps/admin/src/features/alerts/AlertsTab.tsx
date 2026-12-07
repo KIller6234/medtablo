@@ -1,5 +1,22 @@
-import { StubTab } from '../../ui/StubTab.js';
+import { useState } from 'react';
+import { useAuth } from '../../app/AuthProvider.js';
+import { AlertSettingsForm } from './AlertSettingsForm.js';
+import { AlertStatusPanel } from './AlertStatusPanel.js';
+import { AlertTestPanel } from './AlertTestPanel.js';
 
+/** The tab title (h1) is rendered by Shell; roles only lock the controls, the server enforces them. */
 export default function AlertsTab() {
-  return <StubTab />;
+  const { user } = useAuth();
+  const [refreshKey, setRefreshKey] = useState(0);
+  if (!user) return null;
+  return (
+    <>
+      <AlertSettingsForm
+        canEdit={user.role === 'admin'}
+        onSaved={() => setRefreshKey((k) => k + 1)}
+      />
+      <AlertStatusPanel refreshKey={refreshKey} />
+      <AlertTestPanel canEdit={user.role !== 'viewer'} />
+    </>
+  );
 }

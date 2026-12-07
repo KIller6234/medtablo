@@ -1,13 +1,72 @@
-import { toLook, type PlayerState } from '@medtablo/shared';
+import {
+  cleanStrings,
+  effectiveLangs,
+  FALLBACK_LANG,
+  LANGUAGE_CODE_PATTERN,
+  MAX_PLAYER_LANGUAGES,
+  NO_ALERT,
+  logoUrlOf,
+  normalizeCabinet,
+  playerLanguageSchema,
+  toLangRotation,
+  toLook,
+  translationsFor,
+  type PlayerAlert,
+  type PlayerState,
+} from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
-import { forOrganization } from '../tenant.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
+import type { QueueReader } from '../queue/service.js';
 import type { ScreenIdentity } from './guards.js';
 
 const asHours = (v: unknown): string[] => {
   const a = Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : '')) : [];
   return Array.from({ length: 5 }, (_, i) => a[i] ?? '');
 };
+
+const UK_NAME = 'Українська';
+
+/** Ukrainian first, always: a synthetic row (built-in catalogue, no overrides) when none is stored. */
+function withUkFirst(
+  rows: { code: string; name: string; strings: unknown }[],
+  warn: (msg: string) => void,
+) {
+  // One bad stored row must never fail the whole state in the zod parse of the player: drop it.
+  const list = rows
+    .map((l) => ({ code: l.code, name: l.name, strings: cleanStrings(l.strings) }))
+    .filter((l) => {
+      const ok = LANGUAGE_CODE_PATTERN.test(l.code) && playerLanguageSchema.safeParse(l).success;
+      if (!ok) warn('language row dropped from the player state: invalid code, name or strings');
+      return ok;
+    });
+  const uk = list.find((l) => l.code === FALLBACK_LANG) ?? {
+    code: FALLBACK_LANG,
+    name: UK_NAME,
+    strings: {},
+  };
+  return [uk, ...list.filter((l) => l.code !== FALLBACK_LANG)].slice(0, MAX_PLAYER_LANGUAGES);
+}
+
+/**
+ * Language data for the screen: Ukrainian first (the source of every missing string, shown or
+ * not), then the rotation languages in the chosen order. A chosen code that is not an enabled,
+ * valid row is not in the rotation.
+ */
+function inRotationOrder(
+  rows: { code: string; name: string; strings: unknown }[],
+  chosen: string[],
+  warn: (msg: string) => void,
+) {
+  const all = withUkFirst(rows, warn);
+  const byCode = new Map(all.map((l) => [l.code, l]));
+  const langs = effectiveLangs(chosen, [...byCode.keys()]);
+  const uk = byCode.get(FALLBACK_LANG)!;
+  return {
+    langs,
+    languages: [uk, ...langs.filter((c) => c !== FALLBACK_LANG).map((c) => byCode.get(c)!)],
+  };
+}
 
 /**
  * The schedule a screen may show (ADR 0005 section 2: explicit allow-list). The floor comes from
@@ -16,18 +75,65 @@ const asHours = (v: unknown): string[] => {
  */
 export async function buildPlayerState(
   db: PrismaClient,
-  screen: ScreenIdentity,
+  screen: StateScope,
   now: number,
+  warn: (msg: string) => void = () => undefined,
+  alerts?: AlertReader,
+  queue?: QueueReader,
 ): Promise<PlayerState> {
-  const scoped = forOrganization(db, screen.organizationId);
-  const [org, floor, rows] = await Promise.all([
+  // `serverTime` first, as it always was on the wire.
+  return {
+    serverTime: new Date(now).toISOString(),
+    ...(await buildPlayerStateBody(db, screen, warn, alerts, queue)),
+  };
+}
+
+/**
+ * Where the `alert` block comes from (the alerts service). The block is DATA (it changes only
+ * when the service learns something and then bumps the organization version), so it may live in
+ * the cached body. Without a reader the state has no `alert` key (the player treats it as none).
+ */
+export interface AlertReader {
+  playerAlert(organizationId: string): Promise<PlayerAlert>;
+}
+
+/** What the state depends on: the organization and the floor, nothing else of the screen. */
+export type StateScope = Pick<ScreenIdentity, 'organizationId' | 'floorId'>;
+
+/**
+ * Everything of the state except `serverTime`: a pure function of the data of one
+ * (organization, floor), so it can be cached per version (screens/state-cache.ts). Nothing of the
+ * screen itself (id, name, token) or of the clock may ever enter it.
+ */
+export async function buildPlayerStateBody(
+  db: PrismaClient,
+  screen: StateScope,
+  warn: (msg: string) => void = () => undefined,
+  alerts?: AlertReader,
+  queue?: QueueReader,
+): Promise<Omit<PlayerState, 'serverTime'>> {
+  const scoped = forOrganization(db, screen.organizationId, NOOP_HOOKS);
+  // Read in parallel with the queries; the alerts service never throws (and a failure here must
+  // never take the schedule down with it).
+  const alertPromise = alerts
+    ? alerts.playerAlert(screen.organizationId).catch(() => ({ ...NO_ALERT }))
+    : null;
+  const [org, logo, floor, rows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
-      select: { name: true, subtitle: true, logoUrl: true, theme: true, largeText: true },
+      select: {
+        name: true,
+        subtitle: true,
+        theme: true,
+        largeText: true,
+        translations: true,
+      },
     }),
+    // Only the content address (never the bytes): the board fetches the image itself.
+    scoped.organizationLogo.findFirst({ select: { sha256: true, token: true } }),
     screen.floorId
       ? scoped.floor.findFirst({
           where: { id: screen.floorId },
-          select: { number: true, name: true },
+          select: { number: true, name: true, shelter: true, translations: true },
         })
       : null,
     scoped.doctor.findMany({
@@ -41,29 +147,89 @@ export async function buildPlayerState(
         hours: true,
         note: true,
         isOff: true,
+        translations: true,
         floor: { select: { number: true } },
       },
     }),
+    // Ukrainian is fetched on its own (never cut off by `take`); its row is shown even if disabled.
+    scoped.language.findFirst({
+      where: { code: FALLBACK_LANG },
+      select: { code: true, name: true, strings: true },
+    }),
+    scoped.settings.findFirst({ select: { langRotation: true } }),
   ]);
   if (!org)
     throw new AppError(401, 'invalid_screen_token', 'Екран не підключено або токен відкликано');
   if (screen.floorId && !floor) {
     throw new AppError(409, 'screen_floor_missing', 'Поверх екрана не знайдено');
   }
+  const rotation = toLangRotation(settings?.langRotation);
+  // Only the chosen languages are read (bounded by the rotation limit), never the whole table.
+  const chosen = rotation.langs.filter((c) => c !== FALLBACK_LANG);
+  const others = chosen.length
+    ? await scoped.language.findMany({
+        where: { enabled: true, code: { in: chosen } },
+        select: { code: true, name: true, strings: true },
+      })
+    : [];
+  const { langs, languages } = inRotationOrder(
+    ukRow ? [ukRow, ...others] : others,
+    rotation.langs,
+    warn,
+  );
+  // Translations only for the rotation languages (never uk, never the other ones the table holds).
+  const trLangs = langs.filter((c) => c !== FALLBACK_LANG);
+  const withTr = <T extends object>(o: T, tr: ReturnType<typeof translationsFor>) =>
+    tr ? { ...o, tr } : o;
+  // Queue calls (7.2): a floor screen gets only the calls of cabinets its own doctors sit in, an
+  // all-floors screen gets all of them. The reader is in memory and never throws.
+  const queueBlock = queue
+    ? queue.playerQueue(
+        screen.organizationId,
+        screen.floorId
+          ? {
+              // '' (a doctor without a usable cabinet) must never match a call.
+              cabinets: new Set(
+                rows.map((d) => normalizeCabinet(d.cabinet)).filter((c) => c !== ''),
+              ),
+            }
+          : null,
+      )
+    : undefined;
   return {
-    serverTime: new Date(now).toISOString(),
-    organization: { name: org.name, subtitle: org.subtitle, logoUrl: org.logoUrl },
+    organization: withTr(
+      {
+        name: org.name,
+        subtitle: org.subtitle,
+        logoUrl: logo ? logoUrlOf(logo.sha256, logo.token) : null,
+      },
+      translationsFor(org.translations, 'organization', trLangs),
+    ),
     look: toLook(org),
-    floor: floor ? { number: floor.number, name: floor.name } : null,
-    doctors: rows.map((d) => ({
-      id: d.id,
-      floorNumber: d.floor?.number ?? null,
-      spec: d.spec,
-      name: d.name,
-      cabinet: d.cabinet,
-      hours: asHours(d.hours),
-      note: d.note,
-      isOff: d.isOff,
-    })),
+    floor: floor
+      ? withTr(
+          { number: floor.number, name: floor.name, shelter: floor.shelter },
+          translationsFor(floor.translations, 'floor', trLangs),
+        )
+      : null,
+    doctors: rows.map((d) =>
+      withTr(
+        {
+          id: d.id,
+          floorNumber: d.floor?.number ?? null,
+          spec: d.spec,
+          name: d.name,
+          cabinet: d.cabinet,
+          hours: asHours(d.hours),
+          note: d.note,
+          isOff: d.isOff,
+        },
+        translationsFor(d.translations, 'doctor', trLangs),
+      ),
+    ),
+    languages,
+    langRotation: { langs, seconds: rotation.seconds },
+    ...(alertPromise ? { alert: await alertPromise } : {}),
+    ...(queueBlock ? { queue: queueBlock } : {}),
   };
 }

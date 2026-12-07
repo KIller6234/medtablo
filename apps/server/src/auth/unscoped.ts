@@ -78,6 +78,16 @@ export function unscopedAuthRepo(db: PrismaClient) {
         },
       });
     },
+    /** Hashes of all paired screens of live organizations (warms `KnownTokens` at start). */
+    async listScreenTokenHashes(limit: number): Promise<string[]> {
+      const rows = await db.screen.findMany({
+        where: { tokenHash: { not: null }, organization: { deletedAt: null } },
+        select: { tokenHash: true },
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+      });
+      return rows.flatMap((r) => (r.tokenHash ? [r.tokenHash] : []));
+    },
     deleteExpiredSessions(now: Date) {
       return db.session.deleteMany({ where: { expiresAt: { lt: now } } });
     },

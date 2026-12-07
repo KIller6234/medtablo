@@ -24,16 +24,16 @@
 
 ## 2. Налаштування Cloudflare
 
-| Розділ                       | Значення                                                                                                                                                  | Чому                                                                                                                          |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| SSL/TLS -> Overview          | **Full (strict)**                                                                                                                                         | Cloudflare перевіряє сертифікат на VPS (Let's Encrypt у FastPanel); «Flexible» дає незашифрований відрізок і цикли редиректів |
-| SSL/TLS -> Edge Certificates | Always Use HTTPS: увімкнено; Minimum TLS 1.2                                                                                                              | HSTS уже віддає сервер (nginx), другий HSTS у Cloudflare не вмикайте                                                          |
-| Speed -> Optimization        | **Rocket Loader: вимкнено**                                                                                                                               | вставляє свій скрипт, CSP `script-src 'self'` його блокує                                                                     |
-| Analytics -> Web Analytics   | **вимкнено** (без автоматичного JS-beacon)                                                                                                                | beacon завантажується з чужого домену, CSP блокує, помилки в консолі                                                          |
-| Scrape Shield                | **Email Address Obfuscation: вимкнено**                                                                                                                   | вставляє скрипт `email-decode.min.js`                                                                                         |
-| Speed -> Optimization        | Auto Minify не потрібен; Mirage, Polish: вимкнено                                                                                                         | змінюють відповіді                                                                                                            |
-| Network                      | **WebSockets: увімкнено**                                                                                                                                 | потрібно для `/ws`                                                                                                            |
-| Security                     | Bot Fight Mode і Browser Integrity Check можуть блокувати телевізійні WebView/плеєр: спершу вимкніть для `/api/player/*`, перевірте на справжньому екрані |                                                                                                                               |
+| Розділ                       | Значення                                                                                                                                                  | Чому                                                                                                                                                   |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SSL/TLS -> Overview          | **Full (strict)**                                                                                                                                         | Cloudflare перевіряє сертифікат на VPS (Cloudflare Origin CA або Let's Encrypt у FastPanel); «Flexible» дає незашифрований відрізок і цикли редиректів |
+| SSL/TLS -> Edge Certificates | Always Use HTTPS: увімкнено; Minimum TLS 1.2                                                                                                              | HSTS уже віддає сервер (nginx), другий HSTS у Cloudflare не вмикайте                                                                                   |
+| Speed -> Optimization        | **Rocket Loader: вимкнено**                                                                                                                               | вставляє свій скрипт, CSP `script-src 'self'` його блокує                                                                                              |
+| Analytics -> Web Analytics   | **вимкнено** (без автоматичного JS-beacon)                                                                                                                | beacon завантажується з чужого домену, CSP блокує, помилки в консолі                                                                                   |
+| Scrape Shield                | **Email Address Obfuscation: вимкнено**                                                                                                                   | вставляє скрипт `email-decode.min.js`                                                                                                                  |
+| Speed -> Optimization        | Auto Minify не потрібен; Mirage, Polish: вимкнено                                                                                                         | змінюють відповіді                                                                                                                                     |
+| Network                      | **WebSockets: увімкнено**                                                                                                                                 | потрібно для `/ws`                                                                                                                                     |
+| Security                     | Bot Fight Mode і Browser Integrity Check можуть блокувати телевізійні WebView/плеєр: спершу вимкніть для `/api/player/*`, перевірте на справжньому екрані |                                                                                                                                                        |
 
 Перевірте також, що в Cloudflare не вмикається «Cloudflare Zaraz» та «Page Shield», які вставляють скрипти.
 
@@ -41,9 +41,13 @@
 
 1. Bypass cache, коли шлях починається з `/api/` або дорівнює `/ws`: вираз
    `(starts_with(http.request.uri.path, "/api/")) or (http.request.uri.path eq "/ws")`.
+   Виняток за задумом: `/api/player/logo/<адреса>` (логотип закладу, ADR 0016) віддається з `Cache-Control: public, max-age=31536000, immutable`
+   (адреса змінюється разом із вмістом); його кешують лише браузер і service worker табло, а Cloudflare його не кешує (правило Bypass діє на весь `/api/`).
 2. Bypass cache, коли шлях дорівнює `/index.html`, `/sw.js`, `/admin/index.html`, або `/` чи `/admin/` (сторінка входу):
-   `(http.request.uri.path in {"/" "/index.html" "/sw.js" "/admin/" "/admin/index.html" "/manifest.webmanifest"})`.
-3. Eligible for cache, Edge TTL «Use cache-control header from origin» (`Respect origin`): шлях збігається з `^/(admin/)?assets/`.
+   `(http.request.uri.path in {"/" "/index.html" "/sw.js" "/sw-kill.js" "/admin/" "/admin/index.html" "/manifest.webmanifest"})`.
+3. Eligible for cache, Edge TTL «Use cache-control header from origin» (`Respect origin`):
+   `(starts_with(http.request.uri.path, "/assets/")) or (starts_with(http.request.uri.path, "/admin/assets/"))`
+   (регулярні вирази `matches` на безкоштовному плані недоступні).
    Файли з хешем у назві віддаються з `Cache-Control: public, max-age=31536000, immutable` (nginx), тож безпечно.
 
 Походження цих значень: nginx (`nginx-site.conf`) віддає `no-cache` для `index.html`, `sw.js`; сервер Node.js віддає `Cache-Control: no-store`
@@ -64,13 +68,34 @@
 3. Сервер за замовчуванням (`default_server`) повертає 444 для невідомого `Host`, щоб прямий доступ за IP чи з чужим доменом нічого не віддавав.
 4. Порти 3000 і 5432 назовні закриті.
 
+Зауваження до пункту 2: спільний сертифікат Authenticated Origin Pulls доводить лише, що запит прийшов від Cloudflare, а не саме з вашої
+зони. Від чужих зон захищає секретний заголовок або власний сертифікат AOP.
+
 Без пунктів 1-3 заголовок `CF-Connecting-IP` вважайте підробленим.
 
 ## 5. WebSocket `/ws` і heartbeat
 
-WebSocket з'явиться в завданні 5.1; тут лише вимоги. Cloudflare розриває з'єднання, яке мовчить довше за ~100 с; nginx `proxy_read_timeout 1h`.
-Клієнт і сервер обмінюються ping/pong **не рідше ніж раз на 30 с**; сервер закриває з'єднання, якщо pong не прийшов за 2 інтервали.
-Блок `/ws` у `nginx-site.conf` уже налаштований. Під час 5.1 перевірте через Cloudflare, що з'єднання живе > 5 хв без трафіку.
+- У Cloudflare WebSockets увімкнені за замовчуванням (Network -> WebSockets: On); окремого правила не треба. `/ws` і `/api/*` не кешуються (правило Bypass cache, розділ 3).
+- Cloudflare розриває з'єднання, яке мовчить довше за ~100 с. Сервер надсилає застосунковий `tick` кожні 25 с і протокольний ping (ADR 0012, поправки 51-54), тож
+  простій ніколи не сягає 100 с. Клієнтський watchdog табло: 70 с без жодного повідомлення -> перепідключення з backoff.
+- nginx: `proxy_read_timeout`/`proxy_send_timeout` 120 с (було 1 год), `proxy_buffering off`, `client_header_timeout`/`client_body_timeout` 15 с (захист від повільних заголовків).
+- Реальна IP клієнта: лише додаток, з `CF-Connecting-IP` за умови, що peer входить у діапазони Cloudflare (розділ 1). Ліміт 300 живих з'єднань на IP тримає додаток;
+  nginx `limit_conn` за `$remote_addr` бачив би лише адреси Cloudflare, тому за замовчуванням вимкнений (приклад грубого ліміту є коментарем у `nginx-site.conf`).
+
+**Один процес Node.** Реєстр realtime (з'єднання, розсилка змін) живе в пам'яті процесу. Запускайте рівно ОДИН екземпляр: без PM2 cluster mode
+(`instances` > 1, `exec_mode: 'cluster'`), без другого upstream в nginx, доки не додано спільну шину (Redis або Postgres LISTEN/NOTIFY). Інакше зміна в адмінці дійде лише до частини екранів.
+
+Що перевірити після розгортання (НЕ перевірено на справжньому домені):
+
+```bash
+# Потрібен wscat (npm i -g wscat) або браузерна консоль. Без cookie/токена сервер може закрити сокет сам: дивіться причину закриття.
+wscat -c wss://your-domain.com/ws/player
+```
+
+1. Відкрийте табло на реальному екрані, нічого не міняйте 5 хв: сокет лишається відкритим (DevTools -> Network -> WS: кадри `tick` приблизно кожні 25 с, без закриття).
+2. Змініть лікаря в адмінці: на табло зміна з'являється до 5 с.
+3. `curl -sI https://your-domain.com/api/health | grep -i cf-cache-status` дає DYNAMIC або BYPASS.
+4. `journalctl -u medtablo -n 50`: немає частих перепідключень (code 1006 щохвилини означає обрив на проксі).
 
 ## 6. Перевірка (виконайте після налаштування, підставте домен)
 

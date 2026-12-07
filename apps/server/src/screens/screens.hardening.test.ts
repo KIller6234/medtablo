@@ -2,6 +2,7 @@
 // limits, rejected-code logging. Own kit (default limits, warn logs).
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hashScreenToken } from './guards.js';
 import { DEFAULT_LIMITS } from './limits.js';
 import { errCode, makeKit, type Kit } from './test-kit.js';
 
@@ -59,21 +60,78 @@ describe('heartbeat with unknown tokens', () => {
   });
 });
 
+describe('heartbeat with unknown tokens: charge before the lookup (as on the WebSocket)', () => {
+  it('a concurrent burst of random tokens cannot all slip under the limit', async () => {
+    const spy = vi.spyOn(k.db.screen, 'findUnique');
+    try {
+      const limit = DEFAULT_LIMITS.heartbeatUnknownPerMin;
+      const codes = (await Promise.all(Array.from({ length: 300 }, () => beat(randomToken())))).map(
+        (r) => r.statusCode,
+      );
+      expect(codes.filter((c) => c === 401).length).toBeLessThanOrEqual(limit);
+      expect(spy.mock.calls.length).toBeLessThanOrEqual(limit);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("a database failure is not the token's fault: 500, and the budget is given back", async () => {
+    const spy = vi.spyOn(k.db.screen, 'findUnique').mockRejectedValue(new Error('db down'));
+    try {
+      const limit = DEFAULT_LIMITS.heartbeatUnknownPerMin;
+      for (let i = 0; i < limit + 5; i++) expect((await beat(randomToken())).statusCode).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await beat(randomToken())).statusCode).toBe(401); // not throttled
+  });
+
+  it('a valid screen the process has not seen yet gets its charge back: first requests never eat the budget', async () => {
+    const limit = DEFAULT_LIMITS.heartbeatUnknownPerMin;
+    for (let i = 0; i < limit - 1; i++) expect((await beat(randomToken())).statusCode).toBe(401);
+    for (let i = 0; i < 3; i++) {
+      // A row the process never saw succeed (e.g. created by another instance): not in `known`.
+      const token = randomToken();
+      await k.db.screen.create({
+        data: {
+          organizationId: k.ids.org,
+          name: `unseen${i}`,
+          tokenHash: hashScreenToken(token),
+        },
+      });
+      expect((await beat(token)).statusCode).toBe(200);
+    }
+    expect((await beat(randomToken())).statusCode).toBe(401); // the last slot is still there
+  });
+
+  it('a request refused by the per-token limit gives its charge back', async () => {
+    const perToken = DEFAULT_LIMITS.heartbeatPerMin;
+    const limit = DEFAULT_LIMITS.heartbeatUnknownPerMin;
+    const same = randomToken();
+    const codes: number[] = [];
+    for (let i = 0; i < perToken + 10; i++) codes.push((await beat(same)).statusCode);
+    expect(codes.slice(perToken).every((c) => c === 429)).toBe(true);
+    // only the `perToken` real attempts were charged; the 10 refused ones were refunded
+    for (let i = 0; i < limit - perToken; i++) {
+      expect((await beat(randomToken())).statusCode).toBe(401);
+    }
+  });
+});
+
 describe('a revoked token', () => {
   // Fill the unknown-token budget of the IP to limit - 1, then spend the revoked token's attempts:
-  // the 1st 401 is free (still "known"), the 2nd is counted, the 3rd is throttled as unknown.
+  // DELETE forgets the token at once, so the 1st 401 is already counted and the 2nd is throttled.
   async function fillBudget() {
     const limit = DEFAULT_LIMITS.heartbeatUnknownPerMin;
     for (let i = 0; i < limit - 1; i++) expect((await beat(randomToken())).statusCode).toBe(401);
   }
   const throttledLog = () => k.logs.join('\n').includes('requests with unknown tokens throttled');
 
-  it('after DELETE and the first 401 it counts as unknown again (heartbeat)', async () => {
+  it('after DELETE it counts as unknown again from the first request (heartbeat)', async () => {
     const s = await k.pairScreen();
     expect((await beat(s.token)).statusCode).toBe(200);
     expect((await k.call('DELETE', `/api/screens/${s.id}`, 'admin')).statusCode).toBe(204);
     await fillBudget();
-    expect((await beat(s.token)).statusCode).toBe(401);
     expect((await beat(s.token)).statusCode).toBe(401);
     expect((await beat(s.token)).statusCode).toBe(429);
     expect(throttledLog()).toBe(true);

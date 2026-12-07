@@ -6,6 +6,7 @@ import {
   isPoolExhausted,
   isTransactionConflict,
   isUniqueViolation,
+  withConflictRetry,
 } from './tx-errors.js';
 
 /** The real shape thrown by @prisma/adapter-pg on SQLSTATE 40001 (captured from a failing run). */
@@ -168,5 +169,68 @@ describe('constraint violation classification', () => {
     expect(isUniqueViolation(null)).toBe(false);
     expect(isForeignKeyViolation(new Error('boom'))).toBe(false);
     expect(isTransactionConflict(adapter('23505', 'UniqueConstraintViolation'))).toBe(false);
+  });
+});
+
+describe('withConflictRetry', () => {
+  const conflict = () => Object.assign(new Error('x'), { code: '40001' });
+  const noSleep = { sleep: async () => {} };
+
+  it('repeats the whole run on a conflict and passes the attempt number', async () => {
+    const seen: number[] = [];
+    const out = await withConflictRetry(async (n) => {
+      seen.push(n);
+      if (n < 3) throw conflict();
+      return 'ok';
+    }, noSleep);
+    expect(out).toBe('ok');
+    expect(seen).toEqual([1, 2, 3]);
+  });
+
+  it('gives up after the attempts and rethrows the conflict (a 409 for the client)', async () => {
+    let calls = 0;
+    const err = await withConflictRetry(async () => {
+      calls++;
+      throw conflict();
+    }, noSleep).catch((e: unknown) => e);
+    expect(calls).toBe(3);
+    expect(isTransactionConflict(err)).toBe(true);
+  });
+
+  it('does not retry a closed transaction (P2028): the first attempt may have committed', async () => {
+    let calls = 0;
+    const closed = Object.assign(
+      new Error(
+        'Transaction already closed: A query cannot be executed on a committed transaction.',
+      ),
+      { code: 'P2028' },
+    );
+    const err = await withConflictRetry(async () => {
+      calls++;
+      throw closed;
+    }, noSleep).catch((e: unknown) => e);
+    expect(calls).toBe(1);
+    expect(isTransactionConflict(err)).toBe(true); // still answered as 409
+  });
+
+  it('does not retry other errors and pauses between attempts', async () => {
+    let calls = 0;
+    await expect(
+      withConflictRetry(async () => {
+        calls++;
+        throw new Error('boom');
+      }, noSleep),
+    ).rejects.toThrow('boom');
+    expect(calls).toBe(1);
+    const pauses: number[] = [];
+    await withConflictRetry(
+      async (n) => {
+        if (n === 1) throw conflict();
+      },
+      { sleep: async (ms) => void pauses.push(ms) },
+    );
+    expect(pauses).toHaveLength(1);
+    expect(pauses[0]).toBeGreaterThanOrEqual(10);
+    expect(pauses[0]).toBeLessThan(50);
   });
 });

@@ -11,3 +11,4 @@ CLAUDE.md
 START.md
 docs
 apps/server/src/generated
+apps/server/src/alerts/regions/ua-regions.json

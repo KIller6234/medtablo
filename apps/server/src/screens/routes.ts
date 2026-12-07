@@ -6,10 +6,11 @@ import {
 } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { requireAuth, requireRole, tenantDb } from '../auth/index.js';
+import { guard, tenantDb } from '../auth/index.js';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
+import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
 import { SCREEN_SELECT, presentScreen } from './present.js';
@@ -23,6 +24,8 @@ export interface AdminRouteDeps {
   liveness: Liveness;
   clock: () => number;
   clientIp: ClientIpResolver;
+  /** Hashes of tokens seen succeed: a deleted screen's token counts as unknown again. */
+  known: KnownTokens;
 }
 
 /**
@@ -49,13 +52,13 @@ async function logRejected<T>(req: FastifyRequest, run: () => T | Promise<T>): P
 
 /** Admin side of the screens (ADR 0005 section 4): session cookie only, viewer reads. */
 export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDeps): void {
-  const write = { preHandler: requireRole('admin', 'editor') };
+  const write = { onRequest: guard('admin', 'editor') };
   const actor = (req: Parameters<typeof tenantDb>[0]) => ({
     id: req.auth!.user.id,
     organizationId: req.auth!.user.organizationId,
   });
 
-  app.get('/api/screens', { preHandler: requireAuth }, async (req) => {
+  app.get('/api/screens', { onRequest: guard() }, async (req) => {
     const rows = await tenantDb(req, d.db).screen.findMany({
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: SCREEN_SELECT,
@@ -75,7 +78,9 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
 
   app.post('/api/screens/pair', write, async (req, reply) => {
     const body = validate(req).body(screenPairSchema);
-    const screen = await logRejected(req, () => d.service.pair(actor(req), body));
+    const screen = await logRejected(req, () =>
+      d.service.pair(actor(req), body, req.server.changes.hooksFor(req)),
+    );
     // Never the code, the token or the name: only the floor.
     req.audit = {
       entity: 'screen',
@@ -89,7 +94,9 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
   app.patch('/api/screens/:id', write, async (req) => {
     const { id } = validate(req).params(idParam);
     const body: ScreenPatch = validate(req).body(screenPatchSchema);
-    const row = await patchScreen(tenantDb(req, d.db), id, body);
+    const { row, floorChanged } = await patchScreen(tenantDb(req, d.db), id, body);
+    // Re-bound to ANOTHER floor: close (4000) so the player reconnects and refetches.
+    if (floorChanged) req.server.realtime.closeScreenForRebind(id);
     req.audit = {
       entity: 'screen',
       action: 'update',
@@ -104,8 +111,14 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
 
   app.delete('/api/screens/:id', write, async (req, reply) => {
     const { id } = validate(req).params(idParam);
-    const { count } = await tenantDb(req, d.db).screen.deleteMany({ where: { id } });
+    const scoped = tenantDb(req, d.db);
+    const row = await scoped.screen.findFirst({ where: { id }, select: { tokenHash: true } });
+    const { count } = await scoped.screen.deleteMany({ where: { id } });
     if (count === 0) throw screenNotFound();
+    // Its token is revoked: from now on guessing it is charged to the unknown-token budget again.
+    if (row?.tokenHash) d.known.delete(row.tokenHash);
+    // The row is gone (a reconnect fails authentication); now drop the live socket: `revoked` + 4401.
+    req.server.realtime.closeScreen(id);
     d.liveness.drop(id); // revocation is already in effect: requireScreen reads the row
     req.audit = { entity: 'screen', action: 'delete', entityId: id };
     return reply.status(204).send();

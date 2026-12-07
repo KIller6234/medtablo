@@ -33,7 +33,7 @@ const call = (
     headers: H(who ? cookies[who] : undefined),
     ...(payload ? { payload } : {}),
   });
-const settle = () => new Promise((r) => setTimeout(r, 60));
+const settle = () => app.auditIdle();
 const hours = (first = '08:00–14:00') => [first, '', '', '', ''];
 const mk = (over: Record<string, unknown> = {}) => ({
   floorId: ids.f1,
@@ -63,6 +63,7 @@ const list = async (url = '/api/doctors', who = 'admin') =>
 beforeAll(async () => {
   const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', CORS_ORIGINS: ORIGIN });
   app = await buildApp({
+    apiRateLimit: { read: 1_000_000, write: 1_000_000 }, // the global limit has its own test
     config,
     db,
     checkDb: async () => {},
