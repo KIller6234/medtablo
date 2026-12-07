@@ -21,7 +21,7 @@ admin --REST (cookie session)--> server --> PostgreSQL
                                    |
                                    +--WS /ws/player: "something changed" + type only--> player
 player --GET /api/player/state (one JSON, screen token)--> server
-pollers (server only): alerts.in.ua every 30 s, queue API every 5-30 s -> in-memory state (+ DB log)
+pollers (server only): Ukraine Alarm `/api/v3/alerts` every 30 s (one request for all organizations, hard cap 2/min), queue API every 5-30 s -> in-memory state (+ DB log)
 ```
 
 - (Details: ADR 0012.) One socket per screen at `/ws/player`, first-message auth, `changed`/`revoked` messages only; a single write hook in `tenant.ts` (marks the request dirty, `onResponse` bumps the organization version and publishes after commit) feeds the registry and the per-(organization, floor) state cache with ETag/304. Production topology is ONE Node process (registry, versions, cache and pairing store are in memory; several instances would need Postgres LISTEN/NOTIFY). `serverOffset` comes only from fresh network responses, never from the IndexedDB state.
@@ -34,7 +34,7 @@ Every table has `organizationId`; all queries go through a Prisma extension that
 
 ## Secrets
 
-`ALERTS_TOKEN`, queue keys, session secret: server `.env` only (or encrypted in DB). Never in `/api/player/state`, admin responses, or logs (pino redaction). Clients never call external APIs.
+`UKRAINEALARM_TOKEN`, queue keys, session secret: server `.env` only (or encrypted in DB). Never in `/api/player/state`, admin responses, or logs (pino redaction). Clients never call external APIs.
 
 ## Environments
 

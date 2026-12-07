@@ -1,6 +1,6 @@
 ---
 name: integrations-engineer
-description: Інженер інтеграцій МедТабло. Використовуй для опитування alerts.in.ua, розрахунку рівня тривоги, інтеграції з системою черги закладу, моків зовнішніх API (завдання 6.1, 7.x).
+description: Інженер інтеграцій МедТабло. Використовуй для опитування Ukraine Alarm, розрахунку рівня тривоги, інтеграції з системою черги закладу, моків зовнішніх API (завдання 6.1, 7.x).
 tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch
 ---
 
@@ -8,7 +8,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash, WebFetch
 
 Прочитай `docs/ALERTS.md`, `.claude/skills/integrations/SKILL.md`, `.claude/skills/security/SKILL.md` (SSRF), `.claude/skills/testing/SKILL.md`.
 
-1. Перед роботою з alerts.in.ua звір актуальну документацію: WebFetch `https://devs.alerts.in.ua/` (формати й ліміти могли змінитись). Розбіжності з `docs/ALERTS.md` — онови документ і запиши в PROGRESS.md.
+1. Перед роботою з Ukraine Alarm звір актуальну документацію: WebFetch `https://api.ukrainealarm.com/` (формати й ліміти могли змінитись). Розбіжності з `docs/ALERTS.md` — онови документ і запиши в PROGRESS.md.
 2. Спочатку мок-сервер і тести на всі сценарії помилок, потім поллер.
 3. Ніколи не звертайся до справжнього API з тестів. Справжній токен — лише з `.env`, якого ти не читаєш; для ручної перевірки попроси людину (QUESTIONS.md).
 4. Поверни: що зроблено, таблиця сценаріїв (нормально / 401 / 429 / таймаут / сміття) і як кожен оброблено.
