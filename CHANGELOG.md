@@ -2,14 +2,49 @@
 
 All notable changes to MedTablo are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-This is the first release: there are no earlier tags.
+The first release is `0.3-mvp`.
 
 ## [Unreleased]
 
+## [0.4] - 2026-12-07
+
+Changes since `v0.3-mvp`: several languages, live and offline boards, air raid alerts, the queue system, the Android TV app and user management.
+
+### Breaking changes
+
+- **The alert source is now Ukraine Alarm instead of alerts.in.ua.** In the production env file remove `ALERTS_TOKEN` (and `ALERTS_API_BASE*`) and add `UKRAINEALARM_TOKEN`. The old key does not work with the new service. Without the new key the schedule works and the map shows «Немає даних».
+- The community chosen under the old source is removed by a migration: on the «Тривоги» tab check the oblast and choose the district or community again.
+- Upgrading from `v0.3-mvp`: follow «Оновлення з версії v0.3» in `deploy/README.md` (new `QUEUE_KEY_SECRET`, systemd unit, nginx fragment, reload of open boards).
+
 ### Added
 
-- Player: «На весь екран» button with the «F11 — повний екран» hint (browser only), self-healing (error boundary with a static Ukrainian alert fallback, frozen-page watchdog, reload-loop guard of 3 per 10 minutes), Screen Wake Lock.
-- Android: the WebView user agent now carries `MedTabloTV/1`, which hides the fullscreen button and the sound hint in the app. APKs built before this change must be rebuilt and reinstalled, otherwise the button shows inside the app.
+- Languages: the board rotates the chosen languages (10-60 s); «Мови» tab with a translation editor; import and export of `locales/<code>/` folders; transliteration of doctor names (KMU resolution No. 55).
+- Real time and offline: changes reach the board over WebSocket; without a network the board shows the last schedule with the «Офлайн з HH:MM» mark.
+- Air raid alerts: red and yellow full-screen warning with the shelter address and a map of Ukraine, district or community selection, siren with adjustable length (10-60 s, default 30 s), «ВІДБІЙ» screen with a short all-clear sound, test mode.
+- Queue system: «Запрошуємо: талон → кабінет» on the board, settings and «Перевірити зараз» in the admin panel.
+- Users: «Користувачі» tab (add, change role, set password, delete), «Журнал» tab, «Змінити пароль» button, and a `reset-password` command for the server owner when no administrator can sign in.
+- Organization logo upload, shown on the board.
+- Player: «На весь екран» button (browser only), automatic recovery after errors or a frozen page, screen wake lock.
+- Android TV app: full-screen wrapper with autostart; settings open by holding OK or by 7 quick presses.
+- Documentation: `docs/SCREENS_SETUP.md` (connecting screens), `docs/DEPLOY_DISPLAY.md` (deployment on Ubuntu 24.04).
+
+### Changed
+
+- The editor role may now start and stop test alerts.
+- An alert that has not been confirmed by the server for 30 minutes is removed from the screen, on a running board too. No «ВІДБІЙ» is shown in that case.
+
+### Fixed
+
+- The board clock and the «today» column use server time, not the device clock.
+- Board layout: the offline mark no longer covers the page number; long specialities and names shrink or break at a syllable.
+- Admin panel: keyboard focus after «Відбій» and logo actions; status panels on narrow phone screens.
+- Deployment: Ubuntu 24.04 support, `argon2` built from source, `NODE_ENV` from the template no longer applies to production, corrected update, rollback and PM2 instructions.
+
+### Not verified yet
+
+- The live Ukraine Alarm service with a real key.
+- Deployment on the production server.
+- Android: the «no connection» screen after clearing app data.
 
 ## [0.3-mvp] - 2026-12-02
 

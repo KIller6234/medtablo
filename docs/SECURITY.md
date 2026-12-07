@@ -851,3 +851,57 @@ Hysteresis: stuck-alert paths
 - [MEDIUM] apps/server/src/alerts/service.ts (`evaluate`, no-data branch: `e.quietSince = null`) — a running alert can stay for ever although every successful answer says it ended. Each time the data turns "no data" between two successful polls the first quiet observation is forgotten, and each quiet success renews `lastSuccessAt`, so the 2 h hold never expires either. Reproduced: red, then (quiet, 429, 429) x150 = 7.5 h of clock: still red, 0 `alert_end` rows; (quiet, 3 network errors) x100: still red; the same follows from a `Retry-After: 300` after each success (data expires at 180 s). Scenario: a flaky provider or a contended key (see MEDIUM 1 of the first pass) leaves the boards on red with the siren repeating after the real all-clear. Fix (one line): delete `e.quietSince = null` in the no-data branch (an alerting answer already resets it, so a clear still needs two successful quiet polls with no alert between them); add the test above.
 
 Still open, LOW, not blocking: in-memory governor with `RestartSec=3` (deploy/medtablo.service:23, set 10 or more); the probe's rate stamp is separate from the server's budget; no warning for a custom API base in production; `z.coerce` on `/api/alerts/regions?oblast=`.
+
+## Milestone audit 2026-12-07 — stage v0.3-mvp..fc96c8b (branch day-04-languages), verdict: APPROVE for the code (0 CRITICAL, 0 HIGH); NOT ready for a public deploy until the MEDIUM items are closed
+
+Scope: cross-cutting only (feature audits above are not repeated): authz matrix of all admin routes, tenant isolation, session/CSRF/limits, secrets in bundles, logs and git history, `deploy/`, Android, service worker, pairing/screen tokens, dev-only endpoint, old open items. `.env` was not read; no code changed; nothing committed. The shared dev stack was not used for destructive tests.
+
+Verified (own embedded Postgres + rebuilt `apps/server/dist` with `NODE_ENV=production`):
+- Matrix of 47 route calls: anonymous and screen token = 401 everywhere; viewer = 403 on every write and on `/api/audit`; editor = 403 on `/api/audit`, appearance, organization, logo, languages (except entity translations), lang-rotation, alerts (incl. test), queue.
+- Another organization's admin on foreign floor/doctor/screen ids: 404 / `floor_not_found`, lists empty. Extra fields (`organizationId`, `tokenHash`, `id`): 400.
+- CSRF: no / foreign / `null` / http / suffix Origin = 403, login included; foreign preflight gets no CORS headers. Cookie `HttpOnly; Secure; SameSite=Lax; Max-Age=43200`; logout kills the session server-side; only hashes stored.
+- Login: IP limit 429, account lock 423 after 5 attempts from distinct addresses, correct password stays refused while locked. Anonymous `/api/*` flood gets 429.
+- Queue URL `169.254.169.254`, `localhost`, mapped loopback: refused. 50 MB bodies on import, logo, locales, login, pairing: 413, server stays up. `/api/dev/queue-mock`: 404. Revoked screen token: 401.
+- Canary secrets (session secret, queue secret, queue API key, admin password, session cookie, screen token) absent from all responses and from debug-level logs; queue key encrypted at rest and not journaled.
+- Built admin/player bundles contain no server variable names or secrets and no source maps. `npm audit` (prod and all): 0. No secret files in git history; secret-like additions of the stage are test fakes only. No `dangerouslySetInnerHTML`/`eval`/unsafe raw SQL.
+- Headers: CSP with `frame-ancestors 'none'`, nosniff, HSTS in production.
+- Service worker: caches only the shell, hashed assets and the hash-verified logo; never `/api` otherwise, `/ws`, `/admin`.
+
+New findings
+- [MEDIUM] apps/admin/src/features/users/UsersTab.tsx:3 (stub), apps/server/src (no user routes), seed.ts (never updates an existing password) — no way to change a password, create or disable users, or end other sessions — a leaked or shared admin password (it can start test alarms, empty the board) can be revoked only by hand in SQL; a session used at least every 12 h never ends; editor/viewer accounts cannot be created, so staff share `admin` and the journal loses "who" — admin-only user management plus own-password change that deletes the user's sessions; at minimum a documented `reset-password` CLI before handover.
+- [MEDIUM] deploy/medtablo.service:19-20 + .env.example:11 + deploy/README.md:79 — systemd `EnvironmentFile=` OVERRIDES `Environment=`; the template to copy has `NODE_ENV=development` — an operator who starts from `.env.example` runs "production" in dev mode: cookie without `Secure`, `trustProxy` off so every client is 127.0.0.1 (10 logins/min and pairing limits shared by everybody, Cloudflare client IP ignored, journal IPs useless), required-secret checks skipped — `ExecStart=/usr/bin/env NODE_ENV=production /usr/bin/node ...`, remove or comment the value in the template, refuse to start in non-production when PUBLIC_URL is https.
+- [LOW] apps/server/src/rate-limit.ts:99-124 — every new random session cookie costs one DB lookup inside `keyGenerator`, also after the IP bucket is exhausted — anonymous flood loads the DB pool shared with alert settings — charge an IP bucket for cookie misses before the lookup.
+- [LOW] apps/server/src/rate-limit.ts:31 — `/api/health` has no limit and queries the DB (400/400 answered 200) — same flood path — cache the probe result for a few seconds or `limit_req` in nginx.
+- [LOW] deploy/medtablo.service, deploy/README.md — one `medtablo` user runs the server and the deploys; the DB role owns the schema — code execution in the server can read the deploy key and every backup and drop tables — `InaccessiblePaths=/opt/medtablo/.ssh /var/backups/medtablo`, separate migration and runtime DB roles. Also any local user of a shared FastPanel VPS can reach 127.0.0.1:3000 and forge `X-Forwarded-For`.
+- [LOW] deploy/README.md:79-95 — the minimal env list omits `QUEUE_KEY_SECRET` (saving a queue key then fails) and the env file is not part of any backup — list it and say to keep a copy of the env file in the password manager.
+- [LOW] dist/medtablo-player.apk (2026-12-06 11:52) — stale: placeholder URL `https://medtablo.example.com/`, older than commit ac04c78 — never hand it over; rebuild with the real domain.
+- [LOW] apps/android .../Prefs.kt:11 — a stored URL override is honoured even in a build with locked URL editing, and "reset pairing" does not clear it — a box once built/installed with `allowUrlEdit` keeps a foreign address after an upgrade — ignore the stored value when `canEditUrl` is false. Reset pairing still needs no PIN; `gradle-wrapper.properties` has no `distributionSha256Sum`.
+
+Previous items checked as closed: tenant `data.organizationId`/Organization scoping, shelter change journal, global `/api/*` limit, restore.sh three LOWs, test-mode masking and limiter, `quietSince` hysteresis, Android URL lock (release default).
+
+Still open, worth closing before production
+1. [MEDIUM, process] Origin lock-down (ufw to Cloudflare ranges + Authenticated Origin Pulls or secret header + 444 default server) and the whole `deploy/` (nginx fragment, units, backup/restore) were never run on the real VPS/domain; run the Cloudflare checklist above.
+2. [LOW] Backups stay on the same VPS, no off-site copy and no failure notification (deploy/README.md:211).
+3. [LOW] No AuditLog retention job (1 year).
+4. [LOW] `RestartSec=3` with the in-memory alerts request budget (set >= 10); no warning for a custom alerts API base in production.
+5. [LOW] docker-compose.yml:1 still calls itself the prod path with password `medtablo` (production uses a native PostgreSQL: fix the comment).
+6. [LOW] No `__Host-` cookie prefix, no Permissions-Policy; screen tokens have no expiry/rotation or 180-day cleanup (accepted in ADR 0005). 2FA (SPEC: optional) not implemented.
+
+### Re-check 2026-12-07 of the two milestone MEDIUMs (uncommitted over fc96c8b; `apps/player` excluded) — verdict: APPROVE (0 CRITICAL, 0 HIGH, 0 MEDIUM in code)
+
+Run: users, auth, test-mode and deploy-config tests (97 passed), server rebuild + bundle smoke test, `npm audit --omit=dev` 0, and dynamic probes on an own embedded database with the built server in production mode.
+
+Closed
+- User management and password change. `/api/users*` and `/api/audit`: anonymous 401, editor/viewer 403; foreign organization ids 404, lists and audit cursor scoped. Self role/password/delete 409. Strict bodies (`organizationId`, `passwordHash`, unknown role: 400). Own change, admin reset, role change, delete and the CLI end the affected sessions. Parallel sign-in vs reset: 0 sessions with the old password survived (8 tries). Mutual demote/delete: one admin always remains. Current-password guessing shares the sign-in counter (423 on the 5th). No password or hash in responses, journal or logs. CLI: password never an argument or output, length enforced, journaled as `server-cli`, unlocks and signs out.
+- Editor may start test alarms (SPEC 6.6.3): 200 for editor, 403 for viewer, settings stay admin-only, limiter and journal unchanged. `.claude/skills/security/SKILL.md` still says "admin only": update the skill.
+- Deploy: `NODE_ENV=production` set on `ExecStart` (the env file cannot override it), `.env.example` no longer sets it, `RestartSec=30` / `restart_delay: 30000`, `QUEUE_KEY_SECRET` documented. Existing installs must copy the new unit (README, upgrade section). Not run on a real server.
+
+New, LOW (not blocking)
+- [LOW] apps/server/src/auth/service.ts (`changeOwnPassword`) — the current session token is not rotated — a copy of that same cookie stays valid after the owner changes the password — issue a new session and delete all old ones.
+- [LOW] apps/server/src/users/routes.ts (`/api/account/password`) + audit/index.ts (only < 400 is journaled) — wrong current-password attempts, including the one that locks the account, leave no journal row — guessing through a stolen session is invisible — write `login_failed` / `login_locked` from `changeOwnPassword`. The same session can keep the owner's sign-in locked; recovery is another admin's reset or the CLI.
+- [LOW] packages/shared/src/schemas/user.ts (`loginNameSchema`) — logins `system` and `server-cli` can be created (both 201) — an admin can make own actions look like the server's in the journal — reserve these names.
+- [LOW] users/service.ts `setPassword` / users/reset-password.ts — admin reset and CLI accept a password equal to the login (204), unlike create and own change — apply the same rule.
+- [LOW] deploy/README.md section 4 — the `QUEUE_KEY_SECRET=<...>` placeholder is longer than 32 characters, so an unreplaced line is accepted as a publicly known key — reject values starting with `<` in config.ts.
+- [INFO] `login_taken` tells an admin that a login exists in another organization (logins are global by design).
+
+Still open from the milestone audit: the MEDIUM process item (origin lock-down and `deploy/` never run on the real server) before a public deploy, and the LOW list above.
