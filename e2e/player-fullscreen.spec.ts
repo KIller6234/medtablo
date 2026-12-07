@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const TOKEN = `st_${'a'.repeat(43)}`;
-const state = () => ({
+const state = (siren = false) => ({
   serverTime: new Date().toISOString(),
   organization: { name: 'Лікарня', subtitle: '', logoUrl: null },
   floor: { number: 1, name: '' },
@@ -29,16 +29,17 @@ const state = () => ({
     oblast: 10,
     map: null,
     clearedAt: null,
-    siren: false,
+    siren,
     showMap: false,
   },
 });
 
-async function open(page: Page) {
+async function open(page: Page, siren = false) {
   await page.addInitScript((t) => localStorage.setItem('medtablo.screenToken', t), TOKEN);
   await page.route('**/api/**', (route) => {
     const url = route.request().url();
-    if (url.includes('/state')) return route.fulfill({ json: state(), headers: { etag: 'W/"1"' } });
+    if (url.includes('/state'))
+      return route.fulfill({ json: state(siren), headers: { etag: 'W/"1"' } });
     if (url.includes('pair/status'))
       return route.fulfill({
         json: { status: 'paired', screen: { id: 's', name: 'x', floorId: null } },
@@ -49,28 +50,63 @@ async function open(page: Page) {
   await expect(page.locator('.board')).toBeVisible();
 }
 
-test('button and hint show, sit in the bottom strip and cover no table text', async ({ page }) => {
-  await open(page);
-  const btn = page.getByRole('button', { name: 'На весь екран' });
-  await expect(btn).toBeVisible();
-  await expect(page.getByText('F11 — повний екран')).toBeVisible();
-  const ctl = (await page.locator('.fs-ctl').boundingBox())!;
-  const stage = (await page.locator('.stage').boundingBox())!;
-  expect(ctl.y + ctl.height).toBeLessThanOrEqual(stage.y + stage.height);
-  expect(ctl.y).toBeGreaterThan(stage.y + stage.height * 0.9); // the bottom strip
-  const table = (await page.locator('.sched:not(.measure)').first().boundingBox())!;
-  expect(table.y + table.height).toBeLessThanOrEqual(ctl.y + 1);
-  // The pager is a full-width block with right-aligned text: measure the text itself.
-  const pagerLeft = await page.evaluate(() => {
-    const el = document.querySelector('.pager');
-    if (!el) return null;
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+const overlap = (a: Rect, b: Rect) =>
+  a.x < b.x + b.width - 1 &&
+  b.x < a.x + a.width - 1 &&
+  a.y < b.y + b.height - 1 &&
+  b.y < a.y + a.height - 1;
+
+/** The pager is a block wider than its words: measure the text itself. */
+const pagerText = (page: Page): Promise<Rect> =>
+  page.evaluate(() => {
     const r = document.createRange();
-    r.selectNodeContents(el);
-    return r.getBoundingClientRect().left;
+    r.selectNodeContents(document.querySelector('.pager')!);
+    const { x, y, width, height } = r.getBoundingClientRect();
+    return { x, y, width, height };
   });
-  await page.screenshot({ path: process.env.FS_SHOT ?? 'test-results/fullscreen-strip.png' });
-  if (pagerLeft !== null) expect(pagerLeft).toBeGreaterThanOrEqual(ctl.x + ctl.width - 1);
-});
+
+// The bottom strip has fixed slots: offline badge, page counter, sound mark, fullscreen control.
+for (const vp of [
+  { width: 1920, height: 1080 },
+  { width: 1280, height: 720 },
+  { width: 1024, height: 600 },
+]) {
+  for (const siren of [false, true]) {
+    test(`button sits in the bottom strip and covers nothing, ${vp.width}x${vp.height}${siren ? ', with the sound mark' : ''}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await open(page, siren);
+      await expect(page.getByRole('button', { name: 'На весь екран' })).toBeVisible();
+      // With the sound mark on screen the F11 hint gives up its place.
+      await expect(page.getByText('F11 — повний екран')).toHaveCount(siren ? 0 : 1);
+      await expect(page.locator('.sound-mark')).toHaveCount(siren ? 1 : 0);
+      const ctl = (await page.locator('.fs-ctl').boundingBox())!;
+      const stage = (await page.locator('.stage').boundingBox())!;
+      expect(ctl.y + ctl.height).toBeLessThanOrEqual(stage.y + stage.height);
+      expect(ctl.x + ctl.width).toBeLessThanOrEqual(stage.x + stage.width);
+      expect(ctl.y).toBeGreaterThan(stage.y + stage.height * 0.9); // the bottom strip
+      const table = (await page.locator('.sched:not(.measure)').first().boundingBox())!;
+      expect(table.y + table.height).toBeLessThanOrEqual(ctl.y + 1);
+      const pager = await pagerText(page);
+      expect(pager.width).toBeGreaterThan(0);
+      expect(overlap(pager, ctl), 'page counter under the fullscreen control').toBe(false);
+      if (siren) {
+        const mark = (await page.locator('.sound-mark').boundingBox())!;
+        expect(overlap(mark, ctl), 'sound mark and fullscreen control').toBe(false);
+        expect(overlap(mark, pager), 'sound mark over the page counter').toBe(false);
+        expect(table.y + table.height).toBeLessThanOrEqual(mark.y + 1);
+      }
+      if (process.env.FS_SHOT) await page.screenshot({ path: process.env.FS_SHOT });
+    });
+  }
+}
 
 test('reachable with the keyboard', async ({ page }) => {
   await open(page);

@@ -13,6 +13,7 @@ const adminUrl = () => process.env.E2E_ADMIN_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 
 const COUNT = 40;
+const PAGE_MS = 10_000; // PAGE_SECONDS of the player
 const ORIGINAL = { name: 'Дитяча поліклініка', subtitle: 'Розклад прийому лікарів' };
 const LONG_NAME = 'Христофоровська-Ґжицька Олександра-Вікторія Левківна-Максимівна';
 const LONG_SPEC = 'Лікар-невролог-реабілітолог вищої категорії, дитячий та підлітковий напрям';
@@ -75,7 +76,7 @@ for (const vp of [
     page: admin,
     browser,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(360_000);
     const db = createPrisma(process.env.E2E_DATABASE_URL!);
     let names: string[];
     try {
@@ -150,14 +151,17 @@ for (const vp of [
       const seen = new Set<string>();
       let pagesSeen = 0;
       let lastPager = '';
-      const deadline = Date.now() + 200_000;
-      while (seen.size < COUNT && Date.now() < deadline) {
+      // One full cycle of the pages plus a margin. Monotonic clock: the wall clock of a VM can jump.
+      const started = performance.now();
+      let totalPages = 1;
+      while (seen.size < COUNT && performance.now() - started < (totalPages + 3) * PAGE_MS) {
         await expectLayoutIntact(player);
         await expectNoClippedDayCells(player);
         const pager = (await player.locator('footer.pager').textContent()) ?? '';
         if (pager !== lastPager) {
           lastPager = pager;
           pagesSeen += 1;
+          totalPages = Math.max(totalPages, Number(/(\d+)\s*$/.exec(pager)?.[1] ?? 1));
         }
         const texts = await body.locator('td').allTextContents();
         const joined = texts.join('\n');

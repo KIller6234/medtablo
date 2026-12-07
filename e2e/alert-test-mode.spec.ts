@@ -81,15 +81,23 @@ test.beforeAll(async () => {
   org2 = await createSecondOrg(5);
 });
 
-test.afterAll(async () => {
+test.afterAll(async ({ browser }) => {
+  test.setTimeout(150_000);
   // Stop a test that a failed run left on (a no-op when none runs), then remove everything made here.
   await api.ctx.post('/api/settings/alerts/test', { data: { mode: 'off' } }).catch(() => {});
-  for (const id of screens) await api.deleteScreen(id).catch(() => {});
-  await api.clearDoctors().catch(() => {});
-  for (const [id, shelter] of Object.entries(shelterBefore))
-    await api.ctx.patch(`/api/floors/${id}`, { data: { shelter } }).catch(() => {});
-  await api.dispose();
-  await org2?.remove().catch(() => {});
+  // «Відбій» stays on every board of the organization for 60 s (server memory): the next spec must
+  // not start inside it. A fresh board shows the schedule only once it is over (openBoard waits).
+  try {
+    await openBoard(browser, { ctx: api.ctx, name: 'E2E після відбою', floorId: floor1 });
+  } finally {
+    for (const b of boards.splice(0)) await b.context.close().catch(() => {});
+    for (const id of screens) await api.deleteScreen(id).catch(() => {});
+    await api.clearDoctors().catch(() => {});
+    for (const [id, shelter] of Object.entries(shelterBefore))
+      await api.ctx.patch(`/api/floors/${id}`, { data: { shelter } }).catch(() => {});
+    await api.dispose();
+    await org2?.remove().catch(() => {});
+  }
 });
 
 test.afterEach(async () => {
@@ -184,6 +192,9 @@ async function expectWarning(page: Page, level: 'red' | 'yellow', address: strin
     await expect(a.locator('.alert-address')).toHaveText(address);
   }
   await expect(a.locator('.amap, svg').first()).toBeVisible(); // the small map
+  // U8_SCREENSHOT=<file>: keeps a picture of the test-mode board with its demo map.
+  if (process.env.U8_SCREENSHOT && level === 'red' && address !== null)
+    await page.screenshot({ path: process.env.U8_SCREENSHOT });
   // The schedule is not shown under the warning.
   await expect(scheduleOf(page)).toBeHidden();
 }

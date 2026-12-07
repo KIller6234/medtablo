@@ -442,7 +442,7 @@ body {
   }
 }
 
-/* "Офлайн з HH:MM": bottom-left strip (the page counter is bottom-right), never over the table.
+/* "Офлайн з HH:MM": bottom-left strip (the page counter is next to it), never over the table.
    Fixed dark pill with white text (> 15:1) and a ring shape, so it reads in every theme and not by colour. */
 .offline-badge {
   z-index: 150; /* above the alert screen (100): the board must say it is not live */
@@ -763,7 +763,7 @@ body {
   }
 }
 
-/* «Натисніть будь-де…»: a small pill in the bottom centre (the page counter is bottom right, the offline
+/* «Натисніть будь-де…»: a small pill in the bottom centre (the page counter is left of it, the offline
    badge bottom left), above the alert screen too. Dark pill, white text (> 15:1), icon + text. The alert
    screen reserves a bottom strip for it (class `.sound-mark`). */
 .sound-mark {
@@ -791,8 +791,8 @@ body {
   flex: none;
 }
 
-/* «На весь екран» + «F11 — повний екран» (8.1): bottom strip, left of the page counter; the offline
-   badge is bottom left, the sound mark bottom centre (App drops the hint text while it shows).
+/* «На весь екран» + «F11 — повний екран» (8.1): bottom strip, bottom right; the offline
+   badge is bottom left, the page counter next to it, the sound mark bottom centre (App drops the hint text while it shows).
    Above the alert screen, below the sound mark. Dark pill, white text (> 15:1), ring on focus. */
 .fs-ctl {
   position: absolute;

@@ -174,7 +174,8 @@ test('export of a custom language: names, valid JSON, every key; the round trip 
   await file.setInputFiles(upload('cs.zip', Buffer.from(await readFile((await download.path())!))));
   await expect(dialog.getByText('Змінюється: 0')).toBeVisible();
   await expect(dialog.getByText('Додається: 0')).toBeVisible();
-  await expect(dialog.getByText('Без змін: 3')).toBeVisible();
+  // The export lists every key (untranslated ones as ""), and every listed key stays as it is.
+  await expect(dialog.getByText(`Без змін: ${STRING_KEYS.length}`)).toBeVisible();
   await dialog.getByRole('radio', { name: /Замінити/ }).check();
   await expect(dialog.getByText('Очищується: 0')).toBeVisible();
   await dialog.getByRole('button', { name: 'Імпортувати' }).click();
