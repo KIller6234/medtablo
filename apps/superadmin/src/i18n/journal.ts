@@ -30,6 +30,19 @@ export const journal = {
     mime: 'Тип файлу',
     bytes: 'Розмір, байт',
     sha256: 'SHA-256',
+    endedBy: 'Завершено',
+    ticketId: 'Посилання',
+    expiresAt: 'Діє до',
+  },
+  endedBy: {
+    expired: 'минуло 30 хвилин',
+    revoked: 'доступ співробітника скасовано',
+    staff: 'співробітник підтримки завершив сеанс',
+  },
+  onBehalf: {
+    create: 'Створення від імені клієнта',
+    update: 'Зміна від імені клієнта',
+    delete: 'Видалення від імені клієнта',
   },
   actionName: {
     login: 'Вхід',
@@ -40,5 +53,9 @@ export const journal = {
     branding_update: 'Змінено оформлення клієнта',
     branding_logo_update: 'Змінено логотип клієнта',
     branding_logo_delete: 'Видалено логотип клієнта',
+    impersonation_start: 'Початок сеансу підтримки',
+    impersonation_end: 'Кінець сеансу підтримки',
+    platform_impersonation_ticket_issued: 'Створено посилання для входу в кабінет',
+    platform_user_impersonation: 'Змінено право входу в кабінети',
   },
 } as const;

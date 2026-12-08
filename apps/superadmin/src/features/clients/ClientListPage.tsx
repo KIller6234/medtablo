@@ -4,7 +4,9 @@ import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
 import { formatDay } from './format.js';
 import { useHeadingFocus, useLoad, usePageTitle } from './hooks.js';
+import { ImpersonateDialog } from './dialogs.js';
 import { LoadState, TableBox } from './parts.js';
+import { useCanImpersonate } from '../../app/AuthProvider.js';
 
 const FILTERS = ['search', 'product', 'status', 'region'] as const;
 type Filters = Record<(typeof FILTERS)[number], string>;
@@ -126,6 +128,9 @@ function Results({
   params: URLSearchParams;
 }) {
   const productName = (code: string) => options.products.find((p) => p.code === code)?.name ?? code;
+  const canImpersonate = useCanImpersonate();
+  const [entering, setEntering] = useState<ClientList['items'][number] | null>(null);
+  const [notice, setNotice] = useState('');
   const pages = Math.max(1, Math.ceil(list.total / list.pageSize));
   const go = (page: number) => {
     const next = new URLSearchParams(params);
@@ -138,6 +143,9 @@ function Results({
       <p role="status">
         {t('clients.list.shown')}: {list.total}
       </p>
+      <p role="status" className={notice ? styles.notice : undefined}>
+        {notice}
+      </p>
       {list.items.length === 0 ? (
         <p className={styles.empty}>{t('clients.list.empty')}</p>
       ) : (
@@ -149,6 +157,7 @@ function Results({
                   {t(`clients.field.${key}`)}
                 </th>
               ))}
+              {canImpersonate ? <th scope="col">{t('clients.field.actions')}</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -183,11 +192,33 @@ function Results({
                     </ul>
                   )}
                 </td>
+                {canImpersonate ? (
+                  <td>
+                    <button
+                      type="button"
+                      className={styles.button}
+                      aria-label={`${t('clients.impersonate.button')}: ${c.name}`}
+                      onClick={() => {
+                        setNotice('');
+                        setEntering(c);
+                      }}
+                    >
+                      {t('clients.impersonate.button')}
+                    </button>
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>
         </TableBox>
       )}
+      {entering ? (
+        <ImpersonateDialog
+          client={entering}
+          onDone={(message = '') => setNotice(message)}
+          onClose={() => setEntering(null)}
+        />
+      ) : null}
       {pages > 1 || list.page > 1 ? (
         <div className={styles.row}>
           <button

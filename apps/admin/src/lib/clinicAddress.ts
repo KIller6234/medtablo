@@ -7,5 +7,16 @@ export function clinicFromPath(pathname: string, base: string): string | null {
   const prefix = base === '/' ? '/admin/' : base;
   if (!pathname.startsWith(prefix)) return null;
   const key = pathname.slice(prefix.length).replace(/\/$/, '');
-  return /^[A-Za-z0-9-]{1,100}$/.test(key) ? key : null;
+  return key !== IMPERSONATE_KEY && /^[A-Za-z0-9-]{1,100}$/.test(key) ? key : null;
+}
+
+/** The page that trades a support ticket for a session; it is not a clinic address. */
+export const IMPERSONATE_KEY = 'impersonate';
+
+export function isImpersonatePath(pathname: string, base: string): boolean {
+  const prefix = base === '/' ? '/admin/' : base;
+  return (
+    pathname.startsWith(prefix) &&
+    pathname.slice(prefix.length).replace(/\/$/, '') === IMPERSONATE_KEY
+  );
 }

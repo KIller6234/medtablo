@@ -5,6 +5,7 @@ import {
   changeStatus,
   createBranch,
   extendAccess,
+  impersonate,
   setLimits,
   STATUSES,
   updateBranch,
@@ -13,6 +14,7 @@ import {
   type ClientCard,
   type Status,
 } from '../../api/clients.js';
+import { ApiError } from '../../api/errors.js';
 import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
 import { formatDay, parseCount } from './format.js';
@@ -263,6 +265,62 @@ export function OwnerDialog({
       onSubmit={(reason) => appointOwner(clientId, user.id, reason).then(() => onDone())}
     >
       <p>{t('clients.card.ownerWarning')}</p>
+    </ActionDialog>
+  );
+}
+
+/**
+ * Signs in to the clinic's cabinet as its owner. The blank tab is opened synchronously on the click
+ * (after an `await` pop-up blockers refuse it), then sent to the one-time link. When the browser
+ * refuses even that, the link is shown in the dialog.
+ */
+export function ImpersonateDialog({
+  client,
+  onDone,
+  onClose,
+}: DialogProps & { client: { id: string; name: string } }) {
+  const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
+  return (
+    <ActionDialog
+      title={t('clients.impersonate.title')}
+      submitLabel={t('clients.impersonate.submit')}
+      onClose={onClose}
+      onSubmit={(reason) => {
+        const tab = window.open('', '_blank');
+        if (tab) tab.opener = null;
+        return impersonate(client.id, reason).then(
+          ({ url }) => {
+            if (!tab) {
+              setBlockedUrl(url);
+              throw new ApiError(0, 'popup_blocked', t('clients.impersonate.blocked'));
+            }
+            tab.location.href = url;
+            onDone(t('clients.impersonate.done'));
+          },
+          (e: unknown) => {
+            tab?.close();
+            // The 403 text of the shared client is generic; these two have their own.
+            if (e instanceof ApiError && e.code === 'impersonation_not_allowed') {
+              throw new ApiError(e.status, e.code, t('clients.impersonate.notAllowed'));
+            }
+            if (e instanceof ApiError && e.code === 'no_owner') {
+              throw new ApiError(e.status, e.code, t('clients.impersonate.noOwner'));
+            }
+            // A reply that is not a cabinet link ends as `bad_response`: the generic error.
+            throw e;
+          },
+        );
+      }}
+    >
+      <p>{client.name}</p>
+      <p>{t('clients.impersonate.intro')}</p>
+      {blockedUrl ? (
+        <p>
+          <a href={blockedUrl} target="_blank" rel="noopener noreferrer">
+            {t('clients.impersonate.openLink')}
+          </a>
+        </p>
+      ) : null}
     </ActionDialog>
   );
 }

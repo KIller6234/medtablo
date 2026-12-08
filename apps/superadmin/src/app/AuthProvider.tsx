@@ -78,3 +78,9 @@ export function useAuth(): AuthState {
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
 }
+
+/** Whether to offer «Увійти в кабінет»; false outside the provider (isolated component tests). */
+export function useCanImpersonate(): boolean {
+  const session = useContext(AuthContext)?.session;
+  return session?.status === 'authenticated' && authApi.mayImpersonate(session.user);
+}

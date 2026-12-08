@@ -3,8 +3,12 @@
 import { t, uk, type MessageKey } from '../../i18n/uk.js';
 import styles from '../clients/clients.module.css';
 
-export function actionName(action: string): string {
-  const key = action.replace('.', '_');
+/** `onBehalf`: the row was written in a support session, where a bare create/update/delete is shown as such. */
+export function actionName(action: string, onBehalf = false): string {
+  if (onBehalf && action in uk.journal.onBehalf) {
+    return t(`journal.onBehalf.${action}` as MessageKey);
+  }
+  const key = action.replaceAll('.', '_');
   if (key in uk.journal.actionName) return t(`journal.actionName.${key}` as MessageKey);
   if (key in uk.clients.action) return t(`clients.action.${key}` as MessageKey);
   return action;
@@ -12,6 +16,9 @@ export function actionName(action: string): string {
 
 function show(key: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return t('clients.field.notSet');
+  if (key === 'endedBy' && typeof value === 'string' && value in uk.journal.endedBy) {
+    return t(`journal.endedBy.${value}` as MessageKey);
+  }
   if (key === 'status' && typeof value === 'string') {
     if (value in uk.products.status) return t(`products.status.${value}` as MessageKey);
     if (value in uk.clients.status) return t(`clients.status.${value}` as MessageKey);

@@ -6,6 +6,8 @@ const userSchema = z.object({
   email: z.string(),
   name: z.string(),
   role: z.enum(['owner', 'manager']),
+  /** The right to sign in to a clinic cabinet; the platform owner always has it. */
+  canImpersonate: z.boolean().optional(),
 });
 const meSchema = z.object({ user: userSchema });
 
@@ -33,3 +35,7 @@ export async function me(signal?: AbortSignal): Promise<PlatformUser> {
   });
   return res.user;
 }
+
+/** What the server decides again on every call: this only decides whether to show the button. */
+export const mayImpersonate = (user: PlatformUser): boolean =>
+  user.role === 'owner' || user.canImpersonate === true;

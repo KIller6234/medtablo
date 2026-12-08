@@ -10,7 +10,15 @@ import {
 } from '../../api/clients.js';
 import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
-import { BranchDialog, ExtendDialog, LimitsDialog, OwnerDialog, StatusDialog } from './dialogs.js';
+import { useCanImpersonate } from '../../app/AuthProvider.js';
+import {
+  BranchDialog,
+  ExtendDialog,
+  ImpersonateDialog,
+  LimitsDialog,
+  OwnerDialog,
+  StatusDialog,
+} from './dialogs.js';
 import { BrandingSection } from '../branding/BrandingSection.js';
 import { formatDay, formatInstant, formatMoney } from './format.js';
 import { HistorySection } from './HistorySection.js';
@@ -20,6 +28,7 @@ import { LoadState, TableBox } from './parts.js';
 type Open =
   | { kind: 'extend' | 'status'; access: Access }
   | { kind: 'limits' }
+  | { kind: 'impersonate' }
   | { kind: 'branch'; branch: Branch | null }
   | { kind: 'owner'; user: ClientCard['users'][number] };
 
@@ -62,6 +71,7 @@ function Card({
   loadError: string | undefined;
 }) {
   const { client } = card;
+  const canImpersonate = useCanImpersonate();
   const [open, setOpen] = useState<Open | null>(null);
   const [notice, setNotice] = useState('');
   /** Counts the changes made here: the history reloads with each. */
@@ -88,6 +98,17 @@ function Card({
         {notice}
       </p>
       {loadError ? <LoadState error={loadError} retry={reload} /> : null}
+      {canImpersonate ? (
+        <div className={styles.row}>
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => show({ kind: 'impersonate' })}
+          >
+            {t('clients.impersonate.button')}
+          </button>
+        </div>
+      ) : null}
       <dl className={styles.facts}>
         <dt>{t('clients.field.edrpou')}</dt>
         <dd>{client.edrpou ?? t('clients.field.notSet')}</dd>
@@ -252,6 +273,9 @@ function Card({
       ) : null}
       {open?.kind === 'status' ? (
         <StatusDialog clientId={client.id} access={open.access} onDone={done} onClose={close} />
+      ) : null}
+      {open?.kind === 'impersonate' ? (
+        <ImpersonateDialog client={client} onDone={done} onClose={close} />
       ) : null}
       {open?.kind === 'limits' ? (
         <LimitsDialog client={client} onDone={done} onClose={close} />

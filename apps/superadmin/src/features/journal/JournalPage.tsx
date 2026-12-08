@@ -152,7 +152,7 @@ function Results({ items }: { items: JournalRow[] }) {
                 </div>
               ) : null}
             </td>
-            <th scope="row">{actionName(r.action)}</th>
+            <th scope="row">{actionName(r.action, r.impersonatedBy !== null)}</th>
             <td>
               {r.client ? (
                 <a href={`#/clients/${encodeURIComponent(r.client.id)}`}>{r.client.name}</a>
@@ -176,7 +176,9 @@ function Changes({ row }: { row: JournalRow }) {
   if (parts.length === 0) return <>{t('clients.field.notSet')}</>;
   return (
     <details>
-      <summary aria-label={`${t('journal.show')}: ${actionName(row.action)}`}>
+      <summary
+        aria-label={`${t('journal.show')}: ${actionName(row.action, row.impersonatedBy !== null)}`}
+      >
         {t('journal.show')}
       </summary>
       {parts.map((key) => (

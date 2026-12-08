@@ -139,3 +139,63 @@ describe('branding rows', () => {
     }
   });
 });
+
+describe('support session rows', () => {
+  const item = (id: string, action: string, over: object) => ({
+    ...row,
+    id,
+    action,
+    client: { id: 'c1', name: 'Поліклініка' },
+    before: null,
+    after: null,
+    details: null,
+    ...over,
+  });
+
+  it('names the start, end, ticket and raw changes made on behalf of a client', async () => {
+    const items = [
+      item('s1', 'platform.impersonation.ticket_issued', {
+        after: { ticketId: 't1', expiresAt: '2026-12-08T10:01:00.000Z' },
+      }),
+      item('s2', 'impersonation.start', { impersonatedBy: 'staff@example.org' }),
+      item('s3', 'impersonation.end', {
+        impersonatedBy: 'staff@example.org',
+        after: { endedBy: 'expired' },
+      }),
+      item('s4', 'impersonation.end', {
+        impersonatedBy: 'staff@example.org',
+        after: { endedBy: 'revoked' },
+      }),
+      item('s5', 'update', {
+        actorType: 'client',
+        impersonatedBy: 'staff@example.org',
+        details: { method: 'PATCH' },
+      }),
+      item('s6', 'delete', { actorType: 'client', impersonatedBy: 'staff@example.org' }),
+    ];
+    mockApi({
+      ...base,
+      'GET /api/platform/journal?': () => json(200, { total: 6, page: 1, pageSize: 50, items }),
+    });
+    render(<JournalPage />);
+    await screen.findByRole('rowheader', { name: 'Створено посилання для входу в кабінет' });
+    expect(screen.getByRole('rowheader', { name: 'Початок сеансу підтримки' })).toBeTruthy();
+    expect(screen.getAllByRole('rowheader', { name: 'Кінець сеансу підтримки' })).toHaveLength(2);
+    expect(screen.getByRole('rowheader', { name: 'Зміна від імені клієнта' })).toBeTruthy();
+    expect(screen.getByRole('rowheader', { name: 'Видалення від імені клієнта' })).toBeTruthy();
+    for (const summary of document.querySelectorAll('summary')) await userEvent.click(summary);
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Завершено: минуло 30 хвилин');
+    expect(text).toContain('Завершено: доступ співробітника скасовано');
+    expect(text).toContain('Посилання: t1');
+    expect(text).toContain('Діє до:');
+    expect(text).not.toContain('endedBy');
+  });
+
+  it('keeps raw codes in the filter and for unknown rows', async () => {
+    mockApi(base);
+    render(<JournalPage />);
+    await screen.findByRole('table');
+    expect(screen.getByRole('rowheader', { name: 'something.new' })).toBeTruthy();
+  });
+});

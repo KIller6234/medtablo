@@ -37,6 +37,10 @@ async function readError(res: Response): Promise<ApiError> {
   try {
     const parsed = apiErrorSchema.parse(await res.json());
     const { code, message, details } = parsed.error;
+    // A support session may not do this: say so plainly instead of the generic 403 text.
+    if (code === 'impersonation_forbidden') {
+      return new ApiError(res.status, code, t('impersonation.forbidden'), details);
+    }
     // 403 text is ours, not the server's: the UI contract is one fixed Ukrainian message.
     return new ApiError(
       res.status,

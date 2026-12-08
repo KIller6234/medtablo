@@ -2,7 +2,7 @@ import { Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEve
 import type { PublicUser } from '@medtablo/shared';
 import { ChangePasswordDialog } from '../features/users/ChangePasswordDialog.js';
 import { t } from '../i18n/uk.js';
-import { useAuth } from './AuthProvider.js';
+import { useAuth, useImpersonation } from './AuthProvider.js';
 import { useAnnouncer } from './hooks/useAnnouncer.js';
 import { useRoute } from './router.js';
 import { tabsFor } from './tabs.js';
@@ -18,6 +18,7 @@ export function Shell({
   focusTitleOnMount?: boolean;
 }) {
   const { logout } = useAuth();
+  const support = useImpersonation() !== null;
   const tabs = useMemo(() => tabsFor(user.role), [user.role]);
   const current = useRoute(tabs.map((tab) => tab.id));
   const active = tabs.find((tab) => tab.id === current) ?? tabs[0];
@@ -119,7 +120,13 @@ export function Shell({
             <span className={styles.name}>{user.name || user.login}</span>
             <span className={styles.role}>{t(`roles.${user.role}`)}</span>
           </div>
-          <button type="button" className={styles.logout} onClick={() => setChangingPassword(true)}>
+          <button
+            type="button"
+            className={styles.logout}
+            disabled={support}
+            title={support ? t('impersonation.forbiddenHint') : undefined}
+            onClick={() => setChangingPassword(true)}
+          >
             {t('users.ownButton')}
           </button>
           <button type="button" className={styles.logout} onClick={() => void logout()}>

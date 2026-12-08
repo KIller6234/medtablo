@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clinicFromPath } from './clinicAddress.js';
+import { clinicFromPath, isImpersonatePath } from './clinicAddress.js';
 
 const UUID = '3f2b8c1a-9d4e-4f10-8a21-0c9b7e5d6a11';
 
@@ -27,5 +27,14 @@ describe('clinicFromPath', () => {
     [`/admin/${'a'.repeat(101)}`, '/admin/'],
   ])('%s under %s is the general sign-in', (path, base) => {
     expect(clinicFromPath(path, base)).toBeNull();
+  });
+
+  it('does not take the ticket page for a clinic', () => {
+    expect(clinicFromPath('/admin/impersonate', '/admin/')).toBeNull();
+    expect(clinicFromPath('/impersonate', '/')).toBeNull();
+    expect(isImpersonatePath('/admin/impersonate', '/admin/')).toBe(true);
+    expect(isImpersonatePath('/admin/impersonate/', '/admin/')).toBe(true);
+    expect(isImpersonatePath('/admin/impersonated', '/admin/')).toBe(false);
+    expect(isImpersonatePath('/admin/', '/admin/')).toBe(false);
   });
 });

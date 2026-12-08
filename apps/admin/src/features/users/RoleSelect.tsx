@@ -9,6 +9,7 @@ export function RoleSelect({
   value: AssignableRole;
   onValue: (role: AssignableRole) => void;
   id?: string;
+  disabled?: boolean;
   'aria-label'?: string;
 }) {
   return (

@@ -218,3 +218,33 @@ export const extendAccess = (id: string, entitlementId: string, body: Extension)
     body,
     schema: z.object({ endsOn: z.string() }),
   });
+
+const TICKET_PATH = '/admin/impersonate';
+const TICKET_VALUE = /^[\w.~%-]+$/;
+
+/**
+ * The one-time link the server returns: the cabinet ticket page and nothing else. Relative (one
+ * origin through the dev proxy) or absolute http(s) (the configured cabinet origin); no credentials,
+ * no other path, no fragment, exactly one parameter `ticket`. Anything else is not followed.
+ */
+export function isTicketUrl(value: string): boolean {
+  if (value.startsWith('//') || value.includes('\\')) return false;
+  if (!value.startsWith('/') && !/^https?:\/\//.test(value)) return false;
+  let u: URL;
+  try {
+    u = new URL(value, 'http://relative.invalid');
+  } catch {
+    return false;
+  }
+  const relative = value.startsWith('/');
+  if (!relative && u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+  if (u.username || u.password || u.hash || value.includes('#')) return false;
+  if (u.pathname !== TICKET_PATH) return false;
+  const params = [...u.searchParams];
+  const ticket = u.searchParams.get('ticket');
+  return params.length === 1 && ticket !== null && TICKET_VALUE.test(ticket);
+}
+
+const impersonationSchema = z.object({ url: z.string().max(512).refine(isTicketUrl) });
+export const impersonate = (id: string, reason: string) =>
+  request('POST', `${one(id)}/impersonate`, { body: { reason }, schema: impersonationSchema });

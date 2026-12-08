@@ -168,4 +168,19 @@ describe('request', () => {
       await expect(request('GET', '/api/x')).rejects.toMatchObject({ status: 429, retryAfter: 5 });
     });
   });
+
+  it('words a refused support action plainly, unlike a plain 403', async () => {
+    stubFetch(async () => json(403, errBody('impersonation_forbidden', 'raw server text')));
+    const err = await request('DELETE', '/api/users/u1').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({
+      status: 403,
+      code: 'impersonation_forbidden',
+      message: 'Ця дія недоступна в режимі підтримки.',
+    });
+    stubFetch(async () => json(403, errBody('forbidden', 'raw server text')));
+    await expect(request('DELETE', '/api/users/u1')).rejects.toMatchObject({
+      message: 'Недостатньо прав',
+    });
+  });
 });
