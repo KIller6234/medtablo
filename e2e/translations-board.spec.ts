@@ -86,6 +86,7 @@ test('task 4.3d: German doctor, floor and organization texts reach the board, th
   page: admin,
   browser,
 }) => {
+  test.slow(); // waits for real language slots
   await admin.setViewportSize({ width: 1280, height: 800 });
   await admin.goto(adminUrl());
   // The login route allows 10 attempts a minute per IP and the whole suite shares the address:
@@ -126,14 +127,14 @@ test('task 4.3d: German doctor, floor and organization texts reach the board, th
   await admin.getByRole('button', { name: /^Зберегти/ }).click();
   await expect(admin.getByText(/Змінено записів: 2/).first()).toBeVisible();
 
-  // A board with a controlled clock (slot 0 = uk, the next slot = de), floor 1.
+  // A floor 1 board. The language slot follows server time, so a faked page clock cannot hold it:
+  // each check below waits for the slot to BEGIN and then has its whole 10 s.
   const ctx = await browser.newContext({
     locale: 'uk-UA',
     viewport: { width: 1920, height: 1080 },
     reducedMotion: 'reduce',
   });
   const player = await ctx.newPage();
-  await player.clock.install({ time: new Date('2026-01-07T10:00:00Z') });
   try {
     await player.goto(playerUrl());
     const label = await player.locator('.pair-code').getAttribute('aria-label');
@@ -150,19 +151,22 @@ test('task 4.3d: German doctor, floor and organization texts reach the board, th
     await admin.getByRole('button', { name: 'Зберегти мови' }).click();
     await expect(admin.getByText(/Збережено\. Табло оновиться/).first()).toBeVisible();
     await player.reload();
-    await expect(player.getByText('Іваненко Марія Петрівна')).toBeVisible();
+    // A German slot may be on screen first: allow it to pass.
+    await expect(player.getByText('Іваненко Марія Петрівна')).toBeVisible({ timeout: 15_000 });
     await expect(player.getByRole('heading', { level: 1 })).toHaveText(/./);
 
-    // Ukrainian slot (or German if the slot arrived first): check the Ukrainian page first.
     const htmlLang = () => player.evaluate(() => document.documentElement.lang);
-    if ((await htmlLang()) !== 'uk') await player.clock.runFor(10_000);
-    await expect.poll(htmlLang).toBe('uk');
+    const freshSlot = async (code: string) => {
+      const poll = { timeout: 25_000, intervals: [100] };
+      await expect.poll(htmlLang, poll).not.toBe(code);
+      await expect.poll(htmlLang, poll).toBe(code);
+    };
+    await freshSlot('uk');
     await expect(player.getByText('Іваненко Марія Петрівна')).toBeVisible();
     await expect(player.getByRole('heading', { level: 1 })).not.toHaveText('Kinderklinik');
     await player.screenshot({ path: `${SHOTS}/board-translations-uk.png` });
 
-    await player.clock.runFor(10_000);
-    await expect.poll(htmlLang).toBe('de');
+    await freshSlot('de');
     // Translated fields.
     const spec = player.locator('tbody tr').first().locator('th[scope=row]');
     await expect(spec).toHaveText('Internistin');
@@ -190,8 +194,7 @@ test('task 4.3d: German doctor, floor and organization texts reach the board, th
     await player.screenshot({ path: `${SHOTS}/board-translations-de.png` });
 
     // Back to Ukrainian a slot later: base texts again.
-    await player.clock.runFor(10_000);
-    await expect.poll(htmlLang).toBe('uk');
+    await freshSlot('uk');
     await expect(player.getByText('Іваненко Марія Петрівна')).toBeVisible();
   } finally {
     await ctx.close();
