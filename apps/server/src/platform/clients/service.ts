@@ -4,6 +4,7 @@ import { ALERT_OBLASTS, DEFAULT_LANG_ROTATION } from '@medtablo/shared';
 import type { z } from 'zod';
 import type { PrismaClient } from '../../db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { endSupportSessionsWhere } from '../../auth/impersonation.js';
 import { AppError } from '../../http-errors.js';
 import { forOrganization, NOOP_HOOKS } from '../../tenant.js';
 import { isUniqueViolation, withConflictRetry } from '../../tx-errors.js';
@@ -414,7 +415,9 @@ export async function appointOwner(
           data: { role: 'owner' },
         });
         const affected = [next.id, ...(previous ? [previous.id] : [])];
-        await tx.session.deleteMany({ where: { organizationId, userId: { in: affected } } });
+        const sessions = { organizationId, userId: { in: affected } };
+        await tx.session.deleteMany({ where: { ...sessions, impersonatedBy: null } });
+        await endSupportSessionsWhere(tx, sessions, null);
         await writePlatformAudit(tx, {
           ...change,
           action: 'client.owner',

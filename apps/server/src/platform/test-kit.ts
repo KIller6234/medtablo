@@ -105,6 +105,7 @@ export async function makePlatformKit(o: PlatformKitOptions): Promise<PlatformKi
           email: email(name),
           name,
           role,
+          canImpersonate: role === 'owner',
           passwordHash,
           totpSecretEnc: vault.encrypt(id, secret),
         },

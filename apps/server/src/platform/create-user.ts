@@ -62,7 +62,16 @@ export async function createPlatformUser(
   const { totpSecretEnc, secret, uri } = issueTotpSecret(keySecret, id, email);
   await db.$transaction(async (tx) => {
     await tx.platformUser.create({
-      data: { id, email, name, role, passwordHash, totpSecretEnc },
+      // The platform owner always may sign in as a client (ADR 0019); the others are granted it.
+      data: {
+        id,
+        email,
+        name,
+        role,
+        passwordHash,
+        totpSecretEnc,
+        canImpersonate: role === 'owner',
+      },
     });
     await writePlatformAudit(tx, {
       actor: { id: '', email: 'server-cli' },

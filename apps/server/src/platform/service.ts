@@ -221,7 +221,10 @@ export function createPlatformAuth(deps: PlatformAuthDeps) {
     },
 
     async purgeExpired(): Promise<void> {
-      await db.platformSession.deleteMany({ where: { expiresAt: { lte: new Date(clock()) } } });
+      const now = new Date(clock());
+      await db.platformSession.deleteMany({ where: { expiresAt: { lte: now } } });
+      // Support tickets are worthless a minute after they were made (ADR 0019).
+      await db.impersonationTicket.deleteMany({ where: { expiresAt: { lte: now } } });
     },
   };
 }

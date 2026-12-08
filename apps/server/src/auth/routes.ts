@@ -3,8 +3,11 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { Config } from '../config.js';
+import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
+import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { guard } from './guards.js';
+import { SUPPORT_SESSION_TTL_MS } from './impersonation-policy.js';
 import { clearSessionCookie, SESSION_COOKIE, setSessionCookie } from './cookies.js';
 
 /** Pre-auth by design: login and logout take a tiny body (login + password need well under 1 KiB). */
@@ -22,6 +25,8 @@ const loginBody = z.object({
   clinic: z.string().min(1).max(100).optional(),
 });
 
+const exchangeBody = z.object({ ticket: z.string().min(1).max(256) });
+
 const publicUser = (u: { id: string; login: string; name: string; role: string }) => ({
   id: u.id,
   login: u.login,
@@ -34,7 +39,8 @@ export const authRoutes: FastifyPluginAsync<{
   loginLimit: { max: number; timeWindowMs: number };
   clientIp: ClientIpResolver;
   clinicMinFailureMs: number;
-}> = async (app, { config, loginLimit, clientIp, clinicMinFailureMs }) => {
+  db: PrismaClient;
+}> = async (app, { config, loginLimit, clientIp, clinicMinFailureMs, db }) => {
   const service = app.authService;
 
   app.post(
@@ -71,7 +77,60 @@ export const authRoutes: FastifyPluginAsync<{
 
   app.get('/me', { onRequest: guard() }, async (req, reply) => {
     if (!req.auth) throw new AppError(401, 'unauthorized', 'Потрібна авторизація');
+    const { user, support } = req.auth;
+    let impersonation: { organizationName: string; by: string; expiresAt: string } | null = null;
+    if (support) {
+      const org = await forOrganization(db, user.organizationId, NOOP_HOOKS).organization.findFirst(
+        {
+          select: { name: true },
+        },
+      );
+      impersonation = {
+        organizationName: org?.name ?? '',
+        by: support.by,
+        expiresAt: support.expiresAt.toISOString(),
+      };
+    }
     reply.header('cache-control', 'no-store');
-    return { user: publicUser(req.auth.user) };
+    return { user: publicUser(user), impersonation };
   });
+
+  // The cabinet's side of "sign in as the client" (ADR 0019): the ticket from the superadmin is
+  // spent here for a 30-minute session. Public like login, with the same Origin check and limit.
+  app.post(
+    '/impersonation/exchange',
+    {
+      bodyLimit: AUTH_BODY_LIMIT,
+      config: { rateLimit: { max: loginLimit.max, timeWindow: loginLimit.timeWindowMs } },
+    },
+    async (req, reply) => {
+      const { ticket } = validate(req).body(exchangeBody);
+      const { token } = await service.exchangeSupportTicket(ticket, clientIp(req));
+      setSessionCookie(reply, config, token, SUPPORT_SESSION_TTL_MS / 1000);
+      reply.header('cache-control', 'no-store');
+      return { ok: true };
+    },
+  );
+
+  app.post(
+    '/impersonation/end',
+    { onRequest: guard(), bodyLimit: AUTH_BODY_LIMIT },
+    async (req, reply) => {
+      const { auth } = req;
+      if (!auth?.support) {
+        throw new AppError(400, 'not_impersonation', 'Це не сесія підтримки');
+      }
+      await service.endSupport(
+        {
+          id: auth.sessionId,
+          organizationId: auth.user.organizationId,
+          impersonatedBy: auth.support.byId,
+        },
+        'staff',
+        clientIp(req),
+      );
+      clearSessionCookie(reply, config);
+      return reply.status(204).send();
+    },
+  );
 };

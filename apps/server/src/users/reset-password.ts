@@ -2,6 +2,7 @@
 // until the login is found.
 import { newPasswordSchema, PASSWORD_MAX, PASSWORD_MIN } from '@medtablo/shared';
 import { createAuditWriter } from '../audit/index.js';
+import { endSupportSessionsWhere } from '../auth/impersonation.js';
 import { unscopedAuthRepo } from '../auth/unscoped.js';
 import type { PrismaClient } from '../db.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
@@ -22,6 +23,9 @@ export async function resetPasswordByLogin(
   }
   const scoped = forOrganization(db, user.organizationId, NOOP_HOOKS);
   await setPassword(scoped, user.id, password, { allowOwner: true });
+  await db.$transaction((tx) =>
+    endSupportSessionsWhere(tx, { organizationId: user.organizationId, userId: user.id }, null),
+  );
   const log = { error: () => console.error('warning: the journal row was not written') };
   await createAuditWriter(db, log as never).write({
     organizationId: user.organizationId,

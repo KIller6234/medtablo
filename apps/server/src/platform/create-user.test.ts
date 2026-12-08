@@ -13,7 +13,7 @@ const db = createPrisma();
 const KEY = 'platform-key-secret-platform-key-secret-1';
 const PASSWORD = 'a long platform password';
 const mail = (n: string) => `pcli-${n}@platform.test`;
-const emails = ['a', 'b', 'c', 'cli'].map(mail);
+const emails = ['a', 'b', 'c', 'cli', 'own'].map(mail);
 
 afterAll(async () => {
   await purgeAuditLog(db, [], [...emails, 'server-cli']);
@@ -30,7 +30,12 @@ describe('createPlatformUser', () => {
       email: ` ${mail('a').toUpperCase()}`,
     });
     const row = await db.platformUser.findUniqueOrThrow({ where: { email: mail('a') } });
-    expect(row).toMatchObject({ role: 'manager', name: 'Оператор', disabledAt: null });
+    expect(row).toMatchObject({
+      role: 'manager',
+      name: 'Оператор',
+      disabledAt: null,
+      canImpersonate: false,
+    });
     expect(await verifyPassword(row.passwordHash, PASSWORD)).toBe(true);
     const stored = createTotpVault(KEY).decrypt(row.id, row.totpSecretEnc)!;
     expect(stored.equals(base32Decode(out.secret))).toBe(true);
@@ -45,6 +50,14 @@ describe('createPlatformUser', () => {
     expect(audit.reason).toBeTruthy();
     expect(audit.after).toEqual({ email: mail('a'), name: 'Оператор', role: 'manager' });
     expect(JSON.stringify(audit)).not.toContain(out.secret);
+  });
+
+  it('a platform owner may sign in as a client from the start, a manager may not (ADR 0019)', async () => {
+    await createPlatformUser(db, KEY, { ...input, email: mail('own'), role: 'owner' });
+    const owner = await db.platformUser.findUniqueOrThrow({ where: { email: mail('own') } });
+    expect(owner.canImpersonate).toBe(true);
+    const manager = await db.platformUser.findUniqueOrThrow({ where: { email: mail('a') } });
+    expect(manager.canImpersonate).toBe(false);
   });
 
   it.each([

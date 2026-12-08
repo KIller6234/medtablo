@@ -21,6 +21,7 @@ let clinic: string | undefined;
 
 afterAll(async () => {
   if (clinic) {
+    await purgeAuditLog(db, [clinic]);
     await db.session.deleteMany({ where: { organizationId: clinic } });
     await db.user.deleteMany({ where: { organizationId: clinic } });
     await db.organization.delete({ where: { id: clinic } });
@@ -141,8 +142,9 @@ describe('support sessions in a client cabinet', () => {
     const { id: userId } = await db.user.create({
       data: { organizationId, login: mail(name), name, role: 'admin', passwordHash: 'x' },
     });
+    let supportSessionId = '';
     for (const impersonatedBy of [staff.id, 'another-staff', null]) {
-      await db.session.create({
+      const created = await db.session.create({
         data: {
           organizationId,
           userId,
@@ -151,8 +153,18 @@ describe('support sessions in a client cabinet', () => {
           expiresAt: new Date(Date.now() + 3_600_000),
         },
       });
+      if (impersonatedBy === staff.id) supportSessionId = created.id;
     }
     await run();
+    const ended = await db.auditLog.findMany({
+      where: { action: 'impersonation.end', entityId: supportSessionId },
+    });
+    expect(ended).toHaveLength(1);
+    expect(ended[0]).toMatchObject({
+      organizationId,
+      impersonatedBy: staff.id,
+      after: { endedBy: 'revoked' },
+    });
     const rest = await db.session.findMany({ where: { userId } });
     expect(rest.map((s) => s.impersonatedBy).sort()).toEqual(['another-staff', null]);
   });

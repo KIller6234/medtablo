@@ -17,7 +17,7 @@ export const EXTEND_MONTHS = [1, 3, 6, 12] as const;
 const INT4_MAX = 2_147_483_647;
 const COUNT_MAX = 1_000_000;
 /** Paths the cabinet itself uses under /admin/. */
-const RESERVED_SLUGS = ['admin', 'api', 'assets', 'login', 'player'];
+const RESERVED_SLUGS = ['admin', 'api', 'assets', 'impersonate', 'login', 'player'];
 
 /** Ids and product codes: nothing else exists, and a NUL byte must not reach the database. */
 const code = (max: number) =>

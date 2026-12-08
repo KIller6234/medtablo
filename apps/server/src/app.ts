@@ -306,6 +306,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     // With a mocked DB check and no injected client there is no database to purge.
     options: {
       purgeOnStart: !(opts.checkDb && !opts.db),
+      ...(opts.clock ? { clock: opts.clock } : {}),
       ...(opts.branding?.clinicMinFailureMs === undefined
         ? {}
         : { clinicMinFailureMs: opts.branding.clinicMinFailureMs }),

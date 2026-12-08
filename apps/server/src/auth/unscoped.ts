@@ -1,8 +1,9 @@
 // UNSCOPED queries. These are the only ones issued before the organizationId is known (session by
 // token hash, screen by token hash, user by login at sign-in), the global housekeeping delete, and
 // the failed-attempt slot reservation, which is keyed by a user id already resolved here, and the
-// lookup of the organization behind the address of a branded sign-in page. They use the plain client
-// on purpose; every other query must go through forOrganization(db, organizationId). Do not add
+// lookup of the organization behind the address of a branded sign-in page, and the lookups of the
+// staff member behind a support session (impersonation.ts is the other reviewed unscoped file: its
+// ticket is consumed before any organization is known). They use the plain client on purpose; every other query must go through forOrganization(db, organizationId). Do not add
 // anything else here.
 import { clinicWhere } from '../appearance/branding.js';
 import type { PrismaClient } from '../db.js';
@@ -71,6 +72,7 @@ export function unscopedAuthRepo(db: PrismaClient) {
           id: true,
           organizationId: true,
           expiresAt: true,
+          impersonatedBy: true,
           user: {
             select: { id: true, organizationId: true, login: true, name: true, role: true },
           },
@@ -101,8 +103,23 @@ export function unscopedAuthRepo(db: PrismaClient) {
       });
       return rows.flatMap((r) => (r.tokenHash ? [r.tokenHash] : []));
     },
+    /** The staff member behind a support session; undefined once the account is gone. */
+    findSupporter(id: string) {
+      return db.platformUser.findUnique({
+        where: { id },
+        select: { id: true, email: true, role: true, canImpersonate: true, disabledAt: true },
+      });
+    },
+    /** Support sessions past their end: their end is journalled before they are removed. */
+    findExpiredSupportSessions(now: Date) {
+      return db.session.findMany({
+        where: { impersonatedBy: { not: null }, expiresAt: { lte: now } },
+        select: { id: true, organizationId: true, impersonatedBy: true },
+      });
+    },
+    /** Support sessions are not here: they end through impersonation.ts (journalled). */
     deleteExpiredSessions(now: Date) {
-      return db.session.deleteMany({ where: { expiresAt: { lt: now } } });
+      return db.session.deleteMany({ where: { expiresAt: { lt: now }, impersonatedBy: null } });
     },
   };
 }

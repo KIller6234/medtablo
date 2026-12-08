@@ -9,11 +9,19 @@ import { forOrganization } from '../tenant.js';
 import { SESSION_COOKIE } from './cookies.js';
 import { csrfOriginGuard } from './csrf.js';
 import { authRoutes } from './routes.js';
-import { createAuthService, type AuthOptions, type AuthService, type AuthUser } from './service.js';
+import {
+  createAuthService,
+  type AuthOptions,
+  type AuthService,
+  type AuthUser,
+  type SupportInfo,
+} from './service.js';
 
 export interface RequestAuth {
   user: AuthUser;
   sessionId: string;
+  /** Set when the session is a support session ("sign in as the client", ADR 0019). */
+  support: SupportInfo | null;
 }
 
 declare module 'fastify' {
@@ -84,6 +92,7 @@ export async function registerAuth(
         loginLimit: login,
         clientIp,
         clinicMinFailureMs: options.clinicMinFailureMs ?? 500,
+        db,
       });
     },
     { prefix: '/api/auth' },

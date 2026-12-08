@@ -1,5 +1,6 @@
 // Audit journal (task 1.5): who changed what. See docs/ARCHITECTURE.md "Audit journal".
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
+import { SUPPORT_ACTOR } from '../auth/impersonation-policy.js';
 import type { AuthEvent } from '../auth/service.js';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
@@ -53,6 +54,12 @@ export interface AuditEntry {
   entityId?: string | null;
   ip?: string | null;
   details?: Record<string, unknown>;
+  /**
+   * PlatformUser id of a support session (ADR 0019). The row is then written as the platform
+   * support: fixed actor name, no user and no address (a staff member's address never reaches a
+   * clinic, the database refuses it too).
+   */
+  impersonatedBy?: string;
 }
 
 const cut = (v: string | null | undefined) => (v == null ? null : v.slice(0, MAX_FIELD));
@@ -65,6 +72,22 @@ export function createAuditWriter(
   /** Never throws: a journal failure must not break the request. */
   async function write(e: AuditEntry): Promise<void> {
     try {
+      if (e.impersonatedBy) {
+        // The tenant client refuses `impersonatedBy` on purpose: only this branch may set it.
+        await db.auditLog.create({
+          data: {
+            organizationId: e.organizationId,
+            actorType: 'client',
+            actor: SUPPORT_ACTOR,
+            impersonatedBy: e.impersonatedBy,
+            action: e.action,
+            entity: cut(e.entity),
+            entityId: cut(e.entityId),
+            details: sanitizeDetails(e.details),
+          },
+        });
+        return;
+      }
       await forOrganization(db, e.organizationId, NOOP_HOOKS).auditLog.create({
         data: {
           organizationId: e.organizationId,
@@ -79,7 +102,11 @@ export function createAuditWriter(
         },
       });
     } catch (err) {
-      log.error({ err, action: e.action }, 'audit write failed');
+      // A lost row of a support session is a gap in what a clinic can see of a staff visit.
+      log.error(
+        { err, action: e.action, ...(e.impersonatedBy ? { supportSession: true } : {}) },
+        e.impersonatedBy ? 'support audit write failed' : 'audit write failed',
+      );
     }
   }
 
@@ -196,6 +223,7 @@ export function registerAudit(
       organizationId: user.organizationId,
       userId: user.id,
       actor: user.login,
+      ...(req.auth.support ? { impersonatedBy: req.auth.support.byId } : {}),
       // The attributed client IP: the real client behind Cloudflare, the trusted hop otherwise.
       ip: clientIp(req),
       action: info?.action ?? verb,

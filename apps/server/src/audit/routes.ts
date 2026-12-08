@@ -48,10 +48,13 @@ export async function registerAuditRoutes(app: FastifyInstance, db: PrismaClient
         entityId: true,
         ip: true,
         details: true,
+        impersonatedBy: true,
       },
     });
-    const items = rows.slice(0, q.limit).map((r) => ({
+    // A support session shows as «Підтримка платформи» (no e-mail, no address); the id stays here.
+    const items = rows.slice(0, q.limit).map(({ impersonatedBy, ...r }) => ({
       ...r,
+      support: impersonatedBy !== null,
       details: redactDetails(r.details),
     }));
     reply.header('cache-control', 'no-store');

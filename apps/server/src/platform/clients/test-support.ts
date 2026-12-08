@@ -3,7 +3,12 @@
 import { randomUUID } from 'node:crypto';
 import type { LightMyRequestResponse } from 'fastify';
 import { purgeAuditLog } from '../../../../../tests/support/purge-platform-audit.js';
-import { makePlatformKit, PLATFORM_ORIGIN, type PlatformKit } from '../test-kit.js';
+import {
+  makePlatformKit,
+  PLATFORM_ORIGIN,
+  type PlatformKit,
+  type PlatformKitOptions,
+} from '../test-kit.js';
 
 export const PUBLIC_URL = 'https://boards.example.org';
 
@@ -24,8 +29,16 @@ export type Caller = (
   payload?: object,
 ) => Promise<LightMyRequestResponse>;
 
-export async function makeClientsKit(prefix: string): Promise<ClientsKit> {
-  const k = await makePlatformKit({ prefix, env: { PUBLIC_URL } });
+export async function makeClientsKit(
+  prefix: string,
+  app?: PlatformKitOptions['app'],
+  env: Record<string, string> = {},
+): Promise<ClientsKit> {
+  const k = await makePlatformKit({
+    prefix,
+    env: { PUBLIC_URL, ...env },
+    ...(app ? { app } : {}),
+  });
   const owner = await k.user('owner', 'owner');
   const manager = await k.user('manager', 'manager');
   const cookies = { owner: await k.session(owner), manager: await k.session(manager) };

@@ -299,6 +299,7 @@ describe('caps and slug', () => {
     ['short slug', { slug: 'ab' }],
     ['uuid slug', { slug: '12345678-1234-1234-1234-123456789012' }],
     ['reserved slug', { slug: 'assets' }],
+    ['reserved slug of the support entrance', { slug: 'impersonate' }],
     ['double hyphen', { slug: 'a--b' }],
     ['missing field', { maxUsers: undefined }],
   ])('400: %s', async (_name, over) => {

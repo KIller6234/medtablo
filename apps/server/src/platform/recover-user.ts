@@ -1,6 +1,7 @@
 // The server owner's way out after a lost phone or a leaked password (CLI only, no HTTP route).
 // Both operations end every session (support sessions in client cabinets too) and pending support
 // ticket and write the platform journal.
+import { revokeSupportAccess } from '../auth/impersonation.js';
 import { hashPassword } from '../auth/passwords.js';
 import type { PrismaClient } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -22,11 +23,14 @@ async function findUser(db: PrismaClient, email: string) {
  * Call AFTER updating the user row in the same transaction: a sign-in in flight then waits on the
  * row lock, sees the change and creates no session.
  */
-async function endAccess(tx: Prisma.TransactionClient, userId: string): Promise<void> {
-  await tx.platformSession.deleteMany({ where: { userId } });
-  await tx.impersonationTicket.deleteMany({ where: { platformUserId: userId } });
-  // Support sessions already opened in client cabinets, of every organization.
-  await tx.session.deleteMany({ where: { impersonatedBy: userId } });
+async function endAccess(
+  tx: Prisma.TransactionClient,
+  staff: { id: string; email: string },
+): Promise<void> {
+  await tx.platformSession.deleteMany({ where: { userId: staff.id } });
+  // Pending tickets and the support sessions already opened in client cabinets, of every
+  // organization: each of those is journalled as ended.
+  await revokeSupportAccess(tx, staff, null);
 }
 
 const journal = (
@@ -69,7 +73,7 @@ export async function resetPlatformUser(
         disabledAt: null,
       },
     });
-    await endAccess(tx, user.id);
+    await endAccess(tx, user);
     await journal(
       tx,
       user.id,
@@ -92,7 +96,7 @@ export async function disablePlatformUser(
       where: { id: user.id, disabledAt: null },
       data: { disabledAt: new Date() },
     });
-    await endAccess(tx, user.id);
+    await endAccess(tx, user);
     await journal(
       tx,
       user.id,

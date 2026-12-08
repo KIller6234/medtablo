@@ -122,7 +122,8 @@ export function changeRole(db: ScopedDb, id: string, role: AssignableRole) {
       throw lastAdmin();
     }
     await tx.user.updateMany({ where: { id }, data: { role } });
-    await tx.session.deleteMany({ where: { userId: id } });
+    // Support sessions are closed (and journalled) by the platform side, not swept here.
+    await tx.session.deleteMany({ where: { userId: id, impersonatedBy: null } });
     return { user: toView({ ...row, role }), from: row.role, changed: true };
   });
 }
@@ -157,7 +158,8 @@ export function transferOwnership(db: ScopedDb, ownerId: string, id: string) {
     });
     if (count === 0) throw notOwner();
     await tx.user.updateMany({ where: { id }, data: { role: 'owner' } });
-    await tx.session.deleteMany({ where: { userId: id } });
+    // Support sessions are closed (and journalled) by the platform side, not swept here.
+    await tx.session.deleteMany({ where: { userId: id, impersonatedBy: null } });
     return toView({ ...row, role: 'owner' });
   });
 }
@@ -192,7 +194,8 @@ export async function setPassword(
     if (count === 0) {
       throw (await tx.user.count({ where: { id } })) ? ownerProtected() : notFound();
     }
-    await tx.session.deleteMany({ where: { userId: id } });
+    // Support sessions are closed (and journalled) by the platform side, not swept here.
+    await tx.session.deleteMany({ where: { userId: id, impersonatedBy: null } });
     return toView(await tx.user.findFirstOrThrow({ where: { id }, select: FIELDS }));
   });
 }

@@ -1,0 +1,82 @@
+// What a support session ("sign in as the client", ADR 0019) may and may not change.
+//
+// Reading is never restricted. For every UNSAFE client route (POST, PUT, PATCH, DELETE behind
+// guard()) there must be exactly one entry below, as `METHOD /route/pattern`:
+//  - SUPPORT_FORBIDDEN: refused with 403 `impersonation_forbidden`: everything that changes users
+//    (accounts, passwords, roles, ownership), the own password, deleting the organization, payment,
+//    the alarm settings and test alarms, the queue settings and its check (stored secret).
+//  - SUPPORT_ALLOWED_UNSAFE: a change the staff member may make on the client's behalf.
+// A route on neither list is refused too (closed by default), and the route-table test in
+// impersonation.routes.test.ts fails until the new route is put on one of the lists.
+import { AppError } from '../http-errors.js';
+
+/** The text a clinic reads in its own journal instead of the name of a staff member. */
+export const SUPPORT_ACTOR = 'Підтримка платформи';
+export const SUPPORT_SESSION_TTL_MS = 30 * 60_000;
+export const SUPPORT_TICKET_TTL_MS = 60_000;
+
+const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+export const isUnsafeMethod = (method: string): boolean => UNSAFE.has(method);
+
+export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
+  // Users: accounts, roles, passwords, ownership.
+  'POST /api/users',
+  'PATCH /api/users/:id',
+  'PUT /api/users/:id/password',
+  'DELETE /api/users/:id',
+  'POST /api/users/:id/transfer-ownership',
+  // The own password of the owner whose session this is.
+  'POST /api/account/password',
+  // Safety and secrets (decision in ADR 0019): a third party must not change what warns people or
+  // start a fake air-raid alarm on every board, and the queue address with the stored key can be
+  // pointed at a host that collects the key.
+  'PUT /api/settings/alerts',
+  'POST /api/settings/alerts/test',
+  'PUT /api/settings/queue',
+  'POST /api/settings/queue/check',
+]);
+
+export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([
+  'POST /api/auth/impersonation/end',
+  'PUT /api/appearance',
+  'PUT /api/organization',
+  'PUT /api/organization/branding',
+  'PUT /api/settings/organization/logo',
+  'DELETE /api/settings/organization/logo',
+  'PUT /api/settings/lang-rotation',
+  'POST /api/languages',
+  'PATCH /api/languages/:code',
+  'DELETE /api/languages/:code',
+  'PATCH /api/languages/:code/strings',
+  'PATCH /api/languages/:code/translations',
+  'POST /api/languages/import/preview',
+  'POST /api/languages/import/commit',
+  'POST /api/floors',
+  'PATCH /api/floors/:id',
+  'DELETE /api/floors/:id',
+  'POST /api/doctors',
+  'PATCH /api/doctors/:id',
+  'DELETE /api/doctors/:id',
+  'POST /api/doctors/reorder',
+  'POST /api/doctors/import/preview',
+  'POST /api/doctors/import',
+  'POST /api/screens/pair/preview',
+  'POST /api/screens/pair',
+  'PATCH /api/screens/:id',
+  'DELETE /api/screens/:id',
+]);
+
+export type SupportVerdict = 'allowed' | 'forbidden';
+
+export function supportVerdict(method: string, route: string): SupportVerdict {
+  if (!isUnsafeMethod(method)) return 'allowed';
+  const key = `${method} ${route}`;
+  return SUPPORT_ALLOWED_UNSAFE.has(key) && !SUPPORT_FORBIDDEN.has(key) ? 'allowed' : 'forbidden';
+}
+
+export const supportForbidden = () =>
+  new AppError(
+    403,
+    'impersonation_forbidden',
+    'Ця дія недоступна в режимі підтримки: її може виконати лише власник закладу',
+  );

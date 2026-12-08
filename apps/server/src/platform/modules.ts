@@ -12,6 +12,7 @@ import type { Config } from '../config.js';
 import type { PrismaClient } from '../db.js';
 import { brandingModule } from './branding/routes.js';
 import { clientsModule } from './clients/routes.js';
+import { impersonationModule } from './impersonation/routes.js';
 import { journalModule } from './journal/routes.js';
 import { productsModule } from './products/routes.js';
 import { screensModule } from './screens/routes.js';
@@ -29,6 +30,7 @@ export type PlatformModule = (scope: FastifyInstance, deps: PlatformDeps) => voi
 export const PLATFORM_MODULES: readonly PlatformModule[] = [
   brandingModule,
   clientsModule,
+  impersonationModule,
   productsModule,
   screensModule,
   journalModule,

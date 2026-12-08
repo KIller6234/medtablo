@@ -67,6 +67,9 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'HEAD /api/platform/clients/:id/branding': ['owner', 'manager'],
   'PATCH /api/platform/clients/:id/branding': ['owner', 'manager'],
   'PUT /api/platform/clients/:id/logo': ['owner', 'manager'],
+  // impersonation/ (А1): the permission itself is checked in auth/impersonation.test.ts
+  'POST /api/platform/clients/:id/impersonate': ['owner', 'manager'],
+  'PATCH /api/platform/users/:id/impersonation': ['owner'],
   // clients/ (СА-2, ДП-2, ДП-3, ДП-8)
   'GET /api/platform/clients': ['owner', 'manager'],
   'HEAD /api/platform/clients': ['owner', 'manager'],
@@ -134,6 +137,8 @@ describe('platform route table', () => {
       const body = method === 'POST' || method === 'PATCH' ? '{"broken": ' : undefined;
       expect([route, (await call(method, url, undefined, body)).statusCode]).toEqual([route, 401]);
       for (const who of ['owner', 'manager', 'tech', 'support', 'accountant']) {
+        // A manager passes the role check and is refused by the permission (impersonation.test.ts).
+        if (who === 'manager' && url.endsWith('/impersonate')) continue;
         const res = await call(method, url, who, body);
         const allowed = roles.includes(who);
         expect([route, who, res.statusCode === 403]).toEqual([route, who, !allowed]);

@@ -1,9 +1,17 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { Role } from '@medtablo/shared';
 import { AppError } from '../http-errors.js';
 import type { PrismaClient } from '../db.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
+import { mayImpersonate } from '../platform/roles.js';
+import {
+  endSupportSessionNow,
+  endSupportSessionsWhere,
+  exchangeTicket,
+  type EndedBy,
+} from './impersonation.js';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './passwords.js';
+import { hashToken } from './token.js';
 import { unscopedAuthRepo } from './unscoped.js';
 
 export type { Role };
@@ -41,6 +49,11 @@ export interface AuthOptions {
   loginRateLimit?: { max: number; timeWindowMs: number };
   /** Limit for every /api/auth/* route per IP (default 60 per minute). */
   authRateLimit?: { max: number; timeWindowMs: number };
+  /**
+   * Clock of the support sessions (ticket life, 30-minute session); default `Date.now`. Ordinary
+   * sessions keep using the system time.
+   */
+  clock?: () => number;
   /** Purge expired sessions at startup (default true; off when the app runs without a database). */
   purgeOnStart?: boolean;
   onEvent?: (event: AuthEvent) => void | Promise<void>;
@@ -53,12 +66,21 @@ const DEFAULTS = {
 };
 const PHANTOM_MAX_ENTRIES = 10_000;
 
-export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+export { hashToken };
 
 const invalidCredentials = () =>
   new AppError(401, 'invalid_credentials', 'Невірний логін або пароль');
 const locked = () =>
   new AppError(423, 'account_locked', 'Забагато невдалих спроб входу. Спробуйте пізніше.');
+
+/** The staff member behind a support session, as the cabinet may show it to that very person. */
+export interface SupportInfo {
+  /** PlatformUser id. Never leaves the server. */
+  byId: string;
+  /** E-mail of the staff member. */
+  by: string;
+  expiresAt: Date;
+}
 
 export type AuthService = ReturnType<typeof createAuthService>;
 
@@ -67,6 +89,7 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
   const maxFailed = opts.maxFailedAttempts ?? DEFAULTS.maxFailedAttempts;
   const lockMs = opts.lockMs ?? DEFAULTS.lockMs;
   const repo = unscopedAuthRepo(db);
+  const supportClock = opts.clock ?? (() => Date.now());
   const emit = async (e: AuthEvent) => {
     await opts.onEvent?.(e);
   };
@@ -194,12 +217,42 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
       return { token, user: authUser };
     },
 
-    /** Resolves a cookie token to a user; `renewed` is true when the expiry was pushed forward. */
-    async authenticate(
-      token: string,
-    ): Promise<{ user: AuthUser; sessionId: string; renewed: boolean } | undefined> {
+    /**
+     * Resolves a cookie token to a user; `renewed` is true when the expiry was pushed forward. A
+     * support session (`support` is set) is never renewed: it ends 30 minutes after it began, and
+     * when the staff member lost the permission or the account.
+     */
+    async authenticate(token: string): Promise<
+      | {
+          user: AuthUser;
+          sessionId: string;
+          renewed: boolean;
+          support: SupportInfo | null;
+        }
+      | undefined
+    > {
       const session = await repo.findSessionByTokenHash(hashToken(token));
       if (!session) return undefined;
+      if (session.impersonatedBy) {
+        const ref = {
+          id: session.id,
+          organizationId: session.organizationId,
+          impersonatedBy: session.impersonatedBy,
+        };
+        const staff = await repo.findSupporter(session.impersonatedBy);
+        const live = !!staff && !staff.disabledAt && mayImpersonate(staff);
+        const over = session.expiresAt.getTime() <= supportClock();
+        if (over || !live || session.organization.deletedAt) {
+          await endSupportSessionNow(db, ref, over ? 'expired' : 'revoked', null);
+          return undefined;
+        }
+        return {
+          user: session.user,
+          sessionId: session.id,
+          renewed: false,
+          support: { byId: staff.id, by: staff.email, expiresAt: session.expiresAt },
+        };
+      }
       const now = Date.now();
       const scoped = forOrganization(db, session.organizationId, NOOP_HOOKS);
       if (session.expiresAt.getTime() <= now || session.organization.deletedAt) {
@@ -214,7 +267,20 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
         });
         renewed = true;
       }
-      return { user: session.user, sessionId: session.id, renewed };
+      return { user: session.user, sessionId: session.id, renewed, support: null };
+    },
+
+    /** The ticket of a support session -> the session token for the cookie (ADR 0019). */
+    exchangeSupportTicket: (ticket: string, ip: string) =>
+      exchangeTicket(db, supportClock, ticket, ip),
+
+    /** The staff member ends the session of `req.auth` (the end button). */
+    async endSupport(
+      session: { id: string; organizationId: string; impersonatedBy: string },
+      endedBy: EndedBy,
+      ip: string,
+    ) {
+      await endSupportSessionNow(db, session, endedBy, ip);
     },
 
     /**
@@ -223,15 +289,24 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
      */
     async peekUserId(token: string): Promise<string | undefined> {
       const session = await repo.findSessionByTokenHash(hashToken(token));
-      if (!session || session.expiresAt.getTime() <= Date.now() || session.organization.deletedAt) {
-        return undefined;
-      }
-      return session.user.id;
+      if (!session || session.organization.deletedAt) return undefined;
+      const now = session.impersonatedBy ? supportClock() : Date.now();
+      return session.expiresAt.getTime() <= now ? undefined : session.user.id;
     },
 
     async logout(token: string, ip: string) {
       const session = await repo.findSessionByTokenHash(hashToken(token));
       if (!session) return;
+      if (session.impersonatedBy) {
+        // Not a sign-out of the owner: the staff member leaves, which is journalled as such.
+        await endSupportSessionNow(
+          db,
+          { ...session, impersonatedBy: session.impersonatedBy },
+          'staff',
+          ip,
+        );
+        return;
+      }
       await forOrganization(db, session.organizationId, NOOP_HOOKS).session.deleteMany({
         where: { id: session.id },
       });
@@ -270,7 +345,7 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
         if (count === 0) {
           throw new AppError(409, 'write_conflict', 'Дані змінилися одночасно, повторіть дію');
         }
-        await tx.session.deleteMany({ where: { userId: user.id } });
+        await tx.session.deleteMany({ where: { userId: user.id, impersonatedBy: null } });
         await tx.session.create({
           data: {
             organizationId: user.organizationId,
@@ -280,12 +355,23 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
           },
         });
       });
+      // A support session of this owner ends with the old password; its end is journalled.
+      await db.$transaction((tx) =>
+        endSupportSessionsWhere(tx, { organizationId: user.organizationId, userId: user.id }, null),
+      );
       // The failure counter of the account starts from zero (above), so does its mirror.
       phantom.delete(user.login);
       return token;
     },
 
     async purgeExpired() {
+      // Support sessions first: their end is a journal row, and they expire by the support clock.
+      for (const { impersonatedBy, ...s } of await repo.findExpiredSupportSessions(
+        new Date(supportClock()),
+      )) {
+        if (impersonatedBy)
+          await endSupportSessionNow(db, { ...s, impersonatedBy }, 'expired', null);
+      }
       await repo.deleteExpiredSessions(new Date());
     },
   };

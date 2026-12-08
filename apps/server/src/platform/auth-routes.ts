@@ -24,7 +24,7 @@ const loginBody = z.object({
 });
 
 export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): PlatformModule {
-  return (scope, { config, clientIp }) => {
+  return (scope, { config, clientIp, db }) => {
     scope.post(
       '/auth/login',
       {
@@ -52,7 +52,11 @@ export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): P
 
     scope.get('/auth/me', { onRequest: platformGuard() }, async (req) => {
       if (!req.platform) throw new AppError(401, 'unauthorized', 'Потрібна авторизація');
-      return { user: req.platform.user };
+      const row = await db.platformUser.findUnique({
+        where: { id: req.platform.user.id },
+        select: { canImpersonate: true },
+      });
+      return { user: { ...req.platform.user, canImpersonate: row?.canImpersonate ?? false } };
     });
   };
 }

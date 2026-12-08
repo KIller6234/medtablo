@@ -30,6 +30,8 @@ export interface PlatformAuditEntry {
   entityId?: string;
   /** The client the change is about; absent for platform-wide changes (catalogue, team). */
   organizationId?: string;
+  /** PlatformUser id, for the rows that open or close a support session (ADR 0019). */
+  impersonatedBy?: string;
   /** The changed values only, never a request body. */
   before?: object;
   after?: object;
@@ -69,6 +71,7 @@ export async function writePlatformAudit(
       entity: entry.entity,
       entityId: entry.entityId ?? null,
       organizationId: entry.organizationId ?? null,
+      impersonatedBy: entry.impersonatedBy ?? null,
       ...(entry.before ? { before: snapshot(entry.before) } : {}),
       ...(entry.after ? { after: snapshot(entry.after) } : {}),
       reason,

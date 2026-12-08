@@ -83,4 +83,26 @@ describe('platform configuration (ADR 0017)', () => {
     expect(() => loadConfig(env)).toThrow(/PLATFORM_/);
     expect(() => loadConfig(env)).not.toThrow(/openssl rand/);
   });
+
+  describe('CABINET_ORIGIN (the address of the cabinet for support tickets)', () => {
+    it('is unset by default (relative ticket path) and read as a bare origin', () => {
+      expect(loadConfig({ SESSION_SECRET: SESSION }).cabinetOrigin).toBeUndefined();
+      const c = loadConfig({ SESSION_SECRET: SESSION, CABINET_ORIGIN: 'http://localhost:5173' });
+      expect(c.cabinetOrigin).toBe('http://localhost:5173');
+    });
+
+    it('production requires https and refuses a path, a wildcard or a host with credentials', () => {
+      expect(loadConfig({ ...prod, CABINET_ORIGIN: 'https://app.example.org' }).cabinetOrigin).toBe(
+        'https://app.example.org',
+      );
+      for (const bad of [
+        'http://app.example.org',
+        'https://app.example.org/admin',
+        'https://*.example.org',
+        'https://user:pw@app.example.org',
+      ]) {
+        expect(() => loadConfig({ ...prod, CABINET_ORIGIN: bad }), bad).toThrow(/CABINET_ORIGIN/);
+      }
+    });
+  });
 });

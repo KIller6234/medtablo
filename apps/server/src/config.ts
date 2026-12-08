@@ -6,7 +6,9 @@ const MIN_SECRET_LENGTH = 32;
 function isBareOrigin(v: string): boolean {
   try {
     const u = new URL(v);
-    return (u.protocol === 'http:' || u.protocol === 'https:') && u.origin === v;
+    return (
+      (u.protocol === 'http:' || u.protocol === 'https:') && u.origin === v && !v.includes('*')
+    );
   } catch {
     return false;
   }
@@ -82,6 +84,9 @@ const schema = z.object({
     .optional(),
   // Public origin of the admin UI (same-origin deployments); also accepted by the CSRF Origin check.
   PUBLIC_URL: origin.optional(),
+  // Address of the cabinet (admin UI) for the support ticket link made by the superadmin (ADR 0019).
+  // Unset = a relative link (one origin through the dev proxy). Only ever read from here.
+  CABINET_ORIGIN: origin.optional(),
   // Comma-separated list of exact origins. Wildcards are rejected.
   CORS_ORIGINS: z
     .string()
@@ -174,6 +179,8 @@ export interface Config {
   corsOrigins: string[];
   /** Public origin of the app, if configured. */
   publicUrl: string | undefined;
+  /** Address of the cabinet for the support ticket link; unset = relative link (ADR 0019). */
+  cabinetOrigin: string | undefined;
   /** True when the origin is behind Cloudflare and `CF-Connecting-IP` must be trusted. */
   cloudflareMode: boolean;
   /** CIDR override of the Cloudflare list; empty = the embedded default list. */
@@ -250,6 +257,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       'Invalid environment configuration:\nQUEUE_ALLOW_LOCAL: not allowed in production',
     );
   }
+  if (isProduction && e.CABINET_ORIGIN && !e.CABINET_ORIGIN.startsWith('https://')) {
+    throw new Error(
+      'Invalid environment configuration:\nCABINET_ORIGIN: must be https in production',
+    );
+  }
   // The superadmin must have its own address: a client UI there would share its origin.
   const clientOrigins = new Set([e.PUBLIC_URL, ...e.CORS_ORIGINS]);
   if (isProduction && e.PLATFORM_ORIGINS.some((o) => clientOrigins.has(o))) {
@@ -291,6 +303,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionSecretIsEphemeral: !e.SESSION_SECRET,
     corsOrigins: e.CORS_ORIGINS,
     publicUrl: e.PUBLIC_URL,
+    cabinetOrigin: e.CABINET_ORIGIN,
     cloudflareMode: e.CLOUDFLARE_MODE ?? false,
     cloudflareCidrs: e.CLOUDFLARE_CIDRS,
     alertsToken: rawToken && TOKEN_SHAPE.test(rawToken) ? rawToken : undefined,
