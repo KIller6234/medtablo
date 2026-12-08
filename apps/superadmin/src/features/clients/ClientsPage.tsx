@@ -9,11 +9,20 @@ import { NewClientPage } from './NewClientPage.js';
 
 const PREFIX = '#/clients';
 
+/** The segments of the address; a malformed one (`%`) is the list, not a crash. */
+function segments(path: string): string[] {
+  try {
+    return path.split('/').filter(Boolean).map(decodeURIComponent);
+  } catch {
+    return [];
+  }
+}
+
 export function ClientsPage() {
   const hash = useHash();
   const rest = hash.startsWith(PREFIX) ? hash.slice(PREFIX.length) : '';
   const [path = '', query = ''] = rest.split('?');
-  const [id, sub] = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const [id, sub] = segments(path);
 
   // True once the operator has moved inside the section.
   const first = useRef(path);

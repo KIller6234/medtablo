@@ -65,10 +65,20 @@ interface Values {
   discount: string;
   note: string;
   reason: string;
+  /** The limits (`limitsKey`) the operator confirmed although they are below what exists. */
+  confirmed: string;
 }
 type Errors = Partial<Record<keyof Values, string>>;
 
-function check(v: Values): Errors {
+type Limit = (typeof LIMITS)[number];
+const limitsKey = (v: Values) => LIMITS.map((key) => v[key]).join('/');
+const belowCurrent = (v: Values, current: Record<Limit, number>) =>
+  LIMITS.filter((key) => {
+    const limit = parseCount(v[key]);
+    return limit !== null && limit < current[key];
+  });
+
+function check(v: Values, current: Record<Limit, number>): Errors {
   const errors: Errors = {};
   if (!v.productCode) errors.productCode = t('clients.error.required');
   if (!v.startsOn) errors.startsOn = t('clients.error.date');
@@ -84,6 +94,9 @@ function check(v: Values): Errors {
   const discount = parseCount(v.discount || '0');
   if (discount === null || discount > 100) errors.discount = t('clients.error.discount');
   if (!v.reason.trim()) errors.reason = t('clients.error.reason');
+  if (belowCurrent(v, current).length > 0 && v.confirmed !== limitsKey(v)) {
+    errors.confirmed = t('clients.error.confirmBelow');
+  }
   return errors;
 }
 
@@ -105,12 +118,21 @@ function GrantForm({ card, options }: { card: ClientCard; options: FormOptions }
     discount: '0',
     note: '',
     reason: '',
+    confirmed: '',
   });
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const back = `#/clients/${encodeURIComponent(card.client.id)}`;
+  const current: Record<Limit, number> = {
+    screens: card.screens.length,
+    branches: card.branches.length,
+    users: card.users.length,
+  };
+  const below = belowCurrent(values, current);
+  const confirmed = values.confirmed === limitsKey(values);
+  const confirmError = below.length > 0 && !confirmed ? errors.confirmed : undefined;
 
   const set = <K extends keyof Values>(key: K, value: Values[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
@@ -145,7 +167,7 @@ function GrantForm({ card, options }: { card: ClientCard; options: FormOptions }
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (pending) return;
-    const found = check(values);
+    const found = check(values, current);
     setErrors(found);
     setFailure(null);
     if (Object.keys(found).length > 0) return focusInvalid(form.current);
@@ -262,6 +284,11 @@ function GrantForm({ card, options }: { card: ClientCard; options: FormOptions }
 
       <fieldset>
         <legend>{t('clients.grant.limits')}</legend>
+        <p className={styles.hint}>
+          {t('clients.grant.current')} {t('clients.grant.currentScreens')} {current.screens},{' '}
+          {t('clients.grant.currentBranches')} {current.branches}, {t('clients.grant.currentUsers')}{' '}
+          {current.users}.
+        </p>
         <div className={styles.columns}>
           {LIMITS.map((key) => (
             <Field key={key} label={t(`clients.limit.${key}`)} error={errors[key]}>
@@ -269,6 +296,38 @@ function GrantForm({ card, options }: { card: ClientCard; options: FormOptions }
             </Field>
           ))}
         </div>
+        {/* Always in the page, so that a screen reader hears the warning when it appears. */}
+        <div role="status">
+          {below.length > 0 ? (
+            <>
+              <p className={styles.error}>{t('clients.grant.below')}</p>
+              <ul>
+                {below.map((key) => (
+                  <li key={key}>
+                    {t(`clients.limit.${key}`)}: {t('clients.grant.belowLimit')}{' '}
+                    {Number(values[key])}, {t('clients.grant.belowNow')} {current[key]}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </div>
+        {below.length > 0 ? (
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={confirmed}
+              aria-invalid={confirmError ? true : undefined}
+              onChange={(e) => set('confirmed', e.target.checked ? limitsKey(values) : '')}
+            />
+            {t('clients.grant.confirmBelow')}
+          </label>
+        ) : null}
+        {confirmError ? (
+          <p role="alert" className={styles.error}>
+            {confirmError}
+          </p>
+        ) : null}
       </fieldset>
 
       <fieldset>

@@ -128,6 +128,18 @@ describe('new client', () => {
   });
 });
 
+describe('address', () => {
+  it.each(['#/clients/%', '#/clients/%E0%A4%A/grant'])(
+    'opens the list for the malformed %s',
+    async (hash) => {
+      window.location.hash = hash;
+      mockApi(base);
+      render(<ClientsPage />);
+      expect(await screen.findByRole('link', { name: 'Поліклініка № 1' })).toBeTruthy();
+    },
+  );
+});
+
 describe('card', () => {
   beforeEach(() => {
     window.location.hash = '#/clients/c1';
@@ -171,6 +183,33 @@ describe('card', () => {
     render(<ClientsPage />);
     const row = (await screen.findByText('новий договір')).closest('tr')!;
     expect(row.textContent).toContain('Контакти: Олена, +380');
+  });
+
+  it('writes which contacts were filled in', async () => {
+    mockApi({
+      ...base,
+      'GET /api/platform/clients/c1/history?page=1': () =>
+        json(200, {
+          total: 1,
+          page: 1,
+          pageSize: 50,
+          items: [
+            {
+              id: 'h3',
+              at: '2026-12-08T10:00:00.000Z',
+              actor: 'owner@example.org',
+              action: 'client.create',
+              entityId: 'c1',
+              reason: 'новий договір',
+              before: null,
+              after: { contacts: ['person', 'email'] },
+            },
+          ],
+        }),
+    });
+    render(<ClientsPage />);
+    const row = (await screen.findByText('новий договір')).closest('tr')!;
+    expect(row.textContent).toContain('Контакти: Контактна особа, Email контакту');
   });
 
   it('copies the clinic address', async () => {
@@ -292,6 +331,38 @@ describe('grant form', () => {
         },
       ],
     ]);
+  });
+
+  it('shows what the clinic has and asks to confirm a limit below it', async () => {
+    const fetchMock = mockApi({
+      ...base,
+      'POST /api/platform/clients/c1/entitlements': () => json(201, { id: 'e9' }),
+    });
+    render(<ClientsPage />);
+    await userEvent.selectOptions(await screen.findByLabelText('Продукт'), 'medical');
+    expect(screen.getByText('Зараз у клієнта: екранів 1, філій 1, користувачів 2.')).toBeTruthy();
+    await userEvent.click(screen.getByLabelText('Без підписки (безстроково, для пілотів і своїх)'));
+    await userEvent.type(screen.getByLabelText('Екрани'), '0');
+    await userEvent.type(screen.getByLabelText('Філії'), '1');
+    await userEvent.type(screen.getByLabelText('Користувачі'), '1');
+    await userEvent.type(screen.getByLabelText('Причина'), 'договір');
+    expect(screen.getByRole('status').textContent).toContain('Екрани: ліміт 0, зараз 1');
+    expect(screen.getByRole('status').textContent).toContain('Користувачі: ліміт 1, зараз 2');
+    expect(screen.getByRole('status').textContent).not.toContain('Філії');
+    const confirm = () => screen.getByLabelText('Підтверджую ліміти, нижчі за наявну кількість');
+    await userEvent.click(screen.getByRole('button', { name: 'Видати доступ' }));
+    expect(sent(fetchMock, 'POST')).toEqual([]);
+    await waitFor(() => expect(document.activeElement).toBe(confirm()));
+    // A changed limit needs a new confirmation.
+    await userEvent.click(confirm());
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.clear(screen.getByLabelText('Користувачі'));
+    await userEvent.type(screen.getByLabelText('Користувачі'), '0');
+    expect((confirm() as HTMLInputElement).checked).toBe(false);
+    await userEvent.click(confirm());
+    await userEvent.click(screen.getByRole('button', { name: 'Видати доступ' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/clients/c1'));
+    expect(sent(fetchMock, 'POST')).toHaveLength(1);
   });
 
   it('offers only products on sale and has no end date without a subscription', async () => {

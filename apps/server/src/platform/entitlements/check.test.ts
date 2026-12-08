@@ -142,6 +142,15 @@ describe('limits', () => {
     expect(await check('limit:screens')).toEqual(OK);
   });
 
+  it('applies the organization cap when the access is closed', async () => {
+    await grant({ status: 'closed' });
+    await caps({ maxScreens: 1 });
+    expect(await check('limit:screens')).toEqual(no('closed'));
+    await screens(1);
+    expect(await check('limit:screens')).toEqual(no('limit_reached', 1));
+    expect(await check('write')).toEqual(no('closed'));
+  });
+
   it('reports a reached limit before the suspension', async () => {
     await grant({ status: 'suspended' });
     await screens(2);

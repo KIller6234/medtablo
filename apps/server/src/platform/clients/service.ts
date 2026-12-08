@@ -27,14 +27,13 @@ type BranchBody = z.output<typeof schemas.branchBody>;
 const literal = (value: string) => value.replace(/[\\%_]/g, '\\$&');
 
 export async function listClients(db: PrismaClient, q: ListQuery) {
-  const access: Prisma.EntitlementWhereInput = {
-    ...(q.product ? { productCode: q.product } : {}),
-    ...(q.status ? { status: q.status } : {}),
-  };
+  // Closed accesses are history: they match only when asked for.
+  const status: Prisma.EntitlementWhereInput['status'] = q.status ?? { not: 'closed' };
+  const product = q.product ? { productCode: q.product } : {};
   const where: Prisma.OrganizationWhereInput = {
     deletedAt: null,
     ...(q.region === undefined ? {} : { region: q.region }),
-    ...(q.product || q.status ? { entitlements: { some: access } } : {}),
+    ...(q.product || q.status ? { entitlements: { some: { ...product, status } } } : {}),
     ...(q.search
       ? {
           OR: [
@@ -58,8 +57,13 @@ export async function listClients(db: PrismaClient, q: ListQuery) {
         region: true,
         _count: { select: { screens: true } },
         entitlements: {
-          where: { status: { not: 'closed' } },
-          orderBy: { productCode: 'asc' },
+          // The open accesses; for status=closed the latest closed one of each product.
+          where:
+            q.status === 'closed'
+              ? { ...product, status: 'closed' }
+              : { status: { not: 'closed' } },
+          orderBy: [{ productCode: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
+          distinct: ['productCode'],
           select: { productCode: true, status: true, kind: true, endsAt: true },
         },
       },
@@ -137,7 +141,8 @@ export function createClient(db: PrismaClient, change: Change, body: CreateBody)
       entity: 'organization',
       entityId: id,
       organizationId: id,
-      after: data,
+      // The journal cannot be erased: which contacts were set, never their values.
+      after: { ...data, contacts: Object.keys(contacts) },
     });
     return { id };
   });

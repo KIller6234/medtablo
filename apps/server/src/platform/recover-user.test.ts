@@ -16,9 +16,15 @@ const KEY = 'platform-key-secret-platform-key-secret-1';
 const OLD = 'the old platform password';
 const NEW = 'the new platform password';
 const mail = (n: string) => `precover-${n}@platform.test`;
-const emails = ['reset', 'disable', 'cli', 'bad', 'other'].map(mail);
+const emails = ['reset', 'disable', 'cli', 'bad', 'other', 'support-r', 'support-d'].map(mail);
+let clinic: string | undefined;
 
 afterAll(async () => {
+  if (clinic) {
+    await db.session.deleteMany({ where: { organizationId: clinic } });
+    await db.user.deleteMany({ where: { organizationId: clinic } });
+    await db.organization.delete({ where: { id: clinic } });
+  }
   await purgeAuditLog(db, [], [...emails, 'server-cli']);
   await db.platformUser.deleteMany({ where: { email: { in: emails } } });
   await db.$disconnect();
@@ -121,6 +127,34 @@ describe('disablePlatformUser', () => {
 
   it('refuses an unknown email', async () => {
     await expect(disablePlatformUser(db, mail('other'))).rejects.toThrow(/not found/i);
+  });
+});
+
+describe('support sessions in a client cabinet', () => {
+  it.each([
+    ['support-r', () => resetPlatformUser(db, KEY, { email: mail('support-r'), password: NEW })],
+    ['support-d', () => disablePlatformUser(db, mail('support-d'))],
+  ])('end with %s; other sessions stay', async (name, run) => {
+    const staff = await signedIn(name);
+    clinic ??= (await db.organization.create({ data: { name: 'precover clinic' } })).id;
+    const organizationId = clinic;
+    const { id: userId } = await db.user.create({
+      data: { organizationId, login: mail(name), name, role: 'admin', passwordHash: 'x' },
+    });
+    for (const impersonatedBy of [staff.id, 'another-staff', null]) {
+      await db.session.create({
+        data: {
+          organizationId,
+          userId,
+          impersonatedBy,
+          tokenHash: randomBytes(32).toString('hex'),
+          expiresAt: new Date(Date.now() + 3_600_000),
+        },
+      });
+    }
+    await run();
+    const rest = await db.session.findMany({ where: { userId } });
+    expect(rest.map((s) => s.impersonatedBy).sort()).toEqual(['another-staff', null]);
   });
 });
 

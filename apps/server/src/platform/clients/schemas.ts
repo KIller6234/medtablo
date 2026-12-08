@@ -19,7 +19,13 @@ const COUNT_MAX = 1_000_000;
 /** Paths the cabinet itself uses under /admin/. */
 const RESERVED_SLUGS = ['admin', 'api', 'assets', 'login', 'player'];
 
-const id = z.string().min(1).max(64);
+/** Ids and product codes: nothing else exists, and a NUL byte must not reach the database. */
+const code = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .regex(/^[A-Za-z0-9_-]+$/);
+const id = code(64);
 const text = (max: number) =>
   nfc(
     z
@@ -45,8 +51,9 @@ export const listQuery = z
       .trim()
       .max(100)
       .transform((v) => v.normalize('NFC'))
+      .refine((v) => !UNSAFE_TEXT_RE.test(v), UNSAFE_TEXT_ERROR)
       .optional(),
-    product: z.string().min(1).max(32).optional(),
+    product: code(32).optional(),
     status: z.enum(STATUSES).optional(),
     region: z.coerce.number().int().min(0).max(26).optional(),
     page,
@@ -107,7 +114,7 @@ export const ownerBody = z.object({ userId: id, reason: reasonSchema }).strict()
 
 export const grantBody = z
   .object({
-    productCode: z.string().min(1).max(32),
+    productCode: code(32),
     planId: id.nullable(),
     kind: z.enum(['subscription', 'no_subscription']),
     status: z.enum(['trial', 'active']),

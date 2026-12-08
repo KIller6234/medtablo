@@ -1,5 +1,6 @@
 // The platform journal (СА-13, ДП-11). A change is written with writePlatformAudit() on the SAME
 // transaction as the change itself: no journal row, no change. The rows are immutable (triggers).
+import { UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from '@medtablo/shared';
 import { z } from 'zod';
 import { SECRET_KEY, REDACTED } from '../audit/redact.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -8,7 +9,17 @@ import type { PlatformActor } from './roles.js';
 
 export const REASON_MAX = 500;
 /** For the body schema of every changing platform route: without a reason the request is a 400. */
-export const reasonSchema = z.string().trim().min(1).max(REASON_MAX);
+export const reasonSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(REASON_MAX)
+  .refine((v) => !isUnsafeReason(v), UNSAFE_TEXT_ERROR);
+
+/** Line breaks and tabs of a textarea are fine; other control and bidi characters are not. */
+function isUnsafeReason(reason: string): boolean {
+  return UNSAFE_TEXT_RE.test(reason.replace(/[\r\n\t]/g, ''));
+}
 
 export interface PlatformAuditEntry {
   actor: PlatformActor;
@@ -47,6 +58,7 @@ export async function writePlatformAudit(
   if (!reason || reason.length > REASON_MAX) {
     throw new AppError(400, 'reason_required', 'Вкажіть причину зміни (до 500 символів)');
   }
+  if (isUnsafeReason(reason)) throw new AppError(400, 'reason_unsafe', UNSAFE_TEXT_ERROR);
   await tx.auditLog.create({
     data: {
       actorType: 'platform',

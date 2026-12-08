@@ -1,5 +1,6 @@
 // The server owner's way out after a lost phone or a leaked password (CLI only, no HTTP route).
-// Both operations end every session and pending support ticket and write the platform journal.
+// Both operations end every session (support sessions in client cabinets too) and pending support
+// ticket and write the platform journal.
 import { hashPassword } from '../auth/passwords.js';
 import type { PrismaClient } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -24,6 +25,8 @@ async function findUser(db: PrismaClient, email: string) {
 async function endAccess(tx: Prisma.TransactionClient, userId: string): Promise<void> {
   await tx.platformSession.deleteMany({ where: { userId } });
   await tx.impersonationTicket.deleteMany({ where: { platformUserId: userId } });
+  // Support sessions already opened in client cabinets, of every organization.
+  await tx.session.deleteMany({ where: { impersonatedBy: userId } });
 }
 
 const journal = (

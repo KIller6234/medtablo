@@ -101,8 +101,9 @@ export function createEntitlements({ db, clock = Date.now }: EntitlementsDeps) {
     },
 
     /**
-     * The first failing rule wins: closed, branch, limit, no access, not started, suspended,
-     * option. A reached limit therefore shows even while the access is suspended or not started.
+     * The first failing rule wins: branch, limit, closed, no access, not started, suspended,
+     * option. A reached limit therefore shows even while the access is closed (the organization cap
+     * still holds), suspended or not started.
      */
     async check(
       organizationId: string,
@@ -114,7 +115,6 @@ export function createEntitlements({ db, clock = Date.now }: EntitlementsDeps) {
       const own = rows.filter((r) => r.productCode === productCode);
       // At most one row is not closed (database rule); closed rows are history.
       const access = own.find((r) => r.status !== 'closed');
-      if (!access && own.length > 0) return deny('closed');
       const { branchId } = context;
       if (branchId && access?.branchIds.length && !access.branchIds.includes(branchId)) {
         return deny('branch_not_allowed');
@@ -129,7 +129,7 @@ export function createEntitlements({ db, clock = Date.now }: EntitlementsDeps) {
           return { ok: false, reason: 'limit_reached', limit };
         }
       }
-      if (!access) return deny('no_access');
+      if (!access) return deny(own.length > 0 ? 'closed' : 'no_access');
       if (access.startsAt.getTime() > clock()) return deny('not_started');
       if (access.status === 'suspended' && need !== 'read') return deny('suspended');
       if (need.startsWith('option:') && !access.options.includes(need.slice('option:'.length))) {

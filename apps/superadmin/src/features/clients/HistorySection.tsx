@@ -13,7 +13,7 @@ const HIDDEN = new Set(['ownerUserId', 'endsAt', 'planId']);
 type Show = (key: string, value: unknown) => string;
 
 function formatter(card: ClientCard, options: FormOptions): Show {
-  const word = (group: 'status' | 'option' | 'limit', key: string) =>
+  const word = (group: 'status' | 'option' | 'limit' | 'field', key: string) =>
     key in uk.clients[group] ? t(`clients.${group}.${key}` as MessageKey) : key;
   return (key, value) => {
     if (value === null || value === undefined || value === '') return t('clients.field.notSet');
@@ -37,6 +37,12 @@ function formatter(card: ClientCard, options: FormOptions): Show {
     if (key === 'branchIds' && Array.isArray(value)) {
       if (value.length === 0) return t('clients.access.allBranches');
       return value.map((id) => card.branches.find((b) => b.id === id)?.name ?? id).join(', ');
+    }
+    // Which fields were filled in; older journal rows hold the values themselves.
+    if (key === 'contacts' && Array.isArray(value)) {
+      return (
+        value.map((field) => word('field', String(field))).join(', ') || t('clients.field.notSet')
+      );
     }
     if (key === 'contacts' && typeof value === 'object') {
       const { person, phone, email } = value as Record<string, string | undefined>;

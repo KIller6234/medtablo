@@ -1,6 +1,7 @@
 // СА-2: clients list, creation, card, history, caps and address, branches, the clinic owner.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writePlatformAudit } from '../audit.js';
 import { invalidateEntitlements } from '../entitlements/index.js';
 import { errCode } from '../test-kit.js';
 import { makeClientsKit, PUBLIC_URL, type ClientsKit } from './test-support.js';
@@ -475,5 +476,181 @@ describe('history', () => {
     ]);
     expect(body.items[0]).toMatchObject({ actor: kit.k.email('owner') });
     expect(res.body).not.toMatch(/"ip"|10\.0\.0\.1/);
+  });
+});
+
+describe('two closed accesses of one product', () => {
+  it('lists the client once, with its latest closed access, for status=closed', async () => {
+    const tag = randomUUID().slice(0, 8);
+    const id = await kit.client({ name: `Двічі закрита ${tag}` });
+    for (const endsAt of ['2026-02-01T12:00:00Z', '2026-05-01T12:00:00Z']) {
+      await kit.k.db.entitlement.create({
+        data: {
+          organizationId: id,
+          productCode: 'medical',
+          limits: { screens: 1, branches: 1, users: 1 },
+          startsAt: new Date('2026-01-01T00:00:00Z'),
+          endsAt: new Date(endsAt),
+          status: 'closed',
+          createdBy: 'system',
+        },
+      });
+    }
+    const url = `/clients?search=${encodeURIComponent(tag)}&product=medical`;
+    const closed = await owner()('GET', `${url}&status=closed`);
+    expect(closed.statusCode).toBe(200);
+    const items = (closed.json() as { items: { id: string; accesses: object[] }[] }).items;
+    expect(items.map((i) => i.id)).toEqual([id]);
+    expect(items[0]!.accesses).toMatchObject([{ status: 'closed', endsOn: '2026-05-01' }]);
+    // Without the status a closed access does not count: the client is not in the list.
+    const open = await owner()('GET', url);
+    expect((open.json() as { items: unknown[] }).items).toEqual([]);
+  });
+});
+
+describe('closed access and the list filters', () => {
+  const tag = randomUUID().slice(0, 8);
+  let gone: string;
+  let renewed: string;
+  const access = (organizationId: string, status: 'active' | 'closed', endsAt: string) =>
+    kit.k.db.entitlement.create({
+      data: {
+        organizationId,
+        productCode: 'medical',
+        limits: { screens: 1, branches: 1, users: 1 },
+        startsAt: new Date('2026-01-01T00:00:00Z'),
+        endsAt: new Date(endsAt),
+        status,
+        createdBy: 'system',
+      },
+    });
+  beforeAll(async () => {
+    gone = await kit.client({ name: `Закрита ${tag} А` });
+    renewed = await kit.client({ name: `Закрита ${tag} Б` });
+    await access(gone, 'closed', '2026-03-01T12:00:00Z');
+    await access(renewed, 'closed', '2026-02-01T12:00:00Z');
+    await access(renewed, 'closed', '2026-04-01T12:00:00Z');
+    await access(renewed, 'active', '2027-01-01T12:00:00Z');
+  });
+  const list = async (query: string) => {
+    const res = await owner()('GET', `/clients?search=${encodeURIComponent(tag)}${query}`);
+    expect(res.statusCode).toBe(200);
+    return (res.json() as { items: { id: string; accesses: object[] }[] }).items;
+  };
+
+  it('ignores closed accesses without an explicit status', async () => {
+    expect((await list('&product=medical')).map((i) => i.id)).toEqual([renewed]);
+    expect((await list('')).map((i) => i.accesses.length)).toEqual([0, 1]);
+  });
+
+  it('shows the closed access itself, the latest one, for status=closed', async () => {
+    const items = await list('&status=closed&product=medical');
+    expect(items.map((i) => i.id)).toEqual([gone, renewed]);
+    expect(items.map((i) => i.accesses)).toMatchObject([
+      [{ status: 'closed', endsOn: '2026-03-01' }],
+      [{ status: 'closed', endsOn: '2026-04-01' }],
+    ]);
+  });
+
+  it('keeps the branch cap of the client when the access is closed', async () => {
+    await kit.k.db.organization.update({ where: { id: gone }, data: { maxBranches: 1 } });
+    const add = (name: string) =>
+      owner()('POST', `/clients/${gone}/branches`, { name, address: '', reason: 'r' });
+    expect((await add('one')).statusCode).toBe(201);
+    const res = await add('two');
+    expect([res.statusCode, errCode(res)]).toEqual([409, 'limit_reached']);
+  });
+});
+
+describe('unsafe characters', () => {
+  const NUL = String.fromCharCode(0);
+  const RLO = String.fromCharCode(0x202e);
+  const bad = encodeURIComponent(NUL);
+
+  it.each([
+    `/clients?search=a${bad}b`,
+    `/clients?search=a${encodeURIComponent(RLO)}b`,
+    `/clients?product=${bad}`,
+    `/clients/${bad}`,
+    `/clients/a${bad}/history`,
+  ])('400 for GET %s', async (url) => {
+    expect((await owner()('GET', url)).statusCode).toBe(400);
+  });
+
+  it('400 for ids with such characters in an address or a body', async () => {
+    const id = await kit.client();
+    const branch = { name: 'n', address: '', reason: 'r' };
+    const status = { status: 'suspended', reason: 'r' };
+    const grant = {
+      productCode: 'medical',
+      planId: null,
+      kind: 'no_subscription',
+      status: 'active',
+      startsOn: '2026-12-08',
+      endsOn: null,
+      limits: { screens: 1, branches: 1, users: 1 },
+      options: [],
+      branchIds: [],
+      priceKop: 0,
+      discountPct: 0,
+      note: '',
+      reason: 'r',
+    };
+    for (const [method, url, body] of [
+      ['PATCH', `/clients/${id}/branches/${bad}`, branch],
+      ['POST', `/clients/${id}/entitlements/${bad}/status`, status],
+      ['POST', `/clients/${id}/owner`, { userId: NUL, reason: 'r' }],
+      ['POST', `/clients/${id}/entitlements`, { ...grant, planId: `p${NUL}` }],
+      ['POST', `/clients/${id}/entitlements`, { ...grant, productCode: `m${NUL}` }],
+      ['POST', `/clients/${id}/entitlements`, { ...grant, branchIds: [NUL] }],
+    ] as const) {
+      expect((await owner()(method, url, body)).statusCode, url).toBe(400);
+    }
+  });
+
+  it.each([NUL, RLO, String.fromCharCode(7), String.fromCharCode(0x200b)])(
+    'keeps a reason with an unsafe character out of the journal (%#)',
+    async (char) => {
+      const id = await kit.client();
+      const res = await owner()('POST', `/clients/${id}/branches`, {
+        name: 'n',
+        address: '',
+        reason: `paid${char}invoice`,
+      });
+      expect(res.statusCode).toBe(400);
+      expect(await journal(id, 'branch.create')).toEqual([]);
+      expect(await kit.k.db.branch.count({ where: { organizationId: id } })).toBe(0);
+    },
+  );
+
+  it('allows line breaks in a reason', async () => {
+    const id = await kit.client({ reason: 'one\r\n\ttwo' });
+    expect((await journal(id, 'client.create'))[0]!.reason).toBe('one\r\n\ttwo');
+  });
+
+  it('the journal writer refuses such a reason by itself', async () => {
+    await expect(
+      writePlatformAudit(kit.k.db, {
+        actor: { id: '', email: kit.k.email('owner') },
+        ip: null,
+        action: 'test.unsafe',
+        entity: 'organization',
+        reason: `a${RLO}b`,
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe('contacts in the journal', () => {
+  it('records which contact fields were set, not their values', async () => {
+    const contacts = { person: 'Olena Test', phone: '', email: 'contact@clinic.example' };
+    const id = await kit.client({ contacts });
+    const [row] = await journal(id, 'client.create');
+    expect(row!.after).toMatchObject({ contacts: ['person', 'email'] });
+    expect(JSON.stringify(row)).not.toMatch(/Olena|contact@clinic/);
+    expect((await card(id)).client.contacts).toEqual({
+      person: 'Olena Test',
+      email: 'contact@clinic.example',
+    });
   });
 });
