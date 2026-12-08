@@ -46,7 +46,8 @@ const RESUME_JITTER_MS = 3_000;
  * When to read `/api/player/state` (ADR 0012 section 4). One request at a time, at least 2 s
  * apart, a notification during a read schedules exactly one follow-up; poll every 30 s only while
  * the socket is down, a 5 minute safety poll while it is up (none in a hidden tab); a failure
- * blocks every read until its back-off (or `Retry-After`) has passed.
+ * blocks every read until its back-off has passed or the socket speaks (`hello`/`changed`/`tick`);
+ * a 429 is waited out in any case.
  */
 export function createStateSync(d: StateSyncDeps): StateSync {
   const now = d.now ?? Date.now;
@@ -61,6 +62,10 @@ export function createStateSync(d: StateSyncDeps): StateSync {
   let followUp = false;
   let lastFetchAt = Number.NEGATIVE_INFINITY;
   let blockedUntil = 0;
+  /** The part of the block a 429 asked for: a socket message never lifts it. */
+  let throttledUntil = 0;
+  /** A socket message came while a read was in flight. */
+  let told = false;
   let failures = 0;
   let fetchTimer: ReturnType<typeof setTimeout> | null = null;
   let fetchDue = Number.POSITIVE_INFINITY;
@@ -110,6 +115,7 @@ export function createStateSync(d: StateSyncDeps): StateSync {
     const g = gen;
     inFlight = true;
     followUp = false;
+    told = false;
     lastFetchAt = now();
     let r: StateResult;
     try {
@@ -139,6 +145,9 @@ export function createStateSync(d: StateSyncDeps): StateSync {
           : Math.min(retryDelayMs(failures, d.random), POLL_DOWN_MS);
       failures++;
       blockedUntil = now() + wait;
+      throttledUntil = r.status === 429 ? blockedUntil : 0;
+      // The server spoke on the socket meanwhile: no long wait after this failure.
+      if (told) blockedUntil = Math.max(throttledUntil, now() + d.random() * NOTIFY_JITTER_MS);
       d.onFailure(r);
     }
     if (g !== gen || stopped) return;
@@ -157,8 +166,12 @@ export function createStateSync(d: StateSyncDeps): StateSync {
       clear();
     },
     notify(version) {
-      if (stopped || version === lastVersion) return;
+      // While reads fail, even the same version is news: it has not been read yet.
+      if (stopped || (version === lastVersion && failures === 0)) return;
       lastVersion = version;
+      // The socket delivered, so the server is back: the failure back-off has served its purpose.
+      if (inFlight) told = true;
+      else if (failures > 0) blockedUntil = throttledUntil;
       request(d.random() * NOTIFY_JITTER_MS);
     },
     setSocketUp(v) {
