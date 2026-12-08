@@ -1,7 +1,8 @@
+/* Dark side panel + light workspace. Under 900 px the panel is a drawer opened by the menu button. */
 .shell {
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: var(--nav-width) minmax(0, 1fr);
 }
 
 .skip {
@@ -13,35 +14,47 @@
   border-radius: var(--radius);
   background: var(--acc);
   color: var(--on-acc);
-  font-weight: 600;
+  font-weight: var(--fw-bold);
 }
 
 .skip:focus {
   top: var(--space-2);
 }
 
-/* One line on a desktop, so the tables below get the whole width; it wraps on narrow windows. */
-.top {
+.side {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-5);
-  padding: var(--space-2) var(--space-4);
-  background: var(--card);
-  border-bottom: 1px solid var(--line);
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-3);
+  background: var(--nav-bg);
+  color: var(--nav-ink);
+  overflow-y: auto;
 }
 
 .brand {
-  color: var(--mute);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-1) var(--space-3) var(--space-3);
+  border-bottom: 1px solid var(--nav-line);
+  color: var(--nav-mute);
+  font-size: var(--fs-sm);
 }
 
 .brand strong {
-  color: var(--acc);
+  color: var(--nav-on);
+  font-size: var(--fs-lg);
+  letter-spacing: -0.01em;
 }
 
 .list {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--space-1);
   margin: 0;
   padding: 0;
@@ -49,53 +62,111 @@
 }
 
 .link {
-  display: inline-flex;
+  position: relative;
+  display: flex;
   align-items: center;
-  min-height: var(--control);
+  gap: var(--space-3);
+  min-height: 40px;
   padding: 0 var(--space-3);
   border-radius: var(--radius);
-  color: var(--ink);
-  font-weight: 600;
+  color: var(--nav-ink);
+  font-weight: var(--fw-medium);
   text-decoration: none;
+  transition: background-color 0.12s;
 }
 
 .link:hover {
-  background: var(--bg);
+  background: var(--nav-line);
+  color: var(--nav-on);
 }
 
-/* Weight is the same for every link; the bar marks the active one, so text never jumps. */
+/* The mark and the white text show the active section; the font weight stays, so text never jumps. */
 .link[aria-current='page'] {
-  background: var(--acc2);
-  color: var(--acc);
-  box-shadow: inset 0 -3px 0 var(--acc);
+  background: var(--nav-active);
+  color: var(--nav-on);
 }
 
-.link[aria-current='page']:focus-visible {
-  box-shadow:
-    inset 0 -3px 0 var(--acc),
-    0 0 0 2px #fff;
+.link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--nav-accent);
+}
+
+.link:focus-visible,
+.menu:focus-visible {
+  outline-color: var(--nav-accent);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-5);
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.menu {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control);
+  height: var(--control);
+  margin-right: auto;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
 }
 
 .user {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
-  margin-left: auto;
-  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 28ch;
+  font-weight: var(--fw-bold);
 }
 
 .role {
-  color: var(--mute);
-  font-size: var(--fs-sm);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--acc2);
+  color: var(--acc);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
 }
 
 .button {
   min-height: var(--control);
   padding: 0 var(--space-3);
-  border: 1px solid var(--mute);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--card);
-  font-weight: 600;
+  font-weight: var(--fw-bold);
 }
 
 .button:hover {
@@ -107,15 +178,22 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 1480px;
+  padding: var(--space-5);
+}
+
+.main > h1 {
+  align-self: flex-start;
 }
 
 .alert {
   margin: 0;
-  padding: var(--space-2) var(--space-4);
-  color: var(--bad);
-  font-weight: 600;
+  padding: var(--space-2) var(--space-5);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-weight: var(--fw-bold);
 }
 
 .standalone {
@@ -125,4 +203,58 @@
   gap: var(--space-3);
   margin: 0;
   padding: var(--space-5);
+}
+
+.backdrop {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: fixed;
+    z-index: 30;
+    inset: 0 auto 0 0;
+    width: min(var(--nav-width), 85vw);
+    box-shadow: var(--shadow-2);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.18s ease,
+      visibility 0.18s;
+  }
+
+  .side[data-open='true'] {
+    transform: none;
+    visibility: visible;
+  }
+
+  .backdrop {
+    display: block;
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+    background: rgb(15 29 48 / 55%);
+  }
+
+  .menu {
+    display: inline-flex;
+  }
+
+  .top {
+    padding: var(--space-2) var(--space-4);
+  }
+
+  .main {
+    padding: var(--space-4);
+  }
+}
+
+@media (max-width: 480px) {
+  .name {
+    max-width: 14ch;
+  }
 }

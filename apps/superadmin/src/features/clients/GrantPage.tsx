@@ -26,7 +26,9 @@ export function GrantPage({ id, focus }: { id: string; focus: boolean }) {
 
   return (
     <section className={styles.stack}>
-      <a href={`#/clients/${encodeURIComponent(id)}`}>{t('clients.backToClient')}</a>
+      <a className={styles.back} href={`#/clients/${encodeURIComponent(id)}`}>
+        {t('clients.backToClient')}
+      </a>
       <h2 ref={heading} tabIndex={-1}>
         {t('clients.grant.title')}
         {card.data ? `: ${card.data.client.name}` : ''}

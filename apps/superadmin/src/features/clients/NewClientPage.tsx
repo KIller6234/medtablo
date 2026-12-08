@@ -64,7 +64,9 @@ export function NewClientPage({ focus }: { focus: boolean }) {
 
   return (
     <section className={styles.stack}>
-      <a href="#/clients">{t('clients.back')}</a>
+      <a className={styles.back} href="#/clients">
+        {t('clients.back')}
+      </a>
       <h2 ref={heading} tabIndex={-1}>
         {t('clients.create.title')}
       </h2>

@@ -40,7 +40,9 @@ export function ClientCardPage({ id, focus }: { id: string; focus: boolean }) {
 
   return (
     <section className={styles.stack}>
-      <a href="#/clients">{t('clients.back')}</a>
+      <a className={styles.back} href="#/clients">
+        {t('clients.back')}
+      </a>
       <h2 ref={heading} tabIndex={-1}>
         {card.data?.client.name ?? t('clients.card.title')}
       </h2>
@@ -109,158 +111,176 @@ function Card({
           </button>
         </div>
       ) : null}
-      <dl className={styles.facts}>
-        <dt>{t('clients.field.edrpou')}</dt>
-        <dd>{client.edrpou ?? t('clients.field.notSet')}</dd>
-        <dt>{t('clients.field.region')}</dt>
-        <dd>{options.regions[client.region]}</dd>
-        <dt>{t('clients.field.contacts')}</dt>
-        <dd>{contacts || t('clients.field.notSet')}</dd>
-        <dt>{t('clients.field.created')}</dt>
-        <dd>{formatInstant(client.createdAt)}</dd>
-      </dl>
-
-      <h3>{t('clients.card.addresses')}</h3>
-      <Addresses addresses={card.addresses} />
-
-      <div className={styles.head}>
-        <h3>{t('clients.access.title')}</h3>
-        <a className={styles.primary} href={`#/clients/${encodeURIComponent(client.id)}/grant`}>
-          {t('clients.access.grant')}
-        </a>
+      <div className={styles.panel}>
+        <dl className={styles.facts}>
+          <dt>{t('clients.field.edrpou')}</dt>
+          <dd>{client.edrpou ?? t('clients.field.notSet')}</dd>
+          <dt>{t('clients.field.region')}</dt>
+          <dd>{options.regions[client.region]}</dd>
+          <dt>{t('clients.field.contacts')}</dt>
+          <dd>{contacts || t('clients.field.notSet')}</dd>
+          <dt>{t('clients.field.created')}</dt>
+          <dd>{formatInstant(client.createdAt)}</dd>
+        </dl>
       </div>
-      <Accesses card={card} show={show} />
 
-      <div className={styles.head}>
-        <h3>{t('clients.card.limits')}</h3>
-        <button type="button" className={styles.button} onClick={() => show({ kind: 'limits' })}>
-          {t('clients.card.editLimits')}
-        </button>
+      <div className={styles.panel}>
+        <h3>{t('clients.card.addresses')}</h3>
+        <Addresses addresses={card.addresses} />
       </div>
-      <dl className={styles.facts}>
-        <dt>{t('clients.card.maxBranches')}</dt>
-        <dd>{cap(client.maxBranches)}</dd>
-        <dt>{t('clients.card.maxScreens')}</dt>
-        <dd>{cap(client.maxScreens)}</dd>
-        <dt>{t('clients.card.maxUsers')}</dt>
-        <dd>{cap(client.maxUsers)}</dd>
-        <dt>{t('clients.card.slug')}</dt>
-        <dd>{client.slug ?? t('clients.field.notSet')}</dd>
-      </dl>
 
-      <div className={styles.head}>
-        <h3>{t('clients.card.branches')}</h3>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={() => show({ kind: 'branch', branch: null })}
-        >
-          {t('clients.card.addBranch')}
-        </button>
+      <div className={styles.panel}>
+        <div className={styles.head}>
+          <h3>{t('clients.access.title')}</h3>
+          <a className={styles.primary} href={`#/clients/${encodeURIComponent(client.id)}/grant`}>
+            {t('clients.access.grant')}
+          </a>
+        </div>
+        <Accesses card={card} show={show} />
       </div>
-      {card.branches.length === 0 ? (
-        <p className={styles.empty}>{t('clients.card.noBranches')}</p>
-      ) : (
-        <TableBox label={t('clients.card.branches')}>
-          <thead>
-            <tr>
-              <th scope="col">{t('clients.field.name')}</th>
-              <th scope="col">{t('clients.field.address')}</th>
-              <th scope="col">{t('clients.field.actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {card.branches.map((b) => (
-              <tr key={b.id}>
-                <th scope="row">{b.name}</th>
-                <td>{b.address || t('clients.field.notSet')}</td>
-                <td>
-                  <button
-                    type="button"
-                    className={styles.button}
-                    aria-label={`${t('clients.card.editBranch')}: ${b.name}`}
-                    onClick={() => show({ kind: 'branch', branch: b })}
-                  >
-                    {t('clients.card.editBranch')}
-                  </button>
-                </td>
+
+      <div className={styles.panel}>
+        <div className={styles.head}>
+          <h3>{t('clients.card.limits')}</h3>
+          <button type="button" className={styles.button} onClick={() => show({ kind: 'limits' })}>
+            {t('clients.card.editLimits')}
+          </button>
+        </div>
+        <dl className={styles.facts}>
+          <dt>{t('clients.card.maxBranches')}</dt>
+          <dd>{cap(client.maxBranches)}</dd>
+          <dt>{t('clients.card.maxScreens')}</dt>
+          <dd>{cap(client.maxScreens)}</dd>
+          <dt>{t('clients.card.maxUsers')}</dt>
+          <dd>{cap(client.maxUsers)}</dd>
+          <dt>{t('clients.card.slug')}</dt>
+          <dd>{client.slug ?? t('clients.field.notSet')}</dd>
+        </dl>
+      </div>
+
+      <div className={styles.panel}>
+        <div className={styles.head}>
+          <h3>{t('clients.card.branches')}</h3>
+          <button
+            type="button"
+            className={styles.button}
+            onClick={() => show({ kind: 'branch', branch: null })}
+          >
+            {t('clients.card.addBranch')}
+          </button>
+        </div>
+        {card.branches.length === 0 ? (
+          <p className={styles.empty}>{t('clients.card.noBranches')}</p>
+        ) : (
+          <TableBox label={t('clients.card.branches')}>
+            <thead>
+              <tr>
+                <th scope="col">{t('clients.field.name')}</th>
+                <th scope="col">{t('clients.field.address')}</th>
+                <th scope="col">{t('clients.field.actions')}</th>
               </tr>
-            ))}
-          </tbody>
-        </TableBox>
-      )}
-
-      <BrandingSection clientId={client.id} onDone={done} />
-
-      <h3>{t('clients.card.screens')}</h3>
-      {card.screens.length === 0 ? (
-        <p className={styles.empty}>{t('clients.card.noScreens')}</p>
-      ) : (
-        <TableBox label={t('clients.card.screens')}>
-          <thead>
-            <tr>
-              {(['name', 'branch', 'floor', 'lastSeen'] as const).map((key) => (
-                <th key={key} scope="col">
-                  {t(`clients.field.${key}`)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {card.screens.map((s) => (
-              <tr key={s.id}>
-                <th scope="row">{s.name}</th>
-                <td>
-                  {card.branches.find((b) => b.id === s.branchId)?.name ??
-                    t('clients.field.notSet')}
-                </td>
-                <td>{s.floor ?? t('clients.card.allFloors')}</td>
-                <td>{s.lastSeenAt ? formatInstant(s.lastSeenAt) : t('clients.card.never')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </TableBox>
-      )}
-
-      <h3>{t('clients.card.users')}</h3>
-      {card.users.length === 0 ? (
-        <p className={styles.empty}>{t('clients.card.noUsers')}</p>
-      ) : (
-        <TableBox label={t('clients.card.users')}>
-          <thead>
-            <tr>
-              {(['login', 'name', 'role', 'actions'] as const).map((key) => (
-                <th key={key} scope="col">
-                  {t(`clients.field.${key}`)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {card.users.map((u) => (
-              <tr key={u.id}>
-                <th scope="row">{u.login}</th>
-                <td>{u.name || t('clients.field.notSet')}</td>
-                <td>{t(`clients.userRole.${u.role}`)}</td>
-                <td>
-                  {u.role === 'admin' ? (
+            </thead>
+            <tbody>
+              {card.branches.map((b) => (
+                <tr key={b.id}>
+                  <th scope="row">{b.name}</th>
+                  <td>{b.address || t('clients.field.notSet')}</td>
+                  <td>
                     <button
                       type="button"
                       className={styles.button}
-                      aria-label={`${t('clients.card.makeOwner')}: ${u.login}`}
-                      onClick={() => show({ kind: 'owner', user: u })}
+                      aria-label={`${t('clients.card.editBranch')}: ${b.name}`}
+                      onClick={() => show({ kind: 'branch', branch: b })}
                     >
-                      {t('clients.card.makeOwner')}
+                      {t('clients.card.editBranch')}
                     </button>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </TableBox>
-      )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableBox>
+        )}
+      </div>
 
-      <HistorySection key={revision} card={card} options={options} />
+      <div className={styles.panel}>
+        <BrandingSection clientId={client.id} onDone={done} />
+      </div>
+
+      <div className={styles.panel}>
+        <h3>{t('clients.card.screens')}</h3>
+        {card.screens.length === 0 ? (
+          <p className={styles.empty}>{t('clients.card.noScreens')}</p>
+        ) : (
+          <TableBox label={t('clients.card.screens')}>
+            <thead>
+              <tr>
+                {(['name', 'branch', 'floor', 'lastSeen'] as const).map((key) => (
+                  <th key={key} scope="col">
+                    {t(`clients.field.${key}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {card.screens.map((s) => (
+                <tr key={s.id}>
+                  <th scope="row">{s.name}</th>
+                  <td>
+                    {card.branches.find((b) => b.id === s.branchId)?.name ??
+                      t('clients.field.notSet')}
+                  </td>
+                  <td>{s.floor ?? t('clients.card.allFloors')}</td>
+                  <td>{s.lastSeenAt ? formatInstant(s.lastSeenAt) : t('clients.card.never')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </TableBox>
+        )}
+      </div>
+
+      <div className={styles.panel}>
+        <h3>{t('clients.card.users')}</h3>
+        {card.users.length === 0 ? (
+          <p className={styles.empty}>{t('clients.card.noUsers')}</p>
+        ) : (
+          <TableBox label={t('clients.card.users')}>
+            <thead>
+              <tr>
+                {(['login', 'name', 'role', 'actions'] as const).map((key) => (
+                  <th key={key} scope="col">
+                    {t(`clients.field.${key}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {card.users.map((u) => (
+                <tr key={u.id}>
+                  <th scope="row">{u.login}</th>
+                  <td>{u.name || t('clients.field.notSet')}</td>
+                  <td>{t(`clients.userRole.${u.role}`)}</td>
+                  <td>
+                    {u.role === 'admin' ? (
+                      <button
+                        type="button"
+                        className={styles.button}
+                        aria-label={`${t('clients.card.makeOwner')}: ${u.login}`}
+                        onClick={() => show({ kind: 'owner', user: u })}
+                      >
+                        {t('clients.card.makeOwner')}
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableBox>
+        )}
+      </div>
+
+      <div className={styles.panel}>
+        <HistorySection key={revision} card={card} options={options} />
+      </div>
 
       {open?.kind === 'extend' ? (
         <ExtendDialog

@@ -1,28 +1,79 @@
-/* The colours of the client admin (apps/admin), a denser scale: an operator at a desktop with long
-   tables. Contrast: --ink, --mute, --acc and --bad are all AA on --card and --bg. */
+/* Design tokens of the superadmin: a light workspace with a dark side panel (owner's decision,
+   «variant 1»). One accent colour, four semantic colours. Every text/background pair below is
+   WCAG AA (>= 4.5:1), large shapes and borders of controls >= 3:1.
+   Pairs: --ink/--card 15.6, --mute/--card 5.9, --mute/--bg 5.4, --acc/--card 7.1, --on-acc/--acc 7.1,
+   --nav-ink/--nav-bg 11.5, --nav-mute/--nav-bg 6.4, --nav-on/--nav-active 12.8. */
 :root {
   color-scheme: light;
-  --bg: #f3f6f9;
-  --card: #fff;
-  --ink: #10243a;
-  --mute: #5a6b7d;
-  --line: #dde5ee;
-  --acc: #0b4f8a;
-  --acc-dark: #093f6f;
-  --acc2: #e3edf8;
-  --on-acc: #fff;
-  --bad: #b42318;
-  --focus: #0b4f8a;
 
+  /* Neutrals of the workspace. */
+  --bg: #f4f6f9;
+  --card: #fff;
+  --ink: #111c2d;
+  --mute: #566579;
+  --line: #dfe5ec;
+  --line-strong: #8794a6;
+
+  /* Accent. */
+  --acc: #1456a6;
+  --acc-dark: #0e437f;
+  --acc2: #e6eefa;
+  --on-acc: #fff;
+  --focus: #1456a6;
+
+  /* Semantic colours: text on its own tint. */
+  --success: #14663f;
+  --success-bg: #e5f4ec;
+  --warning: #8a4b00;
+  --warning-bg: #fdf1d9;
+  --danger: #b42318;
+  --danger-bg: #fdeceb;
+  --info: var(--acc);
+  --info-bg: var(--acc2);
+  --danger-dark: #8f1c12;
+  --neutral-bg: #eceff3;
+  --head-bg: #eef2f7;
+  --row-hover: #f6f9fd;
+  --bad: var(--danger);
+
+  /* Dark side panel. */
+  --nav-bg: #0f1d30;
+  --nav-ink: #dbe4ef;
+  --nav-mute: #9fb0c5;
+  --nav-active: #1d3354;
+  --nav-on: #fff;
+  --nav-accent: #6cb0ff;
+  --nav-line: #263a56;
+  --nav-width: 232px;
+
+  /* Spacing. */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
+  --space-6: 32px;
+
+  /* Shape and depth. */
   --radius: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+  --shadow-1: 0 1px 2px rgb(16 28 45 / 6%), 0 1px 3px rgb(16 28 45 / 8%);
+  --shadow-2: 0 8px 24px rgb(16 28 45 / 18%);
+
+  /* Type scale. */
+  --fs-xs: 12px;
   --fs-sm: 13px;
   --fs-base: 14px;
-  --fs-h1: 20px;
-  /* Control height: above the 24 px minimum of WCAG 2.2 (2.5.8). */
-  --control: 32px;
+  --fs-md: 15px;
+  --fs-lg: 18px;
+  --fs-h1: 22px;
+  --fs-stat: 26px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 600;
+
+  /* Controls: above the 24 px minimum of WCAG 2.2 (2.5.8). */
+  --control: 34px;
+  --focus-ring: 0 0 0 2px var(--card), 0 0 0 4px var(--focus);
 }

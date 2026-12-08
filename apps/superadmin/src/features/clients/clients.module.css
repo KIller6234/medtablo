@@ -1,27 +1,51 @@
-/* Dense tables and forms for an operator. Text wraps and is never cut. */
+/* Dense tables and forms for an operator. Text wraps and is never cut. All values are tokens. */
 .stack {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
 .stack p {
   margin: 0;
 }
 
+/* An empty live region keeps its place for screen readers but takes no room. */
+.stack p:empty {
+  position: absolute;
+}
+
 .stack h2,
 .stack h3 {
-  margin: var(--space-2) 0 0;
+  margin: 0;
   line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.stack > h2 {
+  align-self: flex-start;
 }
 
 .stack h2 {
-  font-size: 18px;
+  font-size: var(--fs-lg);
+  font-weight: 700;
 }
 
 .stack h3 {
-  font-size: 15px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-bold);
+}
+
+/* The page's own heading is for screen readers when the section title above already says it. */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .head,
@@ -37,19 +61,50 @@
   justify-content: space-between;
 }
 
+.headEnd {
+  justify-content: flex-end;
+}
+
+/* A block of the client card: one white panel per topic. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-1);
+}
+
+.back {
+  align-self: flex-start;
+  font-weight: var(--fw-medium);
+}
+
+/* Buttons: primary, secondary (.button), danger, ghost. One height, one radius. */
 .button,
-.primary {
+.primary,
+.danger,
+.ghost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: var(--control);
   padding: 0 var(--space-3);
-  border: 1px solid var(--mute);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--card);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: var(--fw-bold);
+  text-align: center;
   text-decoration: none;
+  transition: background-color 0.12s;
+}
+
+.button:hover {
+  background: var(--acc2);
+  border-color: var(--acc);
 }
 
 .primary {
@@ -62,17 +117,52 @@
   background: var(--acc-dark);
 }
 
+.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-acc);
+}
+
+.danger:hover {
+  background: var(--danger-dark);
+}
+
+.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--acc);
+}
+
+.ghost:hover {
+  background: var(--acc2);
+}
+
 .button:disabled,
-.primary[aria-disabled='true'] {
-  opacity: 0.6;
+.primary:disabled,
+.primary[aria-disabled='true'],
+.danger:disabled {
+  opacity: 0.55;
   cursor: default;
 }
 
+.button:focus-visible,
+.primary:focus-visible,
+.danger:focus-visible,
+.ghost:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Filters sit in one card above the table. */
 .filters {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
 }
 
 .filters label,
@@ -87,7 +177,7 @@
 .form legend,
 .dialog legend {
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: var(--fw-bold);
   color: var(--mute);
 }
 
@@ -102,28 +192,58 @@
   min-height: var(--control);
   max-width: 100%;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--mute);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--card);
   color: var(--ink);
-  font-weight: 400;
+  font-weight: var(--fw-regular);
+}
+
+.filters input:focus-visible,
+.filters select:focus-visible,
+.form input:focus-visible,
+.form select:focus-visible,
+.form textarea:focus-visible,
+.dialog input:focus-visible,
+.dialog select:focus-visible,
+.dialog textarea:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow:
+    0 0 0 3px var(--acc2),
+    0 0 0 4px var(--focus);
+}
+
+.filters [aria-invalid='true'],
+.form [aria-invalid='true'],
+.dialog [aria-invalid='true'] {
+  border-color: var(--danger);
 }
 
 .filters input {
   min-width: 260px;
 }
 
+.filters select {
+  max-width: min(100%, 340px);
+}
+
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  max-width: 640px;
+  max-width: 680px;
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-1);
 }
 
 .form fieldset,
 .dialog fieldset {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
@@ -152,61 +272,232 @@
 .hint {
   color: var(--mute);
   font-size: var(--fs-sm);
-  font-weight: 400;
+  font-weight: var(--fw-regular);
 }
 
 .error {
   margin: 0;
-  color: var(--bad);
-  font-weight: 600;
+  color: var(--danger);
+  font-weight: var(--fw-bold);
 }
 
 .notice {
   margin: 0;
   padding: var(--space-2) var(--space-3);
+  border: 1px solid currentcolor;
   border-radius: var(--radius);
-  background: var(--acc2);
-  color: var(--acc);
-  font-weight: 600;
+  background: var(--success-bg);
+  color: var(--success);
+  font-weight: var(--fw-bold);
+}
+
+/* Loading and error of a block: a calm box, the error one names the way out (the button). */
+.loading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  color: var(--mute);
+}
+
+.loading::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--line);
+  border-top-color: var(--acc);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-lg);
+  background: var(--danger-bg);
 }
 
 .empty {
   margin: 0;
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--card);
   color: var(--mute);
+  text-align: center;
 }
 
-.scroll {
-  overflow-x: auto;
+/* Summary cards above a list: figures from the data already on the page. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-left: 4px solid var(--stat, var(--line-strong));
+  border-radius: var(--radius-lg);
   background: var(--card);
+  box-shadow: var(--shadow-1);
+}
+
+.stat[data-status='trial'] {
+  --stat: var(--info);
+}
+
+.stat[data-status='active'] {
+  --stat: var(--success);
+}
+
+.stat[data-status='past_due'] {
+  --stat: var(--warning);
+}
+
+.stat[data-status='suspended'] {
+  --stat: var(--danger);
+}
+
+.statLabel {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.statValue {
+  margin: 0;
+  font-size: var(--fs-stat);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tables: the box scrolls, so the header stays in view inside it; a wide table scrolls sideways. */
+.scroll {
+  max-height: 72vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-1);
 }
 
 .table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 .table th,
 .table td {
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-3) var(--space-3);
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
   overflow-wrap: break-word;
 }
 
+.table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
 .table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--head-bg);
   color: var(--mute);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line-strong);
 }
 
 .table tbody th {
-  font-weight: 600;
+  min-width: 200px;
+  font-weight: var(--fw-bold);
+}
+
+.table tbody tr:hover > * {
+  background: var(--row-hover);
+}
+
+/* The whole row opens the card: the link in the name cell is stretched over the row, so a click
+   anywhere works and the keyboard still uses the ordinary link. Buttons stay above it. */
+.clickable {
+  position: relative;
+}
+
+.clickable a.rowLink {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.clickable a.rowLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.clickable a.rowLink:hover {
+  color: var(--acc);
+  text-decoration: underline;
+}
+
+.clickable a.rowLink:focus-visible {
+  outline: none;
+}
+
+.clickable a.rowLink:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.clickable button,
+.clickable a:not(.rowLink) {
+  position: relative;
+  z-index: 1;
 }
 
 .muted {
   color: var(--mute);
+}
+
+.table .button,
+.table .primary {
+  white-space: nowrap;
+}
+
+.wide {
+  min-width: 240px;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.panel .scroll {
+  box-shadow: none;
 }
 
 .note {
@@ -215,36 +506,63 @@
 }
 
 .plain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* A status is always written as text and has a dot; colour only helps to scan. */
 .badge {
-  display: inline-block;
-  padding: 0 var(--space-2);
-  border: 1px solid currentcolor;
-  border-radius: 10px;
-  color: var(--acc);
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--tone-bg, var(--info-bg));
+  color: var(--tone, var(--info));
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
   white-space: nowrap;
 }
 
-/* The status is always written as text; the colour only helps to scan. */
-.badge[data-status='past_due'],
-.badge[data-status='suspended'] {
-  color: var(--bad);
+.badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentcolor;
 }
 
-.badge[data-status='closed'] {
-  color: var(--mute);
+.badge[data-status='active'],
+.badge[data-status='online'] {
+  --tone: var(--success);
+  --tone-bg: var(--success-bg);
+}
+
+.badge[data-status='past_due'] {
+  --tone: var(--warning);
+  --tone-bg: var(--warning-bg);
+}
+
+.badge[data-status='suspended'],
+.badge[data-status='offline'] {
+  --tone: var(--danger);
+  --tone-bg: var(--danger-bg);
+}
+
+.badge[data-status='closed'],
+.badge[data-status='never'] {
+  --tone: var(--mute);
+  --tone-bg: var(--neutral-bg);
 }
 
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-2) var(--space-5);
   margin: 0;
 }
 
@@ -263,16 +581,17 @@
 }
 
 .dialog {
-  width: min(100% - 32px, 440px);
-  padding: var(--space-4);
-  border: 1px solid var(--mute);
-  border-radius: var(--radius);
+  width: min(100% - 32px, 460px);
+  padding: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-lg);
   background: var(--card);
+  box-shadow: var(--shadow-2);
   color: var(--ink);
 }
 
 .dialog::backdrop {
-  background: rgb(16 36 58 / 45%);
+  background: rgb(15 29 48 / 55%);
 }
 
 .dialog h3 {
@@ -282,4 +601,33 @@
 
 .dialog p {
   margin: 0;
+}
+
+@media (max-width: 600px) {
+  .filters {
+    align-items: stretch;
+  }
+
+  .filters label,
+  .filters input,
+  .filters select {
+    width: 100%;
+  }
+
+  .filters input {
+    min-width: 0;
+  }
+
+  .form {
+    padding: var(--space-4);
+  }
+
+  .facts {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .facts dd {
+    margin-bottom: var(--space-2);
+  }
 }

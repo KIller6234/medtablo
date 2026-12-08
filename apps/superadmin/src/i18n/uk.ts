@@ -30,6 +30,8 @@ export const uk = {
     skipLink: 'Перейти до вмісту',
     navLabel: 'Розділи',
     logout: 'Вийти',
+    menu: 'Меню',
+    closeMenu: 'Закрити меню',
     logoutFailed: 'Не вдалося вийти: сеанс ще діє. Спробуйте ще раз.',
   },
   login: {

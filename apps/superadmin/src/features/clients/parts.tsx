@@ -46,9 +46,15 @@ export function Field({
 }
 
 export function LoadState({ error, retry }: { error: string | undefined; retry: () => void }) {
-  if (!error) return <p role="status">{t('clients.loading')}</p>;
+  if (!error) {
+    return (
+      <p role="status" className={styles.loading}>
+        {t('clients.loading')}
+      </p>
+    );
+  }
   return (
-    <div className={styles.row}>
+    <div className={styles.failure}>
       <p role="alert" className={styles.error}>
         {error}
       </p>

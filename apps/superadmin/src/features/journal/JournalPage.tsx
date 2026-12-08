@@ -111,7 +111,7 @@ function FilterForm({ initial, options }: { initial: URLSearchParams; options: O
       <button type="submit" className={styles.primary}>
         {t('clients.list.find')}
       </button>
-      <a className={styles.button} href="#/journal">
+      <a className={styles.ghost} href="#/journal">
         {t('clients.list.reset')}
       </a>
       {badPeriod ? (
@@ -153,7 +153,7 @@ function Results({ items }: { items: JournalRow[] }) {
               ) : null}
             </td>
             <th scope="row">{actionName(r.action, r.impersonatedBy !== null)}</th>
-            <td>
+            <td className={styles.wide}>
               {r.client ? (
                 <a href={`#/clients/${encodeURIComponent(r.client.id)}`}>{r.client.name}</a>
               ) : (

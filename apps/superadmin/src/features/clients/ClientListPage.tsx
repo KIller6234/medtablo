@@ -1,5 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { formOptions, listClients, STATUSES, type ClientList } from '../../api/clients.js';
+import {
+  formOptions,
+  listClients,
+  STATUSES,
+  type ClientList,
+  type Status,
+} from '../../api/clients.js';
 import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
 import { formatDay } from './format.js';
@@ -31,8 +37,8 @@ export function ClientListPage({ query, focus }: { query: string; focus: boolean
 
   return (
     <section className={styles.stack}>
-      <div className={styles.head}>
-        <h2 ref={heading} tabIndex={-1}>
+      <div className={`${styles.head} ${styles.headEnd}`}>
+        <h2 ref={heading} tabIndex={-1} className={styles.visuallyHidden}>
           {t('clients.list.title')}
         </h2>
         <a className={styles.primary} href="#/clients/new">
@@ -111,7 +117,7 @@ function FilterForm({ initial, options }: { initial: URLSearchParams; options: O
       <button type="submit" className={styles.primary}>
         {t('clients.list.find')}
       </button>
-      <a className={styles.button} href="#/clients">
+      <a className={styles.ghost} href="#/clients">
         {t('clients.list.reset')}
       </a>
     </form>
@@ -132,6 +138,8 @@ function Results({
   const [entering, setEntering] = useState<ClientList['items'][number] | null>(null);
   const [notice, setNotice] = useState('');
   const pages = Math.max(1, Math.ceil(list.total / list.pageSize));
+  const counts = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
+  for (const c of list.items) for (const a of c.accesses) counts[a.status] += 1;
   const go = (page: number) => {
     const next = new URLSearchParams(params);
     next.set('page', String(page));
@@ -146,6 +154,16 @@ function Results({
       <p role="status" className={notice ? styles.notice : undefined}>
         {notice}
       </p>
+      {list.items.length > 0 ? (
+        <ul className={styles.stats} aria-label={t('clients.list.statsLabel')}>
+          {STATUSES.map((status) => (
+            <li key={status} className={styles.stat} data-status={status}>
+              <p className={styles.statLabel}>{t(`clients.status.${status}`)}</p>
+              <p className={styles.statValue}>{counts[status]}</p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {list.items.length === 0 ? (
         <p className={styles.empty}>{t('clients.list.empty')}</p>
       ) : (
@@ -162,11 +180,13 @@ function Results({
           </thead>
           <tbody>
             {list.items.map((c) => (
-              <tr key={c.id}>
+              <tr key={c.id} className={styles.clickable}>
                 <th scope="row">
-                  <a href={`#/clients/${encodeURIComponent(c.id)}`}>{c.name}</a>
+                  <a className={styles.rowLink} href={`#/clients/${encodeURIComponent(c.id)}`}>
+                    {c.name}
+                  </a>
                 </th>
-                <td>{c.edrpou ?? t('clients.field.notSet')}</td>
+                <td className={styles.nowrap}>{c.edrpou ?? t('clients.field.notSet')}</td>
                 <td>{options.regions[c.region]}</td>
                 <td>{c.screens}</td>
                 <td>

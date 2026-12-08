@@ -80,7 +80,7 @@ function FilterForm({ initial, clients }: { initial: URLSearchParams; clients: C
       <button type="submit" className={styles.primary}>
         {t('clients.list.find')}
       </button>
-      <a className={styles.button} href="#/screens">
+      <a className={styles.ghost} href="#/screens">
         {t('clients.list.reset')}
       </a>
     </form>
@@ -97,7 +97,6 @@ const COLUMNS = [
   'device',
   'lastSeen',
 ] as const;
-const STATUS_CLASS = { online: styles.badge, offline: styles.error, never: styles.muted };
 
 function Results({ items }: { items: ScreenList['items'] }) {
   if (items.length === 0) return <p className={styles.empty}>{t('screenList.empty')}</p>;
@@ -121,13 +120,15 @@ function Results({ items }: { items: ScreenList['items'] }) {
         {items.map((s) => (
           <tr key={s.id}>
             <th scope="row">{s.name}</th>
-            <td>
+            <td className={styles.wide}>
               <a href={`#/clients/${encodeURIComponent(s.client.id)}`}>{s.client.name}</a>
             </td>
             <td>{s.branch ?? dash}</td>
             <td>{zone(s.floor)}</td>
             <td>
-              <span className={STATUS_CLASS[s.status]}>{t(`screenList.${s.status}`)}</span>
+              <span className={styles.badge} data-status={s.status}>
+                {t(`screenList.${s.status}`)}
+              </span>
             </td>
             <td>{dash}</td>
             <td>{dash}</td>
