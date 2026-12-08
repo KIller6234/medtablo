@@ -39,6 +39,23 @@ not extended. `no_subscription` has no end, shows its own badge and is not exten
 - Refused with 403 `impersonation_forbidden`: every change of users (including passwords, emails,
   roles, ownership), the own password change, deleting the organization, payment. New routes of these
   kinds must be added to the same list (a route-table test enforces a choice for every unsafe route).
+- Also refused in a support session (decision after the audit of 2026-12-08, A1-1 and A1-3):
+  `PUT /api/settings/alerts`, `POST /api/settings/alerts/test` (start and «Відбій» of a test alarm),
+  `PUT /api/settings/queue` and `POST /api/settings/queue/check`. Why: a third party must not change
+  what warns people in a hospital or start a fake air-raid alarm on every board (a safety event that
+  the clinic journal would blame on its own owner), and the queue address together with the stored key
+  can be pointed at a host that collects the key; «Перевірити зараз» sends that key out. Allowed on
+  purpose, because editing the schedule is the point of support: schedule, doctors, floors, screens,
+  languages, import, look and branding. Everything new stays closed by default.
+- The cabinet link: the server builds `<CABINET_ORIGIN>/admin/impersonate?ticket=…` from the
+  configuration only (https in production); without `CABINET_ORIGIN` the link is relative (dev, one
+  origin through the proxy). Never from Host or from the client. The superadmin follows only a
+  relative or http(s) URL with exactly that path and one `ticket` parameter, no credentials. It opens
+  the blank tab on the click and fills it after the answer; when the browser blocks it, the dialog
+  shows the one-time link.
+- A support session destroyed as a side effect (owner's password or ownership changed, staff access
+  revoked, server CLI) is closed with an `impersonation.end` row, reason «revoked»; bulk deletes of a
+  user's sessions skip support sessions. Expired tickets are removed by the platform purge job.
 - Journal: start and end as platform rows with the organization; every change as a row the client
   can see, actor «Підтримка платформи», without IP, with `impersonatedBy`.
 
