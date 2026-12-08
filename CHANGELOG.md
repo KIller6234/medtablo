@@ -6,6 +6,12 @@ The first release is `0.3-mvp`.
 
 ## [Unreleased]
 
+### Fixed
+
+- A board showing a real alert no longer returns to the schedule when the server restarts during that alert. The warning stays until the server has new data, at most 30 minutes after the last confirmation. A screen that was not yet showing the alert still shows the schedule until the server's first successful poll.
+- After a server outage, changes and alerts no longer wait up to 30 seconds for the board's retry pause.
+- After an outage the board restores its live connection as soon as the server answers again; a board reloaded without a network retries at least every 30 seconds.
+
 ## [0.4] - 2026-12-07
 
 Changes since `v0.3-mvp`: several languages, live and offline boards, air raid alerts, the queue system, the Android TV app and user management.
