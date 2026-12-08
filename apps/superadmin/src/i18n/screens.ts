@@ -1,0 +1,21 @@
+export const screenList = {
+  title: 'Екрани всіх клієнтів',
+  search: 'Пошук: екран, клієнт, філія, поверх',
+  client: 'Клієнт',
+  connection: 'Зв’язок',
+  online: 'На зв’язку',
+  offline: 'Немає зв’язку',
+  never: 'Не підключався',
+  empty: 'Екранів за цими умовами немає.',
+  allFloors: 'Усі поверхи',
+  column: {
+    name: 'Екран',
+    client: 'Клієнт',
+    branch: 'Філія',
+    floor: 'Поверх / зона',
+    status: 'Статус',
+    apk: 'Версія APK',
+    device: 'Тип пристрою',
+    lastSeen: 'Останній зв’язок',
+  },
+} as const;

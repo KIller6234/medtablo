@@ -1,8 +1,14 @@
 import { clients } from './clients.js';
+import { journal } from './journal.js';
+import { products } from './products.js';
+import { screenList } from './screens.js';
 
 /** The only dictionary of the superadmin UI. No string literals in JSX. */
 export const uk = {
   clients,
+  journal,
+  products,
+  screenList,
   app: {
     title: 'МедТабло',
     subtitle: 'Суперадмінка',
@@ -43,9 +49,6 @@ export const uk = {
     rateLimited: 'Забагато запитів. Зачекайте хвилину.',
     unknown: 'Не вдалося увійти. Спробуйте ще раз.',
     sessionExpired: 'Сеанс завершено. Увійдіть знову.',
-  },
-  placeholder: {
-    soon: 'Розділ у розробці.',
   },
   common: {
     forbidden: 'Недостатньо прав',

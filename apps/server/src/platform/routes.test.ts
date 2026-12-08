@@ -50,6 +50,18 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'GET /api/platform/probe/any': ['owner', 'manager'],
   'HEAD /api/platform/probe/any': ['owner', 'manager'],
   'POST /api/platform/probe/owner': ['owner'],
+  // products/ (ДП-1), screens/ (СА-5), journal/ (СА-13)
+  'GET /api/platform/products': ['owner', 'manager'],
+  'HEAD /api/platform/products': ['owner', 'manager'],
+  'PATCH /api/platform/products/:code': ['owner'],
+  'GET /api/platform/screens': ['owner', 'manager'],
+  'HEAD /api/platform/screens': ['owner', 'manager'],
+  'GET /api/platform/screens/clients': ['owner', 'manager'],
+  'HEAD /api/platform/screens/clients': ['owner', 'manager'],
+  'GET /api/platform/journal': ['owner'],
+  'HEAD /api/platform/journal': ['owner'],
+  'GET /api/platform/journal/options': ['owner'],
+  'HEAD /api/platform/journal/options': ['owner'],
   // clients/ (СА-2, ДП-2, ДП-3, ДП-8)
   'GET /api/platform/clients': ['owner', 'manager'],
   'HEAD /api/platform/clients': ['owner', 'manager'],

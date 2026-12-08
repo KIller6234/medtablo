@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { json, mockApi } from '../../test/helpers.js';
+import { JournalPage } from './JournalPage.js';
+
+const row = {
+  id: 'r1',
+  at: '2026-12-08T10:00:00.000Z',
+  actor: 'owner@example.org',
+  actorType: 'platform',
+  impersonatedBy: null,
+  action: 'product.update',
+  client: null,
+  reason: 'нова назва',
+  before: { status: 'draft' },
+  after: { status: 'on_sale' },
+  details: null,
+};
+const support = {
+  ...row,
+  id: 'r2',
+  actor: 'Підтримка платформи',
+  actorType: 'client',
+  impersonatedBy: 'support@example.org',
+  action: 'something.new',
+  client: { id: 'c1', name: 'Поліклініка' },
+  reason: null,
+  before: null,
+  after: null,
+  details: { method: 'PATCH' },
+};
+const base = {
+  'GET /api/platform/journal/options': () =>
+    json(200, {
+      actions: ['product.update', 'something.new'],
+      clients: [{ id: 'c1', name: 'Поліклініка' }],
+    }),
+  'GET /api/platform/journal?': () =>
+    json(200, { total: 2, page: 1, pageSize: 50, items: [row, support] }),
+};
+
+beforeEach(() => {
+  window.location.hash = '#/journal';
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('journal', () => {
+  it('shows who, what, why, and before / after on demand', async () => {
+    mockApi(base);
+    render(<JournalPage />);
+    const first = (await screen.findByRole('rowheader', { name: 'Змінено продукт' })).closest(
+      'tr',
+    )!;
+    expect(first.textContent).toContain('owner@example.org');
+    expect(first.textContent).toContain('нова назва');
+    const details = first.querySelector('details')!;
+    expect(details.open).toBe(false);
+    await userEvent.click(details.querySelector('summary')!);
+    expect(details.textContent).toContain('Статус: Чернетка');
+    expect(details.textContent).toContain('Статус: Продається');
+    const second = screen.getByRole('rowheader', { name: 'something.new' }).closest('tr')!;
+    expect(second.textContent).toContain('Від імені клієнта: support@example.org');
+    expect(second.textContent).toContain('method: PATCH');
+  });
+
+  it('puts the filters into the address and asks the server with them', async () => {
+    const fetchMock = mockApi({
+      ...base,
+      'GET /api/platform/journal?from=2026-12-01&to=2026-12-08&actor=own&action=product.update&client=c1&actorType=platform':
+        () => json(200, { total: 0, page: 1, pageSize: 50, items: [] }),
+    });
+    render(<JournalPage />);
+    await screen.findByRole('table');
+    await userEvent.type(screen.getByLabelText('З дати'), '2026-12-01');
+    await userEvent.type(screen.getByLabelText('По дату'), '2026-12-08');
+    await userEvent.type(screen.getByLabelText('Хто (email або логін)'), 'own');
+    await userEvent.selectOptions(screen.getByLabelText('Дія'), 'product.update');
+    await userEvent.selectOptions(screen.getByLabelText('Клієнт'), 'c1');
+    await userEvent.selectOptions(screen.getByLabelText('Тип автора'), 'platform');
+    await userEvent.click(screen.getByRole('button', { name: 'Знайти' }));
+    expect(await screen.findByText('Записів за цими умовами немає.')).toBeTruthy();
+    expect(fetchMock.mock.calls.at(-1)![0]).toContain('actorType=platform');
+  });
+
+  it('does not search a period that ends before it starts', async () => {
+    mockApi(base);
+    render(<JournalPage />);
+    await screen.findByRole('table');
+    await userEvent.type(screen.getByLabelText('З дати'), '2026-12-08');
+    await userEvent.type(screen.getByLabelText('По дату'), '2026-12-01');
+    await userEvent.click(screen.getByRole('button', { name: 'Знайти' }));
+    expect(screen.getByRole('alert').textContent).toBe('Кінець періоду раніше за початок');
+    expect(window.location.hash).toBe('#/journal');
+  });
+});
+
+describe('branding rows', () => {
+  const brand = (id: string, action: string, over: object) => ({
+    ...row,
+    id,
+    action,
+    client: { id: 'c1', name: 'Поліклініка' },
+    before: null,
+    after: null,
+    details: null,
+    ...over,
+  });
+
+  it('names the branding actions and their values in Ukrainian', async () => {
+    const items = [
+      brand('b1', 'branding.update', {
+        before: { displayName: 'А', brandColor: '#000000' },
+        after: { displayName: 'Б', brandColor: '#111111' },
+      }),
+      brand('b2', 'branding.logo_update', {
+        after: { mime: 'image/png', bytes: 1200, sha256: 'abcdef123456' },
+      }),
+      brand('b3', 'branding.logo_delete', { before: { mime: 'image/png' } }),
+    ];
+    mockApi({
+      ...base,
+      'GET /api/platform/journal?': () => json(200, { total: 3, page: 1, pageSize: 50, items }),
+    });
+    render(<JournalPage />);
+    await screen.findByRole('rowheader', { name: 'Змінено оформлення клієнта' });
+    expect(screen.getByRole('rowheader', { name: 'Змінено логотип клієнта' })).toBeTruthy();
+    expect(screen.getByRole('rowheader', { name: 'Видалено логотип клієнта' })).toBeTruthy();
+    const text = document.body.textContent ?? '';
+    for (const label of [
+      'Відображувана назва:',
+      'Колір бренду:',
+      'Тип файлу:',
+      'Розмір, байт:',
+      'SHA-256:',
+    ]) {
+      expect(text).toContain(label);
+    }
+  });
+});
