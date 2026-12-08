@@ -16,6 +16,8 @@ export interface PlatformOptions {
   loginRateLimit?: { max: number; timeWindowMs: number };
   /** Every other platform request per IP (default 300 per minute). */
   rateLimit?: { max: number; timeWindowMs: number };
+  /** Minimum duration of a refused sign-in (tests); default PLATFORM_MIN_FAILURE_MS. */
+  minFailureMs?: number;
   /** Additional route modules (tests). */
   modules?: readonly PlatformModule[];
 }
@@ -37,6 +39,7 @@ export async function registerPlatform(
     clock,
     log: app.log,
     vault: createTotpVault(config.platformKeySecret),
+    ...(options.minFailureMs === undefined ? {} : { minFailureMs: options.minFailureMs }),
   });
   app.decorate('platformAuth', auth);
   app.decorateRequest('platform', null);

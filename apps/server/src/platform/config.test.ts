@@ -58,6 +58,23 @@ describe('platform configuration (ADR 0017)', () => {
   });
 
   it.each([
+    ['PUBLIC_URL', { PLATFORM_ORIGINS: 'https://s.example.org,https://app.example.org' }],
+    [
+      'a CORS_ORIGINS entry',
+      { PLATFORM_ORIGINS: 'https://s.example.org', CORS_ORIGINS: 'https://s.example.org' },
+    ],
+  ])('production refuses a platform origin equal to %s', (_n, env) => {
+    expect(() => loadConfig({ ...prod, PLATFORM_KEY_SECRET: KEY, ...env })).toThrow(
+      /PLATFORM_ORIGINS/,
+    );
+  });
+
+  it('outside production the origins may coincide (one dev host)', () => {
+    const origin = 'http://localhost:5175';
+    expect(() => loadConfig({ PLATFORM_ORIGINS: origin, CORS_ORIGINS: origin })).not.toThrow();
+  });
+
+  it.each([
     ['a short key', { PLATFORM_KEY_SECRET: 'short' }],
     ['a placeholder key', { PLATFORM_KEY_SECRET: '<openssl rand -hex 32, a separate value>' }],
     ['a wildcard origin', { PLATFORM_ORIGINS: '*' }],

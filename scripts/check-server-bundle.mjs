@@ -17,7 +17,7 @@ if (!existsSync(entry)) {
 
 // The owner's tools are further entries of the same build: without arguments each must load all
 // its imports and answer with the usage line (exit code 2), touching no database.
-for (const name of ['reset-password.js', 'platform-create-user.js']) {
+for (const name of ['reset-password.js', 'platform-create-user.js', 'platform-recover.js']) {
   const tool = fileURLToPath(new URL(`../apps/server/dist/${name}`, import.meta.url));
   const usage = spawnSync(process.execPath, [tool], {
     cwd,

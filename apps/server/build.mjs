@@ -34,11 +34,12 @@ for (const dep of external) {
 }
 
 await build({
-  // dist/reset-password.js and dist/platform-create-user.js are the server owner's tools.
+  // Everything but index is a server owner's tool.
   entryPoints: {
     index: 'src/index.ts',
     'reset-password': 'src/reset-password-cli.ts',
     'platform-create-user': 'src/platform-user-cli.ts',
+    'platform-recover': 'src/platform-recover-cli.ts',
   },
   bundle: true,
   platform: 'node',

@@ -250,6 +250,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       'Invalid environment configuration:\nQUEUE_ALLOW_LOCAL: not allowed in production',
     );
   }
+  // The superadmin must have its own address: a client UI there would share its origin.
+  const clientOrigins = new Set([e.PUBLIC_URL, ...e.CORS_ORIGINS]);
+  if (isProduction && e.PLATFORM_ORIGINS.some((o) => clientOrigins.has(o))) {
+    throw new Error(
+      'Invalid environment configuration:\nPLATFORM_ORIGINS: must differ from PUBLIC_URL and every CORS_ORIGINS entry',
+    );
+  }
   const rawToken = e.UKRAINEALARM_TOKEN?.trim();
   const interval = clampedInt(e.UKRAINEALARM_POLL_INTERVAL_SEC, ALERTS_POLL_INTERVAL_SEC);
   const maxReq = clampedInt(e.UKRAINEALARM_MAX_REQ_PER_MIN, ALERTS_MAX_REQ_PER_MIN);

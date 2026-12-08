@@ -81,6 +81,8 @@ describe('the command', () => {
   it('refuses without a key secret', async () => {
     const environments: Record<string, string>[] = [
       {},
+      // The production env file has no NODE_ENV: no silent fallback to the session secret.
+      { SESSION_SECRET: 's'.repeat(40) },
       {
         NODE_ENV: 'production',
         SESSION_SECRET: 's'.repeat(40),

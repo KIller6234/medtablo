@@ -3,6 +3,7 @@
 // routes, and the client origins are not accepted here.
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { errorBody } from '../http-errors.js';
+import { pathnameOf } from '../request-path.js';
 
 export const PLATFORM_PREFIX = '/api/platform';
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -10,6 +11,10 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** By the MATCHED route pattern, never the raw URL (`/api/%70latform/...` routes here too). */
 export const isPlatformRoute = (url: string | undefined): boolean =>
   url === PLATFORM_PREFIX || Boolean(url?.startsWith(`${PLATFORM_PREFIX}/`));
+
+/** Also by the decoded path: preflights and unknown addresses match no platform route pattern. */
+export const isPlatformRequest = (req: FastifyRequest): boolean =>
+  isPlatformRoute(req.routeOptions.url) || isPlatformRoute(pathnameOf(req.url));
 
 export function platformOriginGuard(allowed: ReadonlySet<string>) {
   return async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {

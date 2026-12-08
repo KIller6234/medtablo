@@ -1,4 +1,4 @@
-import cors from '@fastify/cors';
+import cors, { type FastifyCorsOptionsDelegateCallback } from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { registerAlerts, type AlertsOptions } from './alerts/index.js';
@@ -25,6 +25,7 @@ import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/
 import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
 import { registerPlatform, type PlatformOptions } from './platform/index.js';
 import { platformGuardRoles } from './platform/guard.js';
+import { isPlatformRequest } from './platform/csrf.js';
 import { registerAlertSettingsRoutes } from './settings/alerts-routes.js';
 import { registerQueueSettingsRoutes } from './settings/queue-routes.js';
 import { registerChanges, type ChangesOptions } from './realtime/changes.js';
@@ -247,12 +248,18 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     hsts: config.isProduction ? { maxAge: 15552000, includeSubDomains: true } : false,
   });
 
-  await app.register(cors, {
-    // Exact allow-list only; an empty list means no cross-origin access at all. Never a wildcard.
-    origin: (origin, cb) => cb(null, origin !== undefined && config.corsOrigins.includes(origin)),
-    credentials: true, // sent only together with an allowed Origin
-    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-  });
+  const corsDelegator: FastifyCorsOptionsDelegateCallback = (req, done) => {
+    const { origin } = req.headers;
+    done(null, {
+      // Exact allow-list only; an empty list means no cross-origin access at all. Never a
+      // wildcard. The superadmin API is same-origin only (ADR 0017).
+      origin:
+        origin !== undefined && config.corsOrigins.includes(origin) && !isPlatformRequest(req),
+      credentials: true, // sent only together with an allowed Origin
+      methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    });
+  };
+  await app.register(cors, { delegator: corsDelegator });
 
   // @fastify/cors adds Allow-Credentials unconditionally; keep it only for allowed origins.
   app.addHook('onSend', async (req, reply) => {

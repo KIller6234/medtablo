@@ -196,6 +196,17 @@ describe('AuditLog through the tenant client', () => {
     }
     expect(await db.auditLog.count({ where: { actor: 'forged' } })).toBe(0);
   });
+
+  it('refuses impersonatedBy: only the platform may attribute a row to support', async () => {
+    const data = { organizationId: '', actor: 'forged', action: 'forged', impersonatedBy: 'p1' };
+    await expect(a().auditLog.create({ data })).rejects.toThrow(/impersonatedBy/);
+    await expect(a().auditLog.createMany({ data: [data] })).rejects.toThrow(/impersonatedBy/);
+    await expect(a().auditLog.createManyAndReturn({ data: [data] })).rejects.toThrow();
+    await expect(a().$transaction((tx) => tx.auditLog.create({ data }))).rejects.toThrow(
+      /impersonatedBy/,
+    );
+    expect(await db.auditLog.count({ where: { action: 'forged' } })).toBe(0);
+  });
 });
 
 describe('realtime', () => {

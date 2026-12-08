@@ -8,7 +8,9 @@
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "reset-password": "node --env-file-if-exists=../../.env --import tsx src/reset-password-cli.ts",
-    "platform:create-user": "node --env-file-if-exists=../../.env --import tsx src/platform-user-cli.ts"
+    "platform:create-user": "node --env-file-if-exists=../../.env --import tsx src/platform-user-cli.ts",
+    "platform:reset-user": "node --env-file-if-exists=../../.env --import tsx src/platform-recover-cli.ts reset",
+    "platform:disable-user": "node --env-file-if-exists=../../.env --import tsx src/platform-recover-cli.ts disable"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

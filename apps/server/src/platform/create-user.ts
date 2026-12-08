@@ -23,6 +23,27 @@ const input = z.object({
     .max(256, 'The password is too long'),
 });
 
+/** Email and password of a new or reset account; throws with the messages only. */
+export function parseCredentials(raw: { email: string; password: string }) {
+  const parsed = input.pick({ email: true, password: true }).safeParse(raw);
+  if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join('; '));
+  if (parsed.data.password.toLowerCase() === parsed.data.email) {
+    throw new Error('The password must not be the email');
+  }
+  return parsed.data;
+}
+
+/** A new TOTP secret: what is stored and what is shown to the operator once. */
+export function issueTotpSecret(keySecret: string, userId: string, email: string) {
+  const secret = generateTotpSecret();
+  const encoded = base32Encode(secret);
+  return {
+    totpSecretEnc: createTotpVault(keySecret).encrypt(userId, secret),
+    secret: encoded,
+    uri: otpauthUri(email, encoded),
+  };
+}
+
 export async function createPlatformUser(
   db: PrismaClient,
   keySecret: string,
@@ -31,15 +52,14 @@ export async function createPlatformUser(
   const parsed = input.safeParse(raw);
   // Messages only: the issues of a password never carry its value.
   if (!parsed.success) throw new Error(parsed.error.issues.map((i) => i.message).join('; '));
-  const { email, name, role, password } = parsed.data;
-  if (password.toLowerCase() === email) throw new Error('The password must not be the email');
+  const { name, role } = parsed.data;
+  const { email, password } = parseCredentials(parsed.data);
   if (await db.platformUser.findUnique({ where: { email }, select: { id: true } })) {
     throw new Error('A platform user with this email already exists');
   }
   const id = randomUUID();
-  const secret = generateTotpSecret();
   const passwordHash = await hashPassword(password);
-  const totpSecretEnc = createTotpVault(keySecret).encrypt(id, secret);
+  const { totpSecretEnc, secret, uri } = issueTotpSecret(keySecret, id, email);
   await db.$transaction(async (tx) => {
     await tx.platformUser.create({
       data: { id, email, name, role, passwordHash, totpSecretEnc },
@@ -54,6 +74,5 @@ export async function createPlatformUser(
       reason: 'Created on the server with platform:create-user',
     });
   });
-  const encoded = base32Encode(secret);
-  return { email, secret: encoded, uri: otpauthUri(email, encoded) };
+  return { email, secret, uri };
 }

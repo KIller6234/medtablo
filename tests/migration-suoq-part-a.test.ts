@@ -10,6 +10,9 @@ const MIGRATIONS = fileURLToPath(new URL('../apps/server/prisma/migrations/', im
 // Two files: Postgres cannot use a new enum value in the transaction that added it.
 const TARGETS = ['20261208130000_role_owner', '20261208130100_platform_suoq_part_a'];
 
+// Starting and stopping an own Postgres is slow on a loaded machine (the default hook limit is 10 s).
+const HOOK_TIMEOUT = 180_000;
+
 let dir = '';
 let pg: EmbeddedPostgres;
 let client: Awaited<ReturnType<EmbeddedPostgres['getPgClient']>>;
@@ -33,12 +36,12 @@ beforeAll(async () => {
   await pg.createDatabase('mig');
   client = pg.getPgClient('mig');
   await client.connect();
-}, 120_000);
+}, HOOK_TIMEOUT);
 afterAll(async () => {
   await client?.end().catch(() => {});
   await pg?.stop().catch(() => {});
   if (dir) rmSync(dir, { recursive: true, force: true });
-});
+}, HOOK_TIMEOUT);
 
 describe('migrations of part А on a database with data', () => {
   it('keeps every row, gives each organization its own uuid and appoints nobody', async () => {

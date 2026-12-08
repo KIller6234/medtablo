@@ -158,7 +158,14 @@ function restrictTo(where: Record<string, unknown> | undefined, condition: objec
 
 function assertClientActor(data: unknown): void {
   for (const row of Array.isArray(data) ? data : [data]) {
-    const actorType = (row as { actorType?: unknown } | undefined)?.actorType;
+    const { actorType, impersonatedBy } = (row ?? {}) as {
+      actorType?: unknown;
+      impersonatedBy?: unknown;
+    };
+    // Such a row is immutable and names a support user: only the platform's writer may set it.
+    if (impersonatedBy !== undefined && impersonatedBy !== null) {
+      throw new Error('impersonatedBy is not allowed through a tenant-scoped client');
+    }
     if (actorType !== undefined && !CLIENT_ACTOR_TYPES.some((t) => t === actorType)) {
       throw new Error(
         `actorType ${String(actorType)} is not allowed through a tenant-scoped client`,

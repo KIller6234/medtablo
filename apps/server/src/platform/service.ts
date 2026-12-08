@@ -1,7 +1,9 @@
 // Platform sign-in and sessions (ADR 0017): password + TOTP, 8 hours absolute, only the token hash
 // is stored. An unknown, disabled or not-yet-supported account behaves like a wrong password,
-// including the lock, so nothing tells whether an email exists.
+// including the lock, so nothing tells whether an email exists. The time tells nothing either: both
+// paths hash the password on the same attempts and no refusal is answered before a common minimum.
 import { createHash, randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { FastifyBaseLogger } from 'fastify';
 import { hashPassword, verifyPassword } from '../auth/passwords.js';
 import type { PrismaClient } from '../db.js';
@@ -15,6 +17,8 @@ export const PLATFORM_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 export const PLATFORM_MAX_FAILED = 5;
 export const PLATFORM_LOCK_MS = 5 * 60 * 1000;
 const PHANTOM_MAX_ENTRIES = 10_000;
+/** Above the argon2 hash and the database writes that only a real account causes. */
+export const PLATFORM_MIN_FAILURE_MS = 500;
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const invalid = () =>
@@ -32,23 +36,29 @@ export interface PlatformAuthDeps {
   vault: TotpVault;
   clock: () => number;
   log: FastifyBaseLogger;
+  /** Minimum duration of a refused sign-in (tests). */
+  minFailureMs?: number;
 }
 
 export type PlatformAuth = ReturnType<typeof createPlatformAuth>;
 
-export function createPlatformAuth({ db, vault, clock, log }: PlatformAuthDeps) {
+export function createPlatformAuth(deps: PlatformAuthDeps) {
+  const { db, vault, clock, log, minFailureMs = PLATFORM_MIN_FAILURE_MS } = deps;
   const phantom = new Map<string, { count: number; until?: number }>();
-  /** Counts an attempt on an account that cannot sign in; true when it is (now) locked. */
-  const phantomAttempt = (email: string, now: number): boolean => {
+  /**
+   * Counts an attempt on an account that cannot sign in. `locked`: it was already locked, so no
+   * password work (as for a real account); `locking`: this attempt sets the lock.
+   */
+  const phantomAttempt = (email: string, now: number): 'open' | 'locking' | 'locked' => {
     let e = phantom.get(email);
-    if (e?.until !== undefined && e.until > now) return true;
+    if (e?.until !== undefined && e.until > now) return 'locked';
     if (!e || e.until !== undefined) e = { count: 0 };
     e.count += 1;
     if (e.count >= PLATFORM_MAX_FAILED) e.until = now + PLATFORM_LOCK_MS;
     phantom.delete(email);
     phantom.set(email, e);
     if (phantom.size > PHANTOM_MAX_ENTRIES) phantom.delete(phantom.keys().next().value as string);
-    return e.until !== undefined;
+    return e.until !== undefined ? 'locking' : 'open';
   };
 
   let dummy: Promise<string> | undefined;
@@ -94,79 +104,92 @@ export function createPlatformAuth({ db, vault, clock, log }: PlatformAuthDeps) 
     }
   };
 
+  const attemptLogin = async (
+    input: { email: string; password: string; code: string },
+    ip: string,
+    previousToken?: string,
+  ): Promise<{ token: string; user: PlatformUserView }> => {
+    const nowMs = clock();
+    const now = new Date(nowMs);
+    const user = await db.platformUser.findUnique({ where: { email: input.email } });
+
+    if (!user || user.disabledAt || !isMvpRole(user.role)) {
+      const state = phantomAttempt(input.email, nowMs);
+      if (state !== 'locked') await burnPasswordTime(input.password);
+      // No email in the log: it may be a password typed into the wrong box.
+      log.warn({ ip }, 'platform sign-in failure for an unusable account');
+      throw state === 'open' ? invalid() : locked();
+    }
+
+    const slot = await reserveAttempt(user.id, now);
+    if (!slot.granted) throw locked();
+
+    const passwordOk = await verifyPassword(user.passwordHash, input.password);
+    const secret = vault.decrypt(user.id, user.totpSecretEnc);
+    if (!secret) log.error({ userId: user.id }, 'TOTP secret does not open: check the key secret');
+    const step = secret ? verifyTotp(secret, input.code, nowMs, user.lastTotpStep) : null;
+
+    const token = randomBytes(32).toString('base64url');
+    const created =
+      passwordOk && step !== null
+        ? await db.$transaction(async (tx) => {
+            // Conditional: a parallel use of the same code, a lock set meanwhile, a changed
+            // password or a disabled account all win over this sign-in.
+            const updated = await tx.platformUser.updateMany({
+              where: {
+                id: user.id,
+                passwordHash: user.passwordHash,
+                disabledAt: null,
+                lastTotpStep: { lt: step },
+                OR: [{ lockedUntil: null }, { lockedUntil: slot.lockedUntil }],
+              },
+              data: { failedAttempts: 0, lockedUntil: null, lastTotpStep: step },
+            });
+            if (updated.count === 0) return false;
+            await tx.platformSession.deleteMany({
+              where: {
+                OR: [
+                  { userId: user.id, expiresAt: { lte: now } },
+                  ...(previousToken ? [{ tokenHash: hashToken(previousToken) }] : []),
+                ],
+              },
+            });
+            await tx.platformSession.create({
+              data: {
+                userId: user.id,
+                tokenHash: hashToken(token),
+                expiresAt: new Date(nowMs + PLATFORM_SESSION_TTL_MS),
+              },
+            });
+            await writeSessionEvent(tx, user, 'login', ip);
+            return true;
+          })
+        : false;
+
+    if (!created) {
+      // The slot is already counted; `lockedUntil` is set only by the last allowed attempt.
+      await journal(user, slot.lockedUntil ? 'login_locked' : 'login_failed', ip);
+      throw slot.lockedUntil ? locked() : invalid();
+    }
+    return {
+      token,
+      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    };
+  };
+
   return {
     async login(
       input: { email: string; password: string; code: string },
       ip: string,
       previousToken?: string,
     ): Promise<{ token: string; user: PlatformUserView }> {
-      const nowMs = clock();
-      const now = new Date(nowMs);
-      const user = await db.platformUser.findUnique({ where: { email: input.email } });
-
-      if (!user || user.disabledAt || !isMvpRole(user.role)) {
-        const isLocked = phantomAttempt(input.email, nowMs);
-        if (!isLocked) await burnPasswordTime(input.password);
-        // No email in the log: it may be a password typed into the wrong box.
-        log.warn({ ip }, 'platform sign-in failure for an unusable account');
-        throw isLocked ? locked() : invalid();
+      const started = performance.now();
+      try {
+        return await attemptLogin(input, ip, previousToken);
+      } catch (err) {
+        await sleep(Math.max(0, minFailureMs - (performance.now() - started)));
+        throw err;
       }
-
-      const slot = await reserveAttempt(user.id, now);
-      if (!slot.granted) throw locked();
-
-      const passwordOk = await verifyPassword(user.passwordHash, input.password);
-      const secret = vault.decrypt(user.id, user.totpSecretEnc);
-      if (!secret)
-        log.error({ userId: user.id }, 'TOTP secret does not open: check the key secret');
-      const step = secret ? verifyTotp(secret, input.code, nowMs, user.lastTotpStep) : null;
-
-      const token = randomBytes(32).toString('base64url');
-      const created =
-        passwordOk && step !== null
-          ? await db.$transaction(async (tx) => {
-              // Conditional: a parallel use of the same code, a lock set meanwhile, a changed
-              // password or a disabled account all win over this sign-in.
-              const updated = await tx.platformUser.updateMany({
-                where: {
-                  id: user.id,
-                  passwordHash: user.passwordHash,
-                  disabledAt: null,
-                  lastTotpStep: { lt: step },
-                  OR: [{ lockedUntil: null }, { lockedUntil: slot.lockedUntil }],
-                },
-                data: { failedAttempts: 0, lockedUntil: null, lastTotpStep: step },
-              });
-              if (updated.count === 0) return false;
-              await tx.platformSession.deleteMany({
-                where: {
-                  OR: [
-                    { userId: user.id, expiresAt: { lte: now } },
-                    ...(previousToken ? [{ tokenHash: hashToken(previousToken) }] : []),
-                  ],
-                },
-              });
-              await tx.platformSession.create({
-                data: {
-                  userId: user.id,
-                  tokenHash: hashToken(token),
-                  expiresAt: new Date(nowMs + PLATFORM_SESSION_TTL_MS),
-                },
-              });
-              await writeSessionEvent(tx, user, 'login', ip);
-              return true;
-            })
-          : false;
-
-      if (!created) {
-        // The slot is already counted; `lockedUntil` is set only by the last allowed attempt.
-        await journal(user, slot.lockedUntil ? 'login_locked' : 'login_failed', ip);
-        throw slot.lockedUntil ? locked() : invalid();
-      }
-      return {
-        token,
-        user: { id: user.id, email: user.email, name: user.name, role: user.role },
-      };
     },
 
     /** Reads the user on every call: disabling an account or changing its role acts at once. */
