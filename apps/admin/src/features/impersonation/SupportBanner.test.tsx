@@ -139,12 +139,38 @@ describe('support banner', () => {
     expect(screen.getByRole('navigation', { name: 'Розділи' })).toBeTruthy();
   });
 
-  it('disables the forbidden actions with a hint', async () => {
+  it('keeps the forbidden actions focusable, aria-disabled and explained', async () => {
     mockApi(base(support('2099-01-01T00:00:00.000Z')));
     render(<App />);
     const own = await screen.findByRole('button', { name: 'Змінити пароль' });
-    expect((own as HTMLButtonElement).disabled).toBe(true);
-    expect(own.getAttribute('title')).toBe('Недоступно в режимі підтримки');
+    expect((own as HTMLButtonElement).disabled).toBe(false);
+    expect(own.getAttribute('aria-disabled')).toBe('true');
+    expect(own.getAttribute('title')).toBeNull();
+    const hint = document.getElementById(own.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBe('Недоступно в режимі підтримки');
+    await userEvent.click(own);
+    expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(screen.getByRole('navigation')).toBeTruthy());
+  });
+
+  it('is a labelled region that comes after the skip link in the tab order', async () => {
+    mockApi(base(support('2099-01-01T00:00:00.000Z')));
+    render(<App />);
+    const region = await screen.findByRole('region', { name: 'Режим підтримки' });
+    const skip = screen.getByRole('link', { name: /Перейти до вмісту/ });
+    expect(skip.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('navigation')).toBeTruthy());
+  });
+
+  it('shows the busy state with the visible label, not a stale aria-label', async () => {
+    mockApi({
+      ...base(support('2099-01-01T00:00:00.000Z')),
+      'POST /api/auth/impersonation/end': () => new Promise<Response>(() => undefined),
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Вийти з режиму підтримки' }));
+    const busy = await screen.findByRole('button', { name: 'Виходимо…' });
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect(busy.hasAttribute('aria-label')).toBe(false);
   });
 });

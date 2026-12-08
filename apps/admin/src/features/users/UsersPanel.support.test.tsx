@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../../app/AuthProvider.js';
 import { json, makeUser, mockApi } from '../../test/helpers.js';
@@ -48,10 +49,14 @@ describe('users in a support session', () => {
       'Видалити: ed',
     ]) {
       const b = screen.getByRole('button', { name }) as HTMLButtonElement;
-      expect(b.disabled, name).toBe(true);
-      expect(b.getAttribute('title')).toBe('Недоступно в режимі підтримки');
+      expect(b.getAttribute('aria-disabled'), name).toBe('true');
+      expect(document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+        'У режимі підтримки зміни користувачів недоступні.',
+      );
     }
     expect((screen.getByLabelText('Роль: ed') as HTMLSelectElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Видалити: ed' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('leaves them enabled in an ordinary session', async () => {

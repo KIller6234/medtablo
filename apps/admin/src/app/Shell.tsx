@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { PublicUser } from '@medtablo/shared';
+import { SupportBanner } from '../features/impersonation/SupportBanner.js';
 import { ChangePasswordDialog } from '../features/users/ChangePasswordDialog.js';
 import { t } from '../i18n/uk.js';
 import { useAuth, useImpersonation } from './AuthProvider.js';
@@ -30,6 +31,7 @@ export function Shell({
   const { message, announce } = useAnnouncer();
   const titleId = useId();
   const navId = useId();
+  const lockedHintId = useId();
   const title = active ? t(active.labelKey) : '';
 
   // Only right after a login (the focused form field is gone); on a reload the skip link stays first.
@@ -62,7 +64,7 @@ export function Shell({
   const Active = active.component;
 
   return (
-    <div className={styles.shell}>
+    <div className={styles.root}>
       <a
         className={styles.skip}
         href="#main"
@@ -73,95 +75,106 @@ export function Shell({
       >
         {t('shell.skipLink')}
       </a>
-      <aside className={styles.side} onKeyDown={onSideKeyDown}>
-        <div className={styles.head}>
-          <div className={styles.logo}>
-            <Logo />
-            <div className={styles.brand}>
-              <strong>{t('app.title')}</strong>
-              <span className={styles.muted}>{t('app.subtitle')}</span>
+      {/* After the skip link, so that it stays the first stop of Tab. */}
+      {support ? <SupportBanner /> : null}
+      <div className={styles.shell}>
+        <aside className={styles.side} onKeyDown={onSideKeyDown}>
+          <div className={styles.head}>
+            <div className={styles.logo}>
+              <Logo />
+              <div className={styles.brand}>
+                <strong>{t('app.title')}</strong>
+                <span className={styles.muted}>{t('app.subtitle')}</span>
+              </div>
             </div>
+            <button
+              type="button"
+              ref={menuRef}
+              className={styles.menuBtn}
+              aria-expanded={menuOpen}
+              aria-controls={navId}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              {t('shell.menu')}
+            </button>
           </div>
-          <button
-            type="button"
-            ref={menuRef}
-            className={styles.menuBtn}
-            aria-expanded={menuOpen}
-            aria-controls={navId}
-            onClick={() => setMenuOpen((v) => !v)}
+          <nav
+            id={navId}
+            aria-label={t('shell.navLabel')}
+            className={menuOpen ? `${styles.nav} ${styles.open}` : styles.nav}
           >
-            {t('shell.menu')}
-          </button>
+            <ul className={styles.list}>
+              {tabs.map((tab) => (
+                <li key={tab.id}>
+                  <a
+                    className={styles.link}
+                    href={`#/${tab.id}`}
+                    onClick={() => setMenuOpen(false)}
+                    aria-current={tab.id === current ? 'page' : undefined}
+                  >
+                    {t(tab.labelKey)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </aside>
+        <div className={styles.body}>
+          <header className={styles.top}>
+            <div className={styles.user}>
+              <span className={styles.name}>{user.name || user.login}</span>
+              <span className={styles.role}>{t(`roles.${user.role}`)}</span>
+            </div>
+            <button
+              type="button"
+              className={styles.logout}
+              aria-disabled={support || undefined}
+              aria-describedby={support ? lockedHintId : undefined}
+              onClick={() => {
+                if (!support) setChangingPassword(true);
+              }}
+            >
+              {t('users.ownButton')}
+            </button>
+            {support ? (
+              <span id={lockedHintId} className="sr-only">
+                {t('impersonation.forbiddenHint')}
+              </span>
+            ) : null}
+            <button type="button" className={styles.logout} onClick={() => void logout()}>
+              {t('shell.logout')}
+            </button>
+          </header>
+          <main id="main" aria-labelledby={titleId} className={styles.main}>
+            <h1 id={titleId} ref={titleRef} tabIndex={-1} className={styles.title}>
+              {title}
+            </h1>
+            <p role="status" className={message ? styles.notice : 'sr-only'}>
+              {message}
+            </p>
+            <Suspense fallback={<p role="status">{t('shell.loadingTab')}</p>}>
+              <Active />
+            </Suspense>
+          </main>
+          <footer className={styles.about}>
+            <strong>{t('shell.about')}</strong> {t('shell.aboutMap')}{' '}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+              CC BY 4.0
+            </a>
+            .
+          </footer>
         </div>
-        <nav
-          id={navId}
-          aria-label={t('shell.navLabel')}
-          className={menuOpen ? `${styles.nav} ${styles.open}` : styles.nav}
-        >
-          <ul className={styles.list}>
-            {tabs.map((tab) => (
-              <li key={tab.id}>
-                <a
-                  className={styles.link}
-                  href={`#/${tab.id}`}
-                  onClick={() => setMenuOpen(false)}
-                  aria-current={tab.id === current ? 'page' : undefined}
-                >
-                  {t(tab.labelKey)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </aside>
-      <div className={styles.body}>
-        <header className={styles.top}>
-          <div className={styles.user}>
-            <span className={styles.name}>{user.name || user.login}</span>
-            <span className={styles.role}>{t(`roles.${user.role}`)}</span>
-          </div>
-          <button
-            type="button"
-            className={styles.logout}
-            disabled={support}
-            title={support ? t('impersonation.forbiddenHint') : undefined}
-            onClick={() => setChangingPassword(true)}
-          >
-            {t('users.ownButton')}
-          </button>
-          <button type="button" className={styles.logout} onClick={() => void logout()}>
-            {t('shell.logout')}
-          </button>
-        </header>
-        <main id="main" aria-labelledby={titleId} className={styles.main}>
-          <h1 id={titleId} ref={titleRef} tabIndex={-1} className={styles.title}>
-            {title}
-          </h1>
-          <p role="status" className={message ? styles.notice : 'sr-only'}>
-            {message}
-          </p>
-          <Suspense fallback={<p role="status">{t('shell.loadingTab')}</p>}>
-            <Active />
-          </Suspense>
-        </main>
-        <footer className={styles.about}>
-          <strong>{t('shell.about')}</strong> {t('shell.aboutMap')}{' '}
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
-            CC BY 4.0
-          </a>
-          .
-        </footer>
+        {changingPassword ? (
+          <ChangePasswordDialog
+            login={user.login}
+            onClose={() => setChangingPassword(false)}
+            onDone={() => {
+              setChangingPassword(false);
+              announce(t('users.ownDone'));
+            }}
+          />
+        ) : null}
       </div>
-      {changingPassword ? (
-        <ChangePasswordDialog
-          login={user.login}
-          onClose={() => setChangingPassword(false)}
-          onDone={() => {
-            setChangingPassword(false);
-            announce(t('users.ownDone'));
-          }}
-        />
-      ) : null}
     </div>
   );
 }

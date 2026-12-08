@@ -68,7 +68,7 @@ export function SupportBanner() {
   }
 
   return (
-    <div ref={bar} className={styles.bar}>
+    <div ref={bar} role="region" aria-label={t('impersonation.regionLabel')} className={styles.bar}>
       <div role="status" className={styles.text}>
         <strong>
           {tf('impersonation.banner', {
@@ -85,7 +85,7 @@ export function SupportBanner() {
       <button
         type="button"
         className={styles.end}
-        aria-label={t('impersonation.endLabel')}
+        aria-label={busy ? undefined : t('impersonation.endLabel')}
         aria-disabled={busy || undefined}
         onClick={() => void end()}
       >

@@ -18,6 +18,7 @@ export function ImpersonatePage({ onDone, home }: { onDone: () => void; home: st
     ticket ? { kind: 'working' } : { kind: 'invalid', note: null },
   );
   const started = useRef(false);
+  const workingTitle = useRef<HTMLHeadingElement>(null);
   const alive = useRef(true);
 
   useEffect(() => {
@@ -28,6 +29,7 @@ export function ImpersonatePage({ onDone, home }: { onDone: () => void; home: st
   }, []);
 
   useEffect(() => {
+    workingTitle.current?.focus();
     document.title = t('impersonation.documentTitle');
     window.history.replaceState(null, '', window.location.pathname);
     // The ticket works once: a second send (StrictMode runs effects twice) would fail it.
@@ -50,7 +52,9 @@ export function ImpersonatePage({ onDone, home }: { onDone: () => void; home: st
   if (state.kind === 'working') {
     return (
       <main className={styles.page}>
-        <p role="status">{t('impersonation.working')}</p>
+        <h1 ref={workingTitle} tabIndex={-1} className={styles.pageTitle}>
+          {t('impersonation.working')}
+        </h1>
       </main>
     );
   }

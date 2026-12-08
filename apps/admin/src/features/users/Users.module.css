@@ -96,3 +96,12 @@
     color: var(--mute);
   }
 }
+
+/* Locked in a support session: still focusable and readable (no faded text), explained by the hint. */
+.locked.locked[aria-disabled='true'] {
+  border-style: dashed;
+  background: var(--card);
+  color: var(--mute);
+  opacity: 1;
+  cursor: not-allowed;
+}

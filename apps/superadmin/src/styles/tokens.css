@@ -1,7 +1,7 @@
 /* Design tokens of the superadmin: a light workspace with a dark side panel (owner's decision,
    «variant 1»). One accent colour, four semantic colours. Every text/background pair below is
    WCAG AA (>= 4.5:1), large shapes and borders of controls >= 3:1.
-   Pairs: --ink/--card 15.6, --mute/--card 5.9, --mute/--bg 5.4, --acc/--card 7.1, --on-acc/--acc 7.1,
+   Pairs: --ink/--card 17.1, --mute/--card 5.9, --mute/--bg 5.4, --acc/--card 7.1, --on-acc/--acc 7.1,
    --nav-ink/--nav-bg 11.5, --nav-mute/--nav-bg 6.4, --nav-on/--nav-active 12.8. */
 :root {
   color-scheme: light;

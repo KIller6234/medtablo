@@ -48,6 +48,10 @@
   white-space: nowrap;
 }
 
+.visuallyHidden:focus {
+  outline: none;
+}
+
 .head,
 .row,
 .actions {
@@ -139,10 +143,15 @@
 
 .button:disabled,
 .primary:disabled,
-.primary[aria-disabled='true'],
 .danger:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+/* A running request (aria-disabled) keeps full contrast: the label already says "Збереження…". */
+.primary[aria-disabled='true'] {
+  cursor: progress;
+  background: var(--acc-dark);
 }
 
 .button:focus-visible,
@@ -207,7 +216,7 @@
 .dialog input:focus-visible,
 .dialog select:focus-visible,
 .dialog textarea:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   border-color: var(--focus);
   box-shadow:
     0 0 0 3px var(--acc2),
@@ -630,4 +639,11 @@
   .facts dd {
     margin-bottom: var(--space-2);
   }
+}
+
+.details summary {
+  display: inline-block;
+  min-height: 24px;
+  padding-block: var(--space-1);
+  cursor: pointer;
 }

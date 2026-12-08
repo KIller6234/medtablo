@@ -175,7 +175,7 @@ function Changes({ row }: { row: JournalRow }) {
   const parts = (['before', 'after', 'details'] as const).filter((key) => row[key]);
   if (parts.length === 0) return <>{t('clients.field.notSet')}</>;
   return (
-    <details>
+    <details className={styles.details}>
       <summary
         aria-label={`${t('journal.show')}: ${actionName(row.action, row.impersonatedBy !== null)}`}
       >

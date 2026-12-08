@@ -72,6 +72,31 @@ test('sign in with a code, see the sections, sign out, keyboard only', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Журнал' })).toBeVisible();
   await page.screenshot({ path: path.join(root, 'docs/screenshots/superadmin-shell.png') });
 
+  // The drawer on a phone: focus goes in and stays in, Escape and the current link give it back.
+  await page.setViewportSize({ width: 375, height: 700 });
+  const menu = page.getByRole('button', { name: 'Меню' });
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await expect(nav.getByRole('link', { name: 'Клієнти' })).toBeFocused();
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('header, main'))).toBe(
+      false,
+    );
+  }
+  // The backdrop covers the whole viewport, not only the first screen of the page.
+  const box = await page.locator('[class*="backdrop"]').boundingBox();
+  expect(box).toMatchObject({ x: 0, y: 0, width: 375, height: 700 });
+  await page.screenshot({ path: path.join(root, 'docs/screenshots/superadmin-menu-open-375.png') });
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await menu.click();
+  await nav.getByRole('link', { name: 'Журнал' }).click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('heading', { level: 1, name: 'Журнал' })).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 720 });
+
   await page.getByRole('button', { name: 'Вийти' }).click();
   await expect(page.getByLabel('Email')).toBeVisible();
   await page.reload();

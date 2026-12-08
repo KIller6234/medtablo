@@ -74,3 +74,15 @@ h1 {
     scroll-behavior: auto !important;
   }
 }
+
+/* A focused or anchored element must not hide under the sticky support bar. */
+html {
+  scroll-padding-top: calc(var(--support-bar-h, 0px) + var(--space-4));
+}
+
+@media (max-width: 600px) {
+  /* The bar is not sticky here. */
+  html {
+    scroll-padding-top: var(--space-4);
+  }
+}

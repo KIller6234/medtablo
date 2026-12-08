@@ -177,7 +177,9 @@ export function ActionDialog({
 export function TableBox({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className={styles.scroll} role="region" aria-label={label} tabIndex={0}>
-      <table className={styles.table}>{children}</table>
+      <table className={styles.table} aria-label={label}>
+        {children}
+      </table>
     </div>
   );
 }

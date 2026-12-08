@@ -1,3 +1,7 @@
+.root {
+  min-height: 100vh;
+}
+
 .shell {
   display: flex;
   min-height: 100vh;
@@ -165,6 +169,12 @@
 .logout:hover {
   background: var(--acc2);
   border-color: var(--acc);
+}
+
+.logout[aria-disabled='true'] {
+  border-style: dashed;
+  color: var(--mute);
+  cursor: not-allowed;
 }
 
 .logout:active {

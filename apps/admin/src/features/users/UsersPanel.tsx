@@ -1,5 +1,5 @@
 import type { AssignableRole, UserView } from '@medtablo/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { changeUserRole, deleteUser, listUsers, transferOwnership } from '../../api/users.js';
 import { useAnnouncer } from '../../app/hooks/useAnnouncer.js';
 import { useImpersonation } from '../../app/AuthProvider.js';
@@ -31,7 +31,13 @@ export function UsersPanel({
   const state = useAsync((signal) => listUsers(signal), []);
   const support = useImpersonation() !== null;
   // Every change of users is refused by the server in a support session; say so before the click.
-  const locked = support ? { disabled: true, title: t('impersonation.forbiddenHint') } : {};
+  // The buttons stay focusable (aria-disabled) and point at the visible explanation.
+  const hintId = useId();
+  const locked = support ? { 'aria-disabled': true, 'aria-describedby': hintId } : {};
+  const lockedClass = support ? ` ${styles.locked}` : '';
+  const change = (next: Action) => () => {
+    if (!support) setAction(next);
+  };
   const { message, announce } = useAnnouncer();
   const [action, setAction] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,14 +99,18 @@ export function UsersPanel({
         <button
           type="button"
           ref={addRef}
-          className={schedule.primary}
+          className={`${schedule.primary}${lockedClass}`}
           {...locked}
-          onClick={() => setAction({ kind: 'new' })}
+          onClick={change({ kind: 'new' })}
         >
           {t('users.add')}
         </button>
       </div>
-      {support ? <p className={schedule.muted}>{t('impersonation.usersLocked')}</p> : null}
+      {support ? (
+        <p id={hintId} className={schedule.muted}>
+          {t('impersonation.usersLocked')}
+        </p>
+      ) : null}
       <p role="status" className={message ? schedule.status : 'sr-only'}>
         {message}
       </p>
@@ -149,6 +159,7 @@ export function UsersPanel({
                         aria-label={`${t('users.role')}: ${user.login}`}
                         value={user.role}
                         disabled={support}
+                        aria-describedby={support ? hintId : undefined}
                         onValue={(role) => setAction({ kind: 'role', user, role })}
                       />
                     )}
@@ -164,29 +175,29 @@ export function UsersPanel({
                           {isOwner && user.role === 'admin' ? (
                             <button
                               type="button"
-                              className={schedule.btn}
+                              className={`${schedule.btn}${lockedClass}`}
                               aria-label={`${t('users.transfer')}: ${user.login}`}
                               {...locked}
-                              onClick={() => setAction({ kind: 'transfer', user })}
+                              onClick={change({ kind: 'transfer', user })}
                             >
                               {t('users.transfer')}
                             </button>
                           ) : null}
                           <button
                             type="button"
-                            className={schedule.btn}
+                            className={`${schedule.btn}${lockedClass}`}
                             aria-label={`${t('users.setPassword')}: ${user.login}`}
                             {...locked}
-                            onClick={() => setAction({ kind: 'password', user })}
+                            onClick={change({ kind: 'password', user })}
                           >
                             {t('users.setPassword')}
                           </button>
                           <button
                             type="button"
-                            className={`${schedule.btn} ${schedule.danger}`}
+                            className={`${schedule.btn} ${schedule.danger}${lockedClass}`}
                             aria-label={`${t('users.delete')}: ${user.login}`}
                             {...locked}
-                            onClick={() => setAction({ kind: 'delete', user })}
+                            onClick={change({ kind: 'delete', user })}
                           >
                             {t('users.delete')}
                           </button>

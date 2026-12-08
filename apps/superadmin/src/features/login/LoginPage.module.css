@@ -57,7 +57,7 @@
 }
 
 .field input:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   border-color: var(--focus);
   box-shadow:
     0 0 0 3px var(--acc2),
@@ -110,6 +110,6 @@
 }
 
 .submit[aria-disabled='true'] {
-  opacity: 0.6;
-  cursor: default;
+  background: var(--acc-dark);
+  cursor: progress;
 }

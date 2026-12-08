@@ -11,6 +11,7 @@ export function RoleSelect({
   id?: string;
   disabled?: boolean;
   'aria-label'?: string;
+  'aria-describedby'?: string;
 }) {
   return (
     <select

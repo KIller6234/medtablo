@@ -23,6 +23,11 @@ export function Shell({
   const shown = useRef(current);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const drawer = useRef<HTMLElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  /** Where the focus goes once the drawer is closed (the column is inert until then). */
+  const restoreFocus = useRef<'menu' | 'title' | null>(null);
   const title = t(active.labelKey);
   const Page = active.component;
 
@@ -38,13 +43,43 @@ export function Shell({
     titleRef.current?.focus();
   }, [current]);
 
+  function closeMenu(focusTo: 'menu' | 'title') {
+    restoreFocus.current = focusTo;
+    setMenuOpen(false);
+  }
+
+  // The drawer is modal: the rest of the page is inert while it is open, so Tab stays inside it.
+  useEffect(() => {
+    const el = column.current;
+    if (el) {
+      if (menuOpen) el.setAttribute('inert', '');
+      else el.removeAttribute('inert');
+    }
+    if (menuOpen) {
+      drawer.current?.querySelector<HTMLElement>('a')?.focus();
+      return;
+    }
+    const target = restoreFocus.current;
+    restoreFocus.current = null;
+    if (target === 'menu') menuButton.current?.focus();
+    if (target === 'title') titleRef.current?.focus();
+  }, [menuOpen]);
+
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
+      if (e.key === 'Escape') closeMenu('menu');
+    };
+    const wide = window.matchMedia?.('(min-width: 901px)');
+    const onWide = () => {
+      if (wide?.matches) closeMenu('title');
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    wide?.addEventListener('change', onWide);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      wide?.removeEventListener('change', onWide);
+    };
   }, [menuOpen]);
 
   useEffect(() => {
@@ -72,7 +107,7 @@ export function Shell({
       >
         {t('shell.skipLink')}
       </a>
-      <aside className={styles.side} data-open={menuOpen}>
+      <aside id="side-nav" ref={drawer} className={styles.side} data-open={menuOpen}>
         <p className={styles.brand}>
           <strong>{t('app.title')}</strong>
           <span>{t('app.subtitle')}</span>
@@ -85,7 +120,7 @@ export function Shell({
                   className={styles.link}
                   href={`#/${s.id}`}
                   aria-current={s.id === current ? 'page' : undefined}
-                  onClick={() => setMenuOpen(false)}
+                  onClick={() => closeMenu('title')}
                 >
                   <SectionIcon id={s.id} />
                   {t(s.labelKey)}
@@ -96,15 +131,17 @@ export function Shell({
         </nav>
       </aside>
       {menuOpen ? (
-        <div className={styles.backdrop} aria-hidden="true" onClick={() => setMenuOpen(false)} />
+        <div className={styles.backdrop} aria-hidden="true" onClick={() => closeMenu('menu')} />
       ) : null}
-      <div className={styles.column}>
+      <div ref={column} className={styles.column}>
         <header className={styles.top}>
           <button
             type="button"
+            ref={menuButton}
             className={styles.menu}
             aria-expanded={menuOpen}
-            aria-label={menuOpen ? t('shell.closeMenu') : t('shell.menu')}
+            aria-controls="side-nav"
+            aria-label={t('shell.menu')}
             onClick={() => setMenuOpen((v) => !v)}
           >
             <MenuIcon open={menuOpen} />
