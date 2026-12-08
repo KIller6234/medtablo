@@ -39,6 +39,9 @@ export const DEMO_PLANS: DemoPlan[] = [
 ];
 
 /**
+ * Does nothing in production: demo tariffs are not real ones, and an access with an end date would
+ * take the installation out of the "no entitlement = unlimited" state (ADR 0017).
+ *
  * `organizationId`: the pilot. It gets one active medical access for a year, only if it never had a
  * medical one (a closed or edited access stays as the superadmin left it).
  */
@@ -47,6 +50,7 @@ export async function seedPlatform(
   organizationId: string,
   now: Date = new Date(),
 ): Promise<void> {
+  if (process.env.NODE_ENV === 'production') return;
   for (const plan of DEMO_PLANS) {
     await db.plan.upsert({ where: { id: plan.id }, update: {}, create: plan });
   }

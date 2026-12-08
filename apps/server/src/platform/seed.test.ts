@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPrisma } from '../db.js';
 import { DEMO_PLANS, seedPlatform } from './seed.js';
 
@@ -18,6 +18,19 @@ afterAll(async () => {
 const own = () => db.entitlement.findMany({ where: { organizationId: org } });
 
 describe('seedPlatform', () => {
+  it('seeds neither tariffs nor an access in production', async () => {
+    const upsert = vi.spyOn(db.plan, 'upsert');
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      await seedPlatform(db, org, NOW);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(upsert).not.toHaveBeenCalled();
+    upsert.mockRestore();
+    expect(await own()).toEqual([]);
+  });
+
   it('creates the demo plans and an active medical entitlement for about a year', async () => {
     await seedPlatform(db, org, NOW);
     const [row, ...rest] = await own();

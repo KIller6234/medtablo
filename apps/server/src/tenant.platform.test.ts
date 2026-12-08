@@ -4,13 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { purgeAuditLog } from '../../../tests/support/purge-platform-audit.js';
 import { createPrisma } from './db.js';
 import { Prisma } from './generated/prisma/client.js';
-import {
-  forOrganization,
-  NOOP_HOOKS,
-  PLATFORM_ONLY_MODELS,
-  TENANT_MODELS,
-  type WriteHooks,
-} from './tenant.js';
+import { forOrganization, PLATFORM_ONLY_MODELS, TENANT_MODELS, type WriteHooks } from './tenant.js';
 
 const db = createPrisma();
 const ids = { a: '', b: '', entA: '', entB: '', platformRow: '', clientRow: '' };
@@ -105,9 +99,9 @@ describe('Entitlement through the tenant client', () => {
         data: { entitlements: { deleteMany: {} } },
       }),
     ).rejects.toThrow(/not allowed/);
-    await expect(
-      a().organization.updateMany({ data: { auditLogs: {} } as never }),
-    ).rejects.toThrow(/not allowed/);
+    await expect(a().organization.updateMany({ data: { auditLogs: {} } as never })).rejects.toThrow(
+      /not allowed/,
+    );
     expect(await db.entitlement.count({ where: { organizationId: ids.a } })).toBe(1);
   });
 });

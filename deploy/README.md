@@ -183,12 +183,14 @@ argon2, esbuild, prisma), збирає сервер в один файл `apps/s
 ```bash
 set +o history                       # цей сеанс не пишеться в історію
 read -rs -p "Пароль адміна: " ADMIN_PW; echo
-printf '%s\n' "$ADMIN_PW" | sudo -u medtablo sh -c 'cd /opt/medtablo/current && read -r SEED_ADMIN_PASSWORD && export SEED_ADMIN_PASSWORD && exec node --env-file=/etc/medtablo/medtablo.env --import tsx apps/server/src/seed-cli.ts'
+printf '%s\n' "$ADMIN_PW" | sudo -u medtablo sh -c 'cd /opt/medtablo/current && read -r SEED_ADMIN_PASSWORD && export SEED_ADMIN_PASSWORD && exec env NODE_ENV=production node --env-file=/etc/medtablo/medtablo.env --import tsx apps/server/src/seed-cli.ts'
 unset ADMIN_PW; set -o history
 ```
 
 Очікується `seed: done`. Ця команда перевірена на тимчасовій локальній БД (створився `admin` з роллю `admin`); на сервері не запускалась.
 Відоме обмеження: окремого «чистого» початкового скрипта ще немає (питання в QUESTIONS.md).
+`NODE_ENV=production` у команді обовʼязковий: без нього сід додасть демо-тарифи платформи і демо-доступ на один рік,
+після якого підключення нових екранів буде обмежене.
 
 ### Обовʼязково після сіду (до підключення екранів)
 
@@ -294,6 +296,24 @@ sudo systemctl start medtablo && /opt/medtablo/current/deploy/healthcheck.sh
 назву бази, робить страхувальну копію `medtablo-prerestore-*.dump` (без неї не продовжує) і лише тоді відновлює однією транзакцією.
 Якщо бази зовсім немає: створіть її (крок 3), потім команда вище.
 
+### Повернення дампу, зробленого ДО міграції платформи (`20261208120000_platform_data_model`)
+
+`restore.sh --production` відновлює поверх наявної схеми. Старий дамп не знає про нові таблиці, які посилаються на `Organization`,
+тому видалити старі обʼєкти не вдасться: відновлення зупиниться з помилкою, а база лишиться як була. Відновіть дамп у НОВУ порожню
+базу і поміняйте бази місцями (поточна збережеться під іншою назвою). Замініть `medtablo` на назву своєї бази, якщо вона інша:
+
+```bash
+sudo systemctl stop medtablo
+sudo -u postgres psql -c "CREATE DATABASE medtablo_restore OWNER medtablo;"
+sudo -u postgres psql -c "REVOKE ALL ON DATABASE medtablo_restore FROM PUBLIC;"
+sudo -u medtablo /opt/medtablo/current/deploy/restore.sh /var/backups/medtablo/<файл>.dump --target-db medtablo_restore
+sudo -u postgres psql -c "ALTER DATABASE medtablo RENAME TO medtablo_before_restore;"
+sudo -u postgres psql -c "ALTER DATABASE medtablo_restore RENAME TO medtablo;"
+```
+
+Разом із даними поверніть і код попереднього релізу (`deploy.sh --rollback`, розділ 10), потім `sudo systemctl start medtablo`
+і `healthcheck.sh`. Ці кроки ще не відрепетировані: перевірте їх на копії до оновлення прод-сервера.
+
 ## 10. Оновлення і відкат
 
 ```bash
@@ -302,6 +322,10 @@ sudo -u medtablo /opt/medtablo/current/deploy/deploy.sh --rollback    # наза
 ```
 
 Відкат НЕ скасовує міграції БД. Якщо оновлення зіпсувало дані, відновіть із `medtablo-predeploy-*.dump` (розділ 9).
+
+**Увага, суперадмінка.** Код релізів до міграції платформи не фільтрує журнал за типом автора. Якщо у базі вже є записи про дії
+персоналу платформи, після відкату лише коду адміністратор закладу побачить їх у своєму журналі (разом з email та IP).
+Коли суперадмінкою вже користуються, не відкочуйтесь на такий реліз без повернення бази з дампу.
 Невдале розгортання саме повертає попередній реліз і не псує `--rollback`; повторний `--rollback` повертає назад.
 Так само обробляється збій самої команди перезапуску. Якщо невдало вперше (попереднього релізу немає), скрипт прибирає `current` і ЗУПИНЯЄ сервіс (`STOP_CMD`), а в журналі пише про це; якщо зупинити не вдалося, він просить зупинити вручну: `sudo systemctl stop medtablo`.
 Старі релізи (5 останніх) лежать у `/opt/medtablo/releases`. Під час повітряної тривоги не оновлюйте й не відкочуйте.

@@ -210,18 +210,18 @@ describe('onWrite hook', () => {
     await db.floor.deleteMany({ where: { organizationId: org } });
   });
 
-  it('a nested write fires once, for the top-level model', async () => {
+  it('a nested write is refused, so it neither writes nor notifies', async () => {
     const f = await db.floor.create({ data: { organizationId: org, number: 31 } });
-    expect(
-      await fires((s) =>
+    await expect(
+      fires((s) =>
         s.floor.update({
           where: { id: f.id },
           data: { doctors: { create: { organizationId: org, spec: 's', name: 'nested', hours } } },
         }),
       ),
-    ).toBe(1);
-    expect(await db.doctor.count({ where: { organizationId: org, name: 'nested' } })).toBe(1);
-    await db.doctor.deleteMany({ where: { organizationId: org } });
+    ).rejects.toThrow(/not allowed/);
+    expect(onWrite).not.toHaveBeenCalled();
+    expect(await db.doctor.count({ where: { organizationId: org, name: 'nested' } })).toBe(0);
     await db.floor.deleteMany({ where: { organizationId: org } });
   });
 

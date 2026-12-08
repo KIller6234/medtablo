@@ -1,0 +1,135 @@
+// Cross-tenant isolation for EVERY client-owned model: client A cannot list, get, count, change or
+// remove a row of client B. A model added to TENANT_MODELS without a row here fails the first test.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { purgeAuditLog } from '../../../tests/support/purge-platform-audit.js';
+import { createPrisma } from './db.js';
+import { forOrganization, NOOP_HOOKS, TENANT_MODELS } from './tenant.js';
+
+const db = createPrisma();
+const orgs = { a: '', b: '' };
+
+/** The calls every model shares; the generated delegates have no common type. */
+interface Delegate {
+  findMany(args?: object): Promise<Record<string, unknown>[]>;
+  findFirst(args: object): Promise<Record<string, unknown> | null>;
+  findUnique(args: object): Promise<Record<string, unknown> | null>;
+  count(args?: object): Promise<number>;
+  update(args: object): Promise<unknown>;
+  updateMany(args: object): Promise<{ count: number }>;
+  delete(args: object): Promise<unknown>;
+  deleteMany(args?: object): Promise<{ count: number }>;
+}
+const delegate = (client: object, model: string) =>
+  (client as Record<string, Delegate>)[model.charAt(0).toLowerCase() + model.slice(1)]!;
+
+/** Per model: the unique key of B's row and a change that would be visible. */
+const rows: Record<string, { key: Record<string, string>; change: object }> = {};
+
+beforeAll(async () => {
+  orgs.a = (await db.organization.create({ data: { name: 'isolation A' } })).id;
+  orgs.b = (await db.organization.create({ data: { name: 'isolation B' } })).id;
+  const organizationId = orgs.b;
+  const floor = await db.floor.create({ data: { organizationId, number: 1 } });
+  const doctor = await db.doctor.create({
+    data: { organizationId, floorId: floor.id, spec: 's', name: 'n', hours: ['', '', '', '', ''] },
+  });
+  const language = await db.language.create({ data: { organizationId, code: 'de', name: 'de' } });
+  const screen = await db.screen.create({ data: { organizationId, name: 'screen' } });
+  const user = await db.user.create({
+    data: { organizationId, login: 'isolation-user-b', passwordHash: 'x' },
+  });
+  const session = await db.session.create({
+    data: { organizationId, userId: user.id, tokenHash: 'isolation-b', expiresAt: new Date() },
+  });
+  const journal = await db.auditLog.create({
+    data: { organizationId, actor: 'b', action: 'x' },
+  });
+  const settings = await db.settings.create({
+    data: { organizationId, langRotation: {}, alerts: {}, queue: {} },
+  });
+  await db.organizationLogo.create({
+    data: {
+      organizationId,
+      mime: 'image/png',
+      data: new Uint8Array([1]),
+      width: 1,
+      height: 1,
+      bytes: 1,
+      sha256: 'a'.repeat(64),
+      token: 'b'.repeat(32),
+    },
+  });
+  const entitlement = await db.entitlement.create({
+    data: {
+      organizationId,
+      productCode: 'medical',
+      limits: { screens: 1, branches: 1, users: 1 },
+      startsAt: new Date('2026-01-01T00:00:00Z'),
+      endsAt: new Date('2027-01-01T00:00:00Z'),
+      status: 'active',
+      createdBy: 'test',
+    },
+  });
+  const row = (model: string, key: Record<string, string>, change: object) => {
+    rows[model] = { key, change };
+  };
+  row('Floor', { id: floor.id }, { name: 'hacked' });
+  row('Doctor', { id: doctor.id }, { note: 'hacked' });
+  row('Language', { id: language.id }, { name: 'hacked' });
+  row('Screen', { id: screen.id }, { name: 'hacked' });
+  row('User', { id: user.id }, { name: 'hacked' });
+  row('Session', { id: session.id }, { expiresAt: new Date('2030-01-01T00:00:00Z') });
+  row('AuditLog', { id: journal.id }, { actor: 'hacked' });
+  row('Settings', { id: settings.id }, { queue: { enabled: true } });
+  row('OrganizationLogo', { organizationId }, { mime: 'image/webp' });
+  row('Entitlement', { id: entitlement.id }, { note: 'hacked' });
+});
+
+afterAll(async () => {
+  const where = { organizationId: { in: [orgs.a, orgs.b] } };
+  await purgeAuditLog(db, [orgs.a, orgs.b]);
+  await db.entitlement.deleteMany({ where });
+  await db.organizationLogo.deleteMany({ where });
+  await db.session.deleteMany({ where });
+  await db.user.deleteMany({ where });
+  await db.settings.deleteMany({ where });
+  await db.screen.deleteMany({ where });
+  await db.doctor.deleteMany({ where });
+  await db.language.deleteMany({ where });
+  await db.floor.deleteMany({ where });
+  await db.organization.deleteMany({ where: { id: { in: [orgs.a, orgs.b] } } });
+  await db.$disconnect();
+});
+
+describe('cross-tenant isolation', () => {
+  it('has a row of the other client for every client-owned model', () => {
+    expect(Object.keys(rows).sort()).toEqual([...TENANT_MODELS].sort());
+  });
+
+  it.each([...TENANT_MODELS])('%s of another client is out of reach', async (model) => {
+    const { key, change } = rows[model]!;
+    const scoped = delegate(forOrganization(db, orgs.a, NOOP_HOOKS), model);
+    const plain = delegate(db, model);
+    const before = await plain.findUnique({ where: key });
+    expect(before).not.toBeNull();
+
+    expect(await scoped.findMany()).toEqual([]);
+    expect(await scoped.findMany({ where: { organizationId: orgs.b } })).toEqual([]);
+    expect(await scoped.findFirst({ where: key })).toBeNull();
+    expect(await scoped.findUnique({ where: key })).toBeNull();
+    expect(await scoped.count()).toBe(0);
+    // A write is either refused (append-only, read-only) or matches nothing.
+    const matched = (write: Promise<{ count: number }>) =>
+      write.then(
+        (r) => r.count,
+        () => 0,
+      );
+    expect(await matched(scoped.updateMany({ where: key, data: change }))).toBe(0);
+    await expect(scoped.update({ where: key, data: change })).rejects.toThrow();
+    await expect(scoped.delete({ where: key })).rejects.toThrow();
+    expect(await matched(scoped.deleteMany({ where: key }))).toBe(0);
+    expect(await matched(scoped.deleteMany())).toBe(0);
+
+    expect(await plain.findUnique({ where: key })).toEqual(before);
+  });
+});

@@ -60,9 +60,7 @@ describe('Organization', () => {
     }
     await expect(set({ contacts: [] })).rejects.toThrow();
     await expect(set({ edrpou: '1234567890' })).resolves.toBeTruthy();
-    await expect(
-      set({ edrpou: '12345678', contacts: { phone: '+380' } }),
-    ).resolves.toBeTruthy();
+    await expect(set({ edrpou: '12345678', contacts: { phone: '+380' } })).resolves.toBeTruthy();
   });
 });
 
@@ -117,6 +115,46 @@ describe('Entitlement', () => {
 
   it('keeps the organization from being deleted', async () => {
     await expect(db.organization.delete({ where: { id: org } })).rejects.toThrow();
+  });
+});
+
+describe('Plan', () => {
+  const plan = (
+    over: Partial<Prisma.PlanUncheckedCreateInput> = {},
+  ): Prisma.PlanUncheckedCreateInput => ({
+    id: 'plan_data_model',
+    name: 'data-model plan',
+    productCodes: ['medical'],
+    priceKind: 'per_org',
+    priceKop: 0,
+    period: 'month',
+    limits: { screens: 0, branches: 0, users: 0 },
+    ...over,
+  });
+
+  it('rejects bad limits, options, products and price', async () => {
+    const bad: Partial<Prisma.PlanUncheckedCreateInput>[] = [
+      { limits: {} },
+      { limits: { screens: 1, branches: 1 } },
+      { limits: { screens: -1, branches: 1, users: 1 } },
+      { limits: { screens: '1', branches: 1, users: 1 } },
+      { defaultOptions: ['video'] },
+      { productCodes: [] },
+      { priceKop: -1 },
+    ];
+    for (const over of bad) {
+      await expect(db.plan.create({ data: plan(over) }), JSON.stringify(over)).rejects.toThrow();
+    }
+  });
+
+  it('cannot be deleted while an entitlement refers to it', async () => {
+    const row = await db.plan.create({ data: plan() });
+    const granted = await db.entitlement.create({
+      data: entitlement({ planId: row.id, status: 'closed' }),
+    });
+    await expect(db.plan.delete({ where: { id: row.id } })).rejects.toThrow();
+    await db.entitlement.delete({ where: { id: granted.id } });
+    await expect(db.plan.delete({ where: { id: row.id } })).resolves.toBeTruthy();
   });
 });
 

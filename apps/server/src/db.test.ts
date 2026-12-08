@@ -21,9 +21,9 @@ describe('seed', () => {
     const langs = await db.language.findMany({ where: { organizationId: DEMO_ORG_ID } });
     expect(langs.map((l) => l.code).sort()).toEqual(['en', 'uk']);
     expect(await db.settings.count({ where: { organizationId: DEMO_ORG_ID } })).toBe(1);
-    expect(await db.entitlement.findMany({ where: { organizationId: DEMO_ORG_ID } })).toMatchObject([
-      { productCode: 'medical', status: 'active' },
-    ]);
+    expect(await db.entitlement.findMany({ where: { organizationId: DEMO_ORG_ID } })).toMatchObject(
+      [{ productCode: 'medical', status: 'active' }],
+    );
     const doctor = await db.doctor.findFirstOrThrow({
       where: { name: { startsWith: 'Калинічев' } },
     });

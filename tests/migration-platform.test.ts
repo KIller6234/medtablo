@@ -49,17 +49,18 @@ describe(`migration ${TARGET} on a database with МедТабло data`, () => {
     await client.query(
       `INSERT INTO "Organization"("id","name","updatedAt") VALUES ('o1','Org',now())`,
     );
-    const row = (id: string, actor: string, userId: string | null, entity: string) =>
+    const row = (id: string, actor: string, userId: string | null, entity: string, action = 'x') =>
       client.query(
         `INSERT INTO "AuditLog"("id","organizationId","actor","userId","action","entity")
-         VALUES ($1,'o1',$2,$3,'x',$4)`,
-        [id, actor, userId, entity],
+         VALUES ($1,'o1',$2,$3,$4,$5)`,
+        [id, actor, userId, action, entity],
       );
     await row('r1', 'admin', 'u1', 'doctors');
     await row('r2', 'system', null, 'alert');
-    await row('r3', 'server-cli', null, 'user');
+    await row('r3', 'server-cli', null, 'user', 'password_reset');
     await row('r4', 'system', null, 'session'); // a mistyped login "system" is not the system
     await row('r5', 'system', 'u9', 'doctors'); // a user whose login is "system"
+    await row('r6', 'server-cli', null, 'session', 'login_failed');
 
     await apply(TARGET);
 
@@ -72,6 +73,7 @@ describe(`migration ${TARGET} on a database with МедТабло data`, () => {
       ['r3', 'system', 'o1'],
       ['r4', 'client', 'o1'],
       ['r5', 'client', 'o1'],
+      ['r6', 'client', 'o1'],
     ]);
     const org = await client.query(`SELECT "name","edrpou","contacts" FROM "Organization"`);
     expect(org.rows).toEqual([{ name: 'Org', edrpou: null, contacts: {} }]);

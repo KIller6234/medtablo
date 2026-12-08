@@ -1,0 +1,117 @@
+// What the tenant client (tenant.ts) may reach through relations. The query extension sees only the
+// top-level model, so without these guards a relation walks straight past its scoping rules.
+
+/** Every relation field of the schema and its target; tenant.relations.test.ts compares the two. */
+export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  Organization: {
+    floors: 'Floor',
+    doctors: 'Doctor',
+    languages: 'Language',
+    screens: 'Screen',
+    users: 'User',
+    sessions: 'Session',
+    auditLogs: 'AuditLog',
+    settings: 'Settings',
+    logo: 'OrganizationLogo',
+    entitlements: 'Entitlement',
+  },
+  OrganizationLogo: { organization: 'Organization' },
+  Floor: { organization: 'Organization', doctors: 'Doctor', screens: 'Screen' },
+  Doctor: { organization: 'Organization', floor: 'Floor' },
+  Language: { organization: 'Organization' },
+  Screen: { organization: 'Organization', floor: 'Floor' },
+  User: { organization: 'Organization', sessions: 'Session' },
+  Session: { organization: 'Organization', user: 'User' },
+  AuditLog: { organization: 'Organization' },
+  Settings: { organization: 'Organization' },
+  Product: { entitlements: 'Entitlement' },
+  Plan: { entitlements: 'Entitlement' },
+  Entitlement: { organization: 'Organization', product: 'Product', plan: 'Plan' },
+  PlatformUser: { sessions: 'PlatformSession' },
+  PlatformSession: { user: 'PlatformUser' },
+};
+
+/**
+ * Platform tables (ADR 0017): no organizationId, refused by the tenant client. Their rows are shared
+ * by all clients, so a relation leading away from one reaches other organizations.
+ */
+export const PLATFORM_ONLY_MODELS: ReadonlySet<string> = new Set([
+  'Product',
+  'Plan',
+  'PlatformUser',
+  'PlatformSession',
+]);
+
+const relationTarget = (model: string, key: string): string | undefined => {
+  const relations = RELATIONS[model];
+  return relations && Object.hasOwn(relations, key) ? relations[key] : undefined;
+};
+
+/** Keys of include/select/where/orderBy that nest further conditions on the same model. */
+const NESTING_KEYS: ReadonlySet<string> = new Set([
+  'AND',
+  'OR',
+  'NOT',
+  'include',
+  'select',
+  'where',
+  'orderBy',
+  'some',
+  'every',
+  'none',
+  'is',
+  'isNot',
+]);
+
+/**
+ * Checks include / select / where / orderBy / having at any depth (the fluent API arrives as a
+ * select). Values of scalar fields are not walked, so JSON filters stay free.
+ */
+export function assertReadableRelations(model: string, node: unknown): void {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) assertReadableRelations(model, item);
+    return;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (value === undefined) continue;
+    const target = relationTarget(model, key);
+    if (target) {
+      if (PLATFORM_ONLY_MODELS.has(model)) {
+        throw new Error(`Relation ${model}.${key} is not allowed through a tenant-scoped client`);
+      }
+      if (target === 'AuditLog') {
+        // A relation read skips the actorType filter of the journal.
+        throw new Error('The journal is read only through the AuditLog model: not allowed here');
+      }
+      assertReadableRelations(target, value);
+    } else if (key === '_count') {
+      // `_count: true` counts every relation of the model, forbidden ones included.
+      const countsForbidden = PLATFORM_ONLY_MODELS.has(model) || model === 'Organization';
+      if (value === true && countsForbidden) {
+        throw new Error(`_count of every ${model} relation (journal included) is not allowed`);
+      }
+      assertReadableRelations(model, value);
+    } else if (NESTING_KEYS.has(key)) {
+      assertReadableRelations(model, value);
+    }
+  }
+}
+
+/**
+ * No nested writes at all: create/connect/update/delete through a relation would skip the scoping of
+ * the target model and could cross organizations. Only the top-level keys of a payload can be
+ * relations then, so JSON columns are never inspected. Foreign keys are written as columns.
+ */
+export function assertNoRelationWrite(model: string, payload: unknown): void {
+  for (const row of Array.isArray(payload) ? payload : [payload]) {
+    if (!row || typeof row !== 'object') continue;
+    for (const [key, value] of Object.entries(row)) {
+      if (value !== undefined && relationTarget(model, key)) {
+        throw new Error(
+          `Writing the relation ${model}.${key} is not allowed through a tenant-scoped client`,
+        );
+      }
+    }
+  }
+}

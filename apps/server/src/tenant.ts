@@ -2,6 +2,11 @@
 // organization-owned models to one organizationId. organizationId comes from the session or
 // screen token, never from a request body.
 import type { PrismaClient } from './generated/prisma/client.js';
+import {
+  assertNoRelationWrite,
+  assertReadableRelations,
+  PLATFORM_ONLY_MODELS,
+} from './tenant-relations.js';
 
 /** Client-owned models: every query is scoped by organizationId. */
 export const TENANT_MODELS: ReadonlySet<string> = new Set([
@@ -17,16 +22,7 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   // Read-only here: access is granted only by the platform (ADR 0017).
   'Entitlement',
 ]);
-/**
- * Platform tables (ADR 0017): no organizationId, refused by this client. Platform routes use the
- * plain client. A model that is neither here, in TENANT_MODELS nor Organization is refused too.
- */
-export const PLATFORM_ONLY_MODELS: ReadonlySet<string> = new Set([
-  'Product',
-  'Plan',
-  'PlatformUser',
-  'PlatformSession',
-]);
+export { PLATFORM_ONLY_MODELS };
 /** The only journal rows a client may see or write: platform staff and partners stay hidden. */
 const CLIENT_ACTOR_TYPES = ['client', 'system'] as const;
 /**
@@ -58,10 +54,7 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The TOP-LEVEL model of an operation decides. A nested write (`floor.update({ data: { doctors:
- * { create } } })`) fires once for Floor; a nested write into a notifying model from a top-level
- * model outside the set (e.g. `user.update` creating a Screen) could NOT notify, so such nesting
- * must not be written (none exists today). Upsert on Screen is deliberately not exempt from the
+ * The model of the operation decides: nested writes are refused (tenant-relations.ts). Upsert on Screen is deliberately not exempt from the
  * liveness rule, and a `name`-only Screen update still notifies: the cost is one 304 per screen
  * rename, and a PATCH may carry `floorId` next to `name`.
  */
@@ -150,19 +143,13 @@ function restrictTo(where: Record<string, unknown> | undefined, condition: objec
   return { ...where, AND: [...(Array.isArray(and) ? and : and ? [and] : []), condition] };
 }
 
-/** A relation read skips the model's own filter, so the journal must not be reached that way. */
-function touchesJournalRelation(value: unknown): boolean {
-  if (!value || typeof value !== 'object') return false;
-  return Object.entries(value).some(
-    ([key, inner]) => key === 'auditLogs' || touchesJournalRelation(inner),
-  );
-}
-
 function assertClientActor(data: unknown): void {
   for (const row of Array.isArray(data) ? data : [data]) {
     const actorType = (row as { actorType?: unknown } | undefined)?.actorType;
     if (actorType !== undefined && !CLIENT_ACTOR_TYPES.some((t) => t === actorType)) {
-      throw new Error(`actorType ${String(actorType)} is not allowed through a tenant-scoped client`);
+      throw new Error(
+        `actorType ${String(actorType)} is not allowed through a tenant-scoped client`,
+      );
     }
   }
 }
@@ -186,7 +173,13 @@ export function forOrganization(client: PrismaClient, organizationId: string, ho
       query: {
         $allModels: {
           $allOperations({ model, operation, args, query }) {
-            const a = (args ?? {}) as Args & { update?: unknown };
+            const a = (args ?? {}) as Args & {
+              update?: unknown;
+              include?: unknown;
+              select?: unknown;
+              orderBy?: unknown;
+              having?: unknown;
+            };
             // Notify only after the write succeeded (a rejected write changed nothing).
             const run = async (x: typeof args) => {
               const result = await query(x);
@@ -199,17 +192,18 @@ export function forOrganization(client: PrismaClient, organizationId: string, ho
               }
               return result;
             };
-            const { include, select, where, orderBy } = a as Record<string, unknown>;
-            if ([include, select, where, orderBy].some(touchesJournalRelation)) {
-              throw new Error('The journal is read only through the AuditLog model');
+            for (const part of [a.include, a.select, a.where, a.orderBy, a.having]) {
+              assertReadableRelations(model, part);
+            }
+            for (const payload of [a.data, a.create, a.update]) {
+              assertNoRelationWrite(model, payload);
             }
             if (model === 'Organization') {
               if (!ORG_ALLOWED.has(operation)) {
                 throw new Error(`Operation ${operation} is not allowed on Organization`);
               }
               if (operation === 'update' || operation === 'updateMany') {
-                // Relations too: a nested write would pass by the rules of those models.
-                assertNoTenantChange(a.data, ['id', 'entitlements', 'auditLogs']);
+                assertNoTenantChange(a.data, ['id']);
               }
               a.where = restrictTo(a.where, { id: organizationId });
               return run(a as typeof args);
@@ -232,14 +226,14 @@ export function forOrganization(client: PrismaClient, organizationId: string, ho
               }
             }
             if (operation === 'update' || operation === 'updateMany') {
-              assertNoTenantChange(a.data, ['organizationId', 'organization']);
+              assertNoTenantChange(a.data, ['organizationId']);
             }
             if (SCOPED_READ_WRITE.has(operation)) {
               a.where = { ...a.where, organizationId };
             } else if (operation === 'create' || operation === 'createMany') {
               a.data = withOrg(a.data, organizationId);
             } else if (operation === 'upsert') {
-              assertNoTenantChange(a.update, ['organizationId', 'organization']);
+              assertNoTenantChange(a.update, ['organizationId']);
               a.where = { ...a.where, organizationId };
               a.create = withOrg(a.create, organizationId);
             } else {
