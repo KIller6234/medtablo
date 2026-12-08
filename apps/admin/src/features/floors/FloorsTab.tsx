@@ -5,5 +5,5 @@ import { FloorsPanel } from './FloorsPanel.js';
 export default function FloorsTab() {
   const { user } = useAuth();
   if (!user) return null;
-  return <FloorsPanel canEdit={user.role === 'admin' || user.role === 'editor'} />;
+  return <FloorsPanel canEdit={user.role !== 'viewer'} />;
 }

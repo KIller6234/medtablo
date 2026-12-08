@@ -15,6 +15,7 @@ const ACTIONS: Record<string, MessageKey> = {
   logo_update: 'audit.actions.logoUpdate',
   logo_delete: 'audit.actions.logoDelete',
   role_change: 'audit.actions.roleChange',
+  ownership_transfer: 'audit.actions.ownershipTransfer',
   password_reset: 'audit.actions.passwordReset',
   password_change: 'audit.actions.passwordChange',
   password_change_failed: 'audit.actions.passwordChangeFailed',

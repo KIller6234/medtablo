@@ -1,3 +1,4 @@
+import { isAdminRole } from '@medtablo/shared';
 import { useState } from 'react';
 import { useAuth } from '../../app/AuthProvider.js';
 import { AlertSettingsForm } from './AlertSettingsForm.js';
@@ -12,7 +13,7 @@ export default function AlertsTab() {
   return (
     <>
       <AlertSettingsForm
-        canEdit={user.role === 'admin'}
+        canEdit={isAdminRole(user.role)}
         onSaved={() => setRefreshKey((k) => k + 1)}
       />
       <AlertStatusPanel refreshKey={refreshKey} />

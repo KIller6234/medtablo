@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
+import type { Role } from '@medtablo/shared';
 import { AppError } from '../http-errors.js';
 import type { PrismaClient } from '../db.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './passwords.js';
 import { unscopedAuthRepo } from './unscoped.js';
 
-export type Role = 'admin' | 'editor' | 'viewer';
+export type { Role };
 
 export interface AuthUser {
   id: string;

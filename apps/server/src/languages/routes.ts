@@ -5,6 +5,7 @@ import {
   localeImportRequestSchema,
   stringsPatchSchema,
   translationsPatchSchema,
+  isAdminRole,
 } from '@medtablo/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -198,7 +199,7 @@ export async function registerLanguageRoutes(
       const { code } = validate(req).params(codeParam);
       const body = validate(req).body(translationsPatchSchema);
       // The organization name is a setting: an editor sending it is refused before anything is saved.
-      if (body.organization !== undefined && req.auth!.user.role !== 'admin') {
+      if (body.organization !== undefined && !isAdminRole(req.auth!.user.role)) {
         throw new AppError(403, 'forbidden', 'Недостатньо прав');
       }
       const result = await patchTranslations(tenantDb(req, db), code, body);

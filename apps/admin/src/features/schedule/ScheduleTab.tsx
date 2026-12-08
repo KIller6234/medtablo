@@ -5,5 +5,5 @@ import { SchedulePanel } from './SchedulePanel.js';
 export default function ScheduleTab() {
   const { user } = useAuth();
   if (!user) return null;
-  return <SchedulePanel canEdit={user.role === 'admin' || user.role === 'editor'} />;
+  return <SchedulePanel canEdit={user.role !== 'viewer'} />;
 }

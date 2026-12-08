@@ -58,6 +58,8 @@ const ADMIN_ONLY = new Set([
   'PATCH /api/users/:id',
   'PUT /api/users/:id/password',
   'DELETE /api/users/:id',
+  // Owner only (users/owner.test.ts proves that an administrator is refused too).
+  'POST /api/users/:id/transfer-ownership',
 ]);
 /** Mutating routes every role (the viewer too) may call: it only changes the caller's own account. */
 const ANY_ROLE = new Set(['POST /api/account/password']);

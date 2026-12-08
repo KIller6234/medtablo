@@ -11,7 +11,15 @@ import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
-import { changeRole, createUser, deleteUser, listUsers, setPassword } from './service.js';
+import {
+  assertNotOwner,
+  changeRole,
+  createUser,
+  deleteUser,
+  listUsers,
+  setPassword,
+  transferOwnership,
+} from './service.js';
 
 const idParams = z.object({ id: z.string().min(1).max(64) });
 const BODY_LIMIT = 4 * 1024;
@@ -19,7 +27,8 @@ const BODY_LIMIT = 4 * 1024;
 export const DEFAULT_PASSWORD_RATE_LIMIT: ImportRateLimit = { max: 10, windowMs: 60_000 };
 
 /**
- * Users (admin only) and the own password (every role). Journal rows carry the login and role,
+ * Users (administrators, the owner included; the transfer of ownership is the owner's) and the own
+ * password (every role). Journal rows carry the login and role,
  * never a password or a hash. Operations that hash a password share one per-user rate limit.
  */
 export async function registerUserRoutes(
@@ -79,7 +88,10 @@ export async function registerUserRoutes(
     if (isSelf(req, id)) {
       throw new AppError(409, 'self_password', 'Власний пароль змініть кнопкою «Змінити пароль»');
     }
-    const user = await setPassword(tenantDb(req, db), id, password);
+    const scoped = tenantDb(req, db);
+    // The server owner's CLI may still set it: the way back in (reset-password.ts).
+    await assertNotOwner(scoped, id);
+    const user = await setPassword(scoped, id, password);
     req.audit = {
       entity: 'user',
       entityId: id,
@@ -88,6 +100,22 @@ export async function registerUserRoutes(
     };
     return reply.status(204).send();
   });
+
+  app.post(
+    '/api/users/:id/transfer-ownership',
+    { onRequest: guard('owner'), bodyLimit: BODY_LIMIT },
+    async (req) => {
+      const { id } = validate(req).params(idParams);
+      const user = await transferOwnership(tenantDb(req, db), req.auth!.user.id, id);
+      req.audit = {
+        entity: 'user',
+        entityId: id,
+        action: 'ownership_transfer',
+        details: { login: user.login },
+      };
+      return user;
+    },
+  );
 
   app.delete('/api/users/:id', { onRequest: guard('admin') }, async (req, reply) => {
     const { id } = validate(req).params(idParams);

@@ -5,6 +5,7 @@ import {
   type QueueSettings,
   type QueueSettingsView,
   type QueueStatusView,
+  isAdminRole,
 } from '@medtablo/shared';
 import type { FastifyInstance } from 'fastify';
 import { guard, tenantDb } from '../auth/index.js';
@@ -61,7 +62,7 @@ export async function registerQueueSettingsRoutes(
     return view(
       toQueueSettings(row?.queue),
       storedKey(row?.queue) !== null,
-      req.auth!.user.role === 'admin',
+      isAdminRole(req.auth!.user.role),
     );
   });
 

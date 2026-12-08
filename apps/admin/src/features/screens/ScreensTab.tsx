@@ -5,5 +5,5 @@ import { ScreensPanel } from './ScreensPanel.js';
 export default function ScreensTab() {
   const { user } = useAuth();
   if (!user) return null;
-  return <ScreensPanel canEdit={user.role === 'admin' || user.role === 'editor'} />;
+  return <ScreensPanel canEdit={user.role !== 'viewer'} />;
 }

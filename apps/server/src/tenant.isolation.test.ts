@@ -35,6 +35,7 @@ beforeAll(async () => {
   });
   const language = await db.language.create({ data: { organizationId, code: 'de', name: 'de' } });
   const screen = await db.screen.create({ data: { organizationId, name: 'screen' } });
+  const branch = await db.branch.create({ data: { organizationId, name: 'branch' } });
   const user = await db.user.create({
     data: { organizationId, login: 'isolation-user-b', passwordHash: 'x' },
   });
@@ -77,6 +78,7 @@ beforeAll(async () => {
   row('Doctor', { id: doctor.id }, { note: 'hacked' });
   row('Language', { id: language.id }, { name: 'hacked' });
   row('Screen', { id: screen.id }, { name: 'hacked' });
+  row('Branch', { id: branch.id }, { name: 'hacked' });
   row('User', { id: user.id }, { name: 'hacked' });
   row('Session', { id: session.id }, { expiresAt: new Date('2030-01-01T00:00:00Z') });
   row('AuditLog', { id: journal.id }, { actor: 'hacked' });
@@ -94,6 +96,7 @@ afterAll(async () => {
   await db.user.deleteMany({ where });
   await db.settings.deleteMany({ where });
   await db.screen.deleteMany({ where });
+  await db.branch.deleteMany({ where });
   await db.doctor.deleteMany({ where });
   await db.language.deleteMany({ where });
   await db.floor.deleteMany({ where });

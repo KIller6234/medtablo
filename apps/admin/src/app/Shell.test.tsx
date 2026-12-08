@@ -19,12 +19,18 @@ const ALL = [
 ];
 
 const expected: Record<Role, string[]> = {
+  owner: ALL,
   admin: ALL,
   editor: ['Розклад', 'Поверхи', 'Екрани', 'Мови', 'Тривоги', 'Черга', 'Вигляд'],
   viewer: ['Екрани', 'Мови', 'Тривоги', 'Черга', 'Вигляд'],
 };
 
-const first: Record<Role, string> = { admin: 'Розклад', editor: 'Розклад', viewer: 'Екрани' };
+const first: Record<Role, string> = {
+  owner: 'Розклад',
+  admin: 'Розклад',
+  editor: 'Розклад',
+  viewer: 'Екрани',
+};
 
 async function open(role: Role) {
   mockApi({
@@ -55,15 +61,18 @@ afterEach(() => {
 });
 
 describe('Shell', () => {
-  it.each(['admin', 'editor', 'viewer'] as const)('shows the right tabs for %s', async (role) => {
-    const nav = await open(role);
-    const names = within(nav)
-      .getAllByRole('link')
-      .map((a) => a.textContent);
-    expect(names).toEqual(expected[role]);
-  });
+  it.each(['owner', 'admin', 'editor', 'viewer'] as const)(
+    'shows the right tabs for %s',
+    async (role) => {
+      const nav = await open(role);
+      const names = within(nav)
+        .getAllByRole('link')
+        .map((a) => a.textContent);
+      expect(names).toEqual(expected[role]);
+    },
+  );
 
-  it.each(['admin', 'editor', 'viewer'] as const)(
+  it.each(['owner', 'admin', 'editor', 'viewer'] as const)(
     'opens the first allowed tab for %s',
     async (role) => {
       const nav = await open(role);
@@ -83,7 +92,7 @@ describe('Shell', () => {
     );
   });
 
-  it.each(['admin', 'editor', 'viewer'] as const)(
+  it.each(['owner', 'admin', 'editor', 'viewer'] as const)(
     'offers the own password change to %s',
     async (role) => {
       await open(role);

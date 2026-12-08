@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { roleSchema } from './auth.js';
+import { assignableRoleSchema, roleSchema } from './auth.js';
 import { nfc, UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
 
 export const PASSWORD_MIN = 10;
@@ -32,7 +32,7 @@ export const userCreateSchema = z
         .max(100)
         .refine((v) => !UNSAFE_TEXT_RE.test(v), UNSAFE_TEXT_ERROR),
     ).default(''),
-    role: roleSchema,
+    role: assignableRoleSchema,
     password: newPasswordSchema,
   })
   .strict()
@@ -42,7 +42,7 @@ export const userCreateSchema = z
   });
 export type UserCreate = z.input<typeof userCreateSchema>;
 
-export const userRoleUpdateSchema = z.object({ role: roleSchema }).strict();
+export const userRoleUpdateSchema = z.object({ role: assignableRoleSchema }).strict();
 export const userPasswordResetSchema = z.object({ password: newPasswordSchema }).strict();
 export const ownPasswordChangeSchema = z
   .object({ currentPassword: z.string().min(1).max(256), newPassword: newPasswordSchema })

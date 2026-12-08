@@ -14,12 +14,14 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
     settings: 'Settings',
     logo: 'OrganizationLogo',
     entitlements: 'Entitlement',
+    branches: 'Branch',
   },
+  Branch: { organization: 'Organization', screens: 'Screen' },
   OrganizationLogo: { organization: 'Organization' },
   Floor: { organization: 'Organization', doctors: 'Doctor', screens: 'Screen' },
   Doctor: { organization: 'Organization', floor: 'Floor' },
   Language: { organization: 'Organization' },
-  Screen: { organization: 'Organization', floor: 'Floor' },
+  Screen: { organization: 'Organization', floor: 'Floor', branch: 'Branch' },
   User: { organization: 'Organization', sessions: 'Session' },
   Session: { organization: 'Organization', user: 'User' },
   AuditLog: { organization: 'Organization' },
@@ -27,19 +29,21 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
   Product: { entitlements: 'Entitlement' },
   Plan: { entitlements: 'Entitlement' },
   Entitlement: { organization: 'Organization', product: 'Product', plan: 'Plan' },
-  PlatformUser: { sessions: 'PlatformSession' },
+  PlatformUser: { sessions: 'PlatformSession', impersonationTickets: 'ImpersonationTicket' },
+  ImpersonationTicket: { platformUser: 'PlatformUser' },
   PlatformSession: { user: 'PlatformUser' },
 };
 
 /**
- * Platform tables (ADR 0017): no organizationId, refused by the tenant client. Their rows are shared
- * by all clients, so a relation leading away from one reaches other organizations.
+ * Platform tables (ADR 0017, 0019), refused by the tenant client. A relation leading away from one
+ * reaches other organizations or platform secrets.
  */
 export const PLATFORM_ONLY_MODELS: ReadonlySet<string> = new Set([
   'Product',
   'Plan',
   'PlatformUser',
   'PlatformSession',
+  'ImpersonationTicket',
 ]);
 
 const relationTarget = (model: string, key: string): string | undefined => {

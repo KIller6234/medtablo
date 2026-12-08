@@ -17,11 +17,15 @@ async function requireAuth(req: FastifyRequest, reply: FastifyReply): Promise<vo
   }
 }
 
+/** The owner passes wherever an administrator does (ADR 0018); `guard('owner')` admits only them. */
+const allows = (roles: Role[], role: Role): boolean =>
+  roles.includes(role) || (role === 'owner' && roles.includes('admin'));
+
 /** Hook factory: authenticated AND one of the given roles, otherwise 403. */
 function requireRole(...roles: Role[]) {
   return async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     await requireAuth(req, reply);
-    if (!req.auth || !roles.includes(req.auth.user.role)) {
+    if (!req.auth || !allows(roles, req.auth.user.role)) {
       throw new AppError(403, 'forbidden', 'Недостатньо прав');
     }
   };

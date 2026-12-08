@@ -106,6 +106,33 @@ describe('Entitlement through the tenant client', () => {
   });
 });
 
+describe('platform-only columns of Organization', () => {
+  it.each(['uuid', 'slug', 'maxBranches', 'maxScreens', 'maxUsers'])(
+    '%s cannot be written by a client',
+    async (column) => {
+      const data = { [column]: column.startsWith('max') ? 1000 : 'taken-over' };
+      const before = await db.organization.findUniqueOrThrow({ where: { id: ids.a } });
+      for (const write of [
+        () => a().organization.update({ where: { id: ids.a }, data }),
+        () => a().organization.updateMany({ data }),
+        () => a().$transaction((tx) => tx.organization.updateMany({ data })),
+      ]) {
+        await expect(write()).rejects.toThrow(/not allowed/);
+      }
+      expect(await db.organization.findUniqueOrThrow({ where: { id: ids.a } })).toEqual(before);
+    },
+  );
+
+  it('leaves the branding to the client and the caps readable', async () => {
+    await a().organization.updateMany({
+      data: { displayName: 'Поліклініка', brandColor: '#0a7d5c' },
+    });
+    expect(
+      await a().organization.findFirst({ select: { displayName: true, maxScreens: true } }),
+    ).toEqual({ displayName: 'Поліклініка', maxScreens: null });
+  });
+});
+
 describe('platform-only models', () => {
   it('are refused for reads and writes', async () => {
     const s = a();
@@ -117,6 +144,8 @@ describe('platform-only models', () => {
       () => s.platformUser.findMany(),
       () => s.platformUser.deleteMany(),
       () => s.platformSession.findFirst(),
+      () => s.impersonationTicket.findMany(),
+      () => s.impersonationTicket.deleteMany(),
       () => s.$transaction((tx) => tx.platformUser.findMany()),
     ]) {
       await expect(call()).rejects.toThrow(/platform-only/);

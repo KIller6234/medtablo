@@ -1,4 +1,4 @@
-import { roleSchema, type Role } from '@medtablo/shared';
+import { assignableRoleSchema, type AssignableRole } from '@medtablo/shared';
 import { t } from '../../i18n/uk.js';
 
 export function RoleSelect({
@@ -6,14 +6,18 @@ export function RoleSelect({
   onValue,
   ...rest
 }: {
-  value: Role;
-  onValue: (role: Role) => void;
+  value: AssignableRole;
+  onValue: (role: AssignableRole) => void;
   id?: string;
   'aria-label'?: string;
 }) {
   return (
-    <select {...rest} value={value} onChange={(e) => onValue(roleSchema.parse(e.target.value))}>
-      {roleSchema.options.map((role) => (
+    <select
+      {...rest}
+      value={value}
+      onChange={(e) => onValue(assignableRoleSchema.parse(e.target.value))}
+    >
+      {assignableRoleSchema.options.map((role) => (
         <option key={role} value={role}>
           {t(`roles.${role}`)}
         </option>

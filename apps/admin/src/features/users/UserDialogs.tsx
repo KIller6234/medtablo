@@ -1,4 +1,4 @@
-import { loginNameSchema, type Role, type UserView } from '@medtablo/shared';
+import { loginNameSchema, type AssignableRole, type UserView } from '@medtablo/shared';
 import { useId, useState } from 'react';
 import { createUser, setUserPassword } from '../../api/users.js';
 import { t, tf } from '../../i18n/uk.js';
@@ -17,7 +17,7 @@ export function NewUserDialog({
 }) {
   const [login, setLogin] = useState('');
   const [name, setName] = useState('');
-  const [role, setRole] = useState<Role>('viewer');
+  const [role, setRole] = useState<AssignableRole>('viewer');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
   const [error, setError] = useState<string | null>(null);

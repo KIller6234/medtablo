@@ -1,3 +1,4 @@
+import { isAdminRole } from '@medtablo/shared';
 import { useState } from 'react';
 import { useAuth } from '../../app/AuthProvider.js';
 import { QueueCheckPanel } from './QueueCheckPanel.js';
@@ -10,7 +11,7 @@ export default function QueueTab() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [dirty, setDirty] = useState(false);
   if (!user) return null;
-  const canEdit = user.role === 'admin';
+  const canEdit = isAdminRole(user.role);
   return (
     <>
       <QueueSettingsForm

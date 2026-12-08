@@ -1,3 +1,4 @@
+import { isAdminRole } from '@medtablo/shared';
 import { useAuth } from '../../app/AuthProvider.js';
 import { subRoute, useHash } from '../../app/router.js';
 import { LanguageEditor } from './LanguageEditor.js';
@@ -13,5 +14,5 @@ export default function LanguagesTab() {
   const code = subRoute(useHash());
   if (!user) return null;
   if (code) return <LanguageEditor key={code} code={code} role={user.role} />;
-  return <LanguagesPanel canManage={user.role === 'admin'} />;
+  return <LanguagesPanel canManage={isAdminRole(user.role)} />;
 }

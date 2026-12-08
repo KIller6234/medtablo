@@ -1,4 +1,4 @@
-import type { Role } from '@medtablo/shared';
+import { isAdminRole, type Role } from '@medtablo/shared';
 import { languageCodeParamSchema } from '@medtablo/shared';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { getTranslations, listLanguages } from '../../api/languages.js';
@@ -25,9 +25,9 @@ interface Props {
 
 /** Editing rights per tab, mirroring the server (ADR 0011): strings admin; doctors/floors admin + editor. */
 export const rightsOf = (role: Role) => ({
-  strings: role === 'admin',
-  entities: role === 'admin' || role === 'editor',
-  organization: role === 'admin',
+  strings: isAdminRole(role),
+  entities: role !== 'viewer',
+  organization: isAdminRole(role),
 });
 
 function TranslationsPanel({

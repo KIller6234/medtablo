@@ -23,9 +23,9 @@ export interface TabDef {
   component: LazyExoticComponent<ComponentType>;
 }
 
-const ALL: readonly Role[] = ['admin', 'editor', 'viewer'];
-const STAFF: readonly Role[] = ['admin', 'editor'];
-const ADMIN: readonly Role[] = ['admin'];
+const ADMIN: readonly Role[] = ['owner', 'admin'];
+const STAFF: readonly Role[] = [...ADMIN, 'editor'];
+const ALL: readonly Role[] = [...STAFF, 'viewer'];
 
 const lazyTab = (load: () => Promise<{ default: ComponentType }>) => lazy(load);
 

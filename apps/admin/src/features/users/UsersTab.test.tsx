@@ -11,6 +11,8 @@ interface Call {
 }
 let calls: Call[];
 let fail: Record<string, () => Response>;
+/** Role of u1, the signed-in account of these tests. */
+let ownRole: string;
 
 const user = (id: string, login: string, role: string, over = {}) => ({
   id,
@@ -25,6 +27,7 @@ const user = (id: string, login: string, role: string, over = {}) => ({
 beforeEach(() => {
   calls = [];
   fail = {};
+  ownRole = 'admin';
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -32,12 +35,18 @@ beforeEach(() => {
       const key = `${method} ${url}`;
       if (key === 'GET /api/users') {
         return json(200, {
-          items: [user('u1', 'admin', 'admin'), user('u2', 'olena', 'editor', { name: 'Олена' })],
+          items: [
+            user('u1', 'admin', ownRole),
+            user('u2', 'olena', 'editor', { name: 'Олена' }),
+            ...(ownRole === 'owner' ? [user('u4', 'ivan', 'admin')] : []),
+            ...(ownRole === 'viewer' ? [user('u5', 'halyna', 'owner')] : []),
+          ],
         });
       }
       const body = init?.body ? (JSON.parse(init.body as string) as unknown) : undefined;
       calls.push({ key, body });
       if (fail[key]) return fail[key]();
+      if (url.endsWith('/transfer-ownership')) return json(200, user('u4', 'ivan', 'owner'));
       if (method === 'POST') return json(201, user('u3', 'petro', 'viewer'));
       if (method === 'PATCH') return json(200, user('u2', 'olena', 'viewer'));
       return new Response(null, { status: 204 });
@@ -145,5 +154,33 @@ describe('UsersPanel', () => {
     await waitFor(() => expect(screen.queryByRole('rowheader', { name: /olena/ })).toBeNull());
     expect(calls).toEqual([{ key: 'DELETE /api/users/u2', body: undefined }]);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Додати користувача' }));
+  });
+
+  it('labels the owner «Власник» and offers nothing that would change the account', async () => {
+    ownRole = 'viewer'; // any signed-in account other than the owner
+    render(<UsersPanel selfId="u1" />);
+    const owner = await row('halyna');
+    expect(owner.textContent).toMatch(/Власник/);
+    expect(within(owner).queryByRole('combobox')).toBeNull();
+    expect(within(owner).queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Передати власність/ })).toBeNull();
+    const select = within(await row('olena')).getByRole('combobox') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.value)).toEqual(['admin', 'editor', 'viewer']);
+  });
+
+  it('lets the owner hand the clinic to an administrator after a confirmation', async () => {
+    ownRole = 'owner';
+    const onTransferred = vi.fn();
+    const ue = userEvent.setup();
+    render(<UsersPanel selfId="u1" onTransferred={onTransferred} />);
+    expect(
+      within(await row('olena')).queryByRole('button', { name: /Передати власність/ }),
+    ).toBeNull();
+    await ue.click(screen.getByRole('button', { name: 'Передати власність: ivan' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(calls).toEqual([]);
+    await ue.click(within(dialog).getByRole('button', { name: 'Передати власність' }));
+    await waitFor(() => expect(onTransferred).toHaveBeenCalled());
+    expect(calls).toEqual([{ key: 'POST /api/users/u4/transfer-ownership', body: undefined }]);
   });
 });

@@ -1,3 +1,4 @@
+import { isAdminRole } from '@medtablo/shared';
 import { useAuth } from '../../app/AuthProvider.js';
 import { OrganizationForm } from './OrganizationForm.js';
 import { AppearancePanel } from './AppearancePanel.js';
@@ -7,7 +8,7 @@ import { LogoPanel } from './LogoPanel.js';
 export default function AppearanceTab() {
   const { user } = useAuth();
   if (!user) return null;
-  const canEdit = user.role === 'admin';
+  const canEdit = isAdminRole(user.role);
   return (
     <>
       <OrganizationForm canEdit={canEdit} />

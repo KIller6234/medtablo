@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assignableRoleSchema,
+  isAdminRole,
   apiErrorSchema,
   loginRequestSchema,
   meResponseSchema,
@@ -10,9 +12,11 @@ import {
 const user = { id: 'u1', login: 'admin', name: 'Адмін', role: 'admin' };
 
 describe('auth schemas', () => {
-  it('accepts the three roles only', () => {
-    for (const r of ['admin', 'editor', 'viewer']) expect(roleSchema.parse(r)).toBe(r);
+  it('accepts the four roles only, and ownership cannot be assigned', () => {
+    for (const r of ['owner', 'admin', 'editor', 'viewer']) expect(roleSchema.parse(r)).toBe(r);
     expect(roleSchema.safeParse('root').success).toBe(false);
+    expect(assignableRoleSchema.options).toEqual(['admin', 'editor', 'viewer']);
+    expect((['owner', 'admin', 'editor'] as const).map(isAdminRole)).toEqual([true, true, false]);
   });
 
   it('parses the public user and the me response', () => {

@@ -1,7 +1,14 @@
 import { z } from 'zod';
 
-export const roleSchema = z.enum(['admin', 'editor', 'viewer']);
+/** `owner`: the one clinic owner (ADR 0018), with every administrator permission. */
+export const roleSchema = z.enum(['owner', 'admin', 'editor', 'viewer']);
 export type Role = z.infer<typeof roleSchema>;
+
+/** Roles an administrator can give. Ownership is only transferred, by the owner. */
+export const assignableRoleSchema = roleSchema.exclude(['owner']);
+export type AssignableRole = z.infer<typeof assignableRoleSchema>;
+
+export const isAdminRole = (role: Role): boolean => role === 'admin' || role === 'owner';
 
 export const publicUserSchema = z.object({
   id: z.string(),

@@ -21,8 +21,18 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'OrganizationLogo',
   // Read-only here: access is granted only by the platform (ADR 0017).
   'Entitlement',
+  'Branch',
 ]);
 export { PLATFORM_ONLY_MODELS };
+/** Organization columns only the platform writes: the row identity, its addresses and its caps. */
+const PLATFORM_ORGANIZATION_COLUMNS = [
+  'id',
+  'uuid',
+  'slug',
+  'maxBranches',
+  'maxScreens',
+  'maxUsers',
+];
 /** The only journal rows a client may see or write: platform staff and partners stay hidden. */
 const CLIENT_ACTOR_TYPES = ['client', 'system'] as const;
 /**
@@ -51,6 +61,9 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'Plan',
   'PlatformUser',
   'PlatformSession',
+  'ImpersonationTicket',
+  // Boards do not show branches; a Screen moved between them notifies by itself.
+  'Branch',
 ]);
 
 /**
@@ -127,7 +140,7 @@ const ORG_ALLOWED = new Set([
 
 type Args = { where?: Record<string, unknown>; data?: unknown; create?: unknown };
 
-/** Keys that would move a row to another tenant (or re-key it) through an update. */
+/** Keys an update through the tenant client must not carry (tenant, identity, platform columns). */
 function assertNoTenantChange(data: unknown, keys: string[]): void {
   const rows = Array.isArray(data) ? data : [data];
   for (const row of rows) {
@@ -203,7 +216,7 @@ export function forOrganization(client: PrismaClient, organizationId: string, ho
                 throw new Error(`Operation ${operation} is not allowed on Organization`);
               }
               if (operation === 'update' || operation === 'updateMany') {
-                assertNoTenantChange(a.data, ['id']);
+                assertNoTenantChange(a.data, PLATFORM_ORGANIZATION_COLUMNS);
               }
               a.where = restrictTo(a.where, { id: organizationId });
               return run(a as typeof args);

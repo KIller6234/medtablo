@@ -1,6 +1,11 @@
 // Account management (SPEC 6.6.3). Every function takes a tenant-scoped client, so a user of
 // another organization simply does not exist (404). Passwords and hashes never leave this module.
-import { MAX_USERS_PER_ORG, type UserView, type userCreateSchema } from '@medtablo/shared';
+import {
+  MAX_USERS_PER_ORG,
+  type AssignableRole,
+  type UserView,
+  type userCreateSchema,
+} from '@medtablo/shared';
 import type { z } from 'zod';
 import { hashPassword } from '../auth/passwords.js';
 import type { Role } from '../auth/service.js';
@@ -41,6 +46,13 @@ const notFound = () => new AppError(404, 'not_found', 'Користувача н
 const lastAdmin = () =>
   new AppError(409, 'last_admin', 'У закладі має лишитися хоча б один адміністратор');
 const loginTaken = () => new AppError(409, 'login_taken', 'Такий логін уже зайнятий');
+const ownerProtected = () =>
+  new AppError(
+    409,
+    'owner_protected',
+    'Власника закладу не можна змінити чи видалити: власник може лише передати власність',
+  );
+const notOwner = () => new AppError(403, 'forbidden', 'Недостатньо прав');
 
 /** Journal actors that are not accounts: no user may be mistaken for them. */
 const RESERVED_LOGINS: ReadonlySet<string> = new Set(['system', 'server-cli']);
@@ -89,13 +101,17 @@ const guarded = <T>(
   run: (tx: Parameters<Parameters<ScopedDb['$transaction']>[0]>[0]) => Promise<T>,
 ) => withConflictRetry(() => db.$transaction(run, { isolationLevel: 'Serializable' }));
 
+/** The owner is an administrator too: an organization with an owner never runs out of them. */
+const ADMINS = { role: { in: ['owner', 'admin'] as Role[] } };
+
 /** Changes the role and ends every session of that user. */
-export function changeRole(db: ScopedDb, id: string, role: Role) {
+export function changeRole(db: ScopedDb, id: string, role: AssignableRole) {
   return guarded(db, async (tx) => {
     const row = await tx.user.findFirst({ where: { id }, select: FIELDS });
     if (!row) throw notFound();
+    if (row.role === 'owner') throw ownerProtected();
     if (row.role === role) return { user: toView(row), from: row.role, changed: false };
-    if (row.role === 'admin' && (await tx.user.count({ where: { role: 'admin' } })) <= 1) {
+    if (row.role === 'admin' && (await tx.user.count({ where: ADMINS })) <= 1) {
       throw lastAdmin();
     }
     await tx.user.updateMany({ where: { id }, data: { role } });
@@ -108,12 +124,41 @@ export function deleteUser(db: ScopedDb, id: string) {
   return guarded(db, async (tx) => {
     const row = await tx.user.findFirst({ where: { id }, select: FIELDS });
     if (!row) throw notFound();
-    if (row.role === 'admin' && (await tx.user.count({ where: { role: 'admin' } })) <= 1) {
+    if (row.role === 'owner') throw ownerProtected();
+    if (row.role === 'admin' && (await tx.user.count({ where: ADMINS })) <= 1) {
       throw lastAdmin();
     }
     await tx.user.deleteMany({ where: { id } }); // sessions cascade
     return toView(row);
   });
+}
+
+/**
+ * The owner hands the clinic to an administrator and becomes an administrator. The new owner signs in
+ * again. The previous owner is demoted first (one owner per organization is a database rule).
+ */
+export function transferOwnership(db: ScopedDb, ownerId: string, id: string) {
+  return guarded(db, async (tx) => {
+    const row = await tx.user.findFirst({ where: { id }, select: FIELDS });
+    if (!row) throw notFound();
+    if (row.role !== 'admin') {
+      throw new AppError(409, 'not_admin', 'Передати власність можна лише адміністратору');
+    }
+    const { count } = await tx.user.updateMany({
+      where: { id: ownerId, role: 'owner' },
+      data: { role: 'admin' },
+    });
+    if (count === 0) throw notOwner();
+    await tx.user.updateMany({ where: { id }, data: { role: 'owner' } });
+    await tx.session.deleteMany({ where: { userId: id } });
+    return toView({ ...row, role: 'owner' });
+  });
+}
+
+/** Refuses an administrator who would take the clinic over by choosing the owner's password. */
+export async function assertNotOwner(db: ScopedDb, id: string): Promise<void> {
+  const row = await db.user.findFirst({ where: { id }, select: { role: true } });
+  if (row?.role === 'owner') throw ownerProtected();
 }
 
 /**

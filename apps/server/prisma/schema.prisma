@@ -2,7 +2,7 @@
 //
 // Multi-tenancy: every client-owned table except Organization carries organizationId (indexed).
 // Only repo/ code touches Prisma; organizationId is injected from the session/screen token.
-// Platform tables (ADR 0017: Product, Plan, PlatformUser, PlatformSession) have no organizationId and
+// Platform tables (ADR 0017, 0019: Product, Plan, PlatformUser, PlatformSession, ImpersonationTicket)
 // are refused by the tenant client (apps/server/src/tenant.ts).
 
 generator client {
@@ -15,6 +15,9 @@ datasource db {
 }
 
 enum Role {
+  /// The clinic owner (ADR 0018): every administrator permission; at most one per organization
+  /// (partial unique index "User_owner_key").
+  owner
   admin
   editor
   viewer
@@ -34,6 +37,12 @@ enum PriceKind {
 enum BillingPeriod {
   month
   year
+}
+
+enum EntitlementKind {
+  subscription
+  /// Pilots and own clients: no end date (CHECK).
+  no_subscription
 }
 
 enum EntitlementStatus {
@@ -79,6 +88,18 @@ model Organization {
   hromadaUid   String?
   /// { [lang]: { name, subtitle } }
   translations Json      @default("{}")
+  /// Branding (ADR 0019), edited by the superadmin and the clinic owner.
+  displayName  String?
+  /// Lower-case #rrggbb (CHECK).
+  brandColor   String?
+  /// Address of the branded sign-in page /admin/<uuid|slug>. Platform-only column (tenant.ts).
+  uuid         String    @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Optional second address, set by the superadmin only: lower-case latin, 3..63 (CHECK).
+  slug         String?   @unique
+  /// Caps set by the platform; null = unlimited. Platform-only columns (tenant.ts).
+  maxBranches  Int?
+  maxScreens   Int?
+  maxUsers     Int?
   /// Soft delete only.
   deletedAt    DateTime?
   createdAt    DateTime  @default(now())
@@ -95,6 +116,7 @@ model Organization {
   logo      OrganizationLogo?
 
   entitlements Entitlement[]
+  branches     Branch[]
 
   @@index([name])
   @@index([edrpou])
@@ -189,12 +211,32 @@ model Language {
   @@index([organizationId])
 }
 
+/// A location of the organization (ADR 0019). Optional: a row without a branch is not restricted by
+/// branch access.
+model Branch {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  address        String   @default("")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  screens      Screen[]
+
+  /// Target of the composite foreign key: a row can only point at a branch of its own organization.
+  @@unique([id, organizationId])
+  @@index([organizationId])
+}
+
 model Screen {
   id             String    @id @default(cuid())
   organizationId String
   name           String
   /// null = all floors.
   floorId        String?
+  /// A branch of the same organization only (composite foreign key).
+  branchId       String?
   /// 6-digit pairing code, globally unique (the player has no organization before pairing).
   /// Cleared (null) once paired; Postgres allows many NULLs in a unique index.
   pairCode       String?   @unique
@@ -206,9 +248,11 @@ model Screen {
 
   organization Organization @relation(fields: [organizationId], references: [id])
   floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: Restrict)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([organizationId])
   @@index([organizationId, floorId])
+  @@index([branchId])
   /// Global screen list of the platform: online/offline filter and ordering.
   @@index([lastSeenAt])
 }
@@ -240,6 +284,8 @@ model Session {
   userId         String
   tokenHash      String   @unique
   expiresAt      DateTime
+  /// PlatformUser id of a support session (ADR 0019): 30 minutes, never renewed. Plain column.
+  impersonatedBy String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -252,8 +298,9 @@ model Session {
 }
 
 /// Append-only: never edited or deleted from the admin UI; retained 1 year (cron cleanup).
-/// Rows with actorType = platform cannot be updated or deleted at all (database triggers, ADR 0017),
-/// so a cleanup job must filter them out. The client journal shows only client and system rows.
+/// Rows with actorType = platform or with impersonatedBy cannot be updated or deleted at all
+/// (database triggers, ADR 0017 and 0019), so a cleanup job must filter both out. The client journal
+/// shows only client and system rows.
 model AuditLog {
   id             String         @id @default(cuid())
   /// null only for platform actions without a client (CHECK: a client row always has one).
@@ -264,6 +311,9 @@ model AuditLog {
   /// Acting user id (User or PlatformUser, by actorType); null for failed sign-ins. Plain column
   /// (no FK): the row outlives the user.
   userId         String?
+  /// PlatformUser id when the change was made in a support session. A client-visible row carrying it
+  /// has no ip (CHECK).
+  impersonatedBy String?
   action         String
   entity         String?
   entityId       String?
@@ -350,13 +400,17 @@ model Entitlement {
   organizationId String
   productCode    String
   planId         String?
-  /// { screens, branches, users }: non-negative integers (CHECK).
+  /// { screens, branches, users, operators? }: non-negative integers (CHECK).
   limits         Json
   /// Subset of queue | widget | api | branding (CHECK).
   options        String[]          @default([])
+  /// Branches the access covers; empty = all. No foreign key on an array: the writer checks that
+  /// they belong to the organization.
+  branchIds      String[]          @default([])
+  kind           EntitlementKind   @default(subscription)
   startsAt       DateTime
-  /// Later than startsAt (CHECK).
-  endsAt         DateTime
+  /// Later than startsAt; null exactly when kind = no_subscription (CHECKs).
+  endsAt         DateTime?
   status         EntitlementStatus
   /// Kopiykas.
   priceKop       Int               @default(0)
@@ -394,10 +448,13 @@ model PlatformUser {
   failedAttempts Int          @default(0)
   lockedUntil    DateTime?
   disabledAt     DateTime?
+  /// May open a client cabinet (ADR 0019); the platform owner always may, whatever this says.
+  canImpersonate Boolean      @default(false)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  sessions PlatformSession[]
+  sessions             PlatformSession[]
+  impersonationTickets ImpersonationTicket[]
 }
 
 model PlatformSession {
@@ -411,5 +468,25 @@ model PlatformSession {
   user PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
+}
+
+/// One-time ticket the cabinet exchanges for a support session (ADR 0019): stored hashed, lives 60 s
+/// at most (CHECK), used once (set usedAt with a conditional update on usedAt = null).
+model ImpersonationTicket {
+  id             String    @id @default(cuid())
+  /// SHA-256 hex of the ticket (CHECK).
+  tokenHash      String    @unique
+  platformUserId String
+  /// Plain column: no relation reachable from client queries.
+  organizationId String
+  /// No default: written from the same clock reading as expiresAt.
+  createdAt      DateTime
+  expiresAt      DateTime
+  usedAt         DateTime?
+
+  platformUser PlatformUser @relation(fields: [platformUserId], references: [id], onDelete: Cascade)
+
+  @@index([platformUserId])
   @@index([expiresAt])
 }

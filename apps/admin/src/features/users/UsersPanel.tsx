@@ -1,6 +1,6 @@
-import type { Role, UserView } from '@medtablo/shared';
+import type { AssignableRole, UserView } from '@medtablo/shared';
 import { useEffect, useRef, useState } from 'react';
-import { changeUserRole, deleteUser, listUsers } from '../../api/users.js';
+import { changeUserRole, deleteUser, listUsers, transferOwnership } from '../../api/users.js';
 import { useAnnouncer } from '../../app/hooks/useAnnouncer.js';
 import { useAsync } from '../../app/hooks/useAsync.js';
 import { t, tf } from '../../i18n/uk.js';
@@ -14,11 +14,19 @@ import styles from './Users.module.css';
 type Action =
   | { kind: 'new' }
   | { kind: 'password'; user: UserView }
-  | { kind: 'role'; user: UserView; role: Role }
-  | { kind: 'delete'; user: UserView };
+  | { kind: 'role'; user: UserView; role: AssignableRole }
+  | { kind: 'delete'; user: UserView }
+  | { kind: 'transfer'; user: UserView };
 
-/** Accounts of the organization (admin only; the server enforces it). */
-export function UsersPanel({ selfId }: { selfId: string }) {
+/** Accounts of the organization (administrators only; the server enforces it). */
+export function UsersPanel({
+  selfId,
+  onTransferred,
+}: {
+  selfId: string;
+  /** The signed-in owner gave the clinic away: the own role has changed. */
+  onTransferred?: () => void;
+}) {
   const state = useAsync((signal) => listUsers(signal), []);
   const { message, announce } = useAnnouncer();
   const [action, setAction] = useState<Action | null>(null);
@@ -46,13 +54,18 @@ export function UsersPanel({ selfId }: { selfId: string }) {
     );
 
   async function confirm() {
-    if (!action || (action.kind !== 'role' && action.kind !== 'delete')) return;
+    if (!action || action.kind === 'new' || action.kind === 'password') return;
     setBusy(true);
     setError(null);
     try {
       if (action.kind === 'role') {
         replace(await changeUserRole(action.user.id, action.role));
         announce(tf('users.roleChanged', { login: action.user.login }));
+      } else if (action.kind === 'transfer') {
+        await transferOwnership(action.user.id);
+        announce(tf('users.transferred', { login: action.user.login }));
+        await state.reload();
+        onTransferred?.();
       } else {
         await deleteUser(action.user.id);
         focusAdd.current = true;
@@ -66,6 +79,8 @@ export function UsersPanel({ selfId }: { selfId: string }) {
       setBusy(false);
     }
   }
+
+  const isOwner = state.data?.some((u) => u.id === selfId && u.role === 'owner') ?? false;
 
   return (
     <div className={schedule.panel}>
@@ -121,7 +136,7 @@ export function UsersPanel({ selfId }: { selfId: string }) {
                   </th>
                   <td data-label={t('users.name')}>{user.name || t('common.dash')}</td>
                   <td data-label={t('users.role')}>
-                    {self ? (
+                    {self || user.role === 'owner' ? (
                       t(`roles.${user.role}`)
                     ) : (
                       <RoleSelect
@@ -135,8 +150,20 @@ export function UsersPanel({ selfId }: { selfId: string }) {
                     <div className={styles.actions}>
                       {self ? (
                         <span className={schedule.muted}>{t('users.selfNote')}</span>
+                      ) : user.role === 'owner' ? (
+                        <span className={schedule.muted}>{t('users.ownerNote')}</span>
                       ) : (
                         <>
+                          {isOwner && user.role === 'admin' ? (
+                            <button
+                              type="button"
+                              className={schedule.btn}
+                              aria-label={`${t('users.transfer')}: ${user.login}`}
+                              onClick={() => setAction({ kind: 'transfer', user })}
+                            >
+                              {t('users.transfer')}
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             className={schedule.btn}
@@ -188,6 +215,17 @@ export function UsersPanel({ selfId }: { selfId: string }) {
           title={t('users.roleTitle')}
           text={`${action.user.login}: ${t(`roles.${action.user.role}`)} → ${t(`roles.${action.role}`)}. ${t('users.roleText')}`}
           confirmLabel={t('users.roleYes')}
+          error={error}
+          busy={busy}
+          onConfirm={() => void confirm()}
+          onCancel={close}
+        />
+      ) : null}
+      {action?.kind === 'transfer' ? (
+        <ConfirmDialog
+          title={tf('users.transferTitle', { login: action.user.login })}
+          text={t('users.transferText')}
+          confirmLabel={t('users.transfer')}
           error={error}
           busy={busy}
           onConfirm={() => void confirm()}
