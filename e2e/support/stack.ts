@@ -1,5 +1,7 @@
-// Temporary full stack for the E2E run: embedded Postgres + API server + admin and player dev
-// servers, all on free loopback ports. Everything is stopped and deleted by `stop()`.
+// Temporary full stack for the E2E run: embedded Postgres + API server + admin, superadmin and
+// player dev servers, all on free loopback ports. Everything is stopped and deleted by `stop()`.
+// E2E_API_PORT / E2E_SUPERADMIN_PORT pin those two ports; E2E_APPS=superadmin starts neither the
+// admin nor the player (a quick run of the superadmin specs).
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import net from 'node:net';
@@ -11,10 +13,12 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const HOST = '127.0.0.1';
 export const ADMIN_LOGIN = 'admin';
 export const ADMIN_PASSWORD = 'e2e-Password-12345';
+export const PLATFORM_KEY_SECRET = 'e2e-platform-key-e2e-platform-key-0123456789';
 
 export interface Stack {
   adminUrl: string;
   playerUrl: string;
+  superadminUrl: string;
   /** The API server itself (no dev proxy in between), for checks of its raw answers. */
   apiUrl: string;
   databaseUrl: string;
@@ -94,11 +98,15 @@ export async function startStack(): Promise<Stack> {
     await pg.createDatabase('medtablo_e2e');
     const databaseUrl = `postgresql://medtablo:medtablo@${HOST}:${pgPort}/medtablo_e2e`;
 
-    const [apiPort, adminPort, playerPort] = await Promise.all([
+    const pinned = (name: string) => Number(process.env[name]) || freePort();
+    const [apiPort, adminPort, playerPort, superadminPort] = await Promise.all([
+      pinned('E2E_API_PORT'),
       freePort(),
       freePort(),
-      freePort(),
+      pinned('E2E_SUPERADMIN_PORT'),
     ]);
+    const superadminUrl = `http://${HOST}:${superadminPort}`;
+    const boardApps = process.env.E2E_APPS !== 'superadmin';
     const apiUrl = `http://${HOST}:${apiPort}`;
     const adminUrl = `http://${HOST}:${adminPort}`;
     const playerUrl = `http://${HOST}:${playerPort}`;
@@ -149,6 +157,8 @@ export async function startStack(): Promise<Stack> {
       PUBLIC_URL: adminUrl,
       CORS_ORIGINS: `${adminUrl},${playerUrl}`,
       SESSION_SECRET: 'e2e-session-secret-e2e-session-secret-0123456789',
+      PLATFORM_KEY_SECRET,
+      PLATFORM_ORIGINS: superadminUrl,
     });
     // Vite resolves its config from the cwd, so each app is started from its own folder.
     const viteIn = (app: string, port: number) => {
@@ -171,15 +181,17 @@ export async function startStack(): Promise<Stack> {
       children.push(child);
       return child;
     };
-    const admin = viteIn('admin', adminPort);
-    const player = viteIn('player', playerPort);
+    const apps: [string, string, number][] = [['superadmin', superadminUrl, superadminPort]];
+    if (boardApps) {
+      apps.push(['admin', adminUrl, adminPort], ['player', playerUrl, playerPort]);
+    }
+    const servers = apps.map(([app, url, port]) => ({ app, url, child: viteIn(app, port) }));
 
     await Promise.all([
       waitFor(`${apiUrl}/api/health`, server, 'server'),
-      waitFor(adminUrl, admin, 'admin dev server'),
-      waitFor(playerUrl, player, 'player dev server'),
+      ...servers.map((s) => waitFor(s.url, s.child, `${s.app} dev server`)),
     ]);
-    return { adminUrl, playerUrl, apiUrl, databaseUrl, stop };
+    return { adminUrl, playerUrl, superadminUrl, apiUrl, databaseUrl, stop };
   } catch (err) {
     await stop();
     throw err;

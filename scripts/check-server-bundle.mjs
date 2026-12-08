@@ -15,18 +15,20 @@ if (!existsSync(entry)) {
   process.exit(1);
 }
 
-// The owner's password tool is a second entry of the same build: without a login it must load all
+// The owner's tools are further entries of the same build: without arguments each must load all
 // its imports and answer with the usage line (exit code 2), touching no database.
-const tool = fileURLToPath(new URL('../apps/server/dist/reset-password.js', import.meta.url));
-const usage = spawnSync(process.execPath, [tool], {
-  cwd,
-  env: { PATH: process.env.PATH },
-  encoding: 'utf8',
-  timeout: 20_000,
-});
-if (usage.status !== 2) {
-  console.error(`server bundle: reset-password.js did not start.\n${(usage.stderr ?? '').trim()}`);
-  process.exit(1);
+for (const name of ['reset-password.js', 'platform-create-user.js']) {
+  const tool = fileURLToPath(new URL(`../apps/server/dist/${name}`, import.meta.url));
+  const usage = spawnSync(process.execPath, [tool], {
+    cwd,
+    env: { PATH: process.env.PATH },
+    encoding: 'utf8',
+    timeout: 20_000,
+  });
+  if (usage.status !== 2) {
+    console.error(`server bundle: ${name} did not start.\n${(usage.stderr ?? '').trim()}`);
+    process.exit(1);
+  }
 }
 
 const port = await new Promise((resolve, reject) => {

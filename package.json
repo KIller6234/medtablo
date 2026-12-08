@@ -9,11 +9,12 @@
   "workspaces": [
     "apps/server",
     "apps/admin",
+    "apps/superadmin",
     "apps/player",
     "packages/shared"
   ],
   "scripts": {
-    "dev": "concurrently -k -n server,admin,player -c blue,green,magenta \"npm run dev -w @medtablo/server\" \"npm run dev -w @medtablo/admin\" \"npm run dev -w @medtablo/player\"",
+    "dev": "concurrently -k -n server,admin,superadmin,player -c blue,green,yellow,magenta \"npm run dev -w @medtablo/server\" \"npm run dev -w @medtablo/admin\" \"npm run dev -w @medtablo/superadmin\" \"npm run dev -w @medtablo/player\"",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
@@ -30,6 +31,7 @@
     "db:reset": "node scripts/prisma.mjs migrate reset --force",
     "db:generate": "node scripts/prisma.mjs generate",
     "db:seed": "node --env-file-if-exists=.env --import tsx apps/server/src/seed-cli.ts",
+    "platform:create-user": "npm run platform:create-user -w @medtablo/server --",
     "postinstall": "node scripts/prisma.mjs generate",
     "check:bundles": "node scripts/check-player-bundle.mjs && node scripts/check-server-bundle.mjs"
   },

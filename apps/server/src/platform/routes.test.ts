@@ -1,0 +1,185 @@
+// The platform route table: every route is guarded, each with the roles of the ADR 0017 table, and
+// every change needs a reason and is journalled in its own transaction.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { validate } from '../http-errors.js';
+import { reasonSchema, writePlatformAudit } from './audit.js';
+import { platformGuard } from './guard.js';
+import type { PlatformModule } from './modules.js';
+import {
+  CLIENT_ORIGIN,
+  errCode,
+  makePlatformKit,
+  PLATFORM_ORIGIN,
+  type PlatformKit,
+  type TestUser,
+} from './test-kit.js';
+
+/** A stand-in for the modules of later tasks: one route per kind of access. */
+const probe: PlatformModule = (scope, { db, clientIp }) => {
+  scope.get('/probe/any', { onRequest: platformGuard() }, async (req) => ({
+    role: req.platform!.user.role,
+  }));
+  scope.post('/probe/owner', { onRequest: platformGuard('owner') }, async (req) => {
+    const body = validate(req).body(
+      z.object({ reason: reasonSchema, fail: z.boolean().optional() }),
+    );
+    return db.$transaction(async (tx) => {
+      await writePlatformAudit(tx, {
+        actor: req.platform!.user,
+        ip: clientIp(req),
+        action: 'probe.change',
+        entity: 'probe',
+        entityId: 'p1',
+        before: { at: new Date('2026-01-01T00:00:00Z'), name: 'old', passwordHash: 'h' },
+        after: { name: 'x'.repeat(500) },
+        reason: body.reason,
+      });
+      if (body.fail) throw new Error('the change failed');
+      return { ok: true };
+    });
+  });
+};
+
+/** Roles that may call each platform route (`public` = no session). A new route must be listed. */
+const ACCESS: Record<string, 'public' | string[]> = {
+  'POST /api/platform/auth/login': 'public',
+  'POST /api/platform/auth/logout': 'public',
+  'GET /api/platform/auth/me': ['owner', 'manager'],
+  'HEAD /api/platform/auth/me': ['owner', 'manager'],
+  'GET /api/platform/probe/any': ['owner', 'manager'],
+  'HEAD /api/platform/probe/any': ['owner', 'manager'],
+  'POST /api/platform/probe/owner': ['owner'],
+};
+
+let k: PlatformKit;
+const cookies: Record<string, string> = {};
+let owner: TestUser;
+beforeAll(async () => {
+  k = await makePlatformKit({ prefix: 'proutes', app: { platform: { modules: [probe] } } });
+  owner = await k.user('owner', 'owner');
+  cookies.owner = await k.session(owner);
+  cookies.manager = await k.session(await k.user('manager', 'manager'));
+  for (const role of ['tech', 'support', 'accountant'] as const) {
+    // These roles cannot sign in; a session created by hand must still open nothing.
+    const user = await k.user(role, 'owner');
+    cookies[role] = await k.session(user);
+    await k.db.platformUser.update({ where: { id: user.id }, data: { role } });
+  }
+}, 600_000);
+afterAll(async () => {
+  await k.close();
+});
+
+const platformRoutes = () => k.app.routeTable.filter((r) => r.url.startsWith('/api/platform'));
+const call = (method: string, url: string, who?: string, payload?: unknown) =>
+  k.app.inject({
+    method: method as 'POST',
+    url,
+    headers: {
+      origin: PLATFORM_ORIGIN,
+      ...(who ? { cookie: cookies[who]! } : {}),
+      ...(typeof payload === 'string' ? { 'content-type': 'application/json' } : {}),
+    },
+    ...(payload !== undefined ? { payload: payload as string } : {}),
+  });
+
+describe('platform route table', () => {
+  it('lists exactly the expected routes with their roles', () => {
+    const actual = Object.fromEntries(
+      platformRoutes().map((r) => [`${r.method} ${r.url}`, r.platformRoles ?? 'public']),
+    );
+    expect(actual).toEqual(ACCESS);
+    for (const r of platformRoutes()) expect(r.guarded).toBe(r.platformRoles !== undefined);
+  });
+
+  it('401 anonymous, 403 for every role outside the list, before the body is parsed', async () => {
+    for (const [route, roles] of Object.entries(ACCESS)) {
+      if (roles === 'public') continue;
+      const [method, url] = route.split(' ') as [string, string];
+      const body = method === 'POST' ? '{"broken": ' : undefined;
+      expect([route, (await call(method, url, undefined, body)).statusCode]).toEqual([route, 401]);
+      for (const who of ['owner', 'manager', 'tech', 'support', 'accountant']) {
+        const res = await call(method, url, who, body);
+        const allowed = roles.includes(who);
+        expect([route, who, res.statusCode === 403]).toEqual([route, who, !allowed]);
+        expect(res.statusCode).not.toBe(401);
+      }
+    }
+  });
+
+  it('a module route without platformGuard stops the start (deny by default)', async () => {
+    const bad: PlatformModule = (scope) => {
+      scope.get('/probe/open', async () => ({}));
+    };
+    await expect(
+      makePlatformKit({ prefix: 'pbad', app: { platform: { modules: [bad] } } }),
+    ).rejects.toThrow(/platformGuard/);
+  });
+
+  it('a client Origin cannot change anything', async () => {
+    const res = await k.app.inject({
+      method: 'POST',
+      url: '/api/platform/probe/owner',
+      headers: { origin: CLIENT_ORIGIN, cookie: cookies.owner! },
+      payload: { reason: 'because' },
+    });
+    expect(errCode(res)).toBe('csrf_origin');
+  });
+});
+
+describe('writePlatformAudit', () => {
+  const rows = () =>
+    k.db.auditLog.findMany({ where: { action: 'probe.change', userId: owner.id } });
+
+  it.each([{}, { reason: '' }, { reason: '   ' }, { reason: 'x'.repeat(501) }])(
+    '400 and no row for %j',
+    async (body) => {
+      const res = await call('POST', '/api/platform/probe/owner', 'owner', body);
+      expect(res.statusCode).toBe(400);
+      expect(await rows()).toEqual([]);
+    },
+  );
+
+  it('refuses a blank reason even when a route forgot the schema', async () => {
+    await expect(
+      k.db.$transaction((tx) =>
+        writePlatformAudit(tx, {
+          actor: { id: owner.id, email: owner.email },
+          ip: null,
+          action: 'probe.change',
+          entity: 'probe',
+          reason: '  ',
+        }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 400, code: 'reason_required' });
+  });
+
+  it('is rolled back together with the change', async () => {
+    const res = await call('POST', '/api/platform/probe/owner', 'owner', {
+      reason: 'because',
+      fail: true,
+    });
+    expect(res.statusCode).toBe(500);
+    expect(await rows()).toEqual([]);
+  });
+
+  it('stores who, what, before, after and why; secrets are redacted, texts are not cut', async () => {
+    const res = await call('POST', '/api/platform/probe/owner', 'owner', {
+      reason: ' contract 7 ',
+    });
+    expect(res.statusCode).toBe(200);
+    const [row] = await rows();
+    expect(row).toMatchObject({
+      actorType: 'platform',
+      actor: owner.email,
+      organizationId: null,
+      entity: 'probe',
+      entityId: 'p1',
+      reason: 'contract 7',
+      before: { at: '2026-01-01T00:00:00.000Z', name: 'old', passwordHash: '[redacted]' },
+      after: { name: 'x'.repeat(500) },
+    });
+    expect(row!.ip).toBeTruthy();
+  });
+});

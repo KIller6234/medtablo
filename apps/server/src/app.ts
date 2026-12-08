@@ -23,6 +23,8 @@ import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
 import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
 import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
+import { registerPlatform, type PlatformOptions } from './platform/index.js';
+import { platformGuardRoles } from './platform/guard.js';
 import { registerAlertSettingsRoutes } from './settings/alerts-routes.js';
 import { registerQueueSettingsRoutes } from './settings/queue-routes.js';
 import { registerChanges, type ChangesOptions } from './realtime/changes.js';
@@ -40,7 +42,7 @@ import { healthRoutes, type DbCheck } from './routes/health.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
-    /** Every registered route and whether it has a `guard()` onRequest hook (tests only read it). */
+    /** Every registered route and whether it has a guard onRequest hook (tests only read it). */
     routeTable: RouteInfo[];
     /** The WebSocket registry (ADR 0012): `closeScreen`, `closeOrganization`, stats. */
     realtime: Registry;
@@ -50,6 +52,8 @@ export interface RouteInfo {
   method: string;
   url: string;
   guarded: boolean;
+  /** Set for routes behind `platformGuard()`: the platform roles that may call them. */
+  platformRoles?: readonly string[];
 }
 
 const SENSITIVE_KEYS = [
@@ -62,6 +66,8 @@ const SENSITIVE_KEYS = [
   'passwordHash',
   'currentPassword',
   'newPassword',
+  'totpSecret',
+  'totpSecretEnc',
   'token',
   'tokenHash',
   'apiKey',
@@ -135,6 +141,8 @@ export interface BuildAppOptions {
   alerts?: AlertsOptions;
   /** Queue integration (7.x): fetcher / policy / autostart seams for tests. */
   queue?: QueueOptions;
+  /** Superadmin API: limits and extra route modules (tests). */
+  platform?: PlatformOptions;
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -215,13 +223,20 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   // Must stay ABOVE every route registration (onRoute only sees routes added after it).
-  // Route table for the guard test: every route with whether it carries a `guard()` hook.
+  // Route table for the guard tests: every route with whether it carries `guard()` (client) or
+  // `platformGuard()` (superadmin).
   const routeTable: RouteInfo[] = [];
   app.decorate('routeTable', routeTable);
   app.addHook('onRoute', (r) => {
     const hooks = ([] as unknown[]).concat(r.onRequest ?? []);
     for (const method of ([] as string[]).concat(r.method)) {
-      routeTable.push({ method, url: r.url, guarded: hooks.some(isGuard) });
+      const platformRoles = hooks.map(platformGuardRoles).find((roles) => roles !== undefined);
+      routeTable.push({
+        method,
+        url: r.url,
+        guarded: platformRoles !== undefined || hooks.some(isGuard),
+        ...(platformRoles ? { platformRoles } : {}),
+      });
     }
   });
 
@@ -287,6 +302,17 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         await opts.auth?.onEvent?.(e);
       },
     },
+  });
+
+  // After auth (cookie parser), before the global limit: the platform scope has its own limits.
+  // Features add their routes in platform/modules.ts, not here.
+  await registerPlatform(app, {
+    config,
+    db,
+    clock: opts.clock ?? Date.now,
+    clientIp: (req) => clientIp(req),
+    purgeOnStart: !(opts.checkDb && !opts.db),
+    ...(opts.platform ? { options: opts.platform } : {}),
   });
 
   // After auth (it provides the cookie parser and the session lookup), before every admin route.

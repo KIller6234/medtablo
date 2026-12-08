@@ -1,0 +1,28 @@
+/* The colours of the client admin (apps/admin), a denser scale: an operator at a desktop with long
+   tables. Contrast: --ink, --mute, --acc and --bad are all AA on --card and --bg. */
+:root {
+  color-scheme: light;
+  --bg: #f3f6f9;
+  --card: #fff;
+  --ink: #10243a;
+  --mute: #5a6b7d;
+  --line: #dde5ee;
+  --acc: #0b4f8a;
+  --acc-dark: #093f6f;
+  --acc2: #e3edf8;
+  --on-acc: #fff;
+  --bad: #b42318;
+  --focus: #0b4f8a;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --radius: 6px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-h1: 20px;
+  /* Control height: above the 24 px minimum of WCAG 2.2 (2.5.8). */
+  --control: 32px;
+}

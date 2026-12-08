@@ -22,6 +22,9 @@ const PUBLIC = new Set([
   'OPTIONS *',
   'POST /api/auth/login',
   'POST /api/auth/logout',
+  // Superadmin sign-in and sign-out (Origin-checked); roles of the rest: platform/routes.test.ts.
+  'POST /api/platform/auth/login',
+  'POST /api/platform/auth/logout',
   'POST /api/player/pair/request',
   'GET /api/player/pair/status',
   'HEAD /api/player/pair/status',
@@ -80,10 +83,10 @@ describe('route table', () => {
   });
 });
 
+// The client roles below mean nothing to the superadmin routes (platform/routes.test.ts).
+const clientRoutes = () => k.app.routeTable.filter((r) => r.guarded && !r.platformRoles);
 const mutating = () =>
-  k.app.routeTable.filter(
-    (r) => r.guarded && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method),
-  );
+  clientRoutes().filter((r) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(r.method));
 const withBody = (r: { method: string; url: string }, who: string | undefined, body: string) =>
   k.app.inject({
     method: r.method as 'POST',
@@ -136,7 +139,7 @@ describe('auth runs before the body is read (every mutating route)', () => {
   }, 60_000);
 
   it('GET routes: anonymous 401, viewer 403 only on the admin ones', async () => {
-    const gets = k.app.routeTable.filter((r) => r.guarded && r.method === 'GET');
+    const gets = clientRoutes().filter((r) => r.method === 'GET');
     const cookie = await k.login('viewer');
     for (const r of gets) {
       const url = r.url.replace(/:\w+/g, 'de');

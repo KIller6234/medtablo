@@ -7,7 +7,8 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "reset-password": "node --env-file-if-exists=../../.env --import tsx src/reset-password-cli.ts"
+    "reset-password": "node --env-file-if-exists=../../.env --import tsx src/reset-password-cli.ts",
+    "platform:create-user": "node --env-file-if-exists=../../.env --import tsx src/platform-user-cli.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

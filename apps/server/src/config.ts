@@ -59,8 +59,8 @@ const boolEnv = z
   .pipe(z.enum(['', 'true', 'false'], { message: 'must be "true" or "false"' }))
   .transform((v) => v === 'true');
 
-/** A queue key secret: long enough, and not the `<...>` placeholder copied from the instruction. */
-const queueSecret = (name: string) =>
+/** An encryption secret: long enough, and not the `<...>` placeholder copied from the instruction. */
+const strongSecret = (name: string) =>
   z
     .string()
     .min(MIN_SECRET_LENGTH, `${name} must be at least ${MIN_SECRET_LENGTH} characters`)
@@ -122,10 +122,10 @@ const schema = z.object({
   ALERTS_TOKEN: z.string().optional(),
   // Queue integration (task 7.1, ADR 0014): secret that encrypts the clinics' queue API keys at
   // rest. Not the session secret in production: rotating one must not destroy the other.
-  QUEUE_KEY_SECRET: queueSecret('QUEUE_KEY_SECRET'),
+  QUEUE_KEY_SECRET: strongSecret('QUEUE_KEY_SECRET'),
   // Previous value of QUEUE_KEY_SECRET during a rotation: keys saved under it still open and are
   // re-encrypted with the current secret on the next save of the queue settings.
-  QUEUE_KEY_SECRET_PREVIOUS: queueSecret('QUEUE_KEY_SECRET_PREVIOUS'),
+  QUEUE_KEY_SECRET_PREVIOUS: strongSecret('QUEUE_KEY_SECRET_PREVIOUS'),
   // Explicit opt-in for a developer machine / tests: the queue URL may be http and point at
   // loopback (the dev mock lives on this server), the dev mock is registered, and the key vault may
   // fall back to SESSION_SECRET. Never allowed in production.
@@ -143,7 +143,23 @@ const schema = z.object({
     .pipe(z.array(z.string().regex(/^\d{1,5}$/)).max(10)),
   // Dev mock only: the Bearer key it accepts.
   QUEUE_MOCK_KEY: z.string().min(8).max(200).optional(),
+  // Superadmin (ADR 0017): the secret that encrypts the TOTP secrets of the platform users, and the
+  // origins of the superadmin UI. In production the platform routes exist only with both.
+  PLATFORM_KEY_SECRET: strongSecret('PLATFORM_KEY_SECRET'),
+  PLATFORM_ORIGINS: z
+    .string()
+    .default('')
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(origin)),
 });
+
+/** Where the superadmin dev server listens (never used in production). */
+const DEV_PLATFORM_ORIGINS = ['http://localhost:5175', 'http://localhost:5275'];
 
 export interface Config {
   nodeEnv: 'development' | 'test' | 'production';
@@ -189,6 +205,13 @@ export interface Config {
   /** null = any port (local mode); otherwise the allowed ports of the queue URL. */
   queueAllowedPorts: number[] | null;
   queueMockKey: string | undefined;
+  /** False only in production without PLATFORM_KEY_SECRET or PLATFORM_ORIGINS. */
+  platformEnabled: boolean;
+  /** Encrypts TOTP secrets. Outside production it falls back to the session secret. */
+  platformKeySecret: string | undefined;
+  /** The key is the random per-process session secret: nothing encrypted with it survives. */
+  platformKeyIsEphemeral: boolean;
+  platformOrigins: string[];
 }
 
 /** Validates the environment. Throws a readable error (never prints secret values). */
@@ -280,5 +303,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         ? e.QUEUE_ALLOWED_PORTS.map(Number)
         : [443],
     queueMockKey: e.QUEUE_MOCK_KEY,
+    platformEnabled:
+      !isProduction || Boolean(e.PLATFORM_KEY_SECRET && e.PLATFORM_ORIGINS.length > 0),
+    platformKeySecret: e.PLATFORM_KEY_SECRET ?? (isProduction ? undefined : sessionSecret),
+    platformKeyIsEphemeral: !e.PLATFORM_KEY_SECRET && !isProduction && !e.SESSION_SECRET,
+    platformOrigins:
+      e.PLATFORM_ORIGINS.length > 0 || isProduction ? e.PLATFORM_ORIGINS : DEV_PLATFORM_ORIGINS,
   };
 }

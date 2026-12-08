@@ -1,0 +1,87 @@
+// The superadmin API (ADR 0017): everything under /api/platform, with its own cookie, sessions,
+// Origin list and rate limits. Not registered at all in production without its two variables.
+import rateLimit from '@fastify/rate-limit';
+import type { FastifyInstance } from 'fastify';
+import { ipBucketKey } from '../client-ip.js';
+import { AppError } from '../http-errors.js';
+import { authRoutes, PLATFORM_PUBLIC_ROUTES } from './auth-routes.js';
+import { PLATFORM_PREFIX, platformOriginGuard } from './csrf.js';
+import { platformGuardRoles } from './guard.js';
+import { PLATFORM_MODULES, type PlatformDeps, type PlatformModule } from './modules.js';
+import { createPlatformAuth } from './service.js';
+import { createTotpVault } from './vault.js';
+
+export interface PlatformOptions {
+  /** Sign-in attempts per IP (default 10 per minute). */
+  loginRateLimit?: { max: number; timeWindowMs: number };
+  /** Every other platform request per IP (default 300 per minute). */
+  rateLimit?: { max: number; timeWindowMs: number };
+  /** Additional route modules (tests). */
+  modules?: readonly PlatformModule[];
+}
+
+const MINUTE = 60_000;
+
+/** Register after the cookie parser (registerAuth) and before the global API rate limit. */
+export async function registerPlatform(
+  app: FastifyInstance,
+  deps: PlatformDeps & { options?: PlatformOptions; purgeOnStart: boolean },
+): Promise<void> {
+  const { config, db, clock, options = {} } = deps;
+  if (!config.platformEnabled || !config.platformKeySecret) {
+    app.log.warn('platform routes are off: set PLATFORM_KEY_SECRET and PLATFORM_ORIGINS');
+    return;
+  }
+  const auth = createPlatformAuth({
+    db,
+    clock,
+    log: app.log,
+    vault: createTotpVault(config.platformKeySecret),
+  });
+  app.decorate('platformAuth', auth);
+  app.decorateRequest('platform', null);
+  app.addHook('onRequest', platformOriginGuard(new Set(config.platformOrigins)));
+
+  const sweep = () =>
+    void auth
+      .purgeExpired()
+      .catch((err) => app.log.error({ err }, 'platform session purge failed'));
+  if (deps.purgeOnStart) sweep();
+  const timer = setInterval(sweep, 60 * MINUTE);
+  timer.unref();
+  app.addHook('onClose', async () => clearInterval(timer));
+
+  const login = options.loginRateLimit ?? { max: 10, timeWindowMs: MINUTE };
+  const all = options.rateLimit ?? { max: 300, timeWindowMs: MINUTE };
+  await app.register(
+    async (scope) => {
+      // Deny by default: a route without platformGuard() does not get registered at all.
+      scope.addHook('onRoute', (route) => {
+        const guarded = ([] as unknown[])
+          .concat(route.onRequest ?? [])
+          .some((hook) => platformGuardRoles(hook) !== undefined);
+        for (const method of ([] as string[]).concat(route.method)) {
+          if (!guarded && !PLATFORM_PUBLIC_ROUTES.has(`${method} ${route.url}`)) {
+            throw new Error(`Platform route without platformGuard(): ${method} ${route.url}`);
+          }
+        }
+      });
+      // An own plugin instance, like /api/auth: scope hook so that 401s are counted too.
+      await scope.register(rateLimit, {
+        global: false,
+        max: all.max,
+        timeWindow: all.timeWindowMs,
+        keyGenerator: (req) => ipBucketKey(deps.clientIp(req)),
+        errorResponseBuilder: () =>
+          new AppError(429, 'too_many_requests', 'Забагато запитів, спробуйте пізніше'),
+      });
+      const limitAll = scope.rateLimit();
+      scope.addHook('onRequest', async (req, reply) => {
+        if (req.routeOptions.config.rateLimit == null) await limitAll.call(scope, req, reply);
+      });
+      const modules = [authRoutes(login), ...PLATFORM_MODULES, ...(options.modules ?? [])];
+      for (const register of modules) await register(scope, deps);
+    },
+    { prefix: PLATFORM_PREFIX },
+  );
+}

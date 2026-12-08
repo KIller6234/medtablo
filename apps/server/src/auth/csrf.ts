@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { errorBody } from '../http-errors.js';
+import { isPlatformRoute } from '../platform/csrf.js';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -29,6 +30,9 @@ export function csrfOriginGuard(
   return async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
     if (SAFE.has(req.method)) return;
     if (exempt.has(req.routeOptions.url ?? '')) return;
+    // The superadmin routes have their own, stricter check with their own origins
+    // (platform/csrf.ts). They exist only when that check is registered with them.
+    if (isPlatformRoute(req.routeOptions.url)) return;
     const origin = req.headers.origin;
     const hasSession = (req.headers.cookie ?? '')
       .split(/;\s*/)

@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { request } from '../api/client.js';
+import { errBody, json, makeUser, mockApi } from '../test/helpers.js';
+import { App } from './App.js';
+
+type Routes = Parameters<typeof mockApi>[0];
+const anonymous: Routes = {
+  'GET /api/platform/auth/me': () => json(401, errBody('unauthorized', 'x')),
+};
+const signedIn = (role: 'owner' | 'manager'): Routes => ({
+  'GET /api/platform/auth/me': () => json(200, { user: makeUser(role) }),
+  'POST /api/platform/auth/logout': () => new Response(null, { status: 204 }),
+});
+
+const navNames = () =>
+  within(screen.getByRole('navigation', { name: 'Розділи' }))
+    .getAllByRole('link')
+    .map((a) => a.textContent);
+
+const fill = async (code = '123 456') => {
+  await userEvent.type(await screen.findByLabelText('Email'), 'owner@example.org');
+  await userEvent.type(screen.getByLabelText('Пароль'), 'a long password');
+  await userEvent.type(screen.getByLabelText('Код із застосунку'), code);
+  await userEvent.click(screen.getByRole('button', { name: 'Увійти' }));
+};
+
+beforeEach(() => {
+  window.location.hash = '';
+  document.title = '';
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('sign-in', () => {
+  it('shows a labelled form with the TOTP field, focus on email and a page title', async () => {
+    mockApi(anonymous);
+    render(<App />);
+    const email = await screen.findByLabelText('Email');
+    expect(document.activeElement).toBe(email);
+    expect(document.title).toBe('Вхід — МедТабло суперадмінка');
+    expect(email.getAttribute('autocomplete')).toBe('username');
+    const code = screen.getByLabelText('Код із застосунку');
+    expect(code.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(code.getAttribute('inputmode')).toBe('numeric');
+  });
+
+  it('sends email, password and the code without spaces, then shows the shell', async () => {
+    const fetchMock = mockApi({
+      ...anonymous,
+      'POST /api/platform/auth/login': () => json(200, { user: makeUser('owner') }),
+    });
+    render(<App />);
+    await fill();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Клієнти' });
+    expect(document.activeElement).toBe(heading);
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    expect(JSON.parse(String(post[1]!.body))).toEqual({
+      email: 'owner@example.org',
+      password: 'a long password',
+      code: '123456',
+    });
+  });
+
+  it('does not send an incomplete form and points at the field', async () => {
+    const fetchMock = mockApi(anonymous);
+    render(<App />);
+    await fill('123');
+    expect((await screen.findByRole('alert')).textContent).toBe('Код складається з 6 цифр');
+    const code = screen.getByLabelText('Код із застосунку');
+    expect(code.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(code);
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+  });
+
+  it.each([
+    [401, 'invalid_credentials', 'Невірний email, пароль або код підтвердження'],
+    [423, 'account_locked', 'Забагато невдалих спроб входу. Спробуйте пізніше.'],
+    [429, 'too_many_requests', 'Забагато запитів. Зачекайте хвилину.'],
+    [403, 'csrf_origin', 'Недостатньо прав'],
+    [500, 'internal_error', 'Не вдалося увійти. Спробуйте ще раз.'],
+  ])('answers %i in Ukrainian and clears the used code', async (status, code, text) => {
+    mockApi({
+      ...anonymous,
+      'POST /api/platform/auth/login': () => json(status, errBody(code, 'server text')),
+    });
+    render(<App />);
+    await fill();
+    expect((await screen.findByRole('alert')).textContent).toBe(text);
+    expect((screen.getByLabelText('Код із застосунку') as HTMLInputElement).value).toBe('');
+  });
+
+  it('offers a retry when the server cannot be reached at start', async () => {
+    let up = false;
+    mockApi({
+      'GET /api/platform/auth/me': () => {
+        if (!up) throw new TypeError('Failed to fetch');
+        return json(200, { user: makeUser('owner') });
+      },
+    });
+    render(<App />);
+    expect((await screen.findByRole('alert')).textContent).toBe('Немає зв’язку з сервером');
+    up = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Клієнти' })).toBeTruthy();
+  });
+});
+
+describe('shell', () => {
+  it('owner sees every section; each has its own title', async () => {
+    mockApi(signedIn('owner'));
+    render(<App />);
+    await screen.findByRole('heading', { level: 1 });
+    expect(navNames()).toEqual(['Клієнти', 'Продукти', 'Екрани', 'Журнал']);
+    expect(screen.getByText('Власник')).toBeTruthy();
+    for (const name of ['Продукти', 'Екрани', 'Журнал', 'Клієнти']) {
+      await userEvent.click(screen.getByRole('link', { name }));
+      const heading = await screen.findByRole('heading', { level: 1, name });
+      expect(document.activeElement).toBe(heading);
+      expect(document.title).toBe(`${name} — МедТабло суперадмінка`);
+      expect(screen.getByRole('link', { name }).getAttribute('aria-current')).toBe('page');
+    }
+  });
+
+  it('manager has no journal, not even by its address', async () => {
+    window.location.hash = '#/journal';
+    mockApi(signedIn('manager'));
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'Клієнти' });
+    expect(navNames()).toEqual(['Клієнти', 'Продукти', 'Екрани']);
+    await waitFor(() => expect(window.location.hash).toBe('#/clients'));
+  });
+
+  it('a 401 of any later request returns to the sign-in with a notice', async () => {
+    mockApi({
+      ...signedIn('owner'),
+      'GET /api/platform/anything': () => json(401, errBody('unauthorized', 'x')),
+    });
+    render(<App />);
+    await screen.findByRole('heading', { level: 1 });
+    await act(() => request('GET', '/api/platform/anything').catch(() => undefined));
+    expect(await screen.findByLabelText('Email')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Сеанс завершено. Увійдіть знову.');
+  });
+
+  it('signs out', async () => {
+    mockApi(signedIn('owner'));
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Вийти' }));
+    expect(await screen.findByLabelText('Email')).toBeTruthy();
+  });
+
+  it('does not pretend to be signed out when the server did not confirm', async () => {
+    mockApi({
+      ...signedIn('owner'),
+      'POST /api/platform/auth/logout': () => json(500, errBody('internal_error', 'x')),
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Вийти' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Не вдалося вийти');
+    expect(screen.getByRole('navigation', { name: 'Розділи' })).toBeTruthy();
+  });
+
+  it('has a skip link as the first stop', async () => {
+    mockApi(signedIn('owner'));
+    render(<App />);
+    await screen.findByRole('heading', { level: 1 });
+    await userEvent.tab();
+    expect(document.activeElement?.textContent).toBe('Перейти до вмісту');
+    await userEvent.keyboard('{Enter}');
+    expect(document.activeElement?.tagName).toBe('H1');
+  });
+});

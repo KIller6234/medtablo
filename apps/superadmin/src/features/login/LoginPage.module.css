@@ -1,0 +1,90 @@
+.wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.card {
+  width: min(100%, 360px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.brand {
+  margin: 0;
+  color: var(--mute);
+}
+
+.brand strong {
+  color: var(--acc);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.field input {
+  min-height: 40px;
+  padding: var(--space-2);
+  border: 1px solid var(--mute);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.field .code {
+  letter-spacing: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
+.notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--acc2);
+  color: var(--acc);
+  font-weight: 600;
+}
+
+.error {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.submit {
+  min-height: 40px;
+  border: 1px solid var(--acc);
+  border-radius: var(--radius);
+  background: var(--acc);
+  color: var(--on-acc);
+  font-weight: 600;
+}
+
+.submit:hover {
+  background: var(--acc-dark);
+}
+
+.submit[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
