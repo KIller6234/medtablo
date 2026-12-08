@@ -32,6 +32,9 @@ const PUBLIC = new Set([
   'HEAD /api/player/state',
   'POST /api/player/heartbeat',
   // Content-addressed logo image (an <img> cannot send a token; the SHA-256 is the capability).
+  // The branded sign-in page (СА-17): name, logo and colour of one clinic, rate limited.
+  'GET /api/public/branding/:key',
+  'HEAD /api/public/branding/:key',
   'GET /api/player/logo/:address',
   'HEAD /api/player/logo/:address',
   'GET /ws/player',
@@ -45,6 +48,8 @@ const PUBLIC = new Set([
 const ADMIN_ONLY = new Set([
   'PUT /api/appearance',
   'PUT /api/organization',
+  // Owner only (appearance/branding.test.ts proves that an administrator is refused too).
+  'PUT /api/organization/branding',
   'PUT /api/settings/organization/logo',
   'DELETE /api/settings/organization/logo',
   'PUT /api/settings/lang-rotation',

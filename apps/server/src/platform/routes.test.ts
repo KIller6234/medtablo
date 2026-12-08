@@ -62,6 +62,11 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'HEAD /api/platform/journal': ['owner'],
   'GET /api/platform/journal/options': ['owner'],
   'HEAD /api/platform/journal/options': ['owner'],
+  // branding/ (СА-17)
+  'GET /api/platform/clients/:id/branding': ['owner', 'manager'],
+  'HEAD /api/platform/clients/:id/branding': ['owner', 'manager'],
+  'PATCH /api/platform/clients/:id/branding': ['owner', 'manager'],
+  'PUT /api/platform/clients/:id/logo': ['owner', 'manager'],
   // clients/ (СА-2, ДП-2, ДП-3, ДП-8)
   'GET /api/platform/clients': ['owner', 'manager'],
   'HEAD /api/platform/clients': ['owner', 'manager'],

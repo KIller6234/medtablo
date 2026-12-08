@@ -12,6 +12,7 @@ import {
   type ClientIpResolver,
 } from './client-ip.js';
 import { clientErrorHandler } from './client-error.js';
+import { registerPublicBranding } from './appearance/public-branding.js';
 import { registerAppearanceRoutes } from './appearance/routes.js';
 import { registerLogoRoutes } from './logo/routes.js';
 import { registerAuditRoutes } from './audit/routes.js';
@@ -144,6 +145,8 @@ export interface BuildAppOptions {
   queue?: QueueOptions;
   /** Superadmin API: limits and extra route modules (tests). */
   platform?: PlatformOptions;
+  /** Branded sign-in page (СА-17): limit and timing floors (tests). */
+  branding?: { perMinute?: number; minAnswerMs?: number; clinicMinFailureMs?: number };
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -303,6 +306,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     // With a mocked DB check and no injected client there is no database to purge.
     options: {
       purgeOnStart: !(opts.checkDb && !opts.db),
+      ...(opts.branding?.clinicMinFailureMs === undefined
+        ? {}
+        : { clinicMinFailureMs: opts.branding.clinicMinFailureMs }),
       ...opts.auth,
       onEvent: async (e) => {
         await audit.onAuthEvent(e);
@@ -332,6 +338,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await registerUserRoutes(app, db, (req) => clientIp(req), opts.passwordRateLimit);
   await registerFloorRoutes(app, db);
   await registerAppearanceRoutes(app, db);
+  registerPublicBranding(app, {
+    db,
+    clock: opts.clock ?? Date.now,
+    clientIp: (req) => ipBucketKey(clientIp(req)),
+    ...opts.branding,
+  });
   await registerLogoRoutes(app, {
     db,
     clock: opts.clock ?? Date.now,

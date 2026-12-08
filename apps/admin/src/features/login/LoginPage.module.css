@@ -14,6 +14,35 @@
   gap: var(--space-3);
 }
 
+.clinic {
+  width: min(100%, 380px);
+  min-height: 76px;
+  box-sizing: border-box;
+  justify-content: center;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+/* A white plate keeps a dark or transparent logo visible on any brand colour. */
+.clinicLogo {
+  flex: none;
+  max-width: 96px;
+  max-height: 52px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: var(--radius-field);
+  padding: var(--space-1);
+}
+
+.clinicName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
 .brandName {
   font-size: 26px;
   font-weight: 800;
@@ -90,4 +119,13 @@
 .submit[aria-disabled='true'] {
   opacity: 0.6;
   cursor: default;
+}
+
+/* The brand colour is set inline; its border and hover must not depend on that colour. */
+.submit.branded {
+  border-color: var(--mute);
+}
+
+.submit.branded:hover {
+  text-decoration: underline;
 }

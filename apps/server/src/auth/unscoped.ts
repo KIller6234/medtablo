@@ -1,8 +1,10 @@
 // UNSCOPED queries. These are the only ones issued before the organizationId is known (session by
 // token hash, screen by token hash, user by login at sign-in), the global housekeeping delete, and
-// the failed-attempt slot reservation, which is keyed by a user id already resolved here. They use the plain client on
-// purpose; every other query must go through forOrganization(db, organizationId). Do not add
+// the failed-attempt slot reservation, which is keyed by a user id already resolved here, and the
+// lookup of the organization behind the address of a branded sign-in page. They use the plain client
+// on purpose; every other query must go through forOrganization(db, organizationId). Do not add
 // anything else here.
+import { clinicWhere } from '../appearance/branding.js';
 import type { PrismaClient } from '../db.js';
 
 const USER_FIELDS = {
@@ -22,6 +24,17 @@ export function unscopedAuthRepo(db: PrismaClient) {
     /** `login` is globally unique (see ARCHITECTURE.md), so this is at most one row. */
     findUserByLogin(login: string) {
       return db.user.findUnique({ where: { login }, select: USER_FIELDS });
+    },
+    /**
+     * The organization behind `/admin/<uuid|slug>`; undefined for an unknown or deleted one. It is
+     * here because the sign-in has no session and so no organizationId yet: the address is the only
+     * thing that names the clinic, and `login` needs just its id to refuse a user of another one.
+     * It selects the id only. Nothing else about an organization may be read from this file.
+     */
+    async findClinicId(address: string): Promise<string | undefined> {
+      const where = clinicWhere(address);
+      if (!where) return undefined;
+      return (await db.organization.findFirst({ where, select: { id: true } }))?.id;
     },
     /**
      * Atomically takes one sign-in attempt slot for the user BEFORE the password is checked, so a

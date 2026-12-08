@@ -46,6 +46,7 @@ const ENTITIES: Record<string, MessageKey> = {
   'queue-settings': 'audit.entities.queueSettings',
   appearance: 'audit.entities.appearance',
   organization: 'audit.entities.organization',
+  branding: 'audit.entities.branding',
 };
 
 export function actionLabel({ action, entity }: AuditItem): string {

@@ -549,3 +549,47 @@ describe('CSRF (Origin check)', () => {
     expect(get.statusCode).toBe(401);
   });
 });
+
+describe('lockout of a login that is foreign to a clinic page', () => {
+  const OPTS = { maxFailedAttempts: 2, lockMs: 60_000, clinicMinFailureMs: 0 };
+  const onClinic = (a: FastifyInstance, l: string, clinic: string, password = 'bad') =>
+    post(a, '/api/auth/login', { login: l, password, clinic });
+  const uuidOf = async (id: string) =>
+    (await db.organization.findUniqueOrThrow({ where: { id } })).uuid;
+
+  it('forgets the foreign-page counter when the lock of the account has expired in the database', async () => {
+    const a = await make({ auth: OPTS });
+    const home = await uuidOf(ids.org);
+    const away = await uuidOf(ids.other);
+    expect((await onClinic(a, LOGINS.viewer, home)).statusCode).toBe(401);
+    expect((await onClinic(a, LOGINS.viewer, home)).statusCode).toBe(423);
+    expect((await onClinic(a, LOGINS.viewer, away)).statusCode).toBe(423);
+    await db.user.update({
+      where: { id: ids.viewer },
+      data: { lockedUntil: new Date(Date.now() - 1000) },
+    });
+    // The lock is over for the account, so it is over on the foreign page as well.
+    expect((await onClinic(a, LOGINS.viewer, away)).statusCode).toBe(401);
+  });
+
+  it('forgets the foreign-page counter when the owner of the login changes the password', async () => {
+    const a = await make({ auth: OPTS });
+    const away = await uuidOf(ids.other);
+    const passwordHash = await hashPassword(PASSWORD);
+    const login = 'auth-test-phantom-pw';
+    await db.user.create({
+      data: { organizationId: ids.org, login, passwordHash, role: 'viewer', name: 'phantom' },
+    });
+    const cookie = cookieOf(await onClinic(a, login, await uuidOf(ids.org), PASSWORD));
+    expect((await onClinic(a, login, away)).statusCode).toBe(401);
+    const changed = await post(
+      a,
+      '/api/account/password',
+      { currentPassword: PASSWORD, newPassword: 'another correct horse battery' },
+      { cookie },
+    );
+    expect(changed.statusCode).toBe(204);
+    // One failure is counted again from zero: it does not reach the limit of two.
+    expect((await onClinic(a, login, away)).statusCode).toBe(401);
+  });
+});

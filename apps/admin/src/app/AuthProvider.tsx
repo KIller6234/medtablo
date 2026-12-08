@@ -22,7 +22,7 @@ interface AuthState {
   notice: string | null;
   /** True when the current session started with a login in this page (not a reload). */
   freshLogin: boolean;
-  login: (login: string, password: string) => Promise<void>;
+  login: (login: string, password: string, clinic?: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -62,8 +62,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const login = useCallback(async (loginName: string, password: string) => {
-    const u = await authApi.login({ login: loginName, password });
+  const login = useCallback(async (loginName: string, password: string, clinic?: string) => {
+    const u = await authApi.login({
+      login: loginName,
+      password,
+      ...(clinic ? { clinic } : {}),
+    });
     setNotice(null);
     setFreshLogin(true);
     setUser(u);

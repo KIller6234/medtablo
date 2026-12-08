@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { publicBranding, type PublicBranding } from '../../api/branding.js';
 import { ApiError } from '../../api/errors.js';
 import { useAuth } from '../../app/AuthProvider.js';
-import { t } from '../../i18n/uk.js';
+import { t, tf } from '../../i18n/uk.js';
+import { clinicFromPath } from '../../lib/clinicAddress.js';
+import { textOn } from '../../lib/contrast.js';
 import { Logo } from '../../ui/Logo.js';
 import styles from './LoginPage.module.css';
 
@@ -29,7 +32,55 @@ interface Problem {
   focus: 'name' | 'password';
 }
 
+/** The branding of the clinic in the address; `undefined` while it is still loading. */
+function useClinic() {
+  const [key] = useState(() => clinicFromPath(window.location.pathname, import.meta.env.BASE_URL));
+  const [branding, setBranding] = useState<PublicBranding | null | undefined>(
+    key ? undefined : null,
+  );
+  useEffect(() => {
+    if (!key) return;
+    const ctrl = new AbortController();
+    publicBranding(key, ctrl.signal)
+      .then(setBranding)
+      // No branding is not an error for the visitor: the ordinary page still signs in.
+      .catch(() => {
+        if (!ctrl.signal.aborted) setBranding(null);
+      });
+    return () => ctrl.abort();
+  }, [key]);
+  // The server positively knows no such clinic: sign in as on the general page.
+  const unknown = branding !== null && branding !== undefined && branding.name === null;
+  return { clinic: key && !unknown ? key : undefined, branding };
+}
+
+function Brand({ branding }: { branding: PublicBranding | null | undefined }) {
+  if (branding === undefined) return <div className={styles.brand} />;
+  if (!branding?.name) {
+    return (
+      <div className={styles.brand}>
+        <Logo size={44} />
+        <span className={styles.brandName}>{t('app.title')}</span>
+      </div>
+    );
+  }
+  const { name, logoUrl, color } = branding;
+  return (
+    <div
+      className={`${styles.brand} ${styles.clinic}`}
+      style={color ? { background: color, color: textOn(color) } : undefined}
+    >
+      {/* Decorative: the name stands next to it. */}
+      {logoUrl ? <img className={styles.clinicLogo} src={logoUrl} alt="" /> : null}
+      <span className={styles.clinicName}>{name}</span>
+    </div>
+  );
+}
+
 export function LoginPage() {
+  const { clinic, branding } = useClinic();
+  const clinicName = branding?.name;
+  const color = branding?.name ? branding.color : null;
   const { login, notice } = useAuth();
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -40,8 +91,10 @@ export function LoginPage() {
   const errorId = useId();
 
   useEffect(() => {
-    document.title = t('login.documentTitle');
-  }, []);
+    document.title = clinicName
+      ? tf('login.clinicDocumentTitle', { name: clinicName })
+      : t('login.documentTitle');
+  }, [clinicName]);
 
   // Focus after the error is rendered, so the field is not disabled/replaced under the user.
   useEffect(() => {
@@ -70,7 +123,7 @@ export function LoginPage() {
     setPending(true);
     setProblem(null);
     try {
-      await login(name.trim(), password);
+      await login(name.trim(), password, clinic);
     } catch (err) {
       setProblem({
         text: messageFor(err),
@@ -86,10 +139,7 @@ export function LoginPage() {
 
   return (
     <main className={styles.wrap}>
-      <div className={styles.brand}>
-        <Logo size={44} />
-        <span className={styles.brandName}>{t('app.title')}</span>
-      </div>
+      <Brand branding={branding} />
       <form className={styles.card} onSubmit={(e) => void onSubmit(e)} noValidate>
         <h1 className={styles.title}>{t('login.title')}</h1>
         {notice ? (
@@ -132,7 +182,12 @@ export function LoginPage() {
             {problem.text}
           </p>
         ) : null}
-        <button type="submit" className={styles.submit} aria-disabled={pending}>
+        <button
+          type="submit"
+          className={color ? `${styles.submit} ${styles.branded}` : styles.submit}
+          style={color ? { background: color, color: textOn(color) } : undefined}
+          aria-disabled={pending}
+        >
           {pending ? t('login.pending') : t('login.submit')}
         </button>
       </form>

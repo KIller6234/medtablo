@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
+import { BRANDING_SELECT, brandingSchema } from './branding.js';
 
 const SELECT = { theme: true, largeText: true } as const;
 const notFound = () => new AppError(404, 'not_found', 'Заклад не знайдено');
@@ -78,6 +79,39 @@ export async function registerAppearanceRoutes(
     } else {
       req.audit = { skip: true };
     }
+    reply.header('cache-control', 'no-store');
+    return body;
+  });
+
+  app.get('/api/organization/branding', { onRequest: guard() }, async (req, reply) => {
+    const org = await tenantDb(req, db).organization.findFirst({ select: BRANDING_SELECT });
+    if (!org) throw notFound();
+    reply.header('cache-control', 'no-store');
+    return org;
+  });
+
+  /** Name and colour of the sign-in page (СА-17): the clinic owner only. */
+  app.put('/api/organization/branding', { onRequest: guard('owner') }, async (req, reply) => {
+    const body = validate(req).body(brandingSchema);
+    const { old, changed } = await tenantDb(req, db).$transaction(async (tx) => {
+      const prev = await tx.organization.findFirst({ select: BRANDING_SELECT });
+      if (!prev) throw notFound();
+      const diff = prev.displayName !== body.displayName || prev.brandColor !== body.brandColor;
+      if (diff) {
+        const { count } = await tx.organization.updateMany({ where: {}, data: body });
+        if (count === 0) throw notFound();
+      }
+      return { old: prev, changed: diff };
+    });
+    req.audit = changed
+      ? {
+          entity: 'branding',
+          details: {
+            displayName: { from: old.displayName, to: body.displayName },
+            brandColor: { from: old.brandColor, to: body.brandColor },
+          },
+        }
+      : { skip: true };
     reply.header('cache-control', 'no-store');
     return body;
   });

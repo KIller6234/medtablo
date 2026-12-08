@@ -7,6 +7,12 @@ import { EXIF_GPS, jpeg, png, webp } from './fixtures.js';
 let k: Kit;
 beforeAll(async () => {
   k = await makeKit({ prefix: 'logo' });
+  // Branding is the owner's (ADR 0019), one per organization: 'admin' and 'other' own theirs and
+  // write the logos below; 'admin2' stays a plain administrator.
+  await k.db.user.updateMany({
+    where: { login: { in: ['logo-admin', 'logo-other'] } },
+    data: { role: 'owner' },
+  });
 }, 600_000);
 afterAll(async () => {
   await k.db.organizationLogo.deleteMany({
@@ -124,8 +130,8 @@ describe('PUT /api/settings/organization/logo', () => {
     expect(await stored()).toMatchObject({ sha256: before!.sha256 });
   });
 
-  it('only an admin may write; the body of an anonymous caller is not even read', async () => {
-    for (const who of ['editor', 'viewer'] as const) {
+  it('only the owner may write; an administrator, editor, viewer are refused, an anonymous body is not even read', async () => {
+    for (const who of ['admin2', 'editor', 'viewer'] as const) {
       expect((await put(who, png())).statusCode).toBe(403);
     }
     expect((await put(undefined, png())).statusCode).toBe(401);
@@ -177,12 +183,12 @@ describe('PUT /api/settings/organization/logo', () => {
   });
 
   it('has an organization-wide hourly cap on top of the per-user one', async () => {
-    // Two admins of one organization: 10 + 10 uploads pass the per-user limits, the 21st is refused.
+    // 10 + 10 uploads pass the per-user minute limit (a new minute in between), the 21st is refused.
     for (let i = 0; i < 10; i++) expect((await put('admin', png(8 + i, 8))).statusCode).toBe(200);
-    for (let i = 0; i < 10; i++) expect((await put('admin2', png(30 + i, 8))).statusCode).toBe(200);
-    k.clock.advance(61_000); // the per-user minute windows are over, the hour is not
+    k.clock.advance(61_000);
+    for (let i = 0; i < 10; i++) expect((await put('admin', png(30 + i, 8))).statusCode).toBe(200);
+    k.clock.advance(61_000); // the per-user minute window is over, the hour is not
     expect((await put('admin', png(50, 8))).statusCode).toBe(429);
-    expect((await put('admin2', png(51, 8))).statusCode).toBe(429);
     // Another organization is not affected.
     expect((await put('other', png(50, 8))).statusCode).toBe(200);
     k.clock.advance(60 * 60_000);
@@ -217,8 +223,9 @@ describe('DELETE /api/settings/organization/logo', () => {
     expect(await audit()).toHaveLength(0);
   });
 
-  it('editor, viewer, anonymous cannot delete', async () => {
+  it('administrator, editor, viewer, anonymous cannot delete', async () => {
     await put('admin', png());
+    expect((await k.call('DELETE', URL, 'admin2')).statusCode).toBe(403);
     expect((await k.call('DELETE', URL, 'editor')).statusCode).toBe(403);
     expect((await k.call('DELETE', URL, 'viewer')).statusCode).toBe(403);
     expect((await k.call('DELETE', URL)).statusCode).toBe(401);

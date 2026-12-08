@@ -9,6 +9,8 @@ import { png } from '../logo/fixtures.js';
 let k: Kit;
 beforeAll(async () => {
   k = await makeKit({ prefix: 'scr-cache' });
+  // The logo routes are the owner's (ADR 0019); an owner passes every administrator route too.
+  await k.db.user.update({ where: { login: 'scr-cache-admin' }, data: { role: 'owner' } });
 }, 600_000);
 const orgs = () => ({ organizationId: { in: [k.ids.org, k.ids.other] } });
 const wipe = async () => {

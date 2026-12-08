@@ -79,7 +79,12 @@ export async function registerAuth(
         // Login has its own (stricter) limit set in its route config.
         if (req.routeOptions.config.rateLimit == null) await limitAll.call(scope, req, reply);
       });
-      await scope.register(authRoutes, { config, loginLimit: login, clientIp });
+      await scope.register(authRoutes, {
+        config,
+        loginLimit: login,
+        clientIp,
+        clinicMinFailureMs: options.clinicMinFailureMs ?? 500,
+      });
     },
     { prefix: '/api/auth' },
   );

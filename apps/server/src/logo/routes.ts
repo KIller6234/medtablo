@@ -1,14 +1,7 @@
 // Organization logo (task A.1, ADR 0016).
-//   admin:  GET / PUT / DELETE /api/settings/organization/logo   (read: any role, write: admin)
+//   admin:  GET / PUT / DELETE /api/settings/organization/logo   (read: any role, write: the owner, ADR 0019)
 //   public: GET /api/player/logo/:sha256                          (content addressed, see below)
-import { createHash, randomBytes } from 'node:crypto';
-import {
-  LOGO_ADDRESS_RE,
-  LOGO_LIMITS,
-  logoUrlOf,
-  type LogoInfo,
-  type LogoMime,
-} from '@medtablo/shared';
+import { LOGO_ADDRESS_RE, LOGO_LIMITS } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
@@ -16,55 +9,7 @@ import { AppError } from '../http-errors.js';
 import { MINUTE_MS } from '../screens/limits.js';
 import { etagMatches } from '../screens/state-cache.js';
 import { WindowLimiter } from '../screens/window-limiter.js';
-import { inspectLogo, type LogoRefusal } from './image.js';
-
-const REFUSALS: Record<LogoRefusal, { status: number; message: string }> = {
-  empty: { status: 400, message: 'Файл порожній' },
-  too_large: { status: 413, message: 'Файл завеликий: не більше 512 КБ' },
-  unsupported_type: {
-    status: 415,
-    message: 'Непідтримуваний тип файлу: дозволені PNG, JPEG і WebP (SVG не підтримується)',
-  },
-  corrupt: { status: 400, message: 'Файл пошкоджений або не є зображенням' },
-  dimensions: {
-    status: 400,
-    message: `Розміри зображення поза межами: не більше ${LOGO_LIMITS.maxSide}×${LOGO_LIMITS.maxSide} пікселів`,
-  },
-  animated: { status: 400, message: 'Анімовані зображення не підтримуються' },
-};
-const refusal = (r: LogoRefusal) =>
-  new AppError(REFUSALS[r].status, `logo_${r}`, REFUSALS[r].message);
-
-const INFO = {
-  mime: true,
-  width: true,
-  height: true,
-  bytes: true,
-  sha256: true,
-  token: true,
-  updatedAt: true,
-} as const;
-type Row = {
-  token: string;
-  mime: string;
-  width: number;
-  height: number;
-  bytes: number;
-  sha256: string;
-  updatedAt: Date;
-};
-const infoOf = (row: Row | null): LogoInfo => ({
-  logo: row
-    ? {
-        url: logoUrlOf(row.sha256, row.token),
-        mime: row.mime as LogoMime,
-        width: row.width,
-        height: row.height,
-        bytes: row.bytes,
-        updatedAt: row.updatedAt.toISOString(),
-      }
-    : null,
-});
+import { INFO, infoOf, prepareLogo, storeLogo } from './store.js';
 
 export interface LogoRoutesDeps {
   db: PrismaClient;
@@ -107,7 +52,7 @@ export async function registerLogoRoutes(app: FastifyInstance, d: LogoRoutesDeps
       '/api/settings/organization/logo',
       {
         // Authentication runs before the body is read; the size limit is the parser's.
-        onRequest: guard('admin'),
+        onRequest: guard('owner'),
         bodyLimit: LOGO_LIMITS.maxBytes,
         preHandler: async (req) => {
           const v = uploads.hit(req.auth!.user.id);
@@ -120,43 +65,21 @@ export async function registerLogoRoutes(app: FastifyInstance, d: LogoRoutesDeps
         },
       },
       async (req, reply) => {
-        const input = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-        const result = inspectLogo(input);
-        if (!result.ok) throw refusal(result.reason);
-        const sha256 = createHash('sha256').update(result.data).digest('hex');
+        const prepared = prepareLogo(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
         const organizationId = req.auth!.user.organizationId;
-        const row = await tenantDb(req, db).$transaction(async (tx) => {
-          const prev = await tx.organizationLogo.findFirst({ select: INFO });
-          // The same picture again changes nothing: no write, no version bump, no journal row.
-          if (prev?.sha256 === sha256) return { row: prev, changed: false };
-          const fields = {
-            mime: result.mime,
-            data: new Uint8Array(result.data),
-            width: result.width,
-            height: result.height,
-            bytes: result.data.length,
-            sha256,
-            // A new address for every changed upload: unguessable, and a replaced logo has no old address.
-            token: randomBytes(16).toString('hex'),
-          };
-          const saved = await tx.organizationLogo.upsert({
-            where: { organizationId },
-            create: { organizationId, ...fields },
-            update: fields,
-            select: INFO,
-          });
-          return { row: saved, changed: true };
-        });
+        const row = await tenantDb(req, db).$transaction((tx) =>
+          storeLogo(tx, organizationId, prepared),
+        );
         req.audit = row.changed
           ? {
               entity: 'organization-logo',
               action: 'logo_update',
               details: {
-                mime: result.mime,
-                width: result.width,
-                height: result.height,
-                bytes: result.data.length,
-                sha256: sha256.slice(0, 12),
+                mime: prepared.mime,
+                width: prepared.width,
+                height: prepared.height,
+                bytes: prepared.bytes,
+                sha256: prepared.sha256.slice(0, 12),
               },
             }
           : { skip: true };
@@ -167,7 +90,7 @@ export async function registerLogoRoutes(app: FastifyInstance, d: LogoRoutesDeps
 
     scope.delete(
       '/api/settings/organization/logo',
-      { onRequest: guard('admin') },
+      { onRequest: guard('owner') },
       async (req, reply) => {
         const removed = await tenantDb(req, db).$transaction(async (tx) => {
           const prev = await tx.organizationLogo.findFirst({ select: { sha256: true } });

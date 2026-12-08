@@ -11,6 +11,7 @@ import {
 import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
 import { BranchDialog, ExtendDialog, LimitsDialog, OwnerDialog, StatusDialog } from './dialogs.js';
+import { BrandingSection } from '../branding/BrandingSection.js';
 import { formatDay, formatInstant, formatMoney } from './format.js';
 import { HistorySection } from './HistorySection.js';
 import { useHeadingFocus, useLoad, usePageTitle } from './hooks.js';
@@ -167,6 +168,8 @@ function Card({
           </tbody>
         </TableBox>
       )}
+
+      <BrandingSection clientId={client.id} onDone={done} />
 
       <h3>{t('clients.card.screens')}</h3>
       {card.screens.length === 0 ? (

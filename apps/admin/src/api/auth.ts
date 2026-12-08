@@ -1,7 +1,8 @@
 import { meResponseSchema, type LoginRequest, type PublicUser } from '@medtablo/shared';
 import { request } from './client.js';
 
-export async function login(credentials: LoginRequest): Promise<PublicUser> {
+/** `clinic`: the address of the branded page; only users of that organization sign in there. */
+export async function login(credentials: LoginRequest & { clinic?: string }): Promise<PublicUser> {
   const res = await request('POST', '/api/auth/login', {
     body: credentials,
     schema: meResponseSchema,

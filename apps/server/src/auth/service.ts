@@ -35,6 +35,8 @@ export interface AuthOptions {
   maxFailedAttempts?: number;
   /** Lockout duration (default 5 min). */
   lockMs?: number;
+  /** Minimum duration of a refused sign-in on a clinic page (default 500 ms). */
+  clinicMinFailureMs?: number;
   /** Login endpoint limit per IP (default 10 per minute). */
   loginRateLimit?: { max: number; timeWindowMs: number };
   /** Limit for every /api/auth/* route per IP (default 60 per minute). */
@@ -93,12 +95,24 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
     ttlMs,
     maxAgeSec: Math.floor(ttlMs / 1000),
 
-    /** Returns the raw session token (goes into the cookie only) and the user. */
-    async login(login: string, password: string, ip: string) {
+    /**
+     * Returns the raw session token (goes into the cookie only) and the user. With `clinic` (the
+     * branded page) only a user of that organization signs in; anyone else is treated exactly like
+     * a login that does not exist.
+     */
+    async login(login: string, password: string, ip: string, clinic?: string) {
       const now = new Date();
       const nowMs = now.getTime();
       const found = await repo.findUserByLogin(login);
-      const user = found && !found.organization.deletedAt ? found : undefined;
+      const home = clinic === undefined ? undefined : await repo.findClinicId(clinic);
+      // The lock of the account is over in the database, so the mirrored counter is over too.
+      if (found?.lockedUntil && found.lockedUntil.getTime() <= nowMs) phantom.delete(login);
+      const user =
+        found &&
+        !found.organization.deletedAt &&
+        (clinic === undefined || found.organizationId === home)
+          ? found
+          : undefined;
 
       if (!user) {
         const isLocked = phantomAttempt(login, nowMs);
@@ -119,6 +133,9 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
 
       const ok = await verifyPassword(user.passwordHash, password);
       if (!ok) {
+        // Mirrored for the clinic pages: there this login is "unknown" everywhere but at home, and
+        // its lock must come after the same number of failures as that of an unknown one.
+        phantomAttempt(login, nowMs);
         // The slot is already counted; `lockedUntil` is set only when this attempt was the last one.
         if (slot.lockedUntil) {
           await emit({ type: 'login_locked', ...event });
@@ -263,6 +280,8 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
           },
         });
       });
+      // The failure counter of the account starts from zero (above), so does its mirror.
+      phantom.delete(user.login);
       return token;
     },
 
