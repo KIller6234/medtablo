@@ -3,7 +3,7 @@ description: Виконати наступні завдання з docs/PLAN.md 
 ---
 Прочитай CLAUDE.md, docs/PLAN.md, docs/PROGRESS.md і docs/QUESTIONS.md.
 
-Для кожного наступного завдання з позначкою `[ ]`, по черзі:
+Спершу дотримуйся розділу «Паралельна робота і якість» у CLAUDE.md: незалежні завдання запускай одночасно (до 3 будівельників). Для кожного завдання:
 1. Обери профільного агента за таблицею «Будують» у CLAUDE.md (БД → `database-engineer`, верстка → `ui-designer`, мови → `i18n-specialist`, тривоги/черга → `integrations-engineer`, Android → `android-developer`, деплой/CI → `devops-engineer`, документи → `technical-writer`, новий модуль → спершу `architect`, решта → `developer`) і передай йому номер завдання з контекстом.
 2. Після його звіту — `code-reviewer`, потім `test-engineer` на незалежну перевірку.
 3. Якщо завдання торкалось авторизації, секретів, налаштувань, зовнішніх API, завантаження файлів чи деплою — ще й `security-auditor`.
