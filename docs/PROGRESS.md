@@ -353,3 +353,6 @@ MUST (для закриття Milestone):
 - Від власника: SMTP і згода на викочування на сервер — приблизно до 16.12. Push заборонений до окремої вказівки.
 
 - P1.8 (частина 08.12, ще без рев'ю): вхід платформи (`apps/server/src/platform`: TOTP, шифрований секрет, окремі сесії та Origin, `platformGuard`, журнал з причиною), CLI `platform:create-user`, каркас `apps/superadmin`. Нові маршрути додаються в `platform/modules.ts`. Перевірено: Vitest `platform/*` і `apps/superadmin`, e2e `superadmin-login.spec.ts` (скріншот `docs/screenshots/superadmin-login.png`).
+
+- 2026-12-08 Хвиля 1 (міграція частини А з роллю власника, вхід платформи з TOTP): пройшла рев'ю й аудит (APPROVE, 0 CRITICAL/HIGH), закомічена `9ec692b`, `0db7593`. Перевірено: `npm run check` (3586 тестів), HTTP-проби на тимчасовій БД, `npm audit --omit=dev` = 0.
+- Доробки після рев'ю (ще без коміту): однаковий час відмов входу, без CORS на `/api/platform/*`, заборона `impersonatedBy` у клієнтському доступі, CLI вимагає `PLATFORM_KEY_SECRET`, нові `platform:reset-user` / `platform:disable-user`, інструкції. Перевірено: Vitest `platform/{auth,auth-timing,cors,csrf,config,create-user,recover-user,routes}`, `tenant*`, `app`, міграційний тест; збірка сервера й `check-server-bundle.mjs`. Повний `npm run check` за тімлідом.
