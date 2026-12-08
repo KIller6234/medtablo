@@ -6,6 +6,8 @@ The first release is `0.3-mvp`.
 
 ## [Unreleased]
 
+## [0.5] — 2026-12-08
+
 ### Fixed
 
 - A board showing a real alert no longer returns to the schedule when the server restarts during that alert. The warning stays until the server has new data, at most 30 minutes after the last confirmation. A screen that was not yet showing the alert still shows the schedule until the server's first successful poll.
