@@ -323,7 +323,7 @@ describe('server owner CLI', () => {
       where: { entityId: u.id, action: 'password_reset' },
       orderBy: { createdAt: 'desc' },
     });
-    expect(log?.actor).toBe('server-cli');
+    expect(log).toMatchObject({ actor: 'server-cli', actorType: 'system' });
     expect(JSON.stringify(log)).not.toContain('Owner-Reset-Pass-1');
   });
 

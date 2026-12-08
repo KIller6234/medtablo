@@ -3,7 +3,8 @@
 // screen token, never from a request body.
 import type { PrismaClient } from './generated/prisma/client.js';
 
-const TENANT_MODELS = new Set([
+/** Client-owned models: every query is scoped by organizationId. */
+export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'Floor',
   'Doctor',
   'Language',
@@ -13,7 +14,21 @@ const TENANT_MODELS = new Set([
   'AuditLog',
   'Settings',
   'OrganizationLogo',
+  // Read-only here: access is granted only by the platform (ADR 0017).
+  'Entitlement',
 ]);
+/**
+ * Platform tables (ADR 0017): no organizationId, refused by this client. Platform routes use the
+ * plain client. A model that is neither here, in TENANT_MODELS nor Organization is refused too.
+ */
+export const PLATFORM_ONLY_MODELS: ReadonlySet<string> = new Set([
+  'Product',
+  'Plan',
+  'PlatformUser',
+  'PlatformSession',
+]);
+/** The only journal rows a client may see or write: platform staff and partners stay hidden. */
+const CLIENT_ACTOR_TYPES = ['client', 'system'] as const;
 /**
  * Realtime classification of EVERY Prisma model (ADR 0012 decision 5). A write to a notifying
  * model changes what the boards show; the other models never do. A test derives the model list
@@ -33,6 +48,13 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'User',
   'Session',
   'AuditLog',
+  // The boards do not show access data yet. When they do (ДП-4), the platform code that changes an
+  // entitlement has to publish the change itself: it does not write through this client.
+  'Entitlement',
+  'Product',
+  'Plan',
+  'PlatformUser',
+  'PlatformSession',
 ]);
 
 /**
@@ -75,7 +97,7 @@ function isLivenessOnly(model: string, operation: string, a: Args): boolean {
   return keys.length > 0 && keys.every((k) => LIVENESS_ONLY_FIELDS.has(k));
 }
 
-const SCOPED_READ_WRITE = new Set([
+const READ_OPERATIONS = new Set([
   'findMany',
   'findFirst',
   'findFirstOrThrow',
@@ -84,6 +106,10 @@ const SCOPED_READ_WRITE = new Set([
   'count',
   'aggregate',
   'groupBy',
+]);
+
+const SCOPED_READ_WRITE = new Set([
+  ...READ_OPERATIONS,
   'update',
   'updateMany',
   'delete',
@@ -118,9 +144,27 @@ function assertNoTenantChange(data: unknown, keys: string[]): void {
   }
 }
 
-function restrictTo(where: Record<string, unknown> | undefined, id: string) {
+/** Adds a condition under AND, so nothing the caller filtered by can widen the result. */
+function restrictTo(where: Record<string, unknown> | undefined, condition: object) {
   const and = where?.AND;
-  return { ...where, AND: [...(Array.isArray(and) ? and : and ? [and] : []), { id }] };
+  return { ...where, AND: [...(Array.isArray(and) ? and : and ? [and] : []), condition] };
+}
+
+/** A relation read skips the model's own filter, so the journal must not be reached that way. */
+function touchesJournalRelation(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  return Object.entries(value).some(
+    ([key, inner]) => key === 'auditLogs' || touchesJournalRelation(inner),
+  );
+}
+
+function assertClientActor(data: unknown): void {
+  for (const row of Array.isArray(data) ? data : [data]) {
+    const actorType = (row as { actorType?: unknown } | undefined)?.actorType;
+    if (actorType !== undefined && !CLIENT_ACTOR_TYPES.some((t) => t === actorType)) {
+      throw new Error(`actorType ${String(actorType)} is not allowed through a tenant-scoped client`);
+    }
+  }
 }
 
 function withOrg<T>(data: T, organizationId: string): T {
@@ -155,20 +199,37 @@ export function forOrganization(client: PrismaClient, organizationId: string, ho
               }
               return result;
             };
+            const { include, select, where, orderBy } = a as Record<string, unknown>;
+            if ([include, select, where, orderBy].some(touchesJournalRelation)) {
+              throw new Error('The journal is read only through the AuditLog model');
+            }
             if (model === 'Organization') {
               if (!ORG_ALLOWED.has(operation)) {
                 throw new Error(`Operation ${operation} is not allowed on Organization`);
               }
               if (operation === 'update' || operation === 'updateMany') {
-                assertNoTenantChange(a.data, ['id']);
+                // Relations too: a nested write would pass by the rules of those models.
+                assertNoTenantChange(a.data, ['id', 'entitlements', 'auditLogs']);
               }
-              a.where = restrictTo(a.where, organizationId);
+              a.where = restrictTo(a.where, { id: organizationId });
               return run(a as typeof args);
             }
-            if (!TENANT_MODELS.has(model)) return query(args);
-            if (model === 'AuditLog' && APPEND_ONLY_BLOCKED.has(operation)) {
-              // Append-only; retention cleanup uses the plain (unscoped) client explicitly.
-              throw new Error(`Operation ${operation} is not allowed on AuditLog (append-only)`);
+            if (!TENANT_MODELS.has(model)) {
+              throw new Error(`${model} is platform-only: not available to a tenant-scoped client`);
+            }
+            if (model === 'Entitlement' && !READ_OPERATIONS.has(operation)) {
+              throw new Error(`Operation ${operation} is not allowed on Entitlement (read-only)`);
+            }
+            if (model === 'AuditLog') {
+              if (APPEND_ONLY_BLOCKED.has(operation)) {
+                // Append-only; retention cleanup uses the plain (unscoped) client explicitly.
+                throw new Error(`Operation ${operation} is not allowed on AuditLog (append-only)`);
+              }
+              if (READ_OPERATIONS.has(operation)) {
+                a.where = restrictTo(a.where, { actorType: { in: [...CLIENT_ACTOR_TYPES] } });
+              } else {
+                assertClientActor(a.data);
+              }
             }
             if (operation === 'update' || operation === 'updateMany') {
               assertNoTenantChange(a.data, ['organizationId', 'organization']);

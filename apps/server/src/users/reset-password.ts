@@ -24,6 +24,7 @@ export async function resetPasswordByLogin(
   const log = { error: () => console.error('warning: the journal row was not written') };
   await createAuditWriter(db, log as never).write({
     organizationId: user.organizationId,
+    actorType: 'system',
     actor: 'server-cli',
     action: 'password_reset',
     entity: 'user',

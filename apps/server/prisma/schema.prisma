@@ -1,7 +1,9 @@
 // MedTablo data model (task 1.2). See CLAUDE.md "Структура даних" and .claude/skills/database.
 //
-// Multi-tenancy: every table except Organization carries organizationId (indexed).
+// Multi-tenancy: every client-owned table except Organization carries organizationId (indexed).
 // Only repo/ code touches Prisma; organizationId is injected from the session/screen token.
+// Platform tables (ADR 0017: Product, Plan, PlatformUser, PlatformSession) have no organizationId and
+// are refused by the tenant client (apps/server/src/tenant.ts).
 
 generator client {
   provider = "prisma-client"
@@ -18,6 +20,45 @@ enum Role {
   viewer
 }
 
+enum ProductStatus {
+  draft
+  on_sale
+  retired
+}
+
+enum PriceKind {
+  per_screen
+  per_org
+}
+
+enum BillingPeriod {
+  month
+  year
+}
+
+enum EntitlementStatus {
+  trial
+  active
+  past_due
+  suspended
+  closed
+}
+
+enum PlatformRole {
+  owner
+  manager
+  tech
+  support
+  accountant
+}
+
+enum AuditActorType {
+  platform
+  partner
+  client
+  system
+}
+
 model Organization {
   id           String    @id @default(cuid())
   name         String
@@ -28,8 +69,13 @@ model Organization {
   theme        String    @default("blue")
   /// Large-letters mode of the board: upper case on doctor rows and the organization name.
   largeText    Boolean   @default(false)
-  /// Unused since ADR 0015: the alert region lives in Settings.alerts (oblast slot 0..26 + regionId).
+  /// Region of the client as the platform sees it (oblast slot 0..26, ADR 0017). The ALERT region
+  /// lives in Settings.alerts (ADR 0015); the alerts never read this column.
   region       Int       @default(0)
+  /// EDRPOU (8 digits) or the tax number of a sole trader (10 digits); CHECK in the migration.
+  edrpou       String?
+  /// Contact persons of the client as a JSON object (CHECK), shape validated by Zod.
+  contacts     Json      @default("{}")
   hromadaUid   String?
   /// { [lang]: { name, subtitle } }
   translations Json      @default("{}")
@@ -47,6 +93,11 @@ model Organization {
   auditLogs AuditLog[]
   settings  Settings?
   logo      OrganizationLogo?
+
+  entitlements Entitlement[]
+
+  @@index([name])
+  @@index([edrpou])
 }
 
 /// Board logo (task A.1, ADR 0016): the sanitised image itself, one per organization. Kept out of the
@@ -158,6 +209,8 @@ model Screen {
 
   @@index([organizationId])
   @@index([organizationId, floorId])
+  /// Global screen list of the platform: online/offline filter and ordering.
+  @@index([lastSeenAt])
 }
 
 model User {
@@ -199,12 +252,17 @@ model Session {
 }
 
 /// Append-only: never edited or deleted from the admin UI; retained 1 year (cron cleanup).
+/// Rows with actorType = platform cannot be updated or deleted at all (database triggers, ADR 0017),
+/// so a cleanup job must filter them out. The client journal shows only client and system rows.
 model AuditLog {
-  id             String   @id @default(cuid())
-  organizationId String
-  /// Login snapshot, kept even if the user is removed.
+  id             String         @id @default(cuid())
+  /// null only for platform actions without a client (CHECK: a client row always has one).
+  organizationId String?
+  actorType      AuditActorType @default(client)
+  /// Login (platform: email) snapshot, kept even if the user is removed.
   actor          String
-  /// Acting user id; null for failed sign-ins. Plain column (no FK): the row outlives the user.
+  /// Acting user id (User or PlatformUser, by actorType); null for failed sign-ins. Plain column
+  /// (no FK): the row outlives the user.
   userId         String?
   action         String
   entity         String?
@@ -213,10 +271,19 @@ model AuditLog {
   ip             String?
   /// Short, redacted facts (route, method, status); never a request body.
   details        Json?
-  createdAt      DateTime @default(now())
+  /// Platform actions (ДП-11): the changed values and why.
+  before         Json?
+  after          Json?
+  reason         String?
+  createdAt      DateTime       @default(now())
 
-  organization Organization @relation(fields: [organizationId], references: [id])
+  /// Restrict, not SetNull: nulling the column would be an update of an immutable platform row.
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
+  @@index([createdAt])
+  @@index([actorType, createdAt])
+  @@index([actorType, userId, createdAt])
+  @@index([actorType, action, createdAt])
   @@index([organizationId])
   @@index([organizationId, createdAt])
   @@index([organizationId, userId, createdAt])
@@ -239,4 +306,110 @@ model Settings {
   updatedAt      DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
+}
+
+/// Product catalogue (ДП-1). The five rows are reference data inserted by the migration.
+model Product {
+  code        String        @id
+  name        String
+  description String        @default("")
+  status      ProductStatus @default(draft)
+  /// Schedule field schema and screen templates of the sector (filled by later stages).
+  fieldSchema Json          @default("{}")
+  templates   Json          @default("[]")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  entitlements Entitlement[]
+}
+
+/// Tariff (СА-4). Editing a plan never changes entitlements already granted: they copy its values.
+model Plan {
+  id             String        @id @default(cuid())
+  name           String
+  /// Product codes this plan is offered for (at least one, CHECK).
+  productCodes   String[]
+  priceKind      PriceKind
+  /// Kopiykas.
+  priceKop       Int
+  period         BillingPeriod
+  /// { screens, branches, users }: non-negative integers (CHECK).
+  limits         Json
+  /// Subset of queue | widget | api | branding (CHECK).
+  defaultOptions String[]      @default([])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  entitlements Entitlement[]
+}
+
+/// Access of one organization to one product (ДП-2). At most one non-closed row per organization and
+/// product: partial unique index "Entitlement_open_key" in the migration. Closed rows are history.
+model Entitlement {
+  id             String            @id @default(cuid())
+  organizationId String
+  productCode    String
+  planId         String?
+  /// { screens, branches, users }: non-negative integers (CHECK).
+  limits         Json
+  /// Subset of queue | widget | api | branding (CHECK).
+  options        String[]          @default([])
+  startsAt       DateTime
+  /// Later than startsAt (CHECK).
+  endsAt         DateTime
+  status         EntitlementStatus
+  /// Kopiykas.
+  priceKop       Int               @default(0)
+  /// 0..100.
+  discountPct    Int               @default(0)
+  note           String            @default("")
+  /// PlatformUser id, or "system" (seed). Plain column: no relation reachable from client queries.
+  createdBy      String
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  product      Product      @relation(fields: [productCode], references: [code], onDelete: Restrict)
+  plan         Plan?        @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, productCode])
+  @@index([productCode, status])
+  @@index([status, endsAt])
+  @@index([planId])
+}
+
+/// Staff of the platform (superadmin). Separate from the client User table on purpose.
+model PlatformUser {
+  id             String       @id @default(cuid())
+  /// Lower case (CHECK).
+  email          String       @unique
+  name           String       @default("")
+  /// argon2id hash.
+  passwordHash   String
+  role           PlatformRole
+  /// TOTP secret, AES-256-GCM encrypted (ADR 0017). Never returned or logged.
+  totpSecretEnc  String
+  /// Last accepted TOTP time step: a code of this or an earlier step is refused.
+  lastTotpStep   Int          @default(0)
+  failedAttempts Int          @default(0)
+  lockedUntil    DateTime?
+  disabledAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  sessions PlatformSession[]
+}
+
+model PlatformSession {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user PlatformUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
 }

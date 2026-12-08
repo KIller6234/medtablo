@@ -349,6 +349,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
     track(
       o.audit.write({
         organizationId: id,
+        actorType: who === SYSTEM ? 'system' : 'client',
         actor: who.actor,
         ...(who.userId ? { userId: who.userId } : {}),
         ...(who.ip ? { ip: who.ip } : {}),

@@ -683,6 +683,7 @@ describe('alert events and the journal', () => {
     const rows = await audit(orgs.a);
     expect(rows.map((r) => r.action)).toEqual(['alert_start', 'alert_change', 'alert_end']);
     expect(rows[0]).toMatchObject({ actor: 'system', entity: 'alert' });
+    expect(rows.map((r) => r.actorType)).toEqual(['system', 'system', 'system']);
     expect(rows[0]!.details).toMatchObject({ level: 'yellow', source: 'api' });
     expect(rows[1]!.details).toMatchObject({ from: 'yellow', level: 'red', source: 'api' });
     expect(rows[2]!.details).toMatchObject({
@@ -755,6 +756,7 @@ describe('test mode hook (6.6 builds the UI on it)', () => {
     const rows = await audit(orgs.a);
     expect(rows.map((r) => r.action)).toEqual(['alert_start', 'alert_end']);
     expect(rows[0]).toMatchObject({ actor: 'admin1', userId: 'u1', ip: '203.0.113.5' });
+    expect(rows.map((r) => r.actorType)).toEqual(['client', 'client']);
     expect(rows[0]!.details).toMatchObject({ source: 'test', level: 'red' });
   });
 

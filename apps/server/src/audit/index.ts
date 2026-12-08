@@ -41,6 +41,11 @@ export const truncateLogin = (login: string): string => login.slice(0, MAX_LOGIN
 
 export interface AuditEntry {
   organizationId: string;
+  /**
+   * `client` (default): a person of the organization. `system`: the server itself. Platform rows are
+   * not written here: they go through the platform module with `before`/`after`/`reason`.
+   */
+  actorType?: 'client' | 'system';
   actor: string;
   userId?: string | null;
   action: string;
@@ -63,6 +68,7 @@ export function createAuditWriter(
       await forOrganization(db, e.organizationId, NOOP_HOOKS).auditLog.create({
         data: {
           organizationId: e.organizationId,
+          actorType: e.actorType ?? 'client',
           actor: cut(e.actor) ?? '',
           userId: cut(e.userId),
           action: e.action,

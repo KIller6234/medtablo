@@ -9,6 +9,7 @@ const ARGON2_OPTIONS = {
   parallelism: 1,
 } as const;
 import type { PrismaClient } from './generated/prisma/client.js';
+import { seedPlatform } from './platform/seed.js';
 
 // Demo data from reference/prototype/server.js -> seed(). Idempotent: safe to run repeatedly.
 export const DEMO_ORG_ID = 'org_demo';
@@ -242,6 +243,9 @@ export async function seedDatabase(db: PrismaClient, opts: SeedOptions = {}): Pr
       })),
     });
   }
+
+  // Before the admin user: tariffs and the pilot's access need no secret.
+  await seedPlatform(db, organizationId);
 
   // `login` is globally unique: an `admin` that belongs to another organization blocks creation.
   const existing = await db.user.findUnique({ where: { login: 'admin' } });

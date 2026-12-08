@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { purgeAuditLog } from '../../../../tests/support/purge-platform-audit.js';
 import { buildApp, type BuildAppOptions } from '../app.js';
 import { guard } from '../auth/index.js';
 import { hashPassword } from '../auth/passwords.js';
@@ -419,6 +420,41 @@ describe('GET /api/audit', () => {
     expect([...times].sort().reverse()).toEqual(times);
     expect((await call(a, 'GET', '/api/audit?limit=101', c)).statusCode).toBe(400);
     expect((await call(a, 'GET', '/api/audit?limit=0', c)).statusCode).toBe(400);
+  });
+
+  it('never shows platform or partner rows, not even by filter or cursor (ADR 0017)', async () => {
+    const hidden = { organizationId: ids.org, userId: 'staff-1', ip: '198.51.100.7' };
+    for (const actorType of ['platform', 'partner'] as const) {
+      await db.auditLog.create({
+        data: { ...hidden, actorType, actor: `staff-${actorType}`, action: 'grant' },
+      });
+    }
+    await db.auditLog.create({
+      data: { organizationId: ids.org, actorType: 'system', actor: 'system', action: 'alert_end' },
+    });
+    const a = await make();
+    const c = await signIn(a, L.admin);
+    const get = async (qs: string) => (await call(a, 'GET', `/api/audit?${qs}`, c)).json();
+    const all = await get('limit=100');
+    expect(JSON.stringify(all)).not.toContain('staff-');
+    expect(JSON.stringify(all)).not.toContain('198.51.100.7');
+    expect(all.items.map((i: { action: string }) => i.action).sort()).toEqual([
+      'alert_end',
+      'login',
+    ]);
+    expect((await get('action=grant')).items).toEqual([]);
+    expect((await get('userId=staff-1')).items).toEqual([]);
+    const row = await db.auditLog.findFirstOrThrow({ where: { actor: 'staff-partner' } });
+    expect((await call(a, 'GET', `/api/audit?cursor=${row.id}`, c)).statusCode).toBe(400);
+    // The test's own cleanup cannot delete platform rows.
+    await purgeAuditLog(db, [ids.org]);
+  });
+
+  it('writes sign-ins and changes as actorType client', async () => {
+    const a = await make();
+    await signIn(a, L.admin);
+    await settle();
+    expect((await rows(ids.org)).map((r) => r.actorType)).toEqual(['client']);
   });
 
   it('rejects a cursor from another organization or unknown with 400', async () => {
