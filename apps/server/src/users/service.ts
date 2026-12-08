@@ -10,6 +10,7 @@ import type { z } from 'zod';
 import { hashPassword } from '../auth/passwords.js';
 import type { Role } from '../auth/service.js';
 import { AppError } from '../http-errors.js';
+import { assertCanCreate, type Entitlements } from '../platform/entitlements/index.js';
 import type { forOrganization } from '../tenant.js';
 import { isUniqueViolation, withConflictRetry } from '../tx-errors.js';
 
@@ -66,26 +67,32 @@ export async function createUser(
   db: ScopedDb,
   organizationId: string,
   input: z.output<typeof userCreateSchema>,
+  entitlements: Entitlements,
 ): Promise<UserView> {
   if (RESERVED_LOGINS.has(input.login)) {
     throw new AppError(409, 'login_reserved', 'Цей логін зарезервований системою, оберіть інший');
   }
-  if ((await db.user.count()) >= MAX_USERS_PER_ORG) {
-    throw new AppError(409, 'too_many_users', 'Досягнуто максимальну кількість користувачів');
-  }
   const passwordHash = await hashPassword(input.password);
+  await entitlements.preload(organizationId);
   try {
-    const row = await db.user.create({
-      data: {
-        organizationId,
-        login: input.login,
-        name: input.name,
-        role: input.role,
-        passwordHash,
-      },
-      select: FIELDS,
+    // Serializable: parallel creations at a limit cannot both pass the count.
+    return await guarded(db, async (tx) => {
+      await assertCanCreate(entitlements, organizationId, 'users', tx);
+      if ((await tx.user.count()) >= MAX_USERS_PER_ORG) {
+        throw new AppError(409, 'too_many_users', 'Досягнуто максимальну кількість користувачів');
+      }
+      const row = await tx.user.create({
+        data: {
+          organizationId,
+          login: input.login,
+          name: input.name,
+          role: input.role,
+          passwordHash,
+        },
+        select: FIELDS,
+      });
+      return toView(row);
     });
-    return toView(row);
   } catch (err) {
     if (isUniqueViolation(err)) throw loginTaken();
     throw err;
@@ -155,30 +162,36 @@ export function transferOwnership(db: ScopedDb, ownerId: string, id: string) {
   });
 }
 
-/** Refuses an administrator who would take the clinic over by choosing the owner's password. */
-export async function assertNotOwner(db: ScopedDb, id: string): Promise<void> {
-  const row = await db.user.findFirst({ where: { id }, select: { role: true } });
-  if (row?.role === 'owner') throw ownerProtected();
-}
-
 /**
  * Sets a password chosen by somebody else (admin, server owner): unlocks the account and ends all
  * its sessions. The user row is written BEFORE the sessions are deleted: a sign-in with the old
  * password that runs in parallel either fails or has its session deleted here.
+ *
+ * The owner is refused (an administrator would take the clinic over by choosing the password), and
+ * the write itself carries that condition: the account may become the owner while the password is
+ * hashed. Only the server CLI passes `allowOwner`: it is the way back in.
  */
-export async function setPassword(db: ScopedDb, id: string, password: string): Promise<UserView> {
-  const target = await db.user.findFirst({ where: { id }, select: { login: true } });
+export async function setPassword(
+  db: ScopedDb,
+  id: string,
+  password: string,
+  { allowOwner = false }: { allowOwner?: boolean } = {},
+): Promise<UserView> {
+  const target = await db.user.findFirst({ where: { id }, select: { login: true, role: true } });
   if (!target) throw notFound();
+  if (!allowOwner && target.role === 'owner') throw ownerProtected();
   if (password.toLowerCase() === target.login) {
     throw new AppError(400, 'password_is_login', 'Пароль не може збігатися з логіном');
   }
   const passwordHash = await hashPassword(password);
   return db.$transaction(async (tx) => {
     const { count } = await tx.user.updateMany({
-      where: { id },
+      where: { id, ...(allowOwner ? {} : { role: { not: 'owner' as const } }) },
       data: { passwordHash, failedAttempts: 0, lockedUntil: null },
     });
-    if (count === 0) throw notFound();
+    if (count === 0) {
+      throw (await tx.user.count({ where: { id } })) ? ownerProtected() : notFound();
+    }
     await tx.session.deleteMany({ where: { userId: id } });
     return toView(await tx.user.findFirstOrThrow({ where: { id }, select: FIELDS }));
   });

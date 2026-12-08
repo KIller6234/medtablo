@@ -20,7 +20,8 @@ export async function resetPasswordByLogin(
   if (password.toLowerCase() === user.login) {
     throw new Error('The password must differ from the login');
   }
-  await setPassword(forOrganization(db, user.organizationId, NOOP_HOOKS), user.id, password);
+  const scoped = forOrganization(db, user.organizationId, NOOP_HOOKS);
+  await setPassword(scoped, user.id, password, { allowOwner: true });
   const log = { error: () => console.error('warning: the journal row was not written') };
   await createAuditWriter(db, log as never).write({
     organizationId: user.organizationId,

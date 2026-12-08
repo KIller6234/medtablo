@@ -286,3 +286,17 @@ describe('connect dialog: floors', () => {
     expect(within(dlg).getByText(/показує всіх лікарів з колонкою «Пов\.»/)).toBeTruthy();
   });
 });
+
+describe('connect dialog: the plan limit', () => {
+  it('shows the server message and stays open on the details step', async () => {
+    const message = 'Ваш тариф дозволяє 3 екрани, зверніться до адміністратора платформи';
+    api.fail['POST /api/screens/pair'] = () => json(409, errBody('limit_reached', message));
+    const dlg = await openDialog();
+    await typeCode(dlg, '123456');
+    await within(dlg).findByText('Код знайдено');
+    await userEvent.type(within(dlg).getByLabelText('Назва екрана'), 'Хол{Enter}');
+    expect(await within(dlg).findByText(message)).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Підключення екрана' })).toBeTruthy();
+    expect(pairs()).toHaveLength(1);
+  });
+});

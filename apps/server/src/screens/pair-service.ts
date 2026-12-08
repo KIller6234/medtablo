@@ -7,7 +7,9 @@ import {
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError, PublicAppError } from '../http-errors.js';
+import { assertCanCreate, type Entitlements } from '../platform/entitlements/index.js';
 import { forOrganization, type WriteHooks } from '../tenant.js';
+import { withConflictRetry } from '../tx-errors.js';
 import { assertFloor, floorGone } from '../floors/lookup.js';
 import { unscopedAuthRepo } from '../auth/unscoped.js';
 import type { Actor, Attempts } from './attempts.js';
@@ -29,6 +31,7 @@ export interface PairDeps {
   attempts: Attempts;
   known: KnownTokens;
   clock: () => number;
+  entitlements: Entitlements;
 }
 
 export interface PairInput {
@@ -37,7 +40,8 @@ export interface PairInput {
   floorId: string | null;
 }
 
-export function createPairService({ db, store, attempts, known, clock }: PairDeps) {
+export function createPairService(deps: PairDeps) {
+  const { db, store, attempts, known, clock, entitlements } = deps;
   const repo = unscopedAuthRepo(db);
 
   return {
@@ -109,24 +113,35 @@ export function createPairService({ db, store, attempts, known, clock }: PairDep
         throw invalidCode();
       }
       try {
-        const screen = await forOrganization(db, actor.organizationId, hooks).$transaction(
-          async (tx) => {
-            if (input.floorId) await assertFloor(tx, input.floorId);
-            // Serializable: parallel pairs at the limit cannot both pass the count.
-            if ((await tx.screen.count()) >= SCREEN_LIMITS.perOrganization) {
-              throw new AppError(409, 'screen_limit', 'Досягнуто ліміт кількості екранів закладу');
-            }
-            return tx.screen.create({
-              data: {
-                organizationId: '',
-                name: input.name,
-                floorId: input.floorId,
-                tokenHash: entry.tokenHash,
-              },
-              select: SCREEN_SELECT,
-            });
-          },
-          { isolationLevel: 'Serializable' },
+        const { organizationId } = actor;
+        await entitlements.preload(organizationId);
+        const scoped = forOrganization(db, organizationId, hooks);
+        // Serializable: parallel pairs at a limit cannot both pass the count; the one that lost
+        // runs again and gets the limit answer.
+        const screen = await withConflictRetry(() =>
+          scoped.$transaction(
+            async (tx) => {
+              if (input.floorId) await assertFloor(tx, input.floorId);
+              await assertCanCreate(entitlements, organizationId, 'screens', tx);
+              if ((await tx.screen.count()) >= SCREEN_LIMITS.perOrganization) {
+                throw new AppError(
+                  409,
+                  'screen_limit',
+                  'Досягнуто ліміт кількості екранів закладу',
+                );
+              }
+              return tx.screen.create({
+                data: {
+                  organizationId: '',
+                  name: input.name,
+                  floorId: input.floorId,
+                  tokenHash: entry.tokenHash,
+                },
+                select: SCREEN_SELECT,
+              });
+            },
+            { isolationLevel: 'Serializable' },
+          ),
         );
         store.complete(entry.tokenHash);
         known.add(entry.tokenHash);

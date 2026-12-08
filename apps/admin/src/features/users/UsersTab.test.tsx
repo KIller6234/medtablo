@@ -184,3 +184,19 @@ describe('UsersPanel', () => {
     expect(calls).toEqual([{ key: 'POST /api/users/u4/transfer-ownership', body: undefined }]);
   });
 });
+
+describe('UsersPanel: the plan limit', () => {
+  it('shows the server message and keeps the form', async () => {
+    const message = 'Ваш тариф дозволяє 5 користувачів, зверніться до адміністратора платформи';
+    fail['POST /api/users'] = () => json(409, errBody('limit_reached', message));
+    const ue = userEvent.setup();
+    render(<UsersPanel selfId="u1" />);
+    await ue.click(await screen.findByRole('button', { name: 'Додати користувача' }));
+    const dialog = screen.getByRole('dialog', { name: 'Новий користувач' });
+    await ue.type(within(dialog).getByLabelText('Логін'), 'petro');
+    await ue.type(within(dialog).getByLabelText('Пароль'), 'Another-Long-Passw0rd');
+    await ue.type(within(dialog).getByLabelText('Пароль ще раз'), 'Another-Long-Passw0rd');
+    await ue.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    expect(await within(dialog).findByText(message)).toBeTruthy();
+  });
+});

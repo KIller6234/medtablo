@@ -10,9 +10,9 @@ import { setSessionCookie } from '../auth/cookies.js';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
+import { createEntitlements } from '../platform/entitlements/index.js';
 import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
 import {
-  assertNotOwner,
   changeRole,
   createUser,
   deleteUser,
@@ -38,6 +38,7 @@ export async function registerUserRoutes(
   rate: ImportRateLimit = DEFAULT_PASSWORD_RATE_LIMIT,
 ): Promise<void> {
   const limit = createLimiter(rate);
+  const entitlements = createEntitlements({ db });
   const admin = { onRequest: guard('admin'), bodyLimit: BODY_LIMIT };
   const isSelf = (req: FastifyRequest, id: string) => req.auth!.user.id === id;
 
@@ -49,7 +50,8 @@ export async function registerUserRoutes(
   app.post('/api/users', admin, async (req, reply) => {
     limit(req);
     const body = validate(req).body(userCreateSchema);
-    const user = await createUser(tenantDb(req, db), req.auth!.user.organizationId, body);
+    const { organizationId } = req.auth!.user;
+    const user = await createUser(tenantDb(req, db), organizationId, body, entitlements);
     req.audit = {
       entity: 'user',
       entityId: user.id,
@@ -88,10 +90,8 @@ export async function registerUserRoutes(
     if (isSelf(req, id)) {
       throw new AppError(409, 'self_password', 'Власний пароль змініть кнопкою «Змінити пароль»');
     }
-    const scoped = tenantDb(req, db);
-    // The server owner's CLI may still set it: the way back in (reset-password.ts).
-    await assertNotOwner(scoped, id);
-    const user = await setPassword(scoped, id, password);
+    // Refuses the owner (the server CLI is the owner's way back in, reset-password.ts).
+    const user = await setPassword(tenantDb(req, db), id, password);
     req.audit = {
       entity: 'user',
       entityId: id,

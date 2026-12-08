@@ -1,0 +1,142 @@
+// The only place that reads the status, limits, options and branches of an access (ADR 0017, 0019).
+// Alerts never call it (ДП-5).
+import type { PrismaClient } from '../../db.js';
+import type { EntitlementStatus } from '../../generated/prisma/enums.js';
+import { forOrganization, NOOP_HOOKS } from '../../tenant.js';
+import { cached } from './cache.js';
+
+export type EntitlementOption = 'queue' | 'widget' | 'api' | 'branding';
+export type LimitKind = 'screens' | 'branches' | 'users';
+export type EntitlementNeed =
+  'read' | 'write' | `option:${EntitlementOption}` | `limit:${LimitKind}`;
+export type DenialReason =
+  | 'no_access'
+  | 'not_started'
+  | 'suspended'
+  | 'closed'
+  | 'limit_reached'
+  | 'option_disabled'
+  | 'branch_not_allowed';
+/** `limit` comes with `limit_reached`: the number the message shows. */
+export type CheckResult = { ok: true } | { ok: false; reason: DenialReason; limit?: number };
+
+/** What a `limit:*` need counts; a tenant-scoped client or transaction fits. */
+export interface UsageCounter {
+  screen: { count(): PromiseLike<number> };
+  branch: { count(): PromiseLike<number> };
+  user: { count(): PromiseLike<number> };
+}
+
+export interface CheckContext {
+  /** A row without a branch is not restricted by branch access (ADR 0019). */
+  branchId?: string | null;
+  /** Count inside the caller's serializable transaction, so parallel creations cannot both pass. */
+  db?: UsageCounter;
+}
+
+interface Access {
+  status: EntitlementStatus;
+  startsAt: Date;
+  limits: unknown;
+  options: string[];
+  branchIds: string[];
+  productCode: string;
+}
+
+interface Snapshot {
+  caps: Record<LimitKind, number | null>;
+  rows: Access[];
+}
+
+const deny = (reason: DenialReason): CheckResult => ({ ok: false, reason });
+
+/** The stricter of the organization cap and the entitlement limit; undefined = unlimited. */
+function effectiveLimit(cap: number | null, limits: unknown, kind: LimitKind): number | undefined {
+  const granted = (limits as Partial<Record<LimitKind, unknown>> | undefined)?.[kind];
+  const set = [cap, granted].filter((v): v is number => typeof v === 'number');
+  return set.length ? Math.min(...set) : undefined;
+}
+
+const usage = (db: UsageCounter, kind: LimitKind) =>
+  kind === 'screens' ? db.screen.count() : kind === 'users' ? db.user.count() : db.branch.count();
+
+export interface EntitlementsDeps {
+  db: PrismaClient;
+  clock?: () => number;
+}
+
+export function createEntitlements({ db, clock = Date.now }: EntitlementsDeps) {
+  const scoped = (organizationId: string) => forOrganization(db, organizationId, NOOP_HOOKS);
+
+  const snapshot = (organizationId: string): Promise<Snapshot> =>
+    cached(organizationId, clock(), async () => {
+      const client = scoped(organizationId);
+      const org = await client.organization.findFirst({
+        select: { maxScreens: true, maxBranches: true, maxUsers: true },
+      });
+      const rows = await client.entitlement.findMany({
+        select: {
+          productCode: true,
+          status: true,
+          startsAt: true,
+          limits: true,
+          options: true,
+          branchIds: true,
+        },
+      });
+      return {
+        caps: {
+          screens: org?.maxScreens ?? null,
+          branches: org?.maxBranches ?? null,
+          users: org?.maxUsers ?? null,
+        },
+        rows,
+      };
+    });
+
+  return {
+    /** Reads into the cache, so a `check` inside a transaction needs no second connection. */
+    async preload(organizationId: string): Promise<void> {
+      await snapshot(organizationId);
+    },
+
+    /**
+     * The first failing rule wins: closed, branch, limit, no access, not started, suspended,
+     * option. A reached limit therefore shows even while the access is suspended or not started.
+     */
+    async check(
+      organizationId: string,
+      productCode: string,
+      need: EntitlementNeed,
+      context: CheckContext = {},
+    ): Promise<CheckResult> {
+      const { caps, rows } = await snapshot(organizationId);
+      const own = rows.filter((r) => r.productCode === productCode);
+      // At most one row is not closed (database rule); closed rows are history.
+      const access = own.find((r) => r.status !== 'closed');
+      if (!access && own.length > 0) return deny('closed');
+      const { branchId } = context;
+      if (branchId && access?.branchIds.length && !access.branchIds.includes(branchId)) {
+        return deny('branch_not_allowed');
+      }
+      if (need.startsWith('limit:')) {
+        const kind = need.slice('limit:'.length) as LimitKind;
+        const limit = effectiveLimit(caps[kind], access?.limits, kind);
+        if (
+          limit !== undefined &&
+          (await usage(context.db ?? scoped(organizationId), kind)) >= limit
+        ) {
+          return { ok: false, reason: 'limit_reached', limit };
+        }
+      }
+      if (!access) return deny('no_access');
+      if (access.startsAt.getTime() > clock()) return deny('not_started');
+      if (access.status === 'suspended' && need !== 'read') return deny('suspended');
+      if (need.startsWith('option:') && !access.options.includes(need.slice('option:'.length))) {
+        return deny('option_disabled');
+      }
+      return { ok: true };
+    },
+  };
+}
+export type Entitlements = ReturnType<typeof createEntitlements>;

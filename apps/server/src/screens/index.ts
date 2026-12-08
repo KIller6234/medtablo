@@ -3,6 +3,7 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { SCREEN_LIMITS } from '@medtablo/shared';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
+import { createEntitlements } from '../platform/entitlements/index.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { createAttempts } from './attempts.js';
 import type { QueueReader } from '../queue/service.js';
@@ -103,6 +104,7 @@ export async function registerScreens(
     attempts: createAttempts(limits, clock),
     known,
     clock,
+    entitlements: createEntitlements({ db, clock }),
   });
 
   await app.register(async (scope) => {
