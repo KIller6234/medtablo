@@ -45,6 +45,11 @@ export interface BoardServer {
   url: string;
   /** Where `/api` and `/ws` go now (`null` = nowhere: 502 / refused upgrade). */
   setApi(origin: string | null): void;
+  /**
+   * Cuts every open connection, WebSockets included (`context.setOffline` leaves an established
+   * socket alive, a real outage does not).
+   */
+  drop(): void;
   /** What `/sw.js` answers (a test swaps it to emulate a new deploy or the kill switch). */
   setSw(file: 'sw.js' | 'sw-kill.js', suffix?: string): void;
   close(): Promise<void>;
@@ -152,6 +157,9 @@ export async function startBoardServer(opts: {
   return {
     url: `http://localhost:${port}`,
     setApi: (o) => void (api = o),
+    drop() {
+      for (const s of sockets) s.destroy();
+    },
     setSw(file, suffix = '') {
       swFile = file;
       swSuffix = suffix;
