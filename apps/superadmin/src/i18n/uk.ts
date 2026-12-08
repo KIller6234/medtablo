@@ -1,5 +1,8 @@
+import { clients } from './clients.js';
+
 /** The only dictionary of the superadmin UI. No string literals in JSX. */
 export const uk = {
+  clients,
   app: {
     title: 'МедТабло',
     subtitle: 'Суперадмінка',

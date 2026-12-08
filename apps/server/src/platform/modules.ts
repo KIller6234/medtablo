@@ -10,6 +10,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Config } from '../config.js';
 import type { PrismaClient } from '../db.js';
+import { clientsModule } from './clients/routes.js';
 
 export interface PlatformDeps {
   config: Config;
@@ -21,4 +22,4 @@ export interface PlatformDeps {
 
 export type PlatformModule = (scope: FastifyInstance, deps: PlatformDeps) => void | Promise<void>;
 
-export const PLATFORM_MODULES: readonly PlatformModule[] = [];
+export const PLATFORM_MODULES: readonly PlatformModule[] = [clientsModule];

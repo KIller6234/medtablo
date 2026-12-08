@@ -1,0 +1,268 @@
+// The changes made from the client card. Each asks for a reason (ДП-11).
+import { useState } from 'react';
+import {
+  appointOwner,
+  changeStatus,
+  createBranch,
+  extendAccess,
+  setLimits,
+  STATUSES,
+  updateBranch,
+  type Access,
+  type Branch,
+  type ClientCard,
+  type Status,
+} from '../../api/clients.js';
+import { t } from '../../i18n/uk.js';
+import styles from './clients.module.css';
+import { formatDay, parseCount } from './format.js';
+import { ActionDialog, Field } from './parts.js';
+
+interface DialogProps {
+  onDone: (message?: string) => void;
+  onClose: () => void;
+}
+
+const PERIODS = [1, 3, 6, 12] as const;
+type Period = (typeof PERIODS)[number] | 'custom';
+
+export function ExtendDialog({
+  clientId,
+  access,
+  today,
+  onDone,
+  onClose,
+}: DialogProps & { clientId: string; access: Access; today: string }) {
+  const [period, setPeriod] = useState<Period>(1);
+  const [until, setUntil] = useState('');
+  const [noDate, setNoDate] = useState(false);
+  const base = access.endsOn && access.endsOn >= today ? access.endsOn : today;
+
+  return (
+    <ActionDialog
+      title={t('clients.extend.title')}
+      submitLabel={t('clients.extend.submit')}
+      reasonLabel={t('clients.field.comment')}
+      missingReason={t('clients.error.comment')}
+      onClose={onClose}
+      onSubmit={(reason) => {
+        const missing = period === 'custom' && !(until > base);
+        setNoDate(missing);
+        if (missing) return false;
+        return extendAccess(clientId, access.id, {
+          ...(period === 'custom' ? { until } : { months: period }),
+          currentEndsAt: access.endsAt!,
+          reason,
+        }).then(({ endsOn }) => onDone(`${t('clients.extend.done')} ${formatDay(endsOn)}`));
+      }}
+    >
+      <p>
+        {access.productName}. {t('clients.extend.from')} {formatDay(base)}.
+      </p>
+      <fieldset>
+        <legend>{t('clients.extend.period')}</legend>
+        {[...PERIODS, 'custom' as const].map((p) => (
+          <label key={p} className={styles.check}>
+            <input
+              type="radio"
+              name="period"
+              checked={period === p}
+              onChange={() => setPeriod(p)}
+            />
+            {t(p === 'custom' ? 'clients.extend.custom' : `clients.extend.m${p}`)}
+          </label>
+        ))}
+      </fieldset>
+      {period === 'custom' ? (
+        <Field
+          label={t('clients.extend.date')}
+          error={noDate ? t('clients.error.date') : undefined}
+        >
+          {(a) => (
+            <input
+              {...a}
+              type="date"
+              min={base}
+              value={until}
+              onChange={(e) => setUntil(e.target.value)}
+            />
+          )}
+        </Field>
+      ) : null}
+    </ActionDialog>
+  );
+}
+
+export function StatusDialog({
+  clientId,
+  access,
+  onDone,
+  onClose,
+}: DialogProps & { clientId: string; access: Access }) {
+  const [status, setStatus] = useState<Status | ''>('');
+  const [missing, setMissing] = useState(false);
+  const allowed = STATUSES.filter(
+    (s) =>
+      s !== access.status &&
+      !(access.kind === 'no_subscription' && (s === 'trial' || s === 'past_due')),
+  );
+
+  return (
+    <ActionDialog
+      title={t('clients.statusChange.title')}
+      submitLabel={t('clients.statusChange.submit')}
+      onClose={onClose}
+      onSubmit={(reason) => {
+        setMissing(!status);
+        if (!status) return false;
+        return changeStatus(clientId, access.id, status, reason).then(() => onDone());
+      }}
+    >
+      <p>
+        {access.productName}: {t(`clients.status.${access.status}`)}
+      </p>
+      <Field
+        label={t('clients.statusChange.next')}
+        error={missing ? t('clients.error.required') : undefined}
+      >
+        {(a) => (
+          <select {...a} value={status} onChange={(e) => setStatus(e.target.value as Status | '')}>
+            <option value="">{t('clients.statusChange.choose')}</option>
+            {allowed.map((s) => (
+              <option key={s} value={s}>
+                {t(`clients.status.${s}`)}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      {status === 'closed' ? (
+        <p className={styles.error}>{t('clients.statusChange.closedWarning')}</p>
+      ) : null}
+    </ActionDialog>
+  );
+}
+
+const CAPS = ['maxBranches', 'maxScreens', 'maxUsers'] as const;
+
+export function LimitsDialog({
+  client,
+  onDone,
+  onClose,
+}: DialogProps & { client: ClientCard['client'] }) {
+  const [values, setValues] = useState({
+    maxBranches: client.maxBranches?.toString() ?? '',
+    maxScreens: client.maxScreens?.toString() ?? '',
+    maxUsers: client.maxUsers?.toString() ?? '',
+    slug: client.slug ?? '',
+  });
+  const [bad, setBad] = useState<string[]>([]);
+  const bind = (key: keyof typeof values) => ({
+    value: values[key],
+    onChange: (e: { target: { value: string } }) =>
+      setValues((v) => ({ ...v, [key]: e.target.value })),
+  });
+  const cap = (text: string) => (text.trim() ? parseCount(text) : null);
+
+  return (
+    <ActionDialog
+      title={t('clients.card.limits')}
+      onClose={onClose}
+      onSubmit={(reason) => {
+        const slug = values.slug.trim();
+        const wrong: string[] = CAPS.filter((k) => values[k].trim() && cap(values[k]) === null);
+        if (slug && !/^(?=.{3,63}$)[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) wrong.push('slug');
+        setBad(wrong);
+        if (wrong.length > 0) return false;
+        return setLimits(client.id, {
+          maxBranches: cap(values.maxBranches),
+          maxScreens: cap(values.maxScreens),
+          maxUsers: cap(values.maxUsers),
+          slug: slug || null,
+          reason,
+        }).then(() => onDone());
+      }}
+    >
+      <p className={styles.hint}>{t('clients.card.emptyUnlimited')}</p>
+      {CAPS.map((key) => (
+        <Field
+          key={key}
+          label={t(`clients.card.${key}`)}
+          error={bad.includes(key) ? t('clients.error.number') : undefined}
+        >
+          {(a) => <input {...a} {...bind(key)} inputMode="numeric" maxLength={6} />}
+        </Field>
+      ))}
+      <Field
+        label={t('clients.card.slug')}
+        hint={t('clients.card.slugHint')}
+        error={bad.includes('slug') ? t('clients.card.slugHint') : undefined}
+      >
+        {(a) => <input {...a} {...bind('slug')} maxLength={63} spellCheck={false} />}
+      </Field>
+    </ActionDialog>
+  );
+}
+
+export function BranchDialog({
+  clientId,
+  branch,
+  onDone,
+  onClose,
+}: DialogProps & { clientId: string; branch: Branch | null }) {
+  const [name, setName] = useState(branch?.name ?? '');
+  const [address, setAddress] = useState(branch?.address ?? '');
+  const [noName, setNoName] = useState(false);
+
+  return (
+    <ActionDialog
+      title={branch ? t('clients.card.editBranch') : t('clients.card.addBranch')}
+      onClose={onClose}
+      onSubmit={(reason) => {
+        setNoName(!name.trim());
+        if (!name.trim()) return false;
+        const body = { name: name.trim(), address: address.trim(), reason };
+        const sending = branch
+          ? updateBranch(clientId, branch.id, body)
+          : createBranch(clientId, body);
+        return sending.then(() => onDone());
+      }}
+    >
+      <Field
+        label={t('clients.card.branchName')}
+        error={noName ? t('clients.error.required') : undefined}
+      >
+        {(a) => (
+          <input {...a} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        )}
+      </Field>
+      <Field label={t('clients.card.branchAddress')}>
+        {(a) => (
+          <input
+            {...a}
+            maxLength={300}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
+        )}
+      </Field>
+    </ActionDialog>
+  );
+}
+
+export function OwnerDialog({
+  clientId,
+  user,
+  onDone,
+  onClose,
+}: DialogProps & { clientId: string; user: ClientCard['users'][number] }) {
+  return (
+    <ActionDialog
+      title={`${t('clients.card.makeOwner')}: ${user.login}`}
+      onClose={onClose}
+      onSubmit={(reason) => appointOwner(clientId, user.id, reason).then(() => onDone())}
+    >
+      <p>{t('clients.card.ownerWarning')}</p>
+    </ActionDialog>
+  );
+}

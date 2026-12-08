@@ -1,0 +1,164 @@
+// Input of the client and access routes. Every change carries a `reason`; unknown keys are refused,
+// and the organization always comes from the address, never from a body.
+import {
+  nfc,
+  ORGANIZATION_LIMITS,
+  orgText,
+  UNSAFE_TEXT_ERROR,
+  UNSAFE_TEXT_RE,
+} from '@medtablo/shared';
+import { z } from 'zod';
+import { reasonSchema } from '../audit.js';
+import { isDay } from './dates.js';
+
+export const STATUSES = ['trial', 'active', 'past_due', 'suspended', 'closed'] as const;
+export const OPTIONS = ['queue', 'widget', 'api', 'branding'] as const;
+export const EXTEND_MONTHS = [1, 3, 6, 12] as const;
+const INT4_MAX = 2_147_483_647;
+const COUNT_MAX = 1_000_000;
+/** Paths the cabinet itself uses under /admin/. */
+const RESERVED_SLUGS = ['admin', 'api', 'assets', 'login', 'player'];
+
+const id = z.string().min(1).max(64);
+const text = (max: number) =>
+  nfc(
+    z
+      .string()
+      .trim()
+      .max(max)
+      .refine((v) => !UNSAFE_TEXT_RE.test(v), UNSAFE_TEXT_ERROR),
+  );
+const region = z.number().int().min(0).max(26);
+const count = z.number().int().min(0).max(COUNT_MAX);
+const day = z.string().refine(isDay, 'Некоректна дата');
+
+export const clientParams = z.object({ id });
+export const branchParams = z.object({ id, branchId: id });
+export const accessParams = z.object({ id, entitlementId: id });
+
+const page = z.coerce.number().int().min(1).max(100_000).default(1);
+
+export const listQuery = z
+  .object({
+    search: z
+      .string()
+      .trim()
+      .max(100)
+      .transform((v) => v.normalize('NFC'))
+      .optional(),
+    product: z.string().min(1).max(32).optional(),
+    status: z.enum(STATUSES).optional(),
+    region: z.coerce.number().int().min(0).max(26).optional(),
+    page,
+    pageSize: z.coerce.number().int().min(1).max(100).default(50),
+  })
+  .strict();
+export const historyQuery = z.object({ page }).strict();
+
+export const createClientBody = z
+  .object({
+    name: orgText(ORGANIZATION_LIMITS.name, 1),
+    edrpou: z
+      .string()
+      .trim()
+      .regex(/^([0-9]{8}|[0-9]{10})$/)
+      .nullable()
+      .default(null),
+    region,
+    contacts: z
+      .object({
+        person: text(100).optional(),
+        phone: text(40).optional(),
+        email: z.union([z.literal(''), z.email().max(254)]).optional(),
+      })
+      .strict()
+      .default({}),
+    reason: reasonSchema,
+  })
+  .strict();
+
+const slug = z
+  .string()
+  .min(3)
+  .max(63)
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+  .refine((v) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v))
+  .refine((v) => !RESERVED_SLUGS.includes(v));
+
+export const limitsBody = z
+  .object({
+    maxBranches: count.nullable(),
+    maxScreens: count.nullable(),
+    maxUsers: count.nullable(),
+    slug: slug.nullable(),
+    reason: reasonSchema,
+  })
+  .strict();
+
+export const branchBody = z
+  .object({
+    name: text(120).pipe(z.string().min(1)),
+    address: text(300),
+    reason: reasonSchema,
+  })
+  .strict();
+
+export const ownerBody = z.object({ userId: id, reason: reasonSchema }).strict();
+
+export const grantBody = z
+  .object({
+    productCode: z.string().min(1).max(32),
+    planId: id.nullable(),
+    kind: z.enum(['subscription', 'no_subscription']),
+    status: z.enum(['trial', 'active']),
+    startsOn: day,
+    endsOn: day.nullable(),
+    limits: z
+      .object({ screens: count, branches: count, users: count, operators: count.optional() })
+      .strict(),
+    options: z.array(z.enum(OPTIONS)).max(OPTIONS.length),
+    /** Empty = every branch. */
+    branchIds: z.array(id).max(500),
+    priceKop: z.number().int().min(0).max(INT4_MAX),
+    discountPct: z.number().int().min(0).max(100),
+    note: nfc(
+      z
+        .string()
+        .trim()
+        .max(2000)
+        .refine((v) => !UNSAFE_TEXT_RE.test(v.replace(/[\r\n\t]/g, '')), UNSAFE_TEXT_ERROR),
+    ),
+    reason: reasonSchema,
+  })
+  .strict()
+  .refine((v) => (v.kind === 'no_subscription') === (v.endsOn === null), {
+    path: ['endsOn'],
+    message: 'Вкажіть дату кінця (для «без підписки» її немає)',
+  })
+  .refine((v) => v.endsOn === null || v.endsOn >= v.startsOn, {
+    path: ['endsOn'],
+    message: 'Кінець раніше за початок',
+  })
+  .refine((v) => v.kind === 'subscription' || v.status === 'active', {
+    path: ['status'],
+    message: 'Доступ без підписки видається активним',
+  });
+export type GrantBody = z.output<typeof grantBody>;
+
+export const statusBody = z.object({ status: z.enum(STATUSES), reason: reasonSchema }).strict();
+
+export const extendBody = z
+  .object({
+    months: z.literal(EXTEND_MONTHS).optional(),
+    until: day.optional(),
+    /** The end the operator saw: a second request from the same screen does not extend again. */
+    currentEndsAt: z.iso.datetime(),
+    /** The comment of the extension. */
+    reason: reasonSchema,
+  })
+  .strict()
+  .refine((v) => (v.months === undefined) !== (v.until === undefined), {
+    path: ['months'],
+    message: 'Вкажіть або період, або дату',
+  });
+export type ExtendBody = z.output<typeof extendBody>;

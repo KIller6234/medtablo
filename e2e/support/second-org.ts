@@ -16,10 +16,14 @@ export interface SecondOrg {
   remove(): Promise<void>;
 }
 
-/** `oblast`: index of the oblast the organization watches (the first organization watches 10). */
-export async function createSecondOrg(oblast: number): Promise<SecondOrg> {
+/**
+ * `oblast`: index of the oblast the organization watches (the first organization watches 10).
+ * `suffix`: a spec that leaves platform journal rows (they cannot be deleted, so neither can the
+ * organization) takes its own id, login and name and never calls `remove`.
+ */
+export async function createSecondOrg(oblast: number, suffix = ''): Promise<SecondOrg> {
   const db = createPrisma(process.env.E2E_DATABASE_URL!);
-  const id = `org_e2e_second`;
+  const id = `org_e2e_second${suffix}`;
   const remove = async () => {
     await db.session.deleteMany({ where: { user: { organizationId: id } } });
     await db.auditLog.deleteMany({ where: { organizationId: id } });
@@ -33,7 +37,9 @@ export async function createSecondOrg(oblast: number): Promise<SecondOrg> {
   };
   try {
     await remove(); // a leftover of an aborted run
-    await db.organization.create({ data: { id, name: 'Другий заклад (e2e)', region: oblast } });
+    await db.organization.create({
+      data: { id, name: `Другий заклад (e2e)${suffix}`, region: oblast },
+    });
     await db.floor.create({
       data: { organizationId: id, number: 1, name: '1', shelter: ORG2_SHELTER },
     });
@@ -62,7 +68,7 @@ export async function createSecondOrg(oblast: number): Promise<SecondOrg> {
     await db.user.create({
       data: {
         organizationId: id,
-        login: ORG2_LOGIN,
+        login: `${ORG2_LOGIN}${suffix}`,
         name: 'Адмін 2',
         role: 'admin',
         passwordHash: await argon2.hash(ORG2_PASSWORD, { type: argon2.argon2id }),

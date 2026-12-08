@@ -10,7 +10,14 @@ type Routes = Parameters<typeof mockApi>[0];
 const anonymous: Routes = {
   'GET /api/platform/auth/me': () => json(401, errBody('unauthorized', 'x')),
 };
+/** The first section loads its data as soon as it is shown. */
+const clients: Routes = {
+  'GET /api/platform/clients/options': () =>
+    json(200, { today: '2026-12-08', regions: [], products: [], plans: [] }),
+  'GET /api/platform/clients?': () => json(200, { total: 0, page: 1, pageSize: 50, items: [] }),
+};
 const signedIn = (role: 'owner' | 'manager'): Routes => ({
+  ...clients,
   'GET /api/platform/auth/me': () => json(200, { user: makeUser(role) }),
   'POST /api/platform/auth/logout': () => new Response(null, { status: 204 }),
 });
@@ -49,6 +56,7 @@ describe('sign-in', () => {
   it('sends email, password and the code without spaces, then shows the shell', async () => {
     const fetchMock = mockApi({
       ...anonymous,
+      ...clients,
       'POST /api/platform/auth/login': () => json(200, { user: makeUser('owner') }),
     });
     render(<App />);
@@ -94,6 +102,7 @@ describe('sign-in', () => {
   it('offers a retry when the server cannot be reached at start', async () => {
     let up = false;
     mockApi({
+      ...clients,
       'GET /api/platform/auth/me': () => {
         if (!up) throw new TypeError('Failed to fetch');
         return json(200, { user: makeUser('owner') });

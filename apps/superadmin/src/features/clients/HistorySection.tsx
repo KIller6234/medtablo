@@ -1,0 +1,152 @@
+// ДП-11: who changed what, from which value to which, and why (the platform journal of the client).
+import { useState } from 'react';
+import { clientHistory, type ClientCard, type FormOptions } from '../../api/clients.js';
+import { t, uk, type MessageKey } from '../../i18n/uk.js';
+import styles from './clients.module.css';
+import { formatDay, formatInstant, formatMoney } from './format.js';
+import { useLoad } from './hooks.js';
+import { LoadState, TableBox } from './parts.js';
+
+/** Internal ids say nothing to an operator (the login is shown next to them). */
+const HIDDEN = new Set(['ownerUserId', 'endsAt', 'planId']);
+
+type Show = (key: string, value: unknown) => string;
+
+function formatter(card: ClientCard, options: FormOptions): Show {
+  const word = (group: 'status' | 'option' | 'limit', key: string) =>
+    key in uk.clients[group] ? t(`clients.${group}.${key}` as MessageKey) : key;
+  return (key, value) => {
+    if (value === null || value === undefined || value === '') return t('clients.field.notSet');
+    if (key === 'status') return word('status', String(value));
+    if (key === 'startsOn' || key === 'endsOn') return formatDay(String(value));
+    if (key === 'priceKop') return formatMoney(Number(value));
+    if (key === 'region') return options.regions[Number(value)] ?? String(value);
+    if (key === 'productCode') {
+      return options.products.find((p) => p.code === value)?.name ?? String(value);
+    }
+    if (key === 'kind') {
+      return value === 'no_subscription'
+        ? t('clients.access.noSubscription')
+        : t('clients.valueName.subscription');
+    }
+    if (key === 'options' && Array.isArray(value)) {
+      return (
+        value.map((o) => word('option', String(o))).join(', ') || t('clients.access.noOptions')
+      );
+    }
+    if (key === 'branchIds' && Array.isArray(value)) {
+      if (value.length === 0) return t('clients.access.allBranches');
+      return value.map((id) => card.branches.find((b) => b.id === id)?.name ?? id).join(', ');
+    }
+    if (key === 'contacts' && typeof value === 'object') {
+      const { person, phone, email } = value as Record<string, string | undefined>;
+      return [person, phone, email].filter(Boolean).join(', ') || t('clients.field.notSet');
+    }
+    if (typeof value === 'object') {
+      return (
+        Object.entries(value)
+          .map(([k, v]) => `${word('limit', k)} ${String(v)}`)
+          .join(', ') || t('clients.field.notSet')
+      );
+    }
+    return String(value);
+  };
+}
+
+/** The database does not keep the order of keys: the dictionary's order is the reading order. */
+const ORDER = Object.keys(uk.clients.valueName);
+
+function Values({ values, show }: { values: Record<string, unknown> | null; show: Show }) {
+  if (!values) return <>{t('clients.field.notSet')}</>;
+  const label = (key: string) =>
+    key in uk.clients.valueName ? t(`clients.valueName.${key}` as MessageKey) : key;
+  return (
+    <ul className={styles.plain}>
+      {Object.entries(values)
+        .filter(([key]) => !HIDDEN.has(key))
+        .sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b))
+        .map(([key, value]) => (
+          <li key={key}>
+            {label(key)}: {show(key, value)}
+          </li>
+        ))}
+    </ul>
+  );
+}
+
+function actionName(action: string): string {
+  const key = action.replace('.', '_');
+  return key in uk.clients.action ? t(`clients.action.${key}` as MessageKey) : action;
+}
+
+export function HistorySection({ card, options }: { card: ClientCard; options: FormOptions }) {
+  const [page, setPage] = useState(1);
+  const history = useLoad(String(page), (signal) => clientHistory(card.client.id, page, signal));
+  const show = formatter(card, options);
+  const pages = history.data
+    ? Math.max(1, Math.ceil(history.data.total / history.data.pageSize))
+    : 1;
+
+  return (
+    <>
+      <h3>{t('clients.history.title')}</h3>
+      {!history.data ? (
+        <LoadState error={history.error} retry={history.reload} />
+      ) : history.data.items.length === 0 ? (
+        <p className={styles.empty}>{t('clients.history.empty')}</p>
+      ) : (
+        <TableBox label={t('clients.history.title')}>
+          <thead>
+            <tr>
+              {(['when', 'who', 'what', 'before', 'after'] as const).map((key) => (
+                <th key={key} scope="col">
+                  {t(`clients.history.${key}`)}
+                </th>
+              ))}
+              <th scope="col">{t('clients.field.reason')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {history.data.items.map((h) => (
+              <tr key={h.id}>
+                <td>{formatInstant(h.at)}</td>
+                <td>{h.actor}</td>
+                <th scope="row">{actionName(h.action)}</th>
+                <td>
+                  <Values values={h.before} show={show} />
+                </td>
+                <td>
+                  <Values values={h.after} show={show} />
+                </td>
+                <td className={styles.note}>{h.reason}</td>
+              </tr>
+            ))}
+          </tbody>
+        </TableBox>
+      )}
+      {pages > 1 ? (
+        <div className={styles.row}>
+          <button
+            type="button"
+            className={styles.button}
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
+            {t('clients.list.prev')}
+          </button>
+          <span>
+            {t('clients.list.page')} {page} / {pages}
+          </span>
+          <button
+            type="button"
+            className={styles.button}
+            disabled={page >= pages}
+            onClick={() => setPage(page + 1)}
+          >
+            {t('clients.list.next')}
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+}

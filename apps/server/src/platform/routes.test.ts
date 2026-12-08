@@ -50,6 +50,23 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'GET /api/platform/probe/any': ['owner', 'manager'],
   'HEAD /api/platform/probe/any': ['owner', 'manager'],
   'POST /api/platform/probe/owner': ['owner'],
+  // clients/ (СА-2, ДП-2, ДП-3, ДП-8)
+  'GET /api/platform/clients': ['owner', 'manager'],
+  'HEAD /api/platform/clients': ['owner', 'manager'],
+  'POST /api/platform/clients': ['owner', 'manager'],
+  'GET /api/platform/clients/options': ['owner', 'manager'],
+  'HEAD /api/platform/clients/options': ['owner', 'manager'],
+  'GET /api/platform/clients/:id': ['owner', 'manager'],
+  'HEAD /api/platform/clients/:id': ['owner', 'manager'],
+  'GET /api/platform/clients/:id/history': ['owner', 'manager'],
+  'HEAD /api/platform/clients/:id/history': ['owner', 'manager'],
+  'PATCH /api/platform/clients/:id/limits': ['owner', 'manager'],
+  'POST /api/platform/clients/:id/branches': ['owner', 'manager'],
+  'PATCH /api/platform/clients/:id/branches/:branchId': ['owner', 'manager'],
+  'POST /api/platform/clients/:id/owner': ['owner', 'manager'],
+  'POST /api/platform/clients/:id/entitlements': ['owner', 'manager'],
+  'POST /api/platform/clients/:id/entitlements/:entitlementId/status': ['owner', 'manager'],
+  'POST /api/platform/clients/:id/entitlements/:entitlementId/extend': ['owner', 'manager'],
 };
 
 let k: PlatformKit;
@@ -97,7 +114,7 @@ describe('platform route table', () => {
     for (const [route, roles] of Object.entries(ACCESS)) {
       if (roles === 'public') continue;
       const [method, url] = route.split(' ') as [string, string];
-      const body = method === 'POST' ? '{"broken": ' : undefined;
+      const body = method === 'POST' || method === 'PATCH' ? '{"broken": ' : undefined;
       expect([route, (await call(method, url, undefined, body)).statusCode]).toEqual([route, 401]);
       for (const who of ['owner', 'manager', 'tech', 'support', 'accountant']) {
         const res = await call(method, url, who, body);

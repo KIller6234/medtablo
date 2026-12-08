@@ -1,0 +1,285 @@
+/* Dense tables and forms for an operator. Text wraps and is never cut. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.stack p {
+  margin: 0;
+}
+
+.stack h2,
+.stack h3 {
+  margin: var(--space-2) 0 0;
+  line-height: 1.25;
+}
+
+.stack h2 {
+  font-size: 18px;
+}
+
+.stack h3 {
+  font-size: 15px;
+}
+
+.head,
+.row,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.head {
+  justify-content: space-between;
+}
+
+.button,
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--mute);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.primary {
+  border-color: var(--acc);
+  background: var(--acc);
+  color: var(--on-acc);
+}
+
+.primary:hover {
+  background: var(--acc-dark);
+}
+
+.button:disabled,
+.primary[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.filters label,
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.filters label,
+.field > label,
+.form legend,
+.dialog legend {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--mute);
+}
+
+.filters input,
+.filters select,
+.form input:not([type='radio'], [type='checkbox']),
+.form select,
+.form textarea,
+.dialog input:not([type='radio'], [type='checkbox']),
+.dialog select,
+.dialog textarea {
+  min-height: var(--control);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--mute);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.filters input {
+  min-width: 260px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 640px;
+}
+
+.form fieldset,
+.dialog fieldset {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.columns > * {
+  flex: 1 1 150px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+
+.indent {
+  padding-left: var(--space-5);
+}
+
+.hint {
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.error {
+  margin: 0;
+  color: var(--bad);
+  font-weight: 600;
+}
+
+.notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--acc2);
+  color: var(--acc);
+  font-weight: 600;
+}
+
+.empty {
+  margin: 0;
+  color: var(--mute);
+}
+
+.scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.table thead th {
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
+.table tbody th {
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--mute);
+}
+
+.note {
+  min-width: 140px;
+  white-space: pre-wrap;
+}
+
+.plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid currentcolor;
+  border-radius: 10px;
+  color: var(--acc);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The status is always written as text; the colour only helps to scan. */
+.badge[data-status='past_due'],
+.badge[data-status='suspended'] {
+  color: var(--bad);
+}
+
+.badge[data-status='closed'] {
+  color: var(--mute);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--mute);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.dialog {
+  width: min(100% - 32px, 440px);
+  padding: var(--space-4);
+  border: 1px solid var(--mute);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: rgb(16 36 58 / 45%);
+}
+
+.dialog h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialog p {
+  margin: 0;
+}
