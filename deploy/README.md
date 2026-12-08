@@ -265,6 +265,31 @@ $RUN $DIST/platform-recover.js disable you@example.org   # звільнення 
 Якщо FastPanel має режим «Reverse proxy на порт» лише для всього сайту, статику з `www/` він не віддасть; тоді потрібен
 сайт зі статичним коренем і додатковими `location` (як у фрагменті).
 
+### Брендована сторінка входу закладу `/admin/<uuid|slug>`
+
+Окремих змін у nginx вона не потребує: рядок `location /admin/ { try_files $uri $uri/ /admin/index.html; }` з
+`deploy/nginx-site.conf` вже віддає адмінку на будь-якій такій адресі. Умови:
+
+- адмінка зібрана з `ADMIN_BASE=/admin/` (типове значення `deploy.sh`);
+- `PUBLIC_URL` задано: з нього суперадмінка складає адресу закладу;
+- Cloudflare не кешує `/api/*` (`deploy/cloudflare.md`, розділ 3): `/api/public/branding/*` віддається з `no-store`.
+- Cloudflare: додайте правило Rate Limiting для `/api/public/branding/*`, наприклад 60 запитів за хвилину з однієї IP-адреси
+  (дія Block або Managed Challenge). Сервер сам обмежує 60 запитів/хв з адреси і 600/хв на весь процес (відповідь 429), але
+  правило на краю відсікає сканування, доки трафік не дійшов до VPS.
+
+Індексацію пошуковиками забороняє `<meta name="robots" content="noindex, nofollow">` у самій сторінці. Якщо потрібен ще й
+HTTP-заголовок, додайте `add_header X-Robots-Tag "noindex, nofollow" always;` у `location /admin/` і `location = /admin/index.html`
+та повторіть у них усі заголовки безпеки з початку фрагмента (`add_header` у `location` скасовує успадковані).
+
+Коротка адреса `assets` не працюватиме (це каталог збірки), не видавайте її закладам.
+
+Перевірка після розгортання (на сервері не виконувалась):
+
+```bash
+curl -sI https://<домен>/admin/<uuid>                     # 200, text/html
+curl -s  https://<домен>/api/public/branding/<uuid>       # {"name":"...","logoUrl":...,"color":...}
+```
+
 ## 8. Запуск і перевірка
 
 ```bash

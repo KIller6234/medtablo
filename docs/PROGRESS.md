@@ -356,3 +356,13 @@ MUST (для закриття Milestone):
 
 - 2026-12-08 Хвиля 1 (міграція частини А з роллю власника, вхід платформи з TOTP): пройшла рев'ю й аудит (APPROVE, 0 CRITICAL/HIGH), закомічена `9ec692b`, `0db7593`. Перевірено: `npm run check` (3586 тестів), HTTP-проби на тимчасовій БД, `npm audit --omit=dev` = 0.
 - Доробки після рев'ю (ще без коміту): однаковий час відмов входу, без CORS на `/api/platform/*`, заборона `impersonatedBy` у клієнтському доступі, CLI вимагає `PLATFORM_KEY_SECRET`, нові `platform:reset-user` / `platform:disable-user`, інструкції. Перевірено: Vitest `platform/{auth,auth-timing,cors,csrf,config,create-user,recover-user,routes}`, `tenant*`, `app`, міграційний тест; збірка сервера й `check-server-bundle.mjs`. Повний `npm run check` за тімлідом.
+- `f03eeb1` (P1.8): однаковий час відмов входу, без CORS на `/api/platform/*`, `impersonatedBy` заборонений клієнтському доступу, CLI `platform:reset-user` / `disable-user`. Перевірено: Vitest `platform/*`, `tenant*`, збірка сервера, `check-server-bundle.mjs`.
+- `004f987` (P1.5): `entitlements.check` і ліміти екранів та користувачів у серіалізованих транзакціях; гонка скидання пароля власника (P5). Перевірено: Vitest `platform/entitlements`, `screens.limits`, `users/{limits,owner-race}`; аудит APPROVE.
+- `13f554d` (P1.10, P1.11): клієнти, доступи, продовження, ліміти, філії, власник клініки, історія в суперадмінці. Перевірено: Vitest `platform/clients` і `apps/superadmin`, e2e `superadmin-clients` та `superadmin-limit` (скріншоти `docs/screenshots/superadmin-*.png`); аудит APPROVE, 0 CRITICAL/HIGH.
+- Доробки після рев'ю 08.12 (ще без коміту): Q1, Q3, Q6; ліміт філій діє і при закритому доступі; фільтри списку без статусу не бачать закриті доступи; reset/disable завершують сеанси підтримки; битий адрес `#/clients/%` не ламає сторінку. Перевірено: Vitest `platform/{clients,entitlements,recover-user,auth*,create-user}`, `features/clients`, `screens.limits`, `users/limits`; форма видачі в браузері з підставним API (axe без порушень, `superadmin-grant-limit-warning.png`).
+- Відкладено: новий клієнт не має користувачів, доки немає запрошень (P1.17); немає автоматичного закінчення за `endsAt`; «призупинено» ще не робить кабінет лише для перегляду; «закрито» остаточне (питання в `QUESTIONS.md`). Відкриті Q2, Q4, Q5.
+
+### Дизайн суперадмінки (P1.9): рішення власника 2026-12-08
+Світла тема з темним бічним меню. Бічне меню з іконками, картки підсумків над списком клієнтів, без дубля заголовка,
+більші клікабельні рядки таблиць, кольорові бейджі статусів, єдиний стиль форм і порожніх станів. Робити після
+«Увійти як клієнт», одним проходом `ui-designer` по всіх екранах.
