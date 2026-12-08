@@ -49,7 +49,7 @@ The player URL is fixed at build time. In release builds the settings screen sho
 
 ## Verification status
 
-Unit tests (`./gradlew test`): navigation policy, URL validation, retry backoff, settings gesture (hold with all key-repeat styles, 7 quick presses, fake clock), release guard, boot decision. Not yet verified at runtime on an emulator or box (no KVM access in the dev environment): kiosk mode, boot autostart, siren without a click, offline screen.
+Unit tests (`./gradlew test`): navigation policy, URL validation, retry backoff, settings gesture (hold with all key-repeat styles, 7 quick presses, fake clock), release guard, boot decision. Runtime checks were done by the customer by hand (2026-12-07, a real TV and an Android TV emulator): install, pairing, settings, autostart, recovery after the link returns. Still unverified: the «no connection» screen after clearing app data.
 
 ## Signed release APK
 
@@ -57,7 +57,7 @@ Unit tests (`./gradlew test`): navigation policy, URL validation, retry backoff,
 ./build-release.sh https://your-domain.example/   # runs tests, builds, verifies, writes ../../dist/medtablo-player.apk
 ```
 
-The script prints the `apksigner` result, the signing certificate SHA-256 and the APK SHA-256. `dist/` is git-ignored. The `dist/medtablo-player.apk` kept for smoke tests is built with the placeholder domain `medtablo.example.com`: it must be rebuilt with the real domain before installing on a customer's TVs.
+The script prints the `apksigner` result, the signing certificate SHA-256 and the APK SHA-256. `dist/` is git-ignored. The current `dist/medtablo-player.apk` is built for `https://display.itbells.app/`; rebuild it for any other domain.
 
 Signing config comes from `apps/android/keystore.properties` (git-ignored) with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`, or from the env vars `MEDTABLO_KEYSTORE`, `MEDTABLO_KEYSTORE_PASSWORD`, `MEDTABLO_KEY_ALIAS`, `MEDTABLO_KEY_PASSWORD`. Without it `assembleRelease` fails with an explicit message. A non-https `playerUrl` also fails a release build.
 
