@@ -19,6 +19,10 @@ export interface AlertsApi {
   /** `http://127.0.0.1:<port>`: the API and (as PUBLIC_URL) the Origin of its admin calls. */
   url: string;
   fake: FakeUpstream;
+  /** SIGTERM the API only: the fake upstream keeps running, the port stays reserved for the restart. */
+  stopServer(): Promise<void>;
+  /** A new API process on the same port (its memory, alerts included, is empty). */
+  startServer(): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -33,14 +37,14 @@ function freePort(): Promise<number> {
   });
 }
 
-export async function startAlertsApi(): Promise<AlertsApi> {
+/** `env`: extra variables of the API process (e.g. a shorter poll interval). */
+export async function startAlertsApi(env: Record<string, string> = {}): Promise<AlertsApi> {
   const fake = await startFakeUpstream();
   const port = await freePort();
   const url = `http://${HOST}:${port}`;
-  const child: ChildProcess = spawn(
-    process.execPath,
-    ['--import', 'tsx', 'apps/server/src/index.ts'],
-    {
+  let child!: ChildProcess;
+  const launch = () =>
+    spawn(process.execPath, ['--import', 'tsx', 'apps/server/src/index.ts'], {
       cwd: root,
       env: {
         PATH: process.env.PATH,
@@ -56,11 +60,11 @@ export async function startAlertsApi(): Promise<AlertsApi> {
         UKRAINEALARM_TOKEN: fake.state.token,
         UKRAINEALARM_API_BASE: fake.url,
         UKRAINEALARM_API_BASE_ALLOW_CUSTOM: 'true',
+        ...env,
       },
       stdio: ['ignore', 'ignore', 'inherit'],
-    },
-  );
-  const stop = async () => {
+    });
+  const stopServer = async () => {
     if (child.exitCode === null && child.signalCode === null) {
       await new Promise<void>((resolve) => {
         const kill = setTimeout(() => child.kill('SIGKILL'), 8_000);
@@ -71,10 +75,14 @@ export async function startAlertsApi(): Promise<AlertsApi> {
         child.kill('SIGTERM');
       });
     }
+  };
+  const stop = async () => {
+    await stopServer();
     await fake.close();
   };
-  const deadline = Date.now() + 60_000;
-  try {
+  const startServer = async () => {
+    child = launch();
+    const deadline = Date.now() + 60_000;
     for (;;) {
       if (child.exitCode !== null || child.signalCode !== null)
         throw new Error('alerts API exited');
@@ -87,9 +95,12 @@ export async function startAlertsApi(): Promise<AlertsApi> {
       if (Date.now() > deadline) throw new Error('alerts API did not start');
       await new Promise((r) => setTimeout(r, 200));
     }
+  };
+  try {
+    await startServer();
   } catch (err) {
     await stop();
     throw err;
   }
-  return { url, fake, stop };
+  return { url, fake, stopServer, startServer, stop };
 }

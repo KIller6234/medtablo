@@ -167,6 +167,55 @@ test('5.3b: offline the schedule stays, the badge comes after 2 minutes, a cold 
   }
 });
 
+test('9.2: the internet is off for 1 hour (a reload in the middle), then the board syncs by itself', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const { context, page } = await bootBoard(browser, { fakeClock: true });
+  let hellos = 0;
+  page.on('websocket', (ws) =>
+    ws.on('framereceived', (f) => void (String(f.payload).includes('"hello"') && hellos++)),
+  );
+  try {
+    const tLoaded = Date.now();
+    // The whole link goes: HTTP fails and the open socket is cut.
+    await context.setOffline(true);
+    board.setApi(null);
+    board.drop();
+    await api.setCabinet(doctorId, '305');
+
+    // One hour of the page's clock, in steps, so the retry loops really run during it.
+    const hour = async () => {
+      for (let i = 0; i < 6; i++) await page.clock.fastForward('05:00');
+    };
+    await hour();
+    await expect(row(page)).toHaveText('301');
+    await expect(badge(page)).toHaveText(/^Офлайн з \d\d:\d\d$/);
+    await page.reload();
+    await expect(row(page)).toHaveText('301');
+    await hour();
+    await expect(row(page)).toHaveText('301');
+    await expect(badge(page)).toHaveText(/^Офлайн з \d\d:\d\d$/);
+    await expect(page.locator('.pair-code')).toHaveCount(0);
+    const shown = (await badge(page).innerText()).replace('Офлайн з ', '');
+    expect(minutesBetween(tLoaded - 60_000, Date.now()), 'the time of the last answer').toContain(
+      shown,
+    );
+
+    // The link is back; nobody touches the screen.
+    board.setApi(apiUrl());
+    await context.setOffline(false);
+    await expect(row(page)).toHaveText('305', { timeout: 35_000 });
+    await expect(badge(page)).toHaveText('', { timeout: 35_000 });
+    // And the live channel is back too: the next change takes no more than 5 s.
+    await expect.poll(() => hellos, { timeout: 35_000 }).toBeGreaterThanOrEqual(1);
+    await api.setCabinet(doctorId, '306');
+    await expect(row(page)).toHaveText('306', { timeout: 5_000 });
+  } finally {
+    await context.close();
+  }
+});
+
 test('offline cold start: a saved state older than 24 h is not shown, one just inside 24 h is', async ({
   browser,
 }) => {

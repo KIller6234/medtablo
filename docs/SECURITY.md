@@ -905,3 +905,42 @@ New, LOW (not blocking)
 - [INFO] `login_taken` tells an admin that a login exists in another organization (logins are global by design).
 
 Still open from the milestone audit: the MEDIUM process item (origin lock-down and `deploy/` never run on the real server) before a public deploy, and the LOW list above.
+
+## Audit 2026-12-08 — task 9.1, security part (HEAD 6efadc8 + uncommitted load-test files, branch day-12-release) — verdict: APPROVE for the code (0 CRITICAL, 0 HIGH)
+
+Scope: secrets in bundles/responses/logs, server-side roles and organization isolation, rate limits and lockout (also behind Cloudflare), `scripts/load*`, `scripts/screenshots.ts`. Local isolated instances only; production was not contacted; `.env` not read; no product code changed. nginx and real Cloudflare were not run (simulated with `X-Forwarded-For` / `CF-Connecting-IP`).
+
+Verified
+- Fresh build with canary secrets in the build environment: admin and player `dist` contain no canaries, server variable names, `passwordHash`/`tokenHash`/argon2 strings or source maps. `check:bundles` OK.
+- Built server, `NODE_ENV=production`, `LOG_LEVEL=debug`, embedded Postgres, two organizations: session secret, queue secret, queue API key, alerts token, passwords, session cookie and screen token are absent from responses and logs (the screen token appears only in the `pair/request` answer that issues it).
+- 54 route calls: anonymous and screen token 401 everywhere; viewer 403 on every write (own password excepted); editor 403 on every admin-only route; foreign organization ids 404 / `floor_not_found`, no foreign data in lists or journal; extra field 400; foreign Origin 403.
+- Login: 429 on the 11th request per client address (IPv6 per /64), forged `CF-Connecting-IP` ignored from a non-Cloudflare peer, journal holds the real client address; lock 423 after 5 attempts from distinct addresses, also for a parallel burst and a non-existent login.
+- SSRF forms refused, 50 MB bodies 413, dev mock 404, CSP/HSTS/nosniff present, revoked screen 401, logout ends the session. `npm audit` (prod and all) 0; no secret files in git history. Vitest: 675 and 823 tests passed (two partly overlapping runs).
+- Earlier LOWs now closed: reserved logins, password equal to login on reset/CLI, session rotation on own password change, journal of wrong current password, `<...>` placeholder secret.
+
+Findings
+- [MEDIUM, deploy] docs/DEPLOY_DISPLAY.md:4 — production runs without the firewall step (12) and without the Cloudflare step (2); no origin lock-down — the origin IP answers directly (Cloudflare protection bypassed), other services of the shared host are exposed; once 80/443 are limited to Cloudflare ranges only, another Cloudflare customer can still forge `CF-Connecting-IP` and dodge per-IP limits (account lock still holds) — run step 12 including the Cloudflare-only rules, add the secret header or Authenticated Origin Pulls and the 444 default server (deploy/cloudflare.md section 4), verify SSL "Full (strict)" and cache rules.
+- [MEDIUM, carried from 1.4, by SPEC] apps/server/src/auth/service.ts (lockout per login) — 5 wrong requests every 5 minutes keep the public `admin` account locked — the admin cannot sign in to change data or run/stop a test alert (real alerts are automatic) — give staff separate non-obvious logins, keep a second admin, record the accepted risk; recovery is the CLI reset.
+- [LOW] apps/server/src/screens/player-routes.ts:60-77 + screens/limits.ts — `pair/request` has a process-wide limit of 120/min — 6-7 addresses stop every new screen from getting a code (paired screens are unaffected) — reserve capacity per address block or add an nginx/Cloudflare rule.
+- [LOW] scripts/load-test.ts:5-10, scripts/load/lib.ts:16-27 — `--target` on loopback writes real data and starts a red test alert on every screen of that instance (a dev server or a tunnel; a production instance refuses the sign-in by Origin); `--allow-remote` accepts plain http, so `LOAD_ADMIN_PASSWORD` can travel unencrypted — require https for remote targets, say in the header never to run it against a live hospital.
+- [LOW] scripts/load-test.ts:207 — failed clean-up calls (e.g. 429 after many screens) are only printed and the exit code can stay 0 — leftover screens in the target — count them as failures.
+- scripts/screenshots.ts, scripts/load/stack.ts — no risk found: loopback, own database, clean environment, no alerts token, test passwords only.
+- Still open from earlier audits: unauthenticated `/api/health` and random session cookies each cost a database query (LOW); backups only on the same server (LOW).
+
+## Final milestone check 2026-12-08 — changes since the 9.1 audit (HEAD 6efadc8 + uncommitted, branch day-12-release) — verdict: APPROVE (0 CRITICAL, 0 HIGH, 0 new MEDIUM)
+
+Scope: player alert hold, offline store and WebSocket reconnect (uncommitted diff), docs/USER_GUIDE.md, docs/ADMIN_GUIDE.md, docs/screenshots/guide/, scripts/load*. Code reading only: no tests or dynamic probes were run, production and `.env` were not touched, server code is unchanged in this diff.
+
+Verified
+- Alert hold (apps/player/src/session/alert-hold.ts): only a real (`api`) warning of the same oblast is kept, and only while the server answers "no data, never cleared"; it is bounded by 30 minutes from the last real confirmation, also across a reload (`alertAt` in the saved record). A test alert cannot be held. The record stays bound to the screen token.
+- Reconnect: `reachable()` acts once per loss-to-answer transition (no network or 5xx, not 429), only on a backed-off socket, spread over 0-3 s; throttled and unauthorized sockets are left alone. No reconnect storm or loop found. `pairStatus` retry capped at 30 s, `Retry-After` still honoured.
+- Guides and screenshots: no passwords, keys or tokens (8 of 29 screenshots viewed: login, password and user dialogs, users, screens, alerts, queue status, pairing code; demo data, masked fields; no tEXt/iTXt/eXIf metadata in any PNG). The repository is private.
+- Load scripts: both 9.1 LOWs are closed (https required for a remote target; failed clean-up fails the run).
+- `npm audit --omit=dev`: 0 vulnerabilities.
+
+Findings
+- [LOW] apps/player/src/session/alert-hold.ts (`heldAlert`) + apps/server/src/alerts/service.ts (`evaluate`) — a test alert replaces a held real warning, and its end sets `clearedAt`, so the board shows "all clear" and the schedule — needs a server restart during a real alert, no feed data, and a test started in those 30 minutes — fix: keep the held warning aside while a test is shown and restore it if the server still has no data, or refuse tests until the first successful poll when a token is configured.
+- [LOW] docs/ADMIN_GUIDE.md (unfinished-items table, section 1) — origin IP, panel port and the missing firewall are written together — whoever receives a copy knows where to attack — hand it only to the server administrator; drop the table once those items are closed.
+- [LOW] docs/USER_GUIDE.md (section 1, adding a colleague) — every registry employee gets the Administrator role — one phished or shared account can delete users or change the alert region, which hides real alerts — use "Редактор" for staff who only keep the schedule, or record the owner's accepted risk.
+
+Still open: the MEDIUM deploy item (firewall, Cloudflare-only origin) and the per-login lockout MEDIUM from the 9.1 audit.

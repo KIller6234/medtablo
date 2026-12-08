@@ -15,6 +15,8 @@ export interface CachedState {
   etag: string | null;
   /** Device time of the last SUCCESSFUL network read (200 or 304): the "Офлайн з HH:MM" time. */
   savedAt: number;
+  /** Set only while an alert is held unconfirmed: when it was last confirmed (`alert-hold.ts`). */
+  alertAt?: number;
 }
 
 /** The last good state of this screen. Every method resolves; none throws (ADR 0012 section 5). */
@@ -158,7 +160,8 @@ export function createStateCache(deps: Deps = {}): StateCache {
           await remove();
           return null;
         }
-        return { state: rec.state, etag: rec.etag, savedAt: rec.savedAt };
+        const { state, etag, savedAt, alertAt } = rec;
+        return { state, etag, savedAt, ...(alertAt === undefined ? {} : { alertAt }) };
       }, null),
     save: (tag, rec) =>
       queue<void>(async () => {
@@ -168,6 +171,7 @@ export function createStateCache(deps: Deps = {}): StateCache {
               v: RECORD_VERSION,
               savedAt: rec.savedAt,
               etag: rec.etag,
+              alertAt: rec.alertAt,
               tokenTag: tag,
               state: rec.state,
             },
@@ -191,6 +195,9 @@ export function createStateCache(deps: Deps = {}): StateCache {
       state: state.data,
       etag: r.etag as string | null,
       savedAt: r.savedAt,
+      ...(typeof r.alertAt === 'number' && Number.isFinite(r.alertAt)
+        ? { alertAt: r.alertAt }
+        : {}),
       tokenTag: r.tokenTag,
     };
   }

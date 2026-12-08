@@ -79,12 +79,12 @@ async function quiet(ms: number, version = 7) {
 }
 const last = () => snaps[snaps.length - 1]!;
 
-async function onBoard() {
+async function onBoard(random: () => number = () => 0) {
   session = createPlayerSession({
     api,
     store,
     env,
-    random: () => 0,
+    random,
     wsUrl: 'wss://x.test/ws/player',
     makeSocket: (u) => {
       const s = new FakeSocket(u);
@@ -413,5 +413,64 @@ describe('edge cases', () => {
     handlers.visibility!();
     await flush(5);
     expect(sockets).toHaveLength(2);
+  });
+});
+
+// Task 9.2 (finding of 9.1): after a long outage the socket sits in a back-off of up to 60 s. As
+// soon as the board reaches the server over HTTP again, the socket must come back at once.
+describe('the socket after an outage', () => {
+  const DOWN = { ok: false, status: 0, code: null, retryAfterSec: null } as const;
+  const BAD_GATEWAY = { ok: false, status: 502, code: null, retryAfterSec: null } as const;
+
+  /** Refuse every socket until the back-off has grown to its ceiling (random 1 = full delay). */
+  async function longOutage(failure: typeof DOWN | typeof BAD_GATEWAY) {
+    await onBoard(() => 1);
+    sock().hello(7);
+    await flush(3_000);
+    api.state.mockResolvedValue(failure);
+    api.heartbeat.mockResolvedValue(failure);
+    for (let left = 600_000; left > 0; left -= 100) {
+      if (sock().closedBy === null) sock().drop(1006);
+      await flush(100);
+    }
+    // Right after a refusal: the next attempt by itself is a minute away.
+    const n = sockets.length;
+    while (sockets.length === n) await flush(100);
+    sock().drop(1006);
+  }
+  const serverBack = () => {
+    api.state.mockResolvedValue(NOT_MODIFIED);
+    api.heartbeat.mockImplementation(async () => ok({ serverTime: new Date().toISOString() }));
+  };
+
+  it.each([
+    ['no network', DOWN],
+    ['502 while the server restarts', BAD_GATEWAY],
+  ])(
+    'comes back within the next poll + 3 s, not at the end of the back-off (%s)',
+    async (_n, f) => {
+      await longOutage(f);
+      const n = sockets.length;
+      serverBack();
+      await flush(33_100);
+      expect(sockets.length).toBe(n + 1);
+    },
+  );
+
+  it('a refused socket on a healthy server is not hurried by every heartbeat', async () => {
+    await onBoard(() => 1);
+    sock().hello(7);
+    await flush(3_000);
+    for (let left = 600_000; left > 0; left -= 100) {
+      if (sock().closedBy === null) sock().drop(1006);
+      await flush(100);
+    }
+    const n = sockets.length;
+    for (let left = 600_000; left > 0; left -= 100) {
+      await flush(100);
+      sock().drop(1006);
+    }
+    // The back-off alone: one attempt per 60 s.
+    expect(sockets.length - n).toBeLessThanOrEqual(10);
   });
 });

@@ -248,6 +248,81 @@ describe('failures', () => {
   });
 });
 
+// Task 9.2: after an outage the failure back-off (up to 30 s) must not outlive the outage once the
+// socket speaks again, or a change or an alert waits for it although the socket is up.
+describe('a socket message during the failure back-off', () => {
+  /** Reads fail until the back-off is at its longest, then the server is back. */
+  async function backedOff(failure = fail(0)) {
+    rnd = 1;
+    fetchState.mockResolvedValue(failure);
+    const s = make();
+    await s.start();
+    s.notify(1);
+    await t(120_000);
+    // Right after a failed read: the whole back-off is ahead.
+    const n = fetchState.mock.calls.length;
+    while (fetchState.mock.calls.length === n) await t(100);
+    fetchState.mockClear();
+    fetchState.mockResolvedValue(NOT_MODIFIED);
+    return s;
+  }
+
+  it.each([
+    ['a new version', 2],
+    ['the version whose read had failed', 1],
+  ])('%s is read within the jitter (and the 2 s gap)', async (_name, version) => {
+    const s = await backedOff();
+    s.setSocketUp(true);
+    s.notify(version);
+    await t(2_000);
+    expect(fetchState).toHaveBeenCalledTimes(1);
+    s.stop();
+  });
+
+  it('is spread by the jitter: not at once', async () => {
+    const s = await backedOff();
+    await t(5_000);
+    s.notify(2);
+    await t(999);
+    expect(fetchState).not.toHaveBeenCalled();
+    await t(2);
+    expect(fetchState).toHaveBeenCalledTimes(1);
+    s.stop();
+  });
+
+  it('a message during a read that then fails is not left to the back-off either', async () => {
+    const s = await backedOff();
+    let finish!: (r: StateResult) => void;
+    fetchState.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    s.notify(2);
+    await t(3_000);
+    s.notify(3);
+    finish(fail(502));
+    await t(2_100);
+    expect(fetchState).toHaveBeenCalledTimes(2);
+    s.stop();
+  });
+
+  it('a 429 is waited out all the same', async () => {
+    const s = await backedOff(fail(429, null, 60));
+    s.notify(2);
+    await t(59_000);
+    expect(fetchState).not.toHaveBeenCalled();
+    s.stop();
+  });
+
+  it('once a read succeeds the same version reads nothing again', async () => {
+    const s = await backedOff();
+    s.setSocketUp(true);
+    s.notify(2);
+    await t(5_000);
+    s.notify(2);
+    await t(5_000);
+    expect(fetchState).toHaveBeenCalledTimes(1);
+    s.stop();
+  });
+});
+
 describe('offline / online events', () => {
   it('while the browser is offline nothing is fetched; going online re-reads once', async () => {
     const s = make();
