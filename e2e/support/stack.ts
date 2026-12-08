@@ -155,6 +155,8 @@ export async function startStack(): Promise<Stack> {
       PORT: String(apiPort),
       HOST,
       PUBLIC_URL: adminUrl,
+      // Where the superadmin sends support tickets (А1): the cabinet, not its own host.
+      CABINET_ORIGIN: adminUrl,
       CORS_ORIGINS: `${adminUrl},${playerUrl}`,
       SESSION_SECRET: 'e2e-session-secret-e2e-session-secret-0123456789',
       PLATFORM_KEY_SECRET,

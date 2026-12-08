@@ -28,8 +28,27 @@ async function wipeLogo() {
     await db.$disconnect();
   }
 }
-test.beforeAll(wipeLogo);
-test.afterAll(wipeLogo);
+// Changing the logo is for the clinic owner (the seed makes an administrator): the seed login is the
+// owner for this spec only, and is put back after it.
+async function setSeedRole(role: 'owner' | 'admin') {
+  const db = createPrisma(process.env.E2E_DATABASE_URL!);
+  try {
+    await db.user.updateMany({
+      where: { organizationId: DEMO_ORG_ID, login: ADMIN_LOGIN },
+      data: { role },
+    });
+  } finally {
+    await db.$disconnect();
+  }
+}
+test.beforeAll(async () => {
+  await wipeLogo();
+  await setSeedRole('owner');
+});
+test.afterAll(async () => {
+  await wipeLogo();
+  await setSeedRole('admin');
+});
 
 test('admin uploads a logo, the board shows it, delete brings the cross back', async ({
   page: admin,
