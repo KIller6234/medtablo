@@ -19,6 +19,11 @@ export interface Realtime {
    * a socket silent for 35 s or stuck connecting for 5 s is replaced.
    */
   nudge(): void;
+  /**
+   * The server answered over HTTP again after it did not: a backed-off socket reconnects within
+   * 3 s (spread). A connected, connecting or throttled socket is left alone.
+   */
+  reachable(): void;
   /** After a 4401 the owner confirmed the token is still valid: resume with the normal backoff. */
   retry(): void;
 }
@@ -261,6 +266,13 @@ export function createRealtime(d: RealtimeDeps): Realtime {
     safe(d.onUnauthorized);
   }
 
+  /** A backed-off socket comes back after 0-3 s, never later than already planned. */
+  function hurry(): void {
+    if (wait !== 'backoff') return;
+    const ms = d.random() * NUDGE_MAX_MS;
+    if (!timer || now() + ms < timerDue) schedule('backoff', ms);
+  }
+
   return {
     start() {
       if (wait !== 'idle') return;
@@ -272,16 +284,12 @@ export function createRealtime(d: RealtimeDeps): Realtime {
       detach();
     },
     nudge() {
-      if (wait === 'backoff') {
-        // Never push an earlier reconnect (a 4000 at 500 ms, a first nudge) further out.
-        const ms = d.random() * NUDGE_MAX_MS;
-        if (!timer || now() + ms < timerDue) schedule('backoff', ms);
-        return;
-      }
+      if (wait === 'backoff') return hurry();
       const quiet = now() - (wait === 'open' ? lastMsgAt : startedAt);
       if (wait === 'open' && quiet >= SILENT_NUDGE_MS) abandon(true);
       else if (wait === 'connecting' && quiet >= STUCK_CONNECTING_MS) abandon(true);
     },
+    reachable: hurry,
     retry() {
       if (wait !== 'unauthorized') return;
       askedUnauthorized = false;

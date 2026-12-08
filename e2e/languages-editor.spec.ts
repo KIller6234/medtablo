@@ -361,15 +361,19 @@ test('task 4.3b: the admin creates "de", translates strings, a doctor and a floo
     await expect(row.getByText('на табло зараз')).toBeVisible();
 
     await player.reload();
-    await expect(player.getByText('Іваненко Марія Петрівна')).toBeVisible();
+    // The slot is chosen by the wall clock, so the reloaded board may start in either language.
+    await expect(player.getByText(/Іваненко Марія Петрівна|Ivanenko Mariia/)).toBeVisible();
     let found = false;
     for (let i = 0; i < 3 && !found; i++) {
       found = (await player.evaluate(() => document.documentElement.lang)) === 'de';
       if (!found) await player.clock.runFor(10_000);
     }
     expect(found).toBe(true);
-    await expect(player.getByRole('columnheader', { name: 'Fachrichtung' })).toBeVisible();
-    await expect(player.locator('.stage')).toHaveAttribute('lang', 'de');
+    // Longer than one slot: the German one may end right here.
+    await expect(player.getByRole('columnheader', { name: 'Fachrichtung' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(player.locator('.stage')).toHaveAttribute('lang', 'de', { timeout: 15_000 });
   } finally {
     await ctx.close();
   }

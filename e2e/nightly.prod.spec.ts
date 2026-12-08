@@ -41,6 +41,15 @@ test('the nightly reload does not fire during an alert and fires once it is over
     serverMs += minutes * 60_000;
     await page.clock.fastForward(minutes * 60_000);
   };
+  // A long stretch in 10-minute steps, with a heartbeat answered after each: one jump would skip
+  // every confirmation, and the board drops an alert unconfirmed for 30 minutes (ADR 0012 section 5).
+  const live = async (minutes: number) => {
+    for (let passed = 0; passed < minutes; passed += 10) {
+      const beat = page.waitForResponse('**/api/player/heartbeat');
+      await forward(10);
+      await (await beat).finished();
+    }
+  };
   const serverTime = () => new Date(serverMs).toISOString();
   await page.addInitScript((t) => localStorage.setItem('medtablo.screenToken', t), TOKEN);
   await page.route('**/api/**', (route) => {
@@ -86,10 +95,9 @@ test('the nightly reload does not fire during an alert and fires once it is over
   // The alert screen replaces the schedule while it lasts (task 6.x), so wait for either.
   await expect(page.getByText(/ПОВІТРЯНУ ТРИВОГУ|Нічний Н\.Н\./).first()).toBeVisible();
 
-  // Through the whole window (to 05:10 Kyiv) with the alert still on: not one reload.
-  await forward(140);
-  await forward(10); // a retry (every 10 min inside the night) also fires
-  await forward(10);
+  // Through the whole window (to 05:30 Kyiv) with the alert still on: not one reload.
+  await live(160); // the moment itself and the retries (every 10 min inside the night)
+  await expect(page.getByText(/ПОВІТРЯНУ ТРИВОГУ/).first()).toBeVisible();
   expect(navigations).toBe(0);
   expect(await page.evaluate((k) => localStorage.getItem(k), LAST_RELOAD_KEY)).toBeNull();
 

@@ -806,6 +806,7 @@ describe('settings changes (6.2 calls reload after its commit)', () => {
     await svc.reload(orgs.a);
     expect(await alertOf(orgs.a)).toMatchObject({ level: 'yellow', oblast: LVIV, siren: false });
     expect(touched).toEqual([orgs.a]);
+    await svc.idle();
     const rows = await audit(orgs.a);
     expect(rows.at(-1)!.action).toBe('alert_change');
   });

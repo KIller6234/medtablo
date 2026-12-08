@@ -116,6 +116,36 @@ test('graceful restart: the board reconnects by itself and a change made after i
   }
 });
 
+test('9.2: a long outage: the socket returns right after the next HTTP answer, not at the end of its back-off', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const { context, page, wire } = await pairedBoard(browser);
+  try {
+    await api!.dispose();
+    await own.stop();
+    board.setApi(null);
+    // Long enough for the reconnect back-off to reach its 60 s ceiling.
+    await page.waitForTimeout(65_000);
+    await expect(row(page)).toHaveText('401');
+
+    await own.start();
+    board.setApi(own.url);
+    const back = Date.now();
+    // At most one poll (30 s) + the 3 s spread.
+    await expect.poll(() => wire.hellos, { timeout: 35_000 }).toBeGreaterThanOrEqual(2);
+    test
+      .info()
+      .annotations.push({ type: 'socket back after', description: `${Date.now() - back} ms` });
+    console.log(`socket back ${Date.now() - back} ms after the server`);
+    api = await adminApi(own.url, own.url);
+    await api.setCabinet(doctorId, '405');
+    await expect(row(page)).toHaveText('405', { timeout: 5_000 });
+  } finally {
+    await context.close();
+  }
+});
+
 test('crash (SIGKILL): a change made right after the restart reaches the board without any action', async ({
   browser,
 }) => {

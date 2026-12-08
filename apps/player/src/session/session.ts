@@ -11,10 +11,11 @@ import {
 import { createStateCache, tokenTag, type StateCache } from '../offline/store.js';
 import { serverOffset } from '../rotation.js';
 import { setClockOffset } from '../serverClock.js';
+import { heldAlert } from './alert-hold.js';
 import type { ApiResult, PlayerApi } from './api.js';
 import { createRealtime, playerWsUrl, type Realtime, type SocketLike } from './realtime.js';
 import { shareState } from './share.js';
-import { createStateSync, type StateSync } from './state-sync.js';
+import { createStateSync, POLL_DOWN_MS, type StateSync } from './state-sync.js';
 import type { TokenStore } from './storage.js';
 
 export interface SessionSnapshot {
@@ -123,6 +124,12 @@ export function createPlayerSession({
   let badgeTimer: ReturnType<typeof setTimeout> | null = null;
   /** Counts down from the last confirmed state while an alert may be on screen. */
   let alertTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The alert on screen is kept although the server does not know it (`heldAlert`). */
+  let alertHeld = false;
+  /** Device time of the last real confirmation of the alert: the 30 minutes count from it. */
+  let alertAt = 0;
+  /** The last HTTP call did not reach a working server (no network or 5xx). */
+  let serverLost = false;
   let live: { stop(): void; rt: Realtime | null; sync?: StateSync } | null = null;
 
   /** Notifies only when something really changed: a 304 or a repeated heartbeat renders nothing. */
@@ -162,6 +169,7 @@ export function createPlayerSession({
   const armAlertExpiry = (ms: number) => {
     clearTimeout(alertTimer);
     alertTimer = setTimeout(() => {
+      alertHeld = false;
       const { alert, ...rest } = snap.state ?? {};
       if (!alert || alert.level === 'none') return;
       set({ state: rest as PlayerState });
@@ -171,7 +179,19 @@ export function createPlayerSession({
   const confirm = (g: number) => {
     confirmedAt = now();
     armBadge(g);
+    // A held alert was not confirmed by this answer: its 30 minutes keep running.
+    if (alertHeld) return;
+    alertAt = now();
     armAlertExpiry(ALERT_CACHE_TTL_MS);
+  };
+  /** Over HTTP the server is back: a socket waiting out a long back-off need not wait any more. */
+  const reached = () => {
+    if (!serverLost) return;
+    serverLost = false;
+    live?.rt?.reachable();
+  };
+  const missed = (status: number) => {
+    if (status === 0 || status >= 500) serverLost = true;
   };
   const cancel = (): number => {
     if (badgeTimer) clearTimeout(badgeTimer);
@@ -189,10 +209,14 @@ export function createPlayerSession({
     }, ms);
     timers.add(t);
   };
-  const delay = (r: Extract<ApiResult<unknown>, { ok: false }>, attempt: number) =>
+  const delay = (
+    r: Extract<ApiResult<unknown>, { ok: false }>,
+    attempt: number,
+    maxMs = BACKOFF_MAX_MS,
+  ) =>
     r.retryAfterSec !== null
       ? Math.min(r.retryAfterSec * 1000, MAX_RETRY_AFTER_MS)
-      : Math.min(BACKOFF_START_MS * 2 ** attempt, BACKOFF_MAX_MS);
+      : Math.min(BACKOFF_START_MS * 2 ** attempt, maxMs);
   const revoked = (r: Extract<ApiResult<unknown>, { ok: false }>) =>
     r.status === 401 && r.code === 'invalid_screen_token';
 
@@ -201,6 +225,7 @@ export function createPlayerSession({
   const dropState = (): Partial<SessionSnapshot> => {
     lastOkAt = confirmedAt = null;
     clearTimeout(alertTimer);
+    alertHeld = false;
     return { state: null, offlineSince: null };
   };
 
@@ -235,7 +260,9 @@ export function createPlayerSession({
     if (!r.ok) {
       if (revoked(r)) return relapse();
       set({ offline: r.status === 0 });
-      later(g, delay(r, attempt), () => checkStatus(g, token, attempt + 1));
+      // A paired board waits here after a reload without the network (an alert may be on by the
+      // time the link returns), so it retries no more rarely than the state poll does.
+      later(g, delay(r, attempt, POLL_DOWN_MS), () => checkStatus(g, token, attempt + 1));
       return;
     }
     set({ offline: false });
@@ -266,7 +293,14 @@ export function createPlayerSession({
       const state = snap.state;
       if (!cache || !state) return;
       lastSaveAt = now();
-      quietly(cache.save(tokenTag(tk), { state, etag, savedAt: lastSaveAt }));
+      quietly(
+        cache.save(tokenTag(tk), {
+          state,
+          etag,
+          savedAt: lastSaveAt,
+          ...(alertHeld ? { alertAt } : {}),
+        }),
+      );
     };
     const sync: StateSync = createStateSync({
       random,
@@ -274,7 +308,10 @@ export function createPlayerSession({
       fetchState: (etag) => api.state(token, etag),
       onState(state, etag) {
         // Only a network answer reaches here: it alone feeds the clock and the saved record.
-        set({ state: shareState(snap.state, state), ...clockPatch(state.serverTime) });
+        const held = heldAlert(snap.state?.alert, state.alert);
+        alertHeld = held !== null;
+        const next = held ? { ...state, alert: held } : state;
+        set({ state: shareState(snap.state, next), ...clockPatch(state.serverTime) });
         save(token, etag);
       },
       onFresh() {
@@ -282,9 +319,11 @@ export function createPlayerSession({
         stateFailing = false;
         set({ offline: false, source: 'network', offlineSince: null });
         confirm(g);
+        reached();
         if (now() - lastSaveAt >= CACHE_TOUCH_MS) save(token, heldEtag);
       },
       onFailure(r) {
+        missed(r.status);
         stateFailing = true;
         // The badge waits until the last good read is old enough: one failed poll is not an outage.
         const old = lastOkAt !== null && now() - lastOkAt >= OFFLINE_BADGE_AFTER_MS;
@@ -376,8 +415,10 @@ export function createPlayerSession({
       if (!stateFailing && snap.source === 'network') confirm(g);
       // The server answers, so the network is back even if the browser's `online` event was missed.
       live?.sync?.setOnline(true);
+      reached();
     } else {
       if (revoked(hb)) return relapse();
+      missed(hb.status);
       // 429: after a server restart this process may not know the token yet; the status call
       // puts it back into its known set (ADR 0005 Amendments 14) and tells us if it is revoked.
       if (hb.status === 429) {
@@ -399,14 +440,30 @@ export function createPlayerSession({
   async function showCached(g: number, token: string): Promise<void> {
     if (!cache) return;
     const rec = await cache.load(tokenTag(token)).catch(() => null);
-    if (!rec || g !== gen || snap.phase !== 'loading' || snap.state) return;
-    lastOkAt = confirmedAt = rec.savedAt;
+    if (!rec || g !== gen) return;
     // An alert from the cache is trusted for 30 minutes only (ADR 0012 section 5); a `savedAt` ahead of
     // the clock has an unknown age. A dropped alert shows the schedule; "clear" is never inferred.
-    const age = now() - rec.savedAt;
-    const { alert: _alert, ...rest } = rec.state;
-    const state: PlayerState =
-      _alert && age >= 0 && age <= ALERT_CACHE_TTL_MS ? rec.state : (rest as PlayerState);
+    const since = rec.alertAt ?? rec.savedAt;
+    const age = now() - since;
+    const { alert: cachedAlert, ...rest } = rec.state;
+    const alert = age >= 0 && age <= ALERT_CACHE_TTL_MS ? cachedAlert : undefined;
+    if (snap.state) {
+      // The network was faster than IndexedDB. Only a warning the server does not know about
+      // (a restart) is taken from the saved state.
+      const held = heldAlert(alert, snap.state.alert);
+      if (!held) return;
+      alertHeld = true;
+      alertAt = since;
+      const state = { ...snap.state, alert: held };
+      set({ state });
+      armAlertExpiry(ALERT_CACHE_TTL_MS - age);
+      quietly(cache.save(tokenTag(token), { state, etag: null, savedAt: now(), alertAt }));
+      return;
+    }
+    if (snap.phase === 'pairing') return;
+    lastOkAt = confirmedAt = rec.savedAt;
+    alertAt = since;
+    const state = (alert ? rec.state : rest) as PlayerState;
     set({ phase: 'board', state, source: 'cache', offlineSince: rec.savedAt });
     if (state.alert) armAlertExpiry(ALERT_CACHE_TTL_MS - age);
   }
