@@ -1051,3 +1051,75 @@ New findings:
 - A1-6, A1-7 remain open (LOW).
 
 Verdict: APPROVE (no CRITICAL/HIGH/MEDIUM open for А1).
+
+## Логотип: нормалізація (ADR 0020, 2026-12-09)
+
+- Ліміт вхідного файлу 1 МБ (Fastify `bodyLimit` маршруту й парсера, `LOGO_LIMITS.maxBytes`; суперадмінка: base64 з тим самим запасом). Тип визначається за магічними байтами, не за розширенням чи Content-Type; SVG, GIF, текст під виглядом `.png` -> 415.
+- Перша лінія без декодера (`logo/image.ts`): розмір, структура, заявлені розміри з заголовка (до 8192 px за стороною і до 16 Мп) відсікаються ДО декодування; APNG/анімований WebP -> 400; метадані та байти після кінця зображення вирізаються.
+- Далі `sharp`/libvips: `limitInputPixels` 16 Мп, `sequentialRead`, `failOn: 'error'`, `animated: false`, таймаут 10 с, 1 потік, без кешу. Повне перекодування: EXIF/GPS/XMP не виживають, скрипт після зображення зникає (тест), орієнтація застосовується, колір -> sRGB.
+- Зберігається лише `image/webp` або `image/png`, <= 512 px і <= 512 КБ; службова обробка не змінює адресацію і заголовки віддачі (nosniff, sandbox CSP).
+- Залишковий ризик: нативний декодер обробляє файл автора-власника закладу; зменшено лімітами, rate limit 10/хв на користувача і 20/год на заклад. Залежність `sharp` перевірена `npm audit --omit=dev` (0 вразливостей); стежити за оновленнями libvips.
+
+## Access modes: read-only cabinet and the status job (ADR 0021, 2026-12-09)
+
+- One `preParsing` hook refuses every unsafe client request of a suspended or closed access with
+  403 `access_suspended` / `access_closed`, before the body is read. Default-deny: a new route is
+  closed until it is put on `READ_ONLY_EXEMPT`; `access-mode.test.ts` checks every route of the route
+  table against every status. A support session is read-only too. The hook fails closed: if the check
+  throws, the request fails with 500, never passes.
+- `GET /api/access` returns only status, end date, a read-only flag and the suspension date.
+- Closed is final: a manual change or extension answers 409 `entitlement_closed_final`; only a new
+  access record reopens a client.
+- The status job writes system journal rows (`actorType system`), is idempotent and safe in several
+  processes (conditional `updateMany` + journal row in one transaction), moves at most 1000 rows a
+  run, and never reads or changes anything about alerts (ДП-5).
+- Residual: the status is cached 60 s per process, so a change reaches a cabinet within a minute
+  (the cache is dropped at once in the process that made the change).
+- Рев'ю ADR 0020, статуси: MEDIUM-1 (одночасні перекодування) — ВИПРАВЛЕНО: глобальний шлюз 2 одночасно + 6 у черзі, інакше 503 `logo_busy` з Retry-After, тест на 14 паралельних викликів. MEDIUM-2 (платформний PUT без ліміту) — ВИПРАВЛЕНО: 10/хв на користувача платформи, 429, тест. SHOULD-1 — ВИПРАВЛЕНО: окрема причина `too_complex`. SHOULD-2 — ВИПРАВЛЕНО: тест гілки «не вміщається». SHOULD-3 — ВИПРАВЛЕНО: збої таймаут/пам'ять логуються без байтів і дають 500 `logo_processing_failed`, пошкоджений файл лишається 400. LOW — ВИПРАВЛЕНО: розміри з `info` кодувальника, дозволені лише PNG/JPEG/WebP буферні завантажувачі libvips, єдина `initImageLibrary()`.
+
+## Invitations and password reset (P1.17, ADR 0022), 2026-12-09 — builder's notes, not yet audited
+
+- Tokens: 32 random bytes (base64url), only SHA-256 stored (CHECK in the database); a token never appears in logs, the audit
+  journal, API answers (except the development `devLink`, never in production) or the database. The link page removes it from
+  the address bar and sends no Referer; the answers of these routes carry `Referrer-Policy: no-referrer` and `no-store`.
+- Public routes (`/api/auth/invitations/accept`, `/password-reset/request`, `/password-reset/confirm`) are Origin-checked like
+  every unsafe route and rate limited per IP (request 5/min, the others as login); reset mails are also limited per account/identifier
+  (3 an hour, silently).
+- No enumeration: reset request answers 202 `{ok:true}` after at least 400 ms whether the login/e-mail exists or has an address;
+  every bad invitation or reset link answers one 400 body. The mail and the journal row are made after the answer.
+- Atomicity: a token is claimed with a conditional `updateMany`; the invitation claim and the new account are one SERIALIZABLE
+  transaction (parallel accepts: one wins; limit or login conflict rolls the claim back). Tests: parallel accepts and confirms.
+- Roles: administrators cannot invite above their own role; the owner role is invited only by the platform; one owner per clinic
+  holds at invite and at accept (partial unique indexes + `User_owner_key`). A support session cannot invite, revoke or change an e-mail.
+- Reset: sets the password, clears the lock and failed counter, deletes every session (support sessions end through their
+  journalled path). The owner's e-mail cannot be changed by an administrator.
+- Isolation: `Invitation`, `PasswordResetToken` are tenant models with isolation tests; `PlatformSetupToken` is platform-only and refused
+  by the tenant client (test). Unscoped lookups are only in `auth/unscoped.ts`.
+- Residual / open: real SMTP is not implemented (a configured SMTP reports "not delivered"); the in-memory per-account reset counter
+  is per process.
+
+## Platform journal CSV export (P1.13, СА-13)
+
+- `GET /api/platform/journal/export.csv`: `platformGuard('owner')`, strict Zod filters (no paging), the same `journalWhere` and column whitelist as the list (no ip, user id, session data). Each export is a `journal.export` row (filters, total, truncated; never row data), written before the stream starts.
+- CSRF on a GET with a side effect (review MEDIUM-2, fixed): the request must carry `Sec-Fetch-Site: same-origin|none` or `X-Requested-With: fetch` (the client always sends the latter), otherwise 403 and no journal row. HEAD is not exposed for the route (it would run the handler).
+- Load (review MEDIUM-1, fixed): per platform user, at most 2 exports running and 5 started per minute (429 with `Retry-After`); the slot is freed on stream end, error or client abort (`close`). The general per-IP limit applies on top. In-memory per process (one process in production).
+- CSV injection: every cell is quoted; a cell, or a line inside it, starting with `= + - @ TAB CR` (also after any Unicode space, NBSP included) gets a leading `'`; NUL, C0/C1 controls, soft hyphen, zero-width/bidi marks, U+2028/2029, word joiners and a BOM inside a value are removed first. The apostrophe is part of the data when read by a program (`'-5`, `'+380...`); Excel and LibreOffice show it as plain text. This is the accepted price of a safe file; for a machine-readable copy use the list API.
+- Memory and failures: cursor reads of 1000 rows, at most 50 000 rows (`X-Export-Truncated: true` when cut). A failure in a later batch is logged with counts and the error class only (never values) and aborts the download; a row count that differs from the counted one is logged as a warning. The client treats an unreadable body as a network error.
+- Redaction (review LOW, open, not in this task's files): `writePlatformAudit` redacts by key name (`SECRET_KEY`), so a secret under an unexpected key would reach the journal and the CSV. Recommendation: switch `before`/`after`/`details` to an allowlist of fields per action. The export test checks that a token-like value under a secret key does not appear and that no 32+ character token-like string is in the file.
+- Residual: count and rows are read separately (rows are never deleted, new ones land at the top, so the cut stays consistent).
+- Review follow-up (2026-12-09): the exempt list is now explicit, no `/api/auth/` prefix (a new auth route is closed until named; route-table test) — fixed. A manual status change to a status the job would undo is refused (`end_in_past`) — fixed. The job reports `lastRunAt`/`lastSuccessAt`/`stale` (26 h) in `/api/health` — fixed. Cache invalidation is per process (one-process deployment, TTL 60 s) — accepted, noted in ADR 0021. Open: `not_started` after a closed access leaves the cabinet working (question in QUESTIONS.md). User creation through an accepted invitation in a suspended client belongs to the invitations work, not touched here.
+
+## First superadmin: `create-superadmin` and the setup link (ADR 0023)
+
+- The only way to create the first platform owner is a command on the server; no API route or UI button creates one. It refuses without `--force` when an active owner (or an unfinished setup) exists.
+- The one-time link (`/setup#token=…`: a fragment, never in a request line, proxy log or Referer; 30 min, 32-byte token, only SHA-256 stored) is printed to the console only; it is not in logs or the journal. The link address is built from `PLATFORM_SETUP_URL` / `PLATFORM_ORIGINS`, never from arguments.
+- The public accept routes answer every unusable link identically, with a common minimum time; per-IP rate limit, platform Origin check, `no-store`, `no-referrer`; the token travels in a header/body, and the page reads the fragment and removes it from the address bar. The TOTP code must be confirmed before activation; five wrong codes burn the link; spending is an atomic conditional update (one winner).
+- Tests: `platform/setup/issue.test.ts`, `platform/setup/routes.test.ts`, `SetupPage.test.tsx`, `e2e/superadmin-setup.spec.ts`. Reviewed (code-reviewer APPROVE) and audited (security-auditor APPROVE, 2026-12-09); the MEDIUM (token in the query string) is fixed by the fragment; follow-ups done: `disable-user` burns open links, `reset-user` refuses a pending account, expired links are purged, marker contract tests (`platform/setup/pending.test.ts`).
+
+### P1.17 review round, 2026-12-09 (statuses)
+- FIXED: production without SMTP no longer reports "sent" (transport fails); platform can revoke an owner invitation; e-mail change needs the current password (own) or the owner (another's) and kills reset links/sessions; invitations are revoked with their inviter and re-checked at accept; per-clinic, open and per-recipient invitation limits; reset: per address + per IP/account limits on a bounded cache, fresh links not replaced, work after a fixed wait, malformed tokens refused before hashing; token in the URL fragment + no-referrer meta; line breaks stripped in mails; clinic named in reset mail; logins shaped like an address must be the account's own address.
+- OPEN (accepted trade-off): the new address is not confirmed by mail (backlog: `emailVerifiedAt`, needs SMTP) — see QUESTIONS.md.
+
+### P1.17 second review round, 2026-12-09 (statuses)
+- FIXED: password check for the own e-mail uses the sign-in attempt counter/lock with journal events; separate invitation ceilings (pair 3/day, address 10/day, platform 5/day per client) so a clinic cannot block the platform's owner invitation; reset counters only for issued links; reset finds accounts by login and e-mail together; legacy `?token=` dropped; `onClose` drains background reset work.
+- ACCEPTED RISK: `+tag` aliases of one mailbox are not normalised (bounded by the ceilings).

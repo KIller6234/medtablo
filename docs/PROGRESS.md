@@ -378,3 +378,34 @@ MUST (для закриття Milestone):
 - Зроблено: світла тема з темною бічною панеллю, єдині токени, картки статусів, клікабельні рядки, мобільне меню (inert, фокус, Esc), `aria-disabled` із поясненням у режимі підтримки, плашка підтримки після skip-link.
 - Перевірено: `npm run check` — 252 файли, 4123 тести зелені; повний e2e — 71 тест зелений; axe без порушень на 1440/1024/375; аудит доступності (2 MUST, 6 SHOULD виправлено).
 - Відкрито: `aria-disabled` у спільних діалогах кабінету (`opacity .55`) не чіпали; широкі таблиці скролляться всередині блоку на вузьких екранах.
+
+## 2026-12-09 — логотип: до 1 МБ, нормалізація на сервері (ADR 0020)
+
+- Зроблено: `sharp` (libvips) декодує й перекодовує логотип після структурної перевірки: до 512 px (без збільшення малих), WebP або PNG (менший), орієнтація, sRGB, метадані прибрано; ліміт входу 1 МБ, 16 Мп, зберігається до 512 КБ; тексти адмінки й суперадмінки, USER_GUIDE, SECURITY, deploy/README оновлено; питання про ліміт закрито.
+- Перевірено: нові тести `logo/normalize.test.ts` (1 МБ PNG/JPEG/WebP, 4000x4000, прозорість, EXIF, CMYK, полігот, SVG/текст, GIF, анімований WebP, обрізані файли, bomb), `npm audit --omit=dev` без вразливостей, `npm run build` + `check-server-bundle` (sharp external), e2e org-logo і superadmin-branding.
+
+## 2026-12-09 — режими доступу: лише перегляд, закритий остаточний, щоденна задача статусів (P1.16 частково, ADR 0021)
+
+- Зроблено: єдиний `preParsing`-хук (`access-mode.ts`) — suspended/closed = 403 `access_suspended`/`access_closed` для всіх небезпечних клієнтських маршрутів (default-deny, виняток лише вхід/вихід і власний пароль); `GET /api/access`; `entitlements.state`; задача `jobs/access-status.ts` (00:05 за Києвом + старт, ідемпотентна, умовний updateMany, системний аудит, ліміт 1000/запуск); closed остаточний (`entitlement_closed_final`, новий запис для повернення); банери в кабінеті; у картці клієнта — наступний автоперехід і «змінено системою».
+- Перевірено: нові тести access-mode (таблиця маршрутів × 6 статусів), transitions, access-status (межі, повтор, паралельний запуск, кілька клієнтів, ліміт), check.state, AccessBanner, картка клієнта; e2e `access-suspended.spec.ts` (4 тести, axe), скріншоти `docs/screenshots/access-*.png`.
+- Відкрито: автоматичне закриття (`autoCloseAfterDays`) вимкнене до рішення; листи ДП-9 чекають на пошту (P1.17); екран «Доступ завершено» на табло — далі в P1.16.
+
+## 2026-12-09 — P1.17 частково: запрошення, «Забули пароль?», пошта (ADR 0022)
+
+- Зроблено: моделі `Invitation`, `PasswordResetToken`, `PlatformSetupToken` (платформна, для CLI іншого завдання), `User.email`; `MailTransport` (Console/Smtp-заглушка, змінні SMTP_*); запрошення з кабінету (власник/адмін, роль не вища за свою) і першого власника з суперадмінки (`POST /api/platform/clients/:id/owner-invitation`, аудит платформи); публічні accept/reset-request/reset-confirm (однакові відповіді, час, rate limit, одноразові токени лише як SHA-256, атомарно, ліміт користувачів); UI: сторінки `/admin/invite`, `/admin/reset-password`, «Забули пароль?», панель запрошень і пошта в «Користувачі», кнопка «Запросити власника» в картці клієнта.
+- Перевірено: нові vitest (`users/invitations`, `auth/password-reset`, `platform/clients/owner-invitation`, `mail`, `users/invitation-model`, ізоляція `tenant.*`, таблиця підтримки/ролей), компонентні тести admin і superadmin; e2e `invitations.spec.ts`, `password-reset.spec.ts`; скріншоти в `docs/screenshots/`.
+- Відкрито: реальна відправка SMTP (Д4), підключення ТВ і Room id (решта P1.17), платформне відкликання загубленого запрошення власника, `aria-describedby` помилок у формах запрошення.
+
+## 2026-12-09 — P1.13 частково: експорт журналу платформи в CSV (СА-13)
+
+- Зроблено: `GET /api/platform/journal/export.csv` (лише `owner`, ті самі фільтри й `journalWhere`/`JOURNAL_SELECT`, що й список; без page/pageSize), читання курсором по 1000 рядків (потік, не в пам'яті), ліміт 50 000 рядків із заголовком `X-Export-Truncated`, UTF-8 BOM, `text/csv`, `attachment; filename="journal-<дата>.csv"`, `no-store`, rate limit 20/хв на IP; кожен експорт пишеться в платформений журнал `journal.export` (фільтри, кількість, ознака обрізання; без рядків); екранування CSV-ін'єкцій (`=+-@`, TAB, CR на початку клітинки й після переносів, префікс `'`; NUL/керівні/bidi символи видаляються), усі клітинки в лапках. UI: кнопка «Експорт CSV» у «Журналі» (поточні фільтри, fetch + Blob, aria-busy, помилки українською, повідомлення про обрізання).
+- Перевірено: vitest `platform/journal` (csv, export, journal) 51 тест; `features/journal` 13 тестів; e2e `superadmin-journal-export.spec.ts` (завантаження з клавіатури, формула в причині, аудит експорту), скріншот `docs/screenshots/superadmin-journal-export.png`; eslint/tsc на змінених файлах чисті.
+- Відкрито: дії над екраном та колонки APK/тип пристрою/зона (P3.8, P1.14); `journal.export` ще немає в локалізованих назвах дій (показується код).
+- Доробка після рев'ю (P1.13 експорт): ліміт на користувача (2 одночасних, 5/хв, 429 + Retry-After, слот звільняється на close потоку), захист GET-експорту (`Sec-Fetch-Site` або `X-Requested-With: fetch`, без HEAD), логування збою партії без значень, розширене очищення невидимих/юнікод-пробілів і тести (vitest journal 80, superadmin journal 19, e2e). Відкрито: allowlist полів before/after у `writePlatformAudit` (чужий файл).
+
+## 2026-12-09 - create-superadmin: перший суперадмін командою на сервері (ADR 0023)
+
+- Зроблено: `npm run create-superadmin -- --email <email> [--force]` (одноразове посилання 30 хв у консоль, відмова без `--force` при існуючому owner), публічні `GET /api/platform/auth/setup`, `POST .../setup/start`, `POST .../setup/complete` (пароль + підтвердження TOTP перед активацією, атомарне погашення, rate limit, Origin, no-store), сторінка `/setup` у суперадмінці з QR, аудит `platform_user.setup_issued` / `setup_completed`, запис у збірці (`dist/create-superadmin.js`).
+- Перевірено: vitest `platform/setup/*`, `routes.test.ts` (таблиця маршрутів), `SetupPage.test.tsx`; e2e `superadmin-setup.spec.ts` (axe, клавіатура, QR розпізнано), скріншоти `docs/screenshots/superadmin-setup-*.png`.
+- Відкрито: аудит `security-auditor`; очищення прострочених setup-токенів.
+- P1.17, раунд рев'ю (2026-12-09): production без SMTP → «не надіслано»; платформа відкликає запрошення власника (DELETE + кнопка); зміна пошти лише з паролем/власником; запрошення слідують за запрошувачем; ліміти запрошень; ліміти скидання (адреса, IP+акаунт), токен у фрагменті URL; див. ADR 0022. Відкрито: підтвердження пошти листом (QUESTIONS.md).
