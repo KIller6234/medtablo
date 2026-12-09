@@ -151,8 +151,12 @@
 
 .panel button:disabled,
 .panel button[aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: default;
+  /* Not faded: text and edge keep 4.5:1 / 3:1 (--mute on white 5.48:1); a dashed edge says "off". */
+  border-style: dashed;
+  border-color: var(--mute);
+  background: var(--card);
+  color: var(--mute);
+  cursor: not-allowed;
 }
 
 .muted {

@@ -84,8 +84,11 @@
 
 .cancel[aria-disabled='true'],
 .danger[aria-disabled='true'] {
-  opacity: 0.6;
-  cursor: default;
+  border-style: dashed;
+  border-color: var(--mute);
+  background: var(--card);
+  color: var(--mute);
+  cursor: not-allowed;
 }
 
 /* Form dialogs (FormDialog). */
@@ -105,6 +108,9 @@
 }
 
 .submit[aria-disabled='true'] {
-  opacity: 0.6;
-  cursor: default;
+  border-style: dashed;
+  border-color: var(--mute);
+  background: var(--card);
+  color: var(--mute);
+  cursor: not-allowed;
 }

@@ -250,10 +250,15 @@
   background: var(--acc2);
 }
 
-button[aria-disabled='true'],
-button:disabled {
-  opacity: 0.6;
-  cursor: default;
+.primary[aria-disabled='true'],
+.secondary[aria-disabled='true'],
+.primary:disabled,
+.secondary:disabled {
+  border-style: dashed;
+  border-color: var(--mute);
+  background: var(--card);
+  color: var(--mute);
+  cursor: not-allowed;
 }
 
 @media (max-width: 480px) {

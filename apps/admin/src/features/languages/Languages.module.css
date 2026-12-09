@@ -222,7 +222,8 @@
 }
 
 .move:disabled {
-  opacity: 0.45;
+  border-style: dashed;
+  color: var(--mute);
   cursor: default;
 }
 
@@ -306,8 +307,11 @@
 }
 
 .linkBtn[aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: default;
+  border-style: dashed;
+  border-color: var(--mute);
+  background: var(--card);
+  color: var(--mute);
+  cursor: not-allowed;
 }
 
 .seconds {

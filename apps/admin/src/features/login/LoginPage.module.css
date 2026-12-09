@@ -117,13 +117,21 @@
 }
 
 .submit[aria-disabled='true'] {
-  opacity: 0.6;
-  cursor: default;
+  border-style: dashed;
+  border-color: var(--mute);
+  background: var(--card);
+  color: var(--mute);
+  cursor: progress;
 }
 
 /* The brand colour is set inline; its border and hover must not depend on that colour. */
 .submit.branded {
   border-color: var(--mute);
+}
+
+.submit.branded[aria-disabled='true'] {
+  border-style: dashed;
+  text-decoration: underline dotted;
 }
 
 .submit.branded:hover {
