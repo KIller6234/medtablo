@@ -137,7 +137,7 @@ test('owner signs in as the client: bar, restrictions, exit, one-time ticket, jo
   const issuedUrl = ((await (await issued).json()) as { url: string }).url;
   const cabinetOrigin = new URL(adminUrl()).origin;
   // The server names the cabinet itself (CABINET_ORIGIN): the link works from the superadmin's host.
-  expect(issuedUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/admin\/impersonate\?ticket=[\w-]+$/);
+  expect(issuedUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/admin\/impersonate#ticket=[\w-]+$/);
   expect(new URL(issuedUrl).origin).toBe(cabinetOrigin);
   expect(new URL(issuedUrl).origin).not.toBe(new URL(superUrl()).origin);
   const ticketPath = issuedUrl.slice(cabinetOrigin.length);
@@ -255,7 +255,9 @@ test('owner signs in as the client: bar, restrictions, exit, one-time ticket, jo
     await other.close();
   }
   // A made-up ticket.
-  await second.goto(`${cabinetOrigin}/admin/impersonate?ticket=${'A'.repeat(43)}`);
+  // A hash-only change would not reload the page: leave it first.
+  await second.goto('about:blank');
+  await second.goto(`${cabinetOrigin}/admin/impersonate#ticket=${'A'.repeat(43)}`);
   await expect(
     second.getByRole('heading', { name: 'Посилання недійсне або застаріло' }),
   ).toBeVisible();
@@ -355,6 +357,8 @@ test('an expired ticket and an expired support session both end at the sign-in',
     ).toBeVisible();
 
     // A session past its 30 minutes: the next load is the sign-in page, the bar is gone.
+    // The same path with another fragment is not a navigation: leave the page first.
+    await late.goto('about:blank');
     await late.goto(`${cabinet}${await issue()}`);
     await expect(late.getByRole('button', { name: 'Вийти з режиму підтримки' })).toBeVisible();
     await db.session.updateMany({

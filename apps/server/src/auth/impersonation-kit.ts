@@ -51,19 +51,22 @@ export interface SupportKit {
 
 export async function makeSupportKit(
   prefix: string,
-  opts: { defaultLimits?: boolean } = {},
+  opts: {
+    defaultLimits?: boolean;
+    apiRateLimit?: { read: number; write: number; windowMs: number };
+  } = {},
 ): Promise<SupportKit> {
-  const ck = await makeClientsKit(
-    prefix,
-    opts.defaultLimits
-      ? undefined
+  const ck = await makeClientsKit(prefix, {
+    ...(opts.defaultLimits
+      ? {}
       : {
           auth: {
             loginRateLimit: { max: 1000, timeWindowMs: 60_000 },
             authRateLimit: { max: 1000, timeWindowMs: 60_000 },
           },
-        },
-  );
+        }),
+    ...(opts.apiRateLimit ? { apiRateLimit: opts.apiRateLimit } : {}),
+  });
   const { k } = ck;
   const owner = await k.user('staff-owner', 'owner');
   const manager = await k.user('staff-manager', 'manager');
@@ -82,7 +85,8 @@ export async function makeSupportKit(
     platform(who, 'POST', `/clients/${clinicId}/impersonate`, { reason });
   const ticketOf = (res: LightMyRequestResponse) => {
     const { url } = res.json() as { url: string };
-    return new URL(url, 'https://x.example').searchParams.get('ticket') ?? '';
+    // The ticket travels in the fragment, so it never reaches an access log.
+    return new URLSearchParams(new URL(url, 'https://x.example').hash.slice(1)).get('ticket') ?? '';
   };
   const exchange: SupportKit['exchange'] = (ticket) =>
     k.app.inject({

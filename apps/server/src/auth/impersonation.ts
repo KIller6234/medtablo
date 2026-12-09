@@ -7,7 +7,7 @@ import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
 import { writePlatformAudit } from '../platform/audit.js';
 import { mayImpersonate } from '../platform/roles.js';
-import { SUPPORT_SESSION_TTL_MS } from './impersonation-policy.js';
+import { SUPPORT_ACTOR, SUPPORT_SESSION_TTL_MS } from './impersonation-policy.js';
 import { hashToken } from './token.js';
 
 /** How a support session ended; written into the platform journal row. */
@@ -27,6 +27,28 @@ export interface SupportSessionRef {
 
 export const invalidTicket = () =>
   new AppError(401, 'invalid_ticket', 'Посилання недійсне або застаріло, створіть нове');
+
+/**
+ * The one row of a support visit that the clinic itself can read (A1-6): a `system` row with the
+ * fixed actor name, no staff e-mail, no address, no reason. The platform row stays the full record.
+ */
+async function writeClinicVisibleRow(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  action: 'support.session_start' | 'support.session_end',
+  sessionId: string,
+): Promise<void> {
+  await tx.auditLog.create({
+    data: {
+      actorType: 'system',
+      actor: SUPPORT_ACTOR,
+      organizationId,
+      action,
+      entity: 'session',
+      entityId: sessionId,
+    },
+  });
+}
 
 type StaffRef = { id: string; email: string };
 
@@ -54,6 +76,7 @@ export async function endSupportSession(
     after: { endedBy },
     reason: END_REASON[endedBy],
   });
+  await writeClinicVisibleRow(tx, session.organizationId, 'support.session_end', session.id);
   return true;
 }
 
@@ -193,6 +216,7 @@ export async function exchangeTicket(
       after: { ticketId: row.id, expiresAt },
       reason: 'Вхід у кабінет клієнта за одноразовим посиланням',
     });
+    await writeClinicVisibleRow(tx, org.id, 'support.session_start', session.id);
     return true;
   });
   if (!opened) throw invalidTicket();

@@ -8,12 +8,12 @@ import styles from './Support.module.css';
 type State = { kind: 'working' } | { kind: 'invalid'; note: string | null };
 
 /**
- * `/admin/impersonate?ticket=...`: trades the one-time ticket from the superadmin for a session.
+ * `/admin/impersonate#ticket=...`: trades the one-time ticket from the superadmin for a session.
  * The ticket leaves the address bar before anything is sent, so it cannot be copied or bookmarked.
  */
 export function ImpersonatePage({ onDone, home }: { onDone: () => void; home: string }) {
   // Read once, while the address still has it (a StrictMode re-run must not see it gone).
-  const [ticket] = useState(() => new URLSearchParams(window.location.search).get('ticket'));
+  const [ticket] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('ticket'));
   const [state, setState] = useState<State>(
     ticket ? { kind: 'working' } : { kind: 'invalid', note: null },
   );

@@ -7,7 +7,7 @@ import { errBody, json, makeUser, mockApi } from '../../test/helpers.js';
 const EXCHANGE = 'POST /api/auth/impersonation/exchange';
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/admin/impersonate?ticket=abc123');
+  window.history.replaceState(null, '', '/admin/impersonate#ticket=abc123');
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -40,6 +40,7 @@ describe('impersonation exchange page', () => {
     // The ticket left the address before the request was even answered.
     expect(urlAtExchange).not.toContain('ticket');
     expect(window.location.search).toBe('');
+    expect(window.location.hash).not.toContain('ticket');
     expect(window.location.pathname).not.toContain('impersonate');
     const sent = fetchMock.mock.calls.filter(([u]) => u === '/api/auth/impersonation/exchange');
     expect(sent).toHaveLength(1);
@@ -59,6 +60,7 @@ describe('impersonation exchange page', () => {
     const link = screen.getByRole('link', { name: 'Перейти до сторінки входу' });
     expect(link.getAttribute('href')).toBe('/');
     expect(window.location.search).toBe('');
+    expect(window.location.hash).not.toContain('ticket');
     expect(document.body.textContent).not.toContain('undefined');
   });
 

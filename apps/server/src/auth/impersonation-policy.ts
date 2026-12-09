@@ -67,6 +67,7 @@ export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([
   'POST /api/screens/pair/preview',
   'POST /api/screens/pair',
   'PATCH /api/screens/:id',
+  'POST /api/screens/:id/unpair',
   'DELETE /api/screens/:id',
 ]);
 

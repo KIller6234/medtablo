@@ -31,6 +31,8 @@ const ACTIONS: Record<string, MessageKey> = {
   'invitation.accept': 'audit.actions.invitationAccept',
   'password.reset.request': 'audit.actions.resetRequest',
   'password.reset.confirm': 'audit.actions.resetConfirm',
+  'support.session_start': 'audit.actions.supportStart',
+  'support.session_end': 'audit.actions.supportEnd',
   'entitlement.status_auto': 'audit.actions.accessAutoStatus',
 };
 

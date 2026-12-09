@@ -293,14 +293,16 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
     },
 
     /**
-     * Read-only: the user id behind a cookie token, or undefined (unknown, expired, organization
+     * Read-only: the bucket key behind a cookie token (the user id; `support:<sessionId>` for a support session), or undefined (unknown, expired, organization
      * removed). No renewal and no deletion: the global rate limiter uses it as a bucket key.
      */
     async peekUserId(token: string): Promise<string | undefined> {
       const session = await repo.findSessionByTokenHash(hashToken(token));
       if (!session || session.organization.deletedAt) return undefined;
       const now = session.impersonatedBy ? supportClock() : Date.now();
-      return session.expiresAt.getTime() <= now ? undefined : session.user.id;
+      if (session.expiresAt.getTime() <= now) return undefined;
+      // A staff member's traffic must not use up the owner's own quota (and the other way round).
+      return session.impersonatedBy ? `support:${session.id}` : session.user.id;
     },
 
     async logout(token: string, ip: string) {

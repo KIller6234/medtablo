@@ -107,6 +107,7 @@ const cardSchema = z.object({
       name: z.string(),
       branchId: z.string().nullable(),
       floor: z.number().nullable(),
+      paired: z.boolean(),
       lastSeenAt: z.string().nullable(),
     }),
   ),
@@ -241,7 +242,8 @@ const TICKET_VALUE = /^[\w.~%-]+$/;
 /**
  * The one-time link the server returns: the cabinet ticket page and nothing else. Relative (one
  * origin through the dev proxy) or absolute http(s) (the configured cabinet origin); no credentials,
- * no other path, no fragment, exactly one parameter `ticket`. Anything else is not followed.
+ * no other path, no query, and a fragment of exactly one parameter `ticket` (a fragment is never
+ * sent to a server, so the ticket stays out of access logs). Anything else is not followed.
  */
 export function isTicketUrl(value: string): boolean {
   if (value.startsWith('//') || value.includes('\\')) return false;
@@ -254,10 +256,11 @@ export function isTicketUrl(value: string): boolean {
   }
   const relative = value.startsWith('/');
   if (!relative && u.protocol !== 'https:' && u.protocol !== 'http:') return false;
-  if (u.username || u.password || u.hash || value.includes('#')) return false;
+  if (u.username || u.password || u.search || value.includes('?')) return false;
   if (u.pathname !== TICKET_PATH) return false;
-  const params = [...u.searchParams];
-  const ticket = u.searchParams.get('ticket');
+  if (value.indexOf('#') !== value.lastIndexOf('#')) return false;
+  const params = [...new URLSearchParams(u.hash.slice(1))];
+  const ticket = params.find(([key]) => key === 'ticket')?.[1] ?? null;
   return params.length === 1 && ticket !== null && TICKET_VALUE.test(ticket);
 }
 

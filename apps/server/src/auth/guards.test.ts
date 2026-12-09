@@ -55,6 +55,7 @@ const PUBLIC = new Set([
 ]);
 /** Admin-only routes (editor and viewer get 403). Everything else guarded is open to admin + editor writes. */
 const ADMIN_ONLY = new Set([
+  'POST /api/screens/:id/unpair',
   'PUT /api/appearance',
   'PUT /api/organization',
   // Owner only (appearance/branding.test.ts proves that an administrator is refused too).

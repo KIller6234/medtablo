@@ -33,7 +33,7 @@ describe('issuing a ticket', () => {
     const res = await s.issue('owner', clinic.id, 'заявка 4711');
     expect(res.statusCode).toBe(200);
     const { url } = res.json() as { url: string };
-    expect(url).toMatch(/^\/admin\/impersonate\?ticket=[\w-]{40,}$/);
+    expect(url).toMatch(/^\/admin\/impersonate#ticket=[\w-]{40,}$/);
     const token = s.ticketOf(res);
     const row = await k().db.impersonationTicket.findUniqueOrThrow({
       where: { tokenHash: sha256(token) },
@@ -55,7 +55,7 @@ describe('issuing a ticket', () => {
 
   it('without CABINET_ORIGIN the path is relative; with it the url is absolute on that origin only', async () => {
     const rel = (await s.issue('owner', clinic.id)).json() as { url: string };
-    expect(rel.url.startsWith('/admin/impersonate?ticket=')).toBe(true);
+    expect(rel.url.startsWith('/admin/impersonate#ticket=')).toBe(true);
     for (const origin of ['https://cabinet-a.example.org', 'https://cabinet-b.example.org']) {
       const ck = await makeClientsKit('cabo', undefined, { CABINET_ORIGIN: origin });
       try {
@@ -75,7 +75,7 @@ describe('issuing a ticket', () => {
         expect([res.statusCode, res.body]).toEqual([200, expect.any(String)]);
         const { url } = res.json() as { url: string };
         expect(url).toMatch(
-          new RegExp(`^${origin.replaceAll('.', '\\.')}/admin/impersonate\\?ticket=[\\w-]{40,}$`),
+          new RegExp(`^${origin.replaceAll('.', '\\.')}/admin/impersonate#ticket=[\\w-]{40,}$`),
         );
       } finally {
         await ck.close();

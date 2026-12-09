@@ -46,11 +46,11 @@ not extended. `no_subscription` has no end, shows its own badge and is not exten
   the clinic journal would blame on its own owner), and the queue address together with the stored key
   can be pointed at a host that collects the key; «Перевірити зараз» sends that key out. Allowed on
   purpose, because editing the schedule is the point of support: schedule, doctors, floors, screens,
-  languages, import, look and branding. Everything new stays closed by default.
-- The cabinet link: the server builds `<CABINET_ORIGIN>/admin/impersonate?ticket=…` from the
+  languages, import, look and branding. Everything new stays closed by default. Unpairing a screen (`POST /api/screens/:id/unpair`) stays allowed in a support session, like editing or deleting a screen: it is part of fixing a clinic's screens, it is journalled as the platform support, and the clinic pairs the screen again with a new code. The support session has its own rate-limit bucket (`support:<sessionId>`) with the same limits, so staff traffic and the owner's own work do not use each other's quota. `CABINET_ORIGIN` must be https in production (http only in development and tests).
+- The cabinet link: the server builds `<CABINET_ORIGIN>/admin/impersonate#ticket=…` (a fragment: never sent to a server, so not in the nginx access log) from the
   configuration only (https in production); without `CABINET_ORIGIN` the link is relative (dev, one
   origin through the proxy). Never from Host or from the client. The superadmin follows only a
-  relative or http(s) URL with exactly that path and one `ticket` parameter, no credentials. It opens
+  relative or http(s) URL with exactly that path and one `ticket` parameter in the fragment, no query, no credentials. It opens
   the blank tab on the click and fills it after the answer; when the browser blocks it, the dialog
   shows the one-time link.
 - A support session destroyed as a side effect (owner's password or ownership changed, staff access
