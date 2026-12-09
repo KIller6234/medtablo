@@ -9,6 +9,7 @@ export const screenOf = (id: string, over: Partial<Screen> = {}): Screen => ({
   id,
   name: `Екран ${id}`,
   floorId: null,
+  paired: true,
   status: 'online',
   lastSeenAt: NOW,
   mode: 'schedule',
@@ -89,6 +90,16 @@ export function installApi(init: Partial<Pick<Api, 'screens' | 'floors'>> = {}):
         return json(
           200,
           api.screens.find((s) => s.id === m[1]),
+        );
+      }
+      const un = /^\/api\/screens\/([^/]+)\/unpair$/.exec(url);
+      if (un && method === 'POST') {
+        api.screens = api.screens.map((s) =>
+          s.id === un[1] ? { ...s, paired: false, status: 'offline', mode: null } : s,
+        );
+        return json(
+          200,
+          api.screens.find((s) => s.id === un[1]),
         );
       }
       if (m && method === 'DELETE') {

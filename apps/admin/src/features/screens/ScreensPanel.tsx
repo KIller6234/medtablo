@@ -18,7 +18,14 @@ import styles from './Screens.module.css';
  * Screens table (task 2.5). The h1 belongs to Shell. The list refreshes itself every 20 s while
  * the tab is visible; after every action it is reloaded from the server.
  */
-export function ScreensPanel({ canEdit }: { canEdit: boolean }) {
+export function ScreensPanel({
+  canEdit,
+  canUnpair = false,
+}: {
+  canEdit: boolean;
+  /** Administrator or owner: unpairing takes a TV off the wall (the server refuses editors). */
+  canUnpair?: boolean;
+}) {
   const list = useScreenList();
   const floors = useAsync((signal) => listFloors(signal), []);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -75,9 +82,11 @@ export function ScreensPanel({ canEdit }: { canEdit: boolean }) {
         floors={floors.data}
         nowIso={list.serverTime}
         canEdit={canEdit}
+        canUnpair={canUnpair}
         editingId={a.editingId}
         busy={list.loading}
         onEdit={a.startEdit}
+        onUnpair={a.askUnpair}
         onDelete={a.askDelete}
         onSave={a.save}
         onCancelEdit={a.cancelEdit}
@@ -111,6 +120,21 @@ export function ScreensPanel({ canEdit }: { canEdit: boolean }) {
           onClose={a.cancelPair}
           onPaired={a.paired}
         />
+      ) : null}
+      {a.toUnpair ? (
+        <ConfirmDialog
+          title={tf('screens.unpairTitle', { name: a.toUnpair.name })}
+          text={t('screens.unpairText')}
+          confirmLabel={t('screens.unpairYes')}
+          error={a.unpairError}
+          busy={a.unpairing}
+          onConfirm={() => void a.confirmUnpair()}
+          onCancel={a.cancelUnpair}
+        >
+          {a.toUnpair.mode === 'alert' ? (
+            <p className={styles.alertNote}>{t('screens.unpairAlertNote')}</p>
+          ) : null}
+        </ConfirmDialog>
       ) : null}
       {a.toDelete ? (
         <ConfirmDialog

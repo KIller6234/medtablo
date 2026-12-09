@@ -7,7 +7,7 @@ export const SCREEN_LIMITS = {
   perOrganization: 200,
   codeLength: 6,
   /** Absolute lifetime of a pairing code. */
-  pairTtlMs: 15 * 60_000,
+  pairTtlMs: 10 * 60_000,
   /** A screen is online while its last heartbeat is at most this old. */
   onlineWindowMs: 90_000,
   heartbeatIntervalMs: 30_000,
@@ -82,6 +82,8 @@ export const screenSchema = z.object({
   id: z.string(),
   name: z.string(),
   floorId: z.string().nullable(),
+  /** false after an admin unpaired it: the row stays, no device holds a token for it. */
+  paired: z.boolean(),
   status: screenStatusSchema,
   lastSeenAt: z.string().nullable(),
   mode: screenModeSchema.nullable(),

@@ -236,7 +236,13 @@ function Card({
                       t('clients.field.notSet')}
                   </td>
                   <td>{s.floor ?? t('clients.card.allFloors')}</td>
-                  <td>{s.lastSeenAt ? formatInstant(s.lastSeenAt) : t('clients.card.never')}</td>
+                  <td>
+                    {!s.paired
+                      ? t('clients.card.unpaired')
+                      : s.lastSeenAt
+                        ? formatInstant(s.lastSeenAt)
+                        : t('clients.card.never')}
+                  </td>
                 </tr>
               ))}
             </tbody>

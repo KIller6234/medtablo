@@ -56,7 +56,8 @@ export async function listClients(db: PrismaClient, q: ListQuery) {
         name: true,
         edrpou: true,
         region: true,
-        _count: { select: { screens: true } },
+        // Unpaired screens (no token) do not use the screen limit.
+        _count: { select: { screens: { where: { tokenHash: { not: null } } } } },
         entitlements: {
           // The open accesses; for status=closed the latest closed one of each product.
           where:
@@ -172,6 +173,7 @@ export async function clientCard(db: PrismaClient, id: string, publicUrl: string
         name: true,
         branchId: true,
         lastSeenAt: true,
+        tokenHash: true, // only to tell paired from unpaired; removed below
         floor: { select: { number: true } },
       },
     }),
@@ -205,7 +207,11 @@ export async function clientCard(db: PrismaClient, id: string, publicUrl: string
       planName: e.plan?.name ?? null,
     })),
     branches,
-    screens: screens.map(({ floor, ...s }) => ({ ...s, floor: floor?.number ?? null })),
+    screens: screens.map(({ floor, tokenHash, ...s }) => ({
+      ...s,
+      paired: tokenHash !== null,
+      floor: floor?.number ?? null,
+    })),
     users,
   };
 }

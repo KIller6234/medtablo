@@ -71,6 +71,20 @@ describe('screens', () => {
     expect(within(second!).getAllByText('—')).toHaveLength(4);
   });
 
+  it('names an unpaired screen "Відв’язаний"', async () => {
+    mockApi({
+      ...base,
+      'GET /api/platform/screens?': () =>
+        json(200, {
+          ...list,
+          items: [{ ...list.items[0]!, name: 'Старий', status: 'unpaired' }],
+        }),
+    });
+    render(<ScreensPage />);
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('Відв’язаний')).toBeTruthy();
+  });
+
   it('puts the filters into the address and asks the server with them', async () => {
     const fetchMock = mockApi({
       ...base,

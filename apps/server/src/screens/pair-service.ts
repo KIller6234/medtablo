@@ -122,8 +122,14 @@ export function createPairService(deps: PairDeps) {
           scoped.$transaction(
             async (tx) => {
               if (input.floorId) await assertFloor(tx, input.floorId);
-              await assertCanCreate(entitlements, organizationId, 'screens', tx);
-              if ((await tx.screen.count()) >= SCREEN_LIMITS.perOrganization) {
+              // Unpaired rows (no token) hold no device: they do not use the limits.
+              const paired = () => tx.screen.count({ where: { tokenHash: { not: null } } });
+              await assertCanCreate(entitlements, organizationId, 'screens', {
+                screen: { count: paired },
+                user: tx.user,
+                branch: tx.branch,
+              });
+              if ((await paired()) >= SCREEN_LIMITS.perOrganization) {
                 throw new AppError(
                   409,
                   'screen_limit',

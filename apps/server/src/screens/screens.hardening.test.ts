@@ -1,6 +1,7 @@
 // Fixes of the 2.5 review: unknown-token throttling on heartbeat and status, default pairing
 // limits, rejected-code logging. Own kit (default limits, warn logs).
 import { randomBytes } from 'node:crypto';
+import { SCREEN_LIMITS } from '@medtablo/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashScreenToken } from './guards.js';
 import { DEFAULT_LIMITS } from './limits.js';
@@ -196,12 +197,12 @@ describe('default pairing limits (NAT of a hospital)', () => {
   it('30 live codes per IP, the 31st is 429 until some expire', async () => {
     for (let i = 0; i < 30; i++) {
       expect((await k.request('10.8.1.1')).res.statusCode).toBe(201);
-      k.clock.advance(20_000);
+      k.clock.advance(10_000); // 30 codes span 5 min: all still inside the 10 min TTL
     }
     const over = await k.request('10.8.1.1');
     expect(over.res.statusCode).toBe(429);
     expect(errCode(over.res)).toBe('rate_limited');
-    k.clock.advance(15 * 60_000);
+    k.clock.advance(SCREEN_LIMITS.pairTtlMs);
     expect((await k.request('10.8.1.1')).res.statusCode).toBe(201);
   });
 });

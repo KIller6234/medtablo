@@ -228,7 +228,7 @@ describe('admin brute force of the code', () => {
     for (let i = 0; i < 5; i++) await preview('admin', dead(live.code));
     expect((await preview('admin', live.code)).statusCode).toBe(429);
     k.clock.advance(15 * 60_000);
-    const next = await k.request('10.3.1.2'); // the first code has expired by now (TTL 15 min)
+    const next = await k.request('10.3.1.2'); // the first code has expired by now (TTL 10 min)
     expect((await preview('admin', next.code)).statusCode).toBe(200);
   });
 

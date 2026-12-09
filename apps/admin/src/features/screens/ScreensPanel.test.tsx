@@ -119,7 +119,7 @@ describe('ScreensPanel: edit', () => {
   it('sends only the changed fields and refreshes the row', async () => {
     renderPanel();
     await screen.findByRole('table');
-    await userEvent.click(screen.getByRole('button', { name: 'Редагувати: Реєстратура' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Перенести: Реєстратура' }));
     const panel = screen.getByRole('group', { name: 'Редагування екрана Реєстратура' });
     const name = within(panel).getByRole('textbox');
     expect(document.activeElement).toBe(name);
@@ -134,12 +134,12 @@ describe('ScreensPanel: edit', () => {
   it('floor change to "all floors" sends floorId null; no change sends nothing', async () => {
     renderPanel();
     await screen.findByRole('table');
-    await userEvent.click(screen.getByRole('button', { name: 'Редагувати: Реєстратура' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Перенести: Реєстратура' }));
     await userEvent.selectOptions(screen.getByRole('combobox'), 'Усі поверхи');
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
     await waitFor(() => expect(api.mutations()).toHaveLength(1));
     expect(api.mutations()[0]!.body).toEqual({ floorId: null });
-    await userEvent.click(screen.getByRole('button', { name: 'Редагувати: Коридор' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Перенести: Коридор' }));
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
     await screen.findByRole('table');
     expect(api.mutations()).toHaveLength(1);
@@ -148,7 +148,7 @@ describe('ScreensPanel: edit', () => {
   it('an empty name is refused next to the field without a request; Esc cancels', async () => {
     renderPanel();
     await screen.findByRole('table');
-    await userEvent.click(screen.getByRole('button', { name: 'Редагувати: Реєстратура' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Перенести: Реєстратура' }));
     const name = screen.getByRole('textbox');
     await userEvent.clear(name);
     await userEvent.keyboard('{Enter}');
@@ -159,7 +159,7 @@ describe('ScreensPanel: edit', () => {
     await waitFor(() => expect(screen.queryByRole('group')).toBeNull());
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole('button', { name: 'Редагувати: Реєстратура' }),
+        screen.getByRole('button', { name: 'Перенести: Реєстратура' }),
       ),
     );
   });
@@ -167,7 +167,7 @@ describe('ScreensPanel: edit', () => {
   it('a floor deleted meanwhile is reported at the floor field', async () => {
     renderPanel();
     await screen.findByRole('table');
-    await userEvent.click(screen.getByRole('button', { name: 'Редагувати: Реєстратура' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Перенести: Реєстратура' }));
     api.fail['PATCH /api/screens/a'] = () => json(400, errBody('floor_not_found', 'x'));
     await userEvent.selectOptions(screen.getByRole('combobox'), 'Поверх 2');
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
@@ -177,11 +177,11 @@ describe('ScreensPanel: edit', () => {
   });
 });
 
-describe('ScreensPanel: disconnect', () => {
+describe('ScreensPanel: delete', () => {
   const ask = async (name = 'Реєстратура') => {
     renderPanel();
     await screen.findByRole('table');
-    await userEvent.click(screen.getByRole('button', { name: `Відключити: ${name}` }));
+    await userEvent.click(screen.getByRole('button', { name: `Видалити: ${name}` }));
     return screen.getByRole('alertdialog');
   };
 
@@ -194,31 +194,31 @@ describe('ScreensPanel: disconnect', () => {
     expect(api.mutations()).toHaveLength(0);
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole('button', { name: 'Відключити: Реєстратура' }),
+        screen.getByRole('button', { name: 'Видалити: Реєстратура' }),
       ),
     );
   });
 
   it('deletes, announces, reloads and puts the focus on the table', async () => {
     const dlg = await ask();
-    await userEvent.click(within(dlg).getByRole('button', { name: 'Відключити' }));
+    await userEvent.click(within(dlg).getByRole('button', { name: 'Видалити' }));
     await waitFor(() => expect(screen.queryByText('Реєстратура')).toBeNull());
     expect(api.mutations()).toEqual([{ method: 'DELETE', url: '/api/screens/a', body: undefined }]);
-    expect(await screen.findByText('Екран «Реєстратура» відключено')).toBeTruthy();
+    expect(await screen.findByText('Екран «Реєстратура» видалено')).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('region')));
   });
 
   it('an already removed screen ends in the same state; other errors stay in the dialog', async () => {
     const dlg = await ask();
     api.fail['DELETE /api/screens/a'] = () => json(404, errBody('not_found', 'x'));
-    await userEvent.click(within(dlg).getByRole('button', { name: 'Відключити' }));
+    await userEvent.click(within(dlg).getByRole('button', { name: 'Видалити' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   });
 
   it('shows a server error inside the dialog and keeps it open', async () => {
     const dlg = await ask();
     api.fail['DELETE /api/screens/a'] = () => json(500, errBody('internal_error', 'x'));
-    await userEvent.click(within(dlg).getByRole('button', { name: 'Відключити' }));
+    await userEvent.click(within(dlg).getByRole('button', { name: 'Видалити' }));
     expect(await within(dlg).findByRole('alert')).toBeTruthy();
     expect(screen.getByRole('alertdialog')).toBeTruthy();
   });
@@ -294,7 +294,7 @@ describe('ScreensPanel: a screen removed by someone else', () => {
   it('closes the editor of a screen that vanished from the list and says so', async () => {
     renderPanel();
     await screen.findByRole('table');
-    await userEvent.click(screen.getByRole('button', { name: 'Редагувати: Реєстратура' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Перенести: Реєстратура' }));
     expect(screen.getByRole('group')).toBeTruthy();
     api.screens = api.screens.filter((s) => s.id !== 'a');
     await poll();
@@ -303,14 +303,14 @@ describe('ScreensPanel: a screen removed by someone else', () => {
     const connect = screen.getByRole('button', { name: 'Підключити екран' });
     expect(connect.hasAttribute('disabled')).toBe(false);
     expect(
-      screen.getByRole('button', { name: 'Редагувати: Коридор' }).hasAttribute('disabled'),
+      screen.getByRole('button', { name: 'Перенести: Коридор' }).hasAttribute('disabled'),
     ).toBe(false);
   });
 
   it('a stale status message is cleared when the connect dialog opens', async () => {
     renderPanel();
     await screen.findByRole('table');
-    await userEvent.click(screen.getByRole('button', { name: 'Відключити: Реєстратура' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Видалити: Реєстратура' }));
     api.screens = api.screens.filter((s) => s.id !== 'a');
     await poll();
     expect(await screen.findByText('Екран був видалений іншим користувачем')).toBeTruthy();
@@ -324,7 +324,7 @@ describe('ScreensPanel: a screen removed by someone else', () => {
   it('closes the disconnect dialog of a screen that vanished and says so', async () => {
     renderPanel();
     await screen.findByRole('table');
-    await userEvent.click(screen.getByRole('button', { name: 'Відключити: Реєстратура' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Видалити: Реєстратура' }));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     api.screens = api.screens.filter((s) => s.id !== 'a');
     await poll();
@@ -336,11 +336,11 @@ describe('ScreensPanel: a screen removed by someone else', () => {
   it('the live note does not talk over the removal of an offline screen', async () => {
     renderPanel();
     await screen.findByRole('table');
-    await userEvent.click(screen.getByRole('button', { name: 'Відключити: Коридор' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Видалити: Коридор' }));
     await userEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Відключити' }),
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Видалити' }),
     );
-    expect(await screen.findByText('Екран «Коридор» відключено')).toBeTruthy();
+    expect(await screen.findByText('Екран «Коридор» видалено')).toBeTruthy();
     await waitFor(() => expect(screen.queryByText('Коридор')).toBeNull());
     expect(document.querySelector('[data-offline-note]')!.textContent).toBe('');
   });
@@ -356,7 +356,7 @@ describe('ScreensPanel: a screen removed by someone else', () => {
   });
 });
 
-describe('ScreensPanel: disconnect text', () => {
+describe('ScreensPanel: delete text', () => {
   it('says the screen disappears and the TV stops at once; an alert adds a line', async () => {
     api.screens = [
       screenOf('a', { name: 'Тривожний', mode: 'alert' }),
@@ -364,13 +364,13 @@ describe('ScreensPanel: disconnect text', () => {
     ];
     renderPanel();
     await screen.findByRole('table');
-    await userEvent.click(screen.getByRole('button', { name: 'Відключити: Спокійний' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Видалити: Спокійний' }));
     let dlg = screen.getByRole('alertdialog');
     expect(within(dlg).getByText(/Екран зникне зі списку, а табло одразу перестане/)).toBeTruthy();
     expect(within(dlg).queryByText(/показано тривогу/)).toBeNull();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    await userEvent.click(screen.getByRole('button', { name: 'Відключити: Тривожний' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Видалити: Тривожний' }));
     dlg = screen.getByRole('alertdialog');
     expect(within(dlg).getByText('Зараз на екрані показано тривогу, і вона зникне.')).toBeTruthy();
   });

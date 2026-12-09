@@ -6,6 +6,7 @@ export const SCREEN_SELECT = {
   id: true,
   name: true,
   floorId: true,
+  tokenHash: true,
   lastSeenAt: true,
   createdAt: true,
 } as const;
@@ -14,6 +15,8 @@ interface Row {
   id: string;
   name: string;
   floorId: string | null;
+  /** Read only to tell paired from unpaired; never copied to the DTO. */
+  tokenHash: string | null;
   lastSeenAt: Date | null;
   createdAt: Date;
 }
@@ -23,13 +26,16 @@ interface Row {
  * restart the throttled database copy is used and mode/version are unknown until the next beat.
  */
 export function presentScreen(row: Row, liveness: Liveness, now: number): Screen {
-  const live = liveness.get(row.id);
+  const paired = row.tokenHash !== null;
+  const live = paired ? liveness.get(row.id) : undefined;
   const seen = live?.seenAt ?? row.lastSeenAt?.getTime() ?? null;
-  const status = statusAt(seen, now);
+  // An unpaired screen has no device: offline whatever its last beat was.
+  const status = paired ? statusAt(seen, now) : 'offline';
   return {
     id: row.id,
     name: row.name,
     floorId: row.floorId,
+    paired,
     status,
     lastSeenAt: seen === null ? null : new Date(seen).toISOString(),
     mode: status === 'online' ? (live?.beat?.mode ?? null) : null,

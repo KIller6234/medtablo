@@ -128,7 +128,7 @@ function GrantForm({ card, options }: { card: ClientCard; options: FormOptions }
   const form = useRef<HTMLFormElement>(null);
   const back = `#/clients/${encodeURIComponent(card.client.id)}`;
   const current: Record<Limit, number> = {
-    screens: card.screens.length,
+    screens: card.screens.filter((s) => s.paired).length,
     branches: card.branches.length,
     users: card.users.length,
   };

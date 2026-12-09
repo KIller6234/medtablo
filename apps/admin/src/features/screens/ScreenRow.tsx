@@ -1,6 +1,7 @@
 import type { Floor, Screen } from '@medtablo/shared';
 import { t, tf } from '../../i18n/uk.js';
 import { Pencil, Trash } from '../schedule/Icons.js';
+import { Unlink } from './UnlinkIcon.js';
 import schedule from '../schedule/Schedule.module.css';
 import { floorText, formatSeen, modeLabel, seenJustNow, versionText } from './labels.js';
 import { StatusBadge } from './StatusBadge.js';
@@ -11,7 +12,10 @@ export interface RowActions {
   locked: boolean;
   /** A request is running: actions stay focusable (aria-disabled) so focus is not lost. */
   busy: boolean;
+  /** Administrator or owner only. */
+  canUnpair: boolean;
   onEdit: () => void;
+  onUnpair: () => void;
   onDelete: () => void;
 }
 
@@ -48,7 +52,8 @@ export function ScreenRow({ screen: s, floors, nowIso, actions: a }: Props) {
       <td data-label={t('screens.colStatus')}>
         <div className={styles.statusBox}>
           <StatusBadge screen={s} nowIso={nowIso} />
-          {s.lastSeenAt && s.status === 'online' && !seenJustNow(s, nowIso) ? (
+          {!s.paired ? <span className={styles.seen}>{t('screens.unpairedHint')}</span> : null}
+          {s.paired && s.lastSeenAt && s.status === 'online' && !seenJustNow(s, nowIso) ? (
             <span className={styles.seen}>
               {tf('screens.lastSeen', { time: formatSeen(s.lastSeenAt, nowIso) })}
             </span>
@@ -65,7 +70,7 @@ export function ScreenRow({ screen: s, floors, nowIso, actions: a }: Props) {
               className={schedule.icon}
               data-edit-screen={s.id}
               aria-label={tf('screens.edit', { name: s.name })}
-              title={t('screens.editShort')}
+              title={t('screens.editTitle')}
               disabled={a.locked}
               aria-disabled={busy}
               onClick={guard(a.onEdit)}
@@ -73,6 +78,21 @@ export function ScreenRow({ screen: s, floors, nowIso, actions: a }: Props) {
               <Pencil />
               <span className={schedule.btnText}>{t('screens.editShort')}</span>
             </button>
+            {s.paired && a.canUnpair ? (
+              <button
+                type="button"
+                className={schedule.icon}
+                data-unpair-screen={s.id}
+                aria-label={tf('screens.unpair', { name: s.name })}
+                title={t('screens.unpairShort')}
+                disabled={a.locked}
+                aria-disabled={busy}
+                onClick={guard(a.onUnpair)}
+              >
+                <Unlink />
+                <span className={schedule.btnText}>{t('screens.unpairShort')}</span>
+              </button>
+            ) : null}
             <button
               type="button"
               className={`${schedule.icon} ${schedule.dangerIcon}`}

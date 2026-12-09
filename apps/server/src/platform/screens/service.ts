@@ -22,9 +22,12 @@ export async function listScreens(db: PrismaClient, now: number, q: ScreensQuery
   const since = new Date(now - ONLINE_MS);
   const and: Prisma.ScreenWhereInput[] = [{ organization: { deletedAt: null } }];
   if (q.client) and.push({ organizationId: q.client });
-  if (q.status === 'online') and.push({ lastSeenAt: { gte: since } });
+  if (q.status === 'online') and.push({ tokenHash: { not: null }, lastSeenAt: { gte: since } });
   if (q.status === 'offline') {
-    and.push({ OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: since } }] });
+    and.push({
+      tokenHash: { not: null },
+      OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: since } }],
+    });
   }
   if (q.search) {
     const like = contains(q.search);
@@ -49,6 +52,7 @@ export async function listScreens(db: PrismaClient, now: number, q: ScreensQuery
         id: true,
         name: true,
         lastSeenAt: true,
+        tokenHash: true, // only to tell paired from unpaired; never sent
         organization: { select: { id: true, name: true } },
         branch: { select: { name: true } },
         floor: { select: { number: true, name: true } },
@@ -59,13 +63,20 @@ export async function listScreens(db: PrismaClient, now: number, q: ScreensQuery
     total,
     page: q.page,
     pageSize: q.pageSize,
-    items: rows.map(({ organization, branch, floor, lastSeenAt, id, name }) => ({
+    items: rows.map(({ organization, branch, floor, lastSeenAt, tokenHash, id, name }) => ({
       id,
       name,
       client: organization,
       branch: branch?.name ?? null,
       floor,
-      status: lastSeenAt === null ? 'never' : lastSeenAt >= since ? 'online' : 'offline',
+      status:
+        tokenHash === null
+          ? 'unpaired'
+          : lastSeenAt === null
+            ? 'never'
+            : lastSeenAt >= since
+              ? 'online'
+              : 'offline',
       lastSeenAt,
     })),
   };

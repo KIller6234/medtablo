@@ -86,7 +86,7 @@ export const card: ClientCard = {
     },
   ],
   branches: [{ id: 'b1', name: 'Корпус 2', address: 'вул. Лісова, 1' }],
-  screens: [{ id: 's1', name: 'Хол', branchId: 'b1', floor: 1, lastSeenAt: null }],
+  screens: [{ id: 's1', name: 'Хол', branchId: 'b1', floor: 1, paired: true, lastSeenAt: null }],
   users: [
     { id: 'u1', login: 'admin@c1', name: 'Адмін', role: 'admin' },
     { id: 'u2', login: 'editor@c1', name: 'Редактор', role: 'editor' },

@@ -26,3 +26,20 @@ export function patchScreen(scoped: ReturnType<typeof tenantDb>, id: string, bod
     })
     .catch(floorGone);
 }
+
+/**
+ * Unpair: the token hash is cleared, the row (name, floor, history) stays. One guarded write, so
+ * of parallel calls exactly one has `wasPaired`. `oldHash` lets the caller forget the token.
+ */
+export function unpairScreen(scoped: ReturnType<typeof tenantDb>, id: string) {
+  return scoped.$transaction(async (tx) => {
+    const before = await tx.screen.findFirst({ where: { id }, select: { tokenHash: true } });
+    if (!before) throw screenNotFound();
+    const { count } = await tx.screen.updateMany({
+      where: { id, tokenHash: { not: null } },
+      data: { tokenHash: null },
+    });
+    const row = await tx.screen.findFirstOrThrow({ where: { id }, select: SCREEN_SELECT });
+    return { row, wasPaired: count > 0, oldHash: count > 0 ? before.tokenHash : null };
+  });
+}

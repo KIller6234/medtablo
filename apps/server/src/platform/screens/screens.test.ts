@@ -78,6 +78,26 @@ describe('global screens list', () => {
     expect(body.items[3]).toMatchObject({ branch: null, floor: null, lastSeenAt: null });
   });
 
+  it('an unpaired screen is "unpaired", never online or offline, even when seen a moment ago', async () => {
+    const row = await c.k.db.screen.create({
+      data: {
+        organizationId: b,
+        name: 'Відв’язаний',
+        tokenHash: null,
+        lastSeenAt: new Date(c.k.now()),
+      },
+    });
+    try {
+      const all = await list(`client=${b}`);
+      expect(all.items.find((s) => s.name === 'Відв’язаний')?.status).toBe('unpaired');
+      expect(names(await list(`client=${b}&status=online`))).not.toContain('Відв’язаний');
+      expect(names(await list(`client=${b}&status=offline`))).not.toContain('Відв’язаний');
+      expect(JSON.stringify(all)).not.toMatch(/tokenHash/);
+    } finally {
+      await c.k.db.screen.delete({ where: { id: row.id } });
+    }
+  });
+
   it('filters by client and by online / offline (never connected is offline)', async () => {
     expect(names(await list(`client=${b}`))).toEqual(['Коридор', 'Новий']);
     expect(names(await list(`search=${TAG}&status=online`))).toEqual(['Реєстратура', 'Хол']);

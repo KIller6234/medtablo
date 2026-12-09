@@ -23,6 +23,7 @@ export function formatSeen(iso: string, nowIso: string): string {
 
 /** Status as text (never colour alone): "Онлайн", "Немає зв’язку з 14:32", "Ще не підключався". */
 export function statusText(s: Screen, nowIso: string): string {
+  if (!s.paired) return t('screens.statusUnpaired');
   if (s.status === 'online') return t('screens.statusOnline');
   if (s.status === 'never' || !s.lastSeenAt) return t('screens.statusNever');
   return tf('screens.statusOffline', { time: formatSeen(s.lastSeenAt, nowIso) });
@@ -42,11 +43,14 @@ export function floorText(floorId: string | null, floors: Floor[] | undefined): 
 
 const RANK: Record<Screen['status'], number> = { offline: 0, never: 1, online: 2 };
 
+/** An unpaired screen is shown (and sorted) like one that never connected. */
+export const shownStatus = (s: Screen): Screen['status'] => (s.paired ? s.status : 'never');
+
 /** Offline first (needs attention), then never connected, then online; by name within a group. */
 export const sortScreens = (items: Screen[]): Screen[] =>
   [...items].sort(
     (a, b) =>
-      RANK[a.status] - RANK[b.status] ||
+      RANK[shownStatus(a)] - RANK[shownStatus(b)] ||
       a.name.localeCompare(b.name, 'uk') ||
       a.id.localeCompare(b.id),
   );
@@ -69,6 +73,6 @@ export function versionText(s: Screen): string {
 /** Ids of the screens that were online before and are not now (status `offline`). */
 export const offlineIds = (items: Screen[]): string[] =>
   items
-    .filter((s) => s.status === 'offline')
+    .filter((s) => s.paired && s.status === 'offline')
     .map((s) => s.id)
     .sort();

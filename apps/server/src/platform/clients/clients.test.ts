@@ -231,7 +231,13 @@ describe('card', () => {
     const body = res.json();
     expect(body.branches).toEqual([{ id: branch.id, name: 'Корпус 2', address: 'вул. Лісова, 1' }]);
     expect(body.screens).toEqual([
-      expect.objectContaining({ name: 'Хол', branchId: branch.id, floor: null, lastSeenAt: null }),
+      expect.objectContaining({
+        name: 'Хол',
+        branchId: branch.id,
+        floor: null,
+        paired: true,
+        lastSeenAt: null,
+      }),
     ]);
     expect(body.users).toHaveLength(1);
     expect(Object.keys(body.users[0]).sort()).toEqual(['id', 'login', 'name', 'role']);

@@ -5,11 +5,12 @@ import { offlineIds } from './labels.js';
 
 /** Count line shown to everyone: "Онлайн: 1 з 3" (+ the offline names when there are any). */
 export function summaryText(items: Screen[]): string {
-  const online = items.filter((s) => s.status === 'online').length;
-  const names = items.filter((s) => s.status === 'offline').map((s) => s.name);
+  const paired = items.filter((s) => s.paired);
+  const online = paired.filter((s) => s.status === 'online').length;
+  const names = paired.filter((s) => s.status === 'offline').map((s) => s.name);
   return names.length === 0
-    ? tf('screens.summary', { online, total: items.length })
-    : tf('screens.summaryOffline', { online, total: items.length, names: names.join(', ') });
+    ? tf('screens.summary', { online, total: paired.length })
+    : tf('screens.summaryOffline', { online, total: paired.length, names: names.join(', ') });
 }
 
 /**

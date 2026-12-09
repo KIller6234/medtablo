@@ -28,5 +28,9 @@ export const pairScreen = (body: ScreenPair): Promise<Screen> =>
 export const updateScreen = (id: string, body: ScreenPatch): Promise<Screen> =>
   request('PATCH', `/api/screens/${encodeURIComponent(id)}`, { body, schema: screenSchema });
 
+/** Resets the device token; the row stays (name, floor). Administrator or owner only. */
+export const unpairScreen = (id: string): Promise<Screen> =>
+  request('POST', `/api/screens/${encodeURIComponent(id)}/unpair`, { schema: screenSchema });
+
 export const deleteScreen = (id: string): Promise<void> =>
   request('DELETE', `/api/screens/${encodeURIComponent(id)}`);

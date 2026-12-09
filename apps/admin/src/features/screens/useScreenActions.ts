@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Screen, ScreenPatch } from '@medtablo/shared';
 import { ApiError } from '../../api/errors.js';
-import { deleteScreen, updateScreen } from '../../api/screens.js';
+import { deleteScreen, unpairScreen, updateScreen } from '../../api/screens.js';
 import { t, tf } from '../../i18n/uk.js';
 import type { EditFailure, EditValues } from './ScreenEditRow.js';
 import { apiFailure } from './pairErrors.js';
@@ -23,6 +23,9 @@ export function useScreenActions({ items, reload, announce, focusAfter }: Deps) 
   const [toDelete, setToDelete] = useState<Screen | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [toUnpair, setToUnpair] = useState<Screen | null>(null);
+  const [unpairError, setUnpairError] = useState<string | null>(null);
+  const [unpairing, setUnpairing] = useState(false);
 
   // A screen removed by someone else (seen in the 20 s poll) must not leave the page stuck in an
   // edit or a confirmation of a screen that no longer exists.
@@ -33,13 +36,18 @@ export function useScreenActions({ items, reload, announce, focusAfter }: Deps) 
       setEditingId(null);
       announce(t('screens.goneElsewhere'));
       focusAfter(['[data-region]', '[data-connect]']);
+    } else if (!unpairing && gone(toUnpair?.id)) {
+      setToUnpair(null);
+      setUnpairError(null);
+      announce(t('screens.goneElsewhere'));
+      focusAfter(['[data-region]', '[data-connect]']);
     } else if (!deleting && gone(toDelete?.id)) {
       setToDelete(null);
       setDeleteError(null);
       announce(t('screens.goneElsewhere'));
       focusAfter(['[data-region]', '[data-connect]']);
     }
-  }, [items, editingId, toDelete, deleting, announce, focusAfter]);
+  }, [items, editingId, toDelete, deleting, toUnpair, unpairing, announce, focusAfter]);
 
   const closeEditor = (s: Screen, afterReload: boolean) => {
     focusAfter([`[data-edit-screen="${s.id}"]`, '[data-region]', '[data-connect]'], afterReload);
@@ -89,7 +97,45 @@ export function useScreenActions({ items, reload, announce, focusAfter }: Deps) 
     reload();
   }
 
+  async function confirmUnpair() {
+    if (!toUnpair || unpairing) return;
+    const s = toUnpair;
+    setUnpairing(true);
+    setUnpairError(null);
+    try {
+      await unpairScreen(s.id);
+    } catch (e) {
+      // Gone elsewhere: nothing left to unpair, the reload shows the truth.
+      if (!isNotFound(e)) {
+        setUnpairError(apiFailure(e).message);
+        setUnpairing(false);
+        return;
+      }
+    }
+    setUnpairing(false);
+    setToUnpair(null);
+    announce(tf('screens.unpaired', { name: s.name }));
+    focusAfter(['[data-region]', '[data-connect]'], true);
+    reload();
+  }
+
   return {
+    toUnpair,
+    unpairError,
+    unpairing,
+    confirmUnpair,
+    askUnpair: (s: Screen) => {
+      setUnpairError(null);
+      setToUnpair(s);
+    },
+    cancelUnpair: () => {
+      focusAfter([
+        `[data-unpair-screen="${toUnpair?.id ?? ''}"]`,
+        '[data-region]',
+        '[data-connect]',
+      ]);
+      setToUnpair(null);
+    },
     editingId,
     pairing,
     toDelete,

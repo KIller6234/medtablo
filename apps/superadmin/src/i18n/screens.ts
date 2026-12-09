@@ -6,6 +6,7 @@ export const screenList = {
   online: 'На зв’язку',
   offline: 'Немає зв’язку',
   never: 'Не підключався',
+  unpaired: 'Відв’язаний',
   empty: 'Екранів за цими умовами немає.',
   allFloors: 'Усі поверхи',
   column: {

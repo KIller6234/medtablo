@@ -1,5 +1,5 @@
 import type { Screen } from '@medtablo/shared';
-import { statusText } from './labels.js';
+import { shownStatus, statusText } from './labels.js';
 import styles from './Screens.module.css';
 
 const svg = {
@@ -41,13 +41,14 @@ function Icon({ status }: { status: Screen['status'] }) {
 }
 
 export function StatusBadge({ screen, nowIso }: { screen: Screen; nowIso: string }) {
+  const shown = shownStatus(screen);
   return (
     <span
-      className={`${styles.status} ${styles[screen.status]}`}
-      data-status={screen.status}
+      className={`${styles.status} ${styles[shown]}`}
+      data-status={shown}
       title={screen.lastSeenAt ?? undefined}
     >
-      <Icon status={screen.status} />
+      <Icon status={shown} />
       <span>{statusText(screen, nowIso)}</span>
     </span>
   );

@@ -15,7 +15,7 @@ const listSchema = z.object({
       client: named,
       branch: z.string().nullable(),
       floor: z.object({ number: z.number(), name: z.string() }).nullable(),
-      status: z.enum(['online', 'offline', 'never']),
+      status: z.enum(['online', 'offline', 'never', 'unpaired']),
       lastSeenAt: z.string().nullable(),
     }),
   ),

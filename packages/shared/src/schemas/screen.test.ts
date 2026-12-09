@@ -10,10 +10,10 @@ import {
 } from './screen.js';
 
 describe('constants', () => {
-  it('match the product contract (30 s heartbeat, offline after 90 s, 15 min code, 200 screens)', () => {
+  it('match the product contract (30 s heartbeat, offline after 90 s, 10 min code, 200 screens)', () => {
     expect(SCREEN_LIMITS.heartbeatIntervalMs).toBe(30_000);
     expect(SCREEN_LIMITS.onlineWindowMs).toBe(90_000);
-    expect(SCREEN_LIMITS.pairTtlMs).toBe(15 * 60_000);
+    expect(SCREEN_LIMITS.pairTtlMs).toBe(10 * 60_000);
     expect(SCREEN_LIMITS.perOrganization).toBe(200);
     expect(SCREEN_LIMITS.codeLength).toBe(6);
   });

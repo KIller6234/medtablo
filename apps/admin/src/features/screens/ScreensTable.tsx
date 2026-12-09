@@ -13,10 +13,12 @@ interface Props {
   floors: Floor[] | undefined;
   nowIso: string;
   canEdit: boolean;
+  canUnpair: boolean;
   editingId: string | null;
   /** A request is running: row buttons stay focusable but do nothing. */
   busy: boolean;
   onEdit: (s: Screen) => void;
+  onUnpair: (s: Screen) => void;
   onDelete: (s: Screen) => void;
   onSave: (s: Screen, v: EditValues) => Promise<EditFailure | null>;
   onCancelEdit: (s: Screen) => void;
@@ -69,8 +71,10 @@ export function ScreensTable(p: Props) {
                   p.canEdit
                     ? {
                         locked: p.editingId !== null,
+                        canUnpair: p.canUnpair,
                         busy: p.busy,
                         onEdit: () => p.onEdit(s),
+                        onUnpair: () => p.onUnpair(s),
                         onDelete: () => p.onDelete(s),
                       }
                     : null

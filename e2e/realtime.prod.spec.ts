@@ -132,13 +132,13 @@ test('5.3e: a screen disconnected in the admin UI goes back to a pairing code wi
 
     await adminLogin(admin);
     await admin.getByRole('link', { name: 'Екрани' }).click();
-    await admin.getByRole('button', { name: 'Відключити: Prod removed' }).click();
+    await admin.getByRole('button', { name: 'Видалити: Prod removed' }).click();
     const done = admin.waitForResponse(
       (r) => r.request().method() === 'DELETE' && r.url().includes('/api/screens/'),
     );
     await admin
       .getByRole('alertdialog')
-      .getByRole('button', { name: 'Відключити', exact: true })
+      .getByRole('button', { name: 'Видалити', exact: true })
       .click();
     expect((await done).status()).toBe(204);
     const t0 = Date.now();

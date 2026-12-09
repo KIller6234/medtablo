@@ -14,7 +14,7 @@ import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
 import { SCREEN_SELECT, presentScreen } from './present.js';
-import { patchScreen, screenNotFound } from './screen-service.js';
+import { patchScreen, screenNotFound, unpairScreen } from './screen-service.js';
 
 const idParam = z.object({ id: z.string().min(1).max(64) });
 
@@ -106,6 +106,24 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
         ...(body.floorId !== undefined ? { floorId: body.floorId } : {}),
       },
     };
+    return presentScreen(row, d.liveness, d.clock());
+  });
+
+  // Unpair (P1.17): administrator/owner only (stricter than PATCH: it takes a TV off the wall).
+  app.post('/api/screens/:id/unpair', { onRequest: guard('admin') }, async (req) => {
+    const { id } = validate(req).params(idParam);
+    const { row, wasPaired, oldHash } = await unpairScreen(tenantDb(req, d.db), id);
+    if (wasPaired) {
+      if (oldHash) d.known.delete(oldHash);
+      // `revoked` + 4401: the player forgets its token and asks for a new code.
+      req.server.realtime.closeScreen(id);
+      d.liveness.drop(id);
+      // A heartbeat that passed the lookup just before the write may still put the hash back into
+      // `known` once; harmless (it only lowers the unknown-token throttle for this one hash).
+      req.audit = { entity: 'screen', action: 'unpair', entityId: id };
+    } else {
+      req.audit = { skip: true }; // already unpaired: nothing changed, nothing to journal
+    }
     return presentScreen(row, d.liveness, d.clock());
   });
 

@@ -83,6 +83,7 @@ export const clients = {
     makeOwner: 'Призначити власником',
     ownerWarning: 'Попередній власник стане адміністратором. Обоє мають увійти знову.',
     never: 'ще не було',
+    unpaired: 'відв’язаний',
     allFloors: 'усі',
   },
   userRole: {

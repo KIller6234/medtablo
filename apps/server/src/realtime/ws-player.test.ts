@@ -244,6 +244,18 @@ describe('revocation', () => {
     expect(await again.closed).toBe(4401);
   });
 
+  it('unpair while connected: `revoked` then close 4401; the same token cannot reconnect', async () => {
+    const { id, token } = await k.pairScreen();
+    const d = await authed(token);
+    expect((await k.call('POST', `/api/screens/${id}/unpair`, 'admin')).statusCode).toBe(200);
+    expect(await d.closed).toBe(4401);
+    expect(d.messages.at(-1)).toEqual({ type: 'revoked' });
+    const again = track(dial(url));
+    await again.opened;
+    again.send(auth(token));
+    expect(await again.closed).toBe(4401);
+  });
+
   it('re-binding a screen to another floor closes its socket with 4000 (no revoked message)', async () => {
     const floor = await k.floor(3);
     const { id, token } = await k.pairScreen();
