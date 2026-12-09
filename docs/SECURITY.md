@@ -211,7 +211,7 @@ Findings:
 - [MEDIUM, FIXED in the 2.5 review] apps/server/src/screens/player-routes.ts:75-87 — the garbage-token limiter also blocks VALID tokens from the same IP key. PoC: 200 status calls with random tokens from 6.6.6.6 -> 120 x 200 `unknown`, 80 x 429; a legitimate pending token from the same IP then got 429 as well. Scenario: until 3.4a the key is the proxy/edge address (and hospitals sit behind NAT), so one noisy host or an attacker sending 120 junk polls/min stops every new TV on that address from pairing (existing paired screens are unaffected: heartbeats are not behind this limiter). Fix: resolve the token first without a DB hit (`store.byToken` is in memory) and let pending tokens bypass `unknownByIp`; apply the garbage limiter only to tokens not found in the store (before the DB lookup), and key it by IP only when 3.4a gives a reliable IP. Related availability cap: `globalPerMin` 120 and `globalLive` 1000 can be exhausted by ~21 / ~200 distinct IP keys (or one shared edge address) and then no new screen can pair (503 `pair_busy` / 429) until the window passes; acceptable for a closed pilot, see the production list.
 - [LOW] apps/server/src/screens/attempts.ts:21-34, pair-service.ts:79,98 — insider guessing: any admin/editor of any organization can guess live codes of other organizations (global code space). Bound: 5 failures / 15 min per user, 20 / h per org (about 480 guesses per day per org); success per guess = live codes / 1e6 (~1e-5 normally). An attacker who also floods `pair/request` to fill the 1000 live slots raises it to ~1e-3 per guess (~2% per hour per org). A captured TV then shows the attacker's content and the legit admin sees the code vanish. Needs a valid account plus a flood. Optional hardening: a longer code (8 digits) costs nothing for the admin; or limit the number of orgs/accounts per IP; notify (audit/log) on every `pair_rate_limited` and on repeated failures so the hospital can notice. Failed attempts are not logged or audited at all today (no detection). Detection added in the 2.5 review: every `pair_code_rejected` / `pair_rate_limited` is a `warn` log line (`userId`, `organizationId`, `outcome`; never the code or an IP).
 - [LOW] pair-service.ts:93-99, shared schemas/screen.ts:73-79 — `preview` shows age, client kind, player version and `sameNetwork` to whoever supplies a valid code, including an admin of another organization who guessed it. It exposes whether the TV shares the caller's IP (a one-bit network oracle) and that a stranger's TV is pairing; no names/IPs/tokens. Acceptable; the `sameNetwork` bit is useless once `clientIp` returns an edge address (3.4a), consider dropping it. Documented in ADR 0005 Amendments point 12: advisory only, nothing may depend on it for security.
-- [LOW, FIXED] code TTL 15 min (ADR 0005) vs 10 min in the security skill: the skill now says 15 min; the choice is recorded in ADR 0005 Amendments point 9. 
+- [LOW, FIXED] code TTL was 15 min (ADR 0005 point 9), now 10 min as the owner decided (ADR 0005 Amendments point 16). 
 - [LOW, FIXED] screens/liveness.ts: a heartbeat in flight while the screen is deleted no longer keeps an entry (a write that updates no row drops it).
 - [LOW] no token expiry/rotation; a stolen token reads only what the screen shows and can write only its own heartbeat (accepted in the ADR); a leaked token cannot be rotated except by delete + re-pair. Add the 180-day cleanup and a "re-pair" action later.
 - [INFO] heartbeat/pair requests from a browser player on a different origin than `PUBLIC_URL`/`CORS_ORIGINS` get 403 `csrf_origin` (csrf.ts:38-45); the player must be served from an allowed origin (Android WebView loading the site by https is fine). Make sure `CORS_ORIGINS` in production contains the player origin.
@@ -224,7 +224,7 @@ Residual risks from the ADR:
 MUST be closed before the first production deploy:
 1. Task 3.4a: code done; do not deploy publicly until the Cloudflare checklist (section "Cloudflare in front of the origin") has been verified on a real domain (origin closed to Cloudflare by firewall AND Authenticated Origin Pulls/secret header, 444 default server).
 2. A per-IP/global limit on `/api/*` (open since the 1.5 audit). The two 2.5 MEDIUM findings (heartbeat unknown-token flood; valid token blocked by the garbage limiter) are fixed.
-3. The production `CORS_ORIGINS`/`PUBLIC_URL` check including the player origin. (Logging of failed code entries and the TTL decision, 15 min, are done.)
+3. The production `CORS_ORIGINS`/`PUBLIC_URL` check including the player origin. (Logging of failed code entries and the TTL decision, 10 min, are done.)
 
 ### Re-audit of task 3.4 (deploy/: scripts, units, nginx fragment), 2026-12-02 — verdict OK (no CRITICAL/HIGH/MEDIUM open); 3 LOW + INFO
 
@@ -1123,3 +1123,38 @@ Verdict: APPROVE (no CRITICAL/HIGH/MEDIUM open for А1).
 ### P1.17 second review round, 2026-12-09 (statuses)
 - FIXED: password check for the own e-mail uses the sign-in attempt counter/lock with journal events; separate invitation ceilings (pair 3/day, address 10/day, platform 5/day per client) so a clinic cannot block the platform's owner invitation; reset counters only for issued links; reset finds accounts by login and e-mail together; legacy `?token=` dropped; `onClose` drains background reset work.
 - ACCEPTED RISK: `+tag` aliases of one mailbox are not normalised (bounded by the ceilings).
+
+### А1 LOW closing round (2026-12-09)
+- A1-6 (LOW): FIXED. The start and the end of a support session (also an expiry, a revocation or a sweep) now also write one `system` row `support.session_start` / `support.session_end` with the fixed actor «Підтримка платформи», no staff e-mail, no address, no reason; the cabinet journal reads it as «Підтримка платформи увійшла в кабінет / завершила сеанс». No schema change. A read-only visit is visible now (`auth/impersonation-visibility.test.ts`, `audit/labels.test.ts`).
+- A1-7 (LOW): the log half is FIXED: the one-time link is `/admin/impersonate#ticket=…`; a fragment is never sent to a server, so the ticket is not in the nginx access log or Referer; `isTicketUrl` now demands no query and exactly one `ticket` parameter in the fragment; the cabinet page reads the fragment and removes it before the exchange (unit tests and e2e `superadmin-impersonation.spec.ts`). Still open: the support session shares the owner's per-user rate-limit bucket (key by `support:<sessionId>`).
+- A1-9 (LOW): CONFIRMED by test (`impersonation-visibility.test.ts`): deleting a user removes all of its sessions (a support session on that user too) by the FK cascade, deletes its reset tokens and revokes its invitations; the owner (the only user a support session opens) cannot be deleted, and the session stays untouched.
+- Contrast: `opacity` on `aria-disabled` buttons (cabinet dialogs, schedule panel, languages link, login) replaced by the muted colour (`--mute` on white 5.48:1), a dashed edge and `not-allowed`/`progress` cursor; `admin/src/styles/disabled-contrast.test.ts` fails on any new `opacity < 1` in an `aria-disabled` rule.
+- Sign-in time (sandbox, local Postgres, argon2id, 2026-12-09, response time of `POST /api/auth/login`, median / max of 6-12 tries): correct password 55 / 59 ms; wrong password of an existing login 54 / 60 ms; unknown login 41 / 72 ms. Against the 500 ms floor: about 10x headroom; the floor is not what is measured here, so the residual about hashing slower than 500 ms under load stays as noted.
+
+## Screens: unpair and code TTL (P1.17, ADR 0005 point 16), 2026-12-09 — review APPROVE, security audit APPROVE (2026-12-09, 3 LOW)
+
+- Pairing code TTL is 10 minutes (was 15): smaller window for squatting/guessing of live codes; per-IP and global caps unchanged.
+- `POST /api/screens/:id/unpair`: `guard('admin')` (owner passes), Zod-validated id, tenant-scoped (foreign id is 404, never 403), refused in a read-only cabinet (closed-by-default hook) and allowed in a support session on the same footing as PATCH/DELETE of a screen. It sets `tokenHash = NULL` in one guarded `updateMany`; the old token is forgotten by `KnownTokens`, its socket is closed with 4401, and it counts as unknown (throttled) afterwards. Journal `screen.unpair` carries only the screen id. The DTO exposes `paired` only, never the hash.
+- Residual: an unpaired row still counts toward the screen limit until deleted; the editor role cannot unpair (it can still move and delete a screen, as before).
+
+### А1 LOW round, review fixes (2026-12-09)
+- A1-7 (LOW): now fully CLOSED. The log part is closed by the fragment link; the rate-limit part is closed: `peekUserId` returns `support:<sessionId>` for a support session, so it has its own bucket with the same limits (`impersonation-visibility.test.ts`).
+- DECISION: `POST /api/screens/:id/unpair` stays allowed in a support session (like PATCH/DELETE of a screen): it is support work, journalled as the platform support, and the clinic pairs again. `guards.test.ts` lists it as admin-only. `CABINET_ORIGIN` is required to be https in production (`platform/config.test.ts`).
+- Contrast: `disabled-contrast.test.ts` also covers `:disabled`; the faded language arrows now use the muted colour and a dashed edge; the branded sign-in button has a dotted underline when disabled.
+- LOW closed: unpaired screens do not use the screen limit (pair-service, clients list); superadmin screen status `unpaired` (the hash is read only to compute it, never sent). LOW left: a racing heartbeat can re-add a hash to `KnownTokens` once (comment in routes.ts); no automatic cleanup of old unpaired rows (future).
+
+## Options and alerts by access status (ADR 0021, ДП-5, ДП-7), 2026-12-09
+
+- A switched-off option is enforced on the server, not only in the menu: one `preParsing` hook
+  (`access-mode-options.ts`) refuses `/api/settings/queue*` with 403 `option_disabled` before the body
+  is read; a route under the prefix is covered by default. The queue poller does not call the external
+  API of a clinic without the option or with a closed access (no outbound requests, no stored key use).
+- `GET /api/access` exposes only option names, never limits, prices or notes.
+- Boards of a closed clinic receive no alert block (filter on the way out of the player state); the
+  alerts service itself and its shared upstream poll do not read the access.
+- Not enforced yet (no API): options `widget`, `api`, `branding`.
+- Fail-open: when the access cannot be read, the boards still get the real alert and the queue poller
+  keeps polling; only an explicit `closed` (alerts) or a read access without the option (queue) turns
+  them off. Closing an access during an active alert removes the block without «Відбій» and without a
+  siren (decision of the owner, ДП-5).
+
