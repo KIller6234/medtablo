@@ -1,4 +1,4 @@
-// СА-13: the platform journal, owner only, read only. No export.
+// СА-13: the platform journal, owner only, read only; the CSV of the applied filters can be downloaded.
 import { useState, type FormEvent } from 'react';
 import { journalOptions, listJournal, type JournalRow } from '../../api/journal.js';
 import { t } from '../../i18n/uk.js';
@@ -8,6 +8,7 @@ import styles from '../clients/clients.module.css';
 import { formatInstant } from '../clients/format.js';
 import { useLoad } from '../clients/hooks.js';
 import { Field, LoadState, TableBox } from '../clients/parts.js';
+import { ExportButton } from './ExportButton.js';
 import { actionName, Values } from './values.js';
 
 const FILTERS = ['from', 'to', 'actor', 'action', 'client', 'actorType'] as const;
@@ -15,6 +16,16 @@ type Filters = Record<(typeof FILTERS)[number], string>;
 type Options = Awaited<ReturnType<typeof journalOptions>>;
 /** `client` rows are in the journal only when made in a support session. */
 const ACTOR_TYPES = ['platform', 'partner', 'client'] as const;
+
+/** Only the filters: the file has no pages. */
+function appliedFilters(params: URLSearchParams): URLSearchParams {
+  const out = new URLSearchParams();
+  for (const key of FILTERS) {
+    const value = params.get(key);
+    if (value) out.set(key, value);
+  }
+  return out;
+}
 
 export function JournalPage() {
   const { query, params } = useFilters(FILTERS);
@@ -30,6 +41,7 @@ export function JournalPage() {
       )}
       {list.data ? (
         <>
+          <ExportButton filters={appliedFilters(params)} />
           <Pager section="journal" params={params} list={list.data} />
           <Results items={list.data.items} />
         </>

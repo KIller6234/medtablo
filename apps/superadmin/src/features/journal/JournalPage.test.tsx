@@ -199,3 +199,154 @@ describe('support session rows', () => {
     expect(screen.getByRole('rowheader', { name: 'something.new' })).toBeTruthy();
   });
 });
+
+describe('CSV export', () => {
+  const csv = (truncated = false) =>
+    new Response('﻿"x"\r\n', {
+      status: 200,
+      headers: {
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': 'attachment; filename="journal-2026-12-09.csv"',
+        'x-export-truncated': String(truncated),
+      },
+    });
+  const stubDownload = () => {
+    const create = vi.fn(() => 'blob:x');
+    const revoke = vi.fn();
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    return { create, click };
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('downloads the file of the applied filters, without paging, and says so', async () => {
+    window.location.hash = '#/journal?actor=own&page=2';
+    const dl = stubDownload();
+    const fetchMock = mockApi({
+      ...base,
+      'GET /api/platform/journal?actor=own&page=2': () =>
+        json(200, { total: 60, page: 2, pageSize: 50, items: [row] }),
+      'GET /api/platform/journal/export.csv?actor=own': () => csv(),
+    });
+    render(<JournalPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Експорт CSV' }));
+    expect((await screen.findByText('Файл завантажено.')).getAttribute('role')).toBe('status');
+    expect(dl.create).toHaveBeenCalledOnce();
+    expect(dl.click).toHaveBeenCalledOnce();
+    const exportCall = fetchMock.mock.calls.find((c) => String(c[0]).includes('export.csv'))!;
+    expect((exportCall[1] as RequestInit).credentials).toBe('same-origin');
+    expect(new Headers((exportCall[1] as RequestInit).headers).get('X-Requested-With')).toBe(
+      'fetch',
+    );
+  });
+
+  it('tells that the file was cut', async () => {
+    window.location.hash = '#/journal';
+    stubDownload();
+    mockApi({ ...base, 'GET /api/platform/journal/export.csv?': () => csv(true) });
+    render(<JournalPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Експорт CSV' }));
+    expect(await screen.findByText(/50 000/)).toBeTruthy();
+  });
+
+  it('is busy while the file is made and ignores a second click', async () => {
+    window.location.hash = '#/journal';
+    stubDownload();
+    let finish: (r: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => (finish = resolve));
+    const fetchMock = mockApi({ ...base, 'GET /api/platform/journal/export.csv?': () => pending });
+    render(<JournalPage />);
+    const button = await screen.findByRole('button', { name: 'Експорт CSV' });
+    await userEvent.click(button);
+    const busy = screen.getByRole('button', { name: 'Готуємо файл…' });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    await userEvent.click(busy);
+    finish(csv());
+    await screen.findByText('Файл завантажено.');
+    expect(fetchMock.mock.calls.filter((c) => String(c[0]).includes('export.csv'))).toHaveLength(1);
+  });
+
+  it.each([
+    [429, 'Забагато експортів. Спробуйте за хвилину.'],
+    [403, 'Недостатньо прав'],
+    [500, 'Щось пішло не так. Спробуйте ще раз.'],
+  ])('shows an error in Ukrainian for %i', async (status, message) => {
+    window.location.hash = '#/journal';
+    const dl = stubDownload();
+    mockApi({ ...base, 'GET /api/platform/journal/export.csv?': () => json(status, {}) });
+    render(<JournalPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Експорт CSV' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(dl.click).not.toHaveBeenCalled();
+  });
+
+  it('works from the keyboard', async () => {
+    window.location.hash = '#/journal';
+    stubDownload();
+    mockApi({ ...base, 'GET /api/platform/journal/export.csv?': () => csv() });
+    render(<JournalPage />);
+    const button = await screen.findByRole('button', { name: 'Експорт CSV' });
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await screen.findByText('Файл завантажено.');
+  });
+});
+
+describe('export details', () => {
+  it('shows a network error when the body cannot be read', async () => {
+    window.location.hash = '#/journal';
+    const broken = {
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      blob: () => Promise.reject(new TypeError('cut')),
+    };
+    const fn = vi.fn(async (url: string) => {
+      if (url.includes('export.csv')) return broken as unknown as Response;
+      if (url.includes('options')) return json(200, { actions: [], clients: [] });
+      return json(200, { total: 0, page: 1, pageSize: 50, items: [] });
+    });
+    vi.stubGlobal('fetch', fn);
+    render(<JournalPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Експорт CSV' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Немає зв’язку з сервером');
+  });
+
+  it('forgets the "downloaded" message when the filters change', async () => {
+    window.location.hash = '#/journal';
+    const dl = vi.fn(() => 'blob:x');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: dl, revokeObjectURL: vi.fn() }));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    mockApi({
+      ...base,
+      'GET /api/platform/journal/export.csv?': () => new Response('x', { status: 200 }),
+      'GET /api/platform/journal?actor=zz': () =>
+        json(200, { total: 0, page: 1, pageSize: 50, items: [] }),
+    });
+    render(<JournalPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Експорт CSV' }));
+    await screen.findByText('Файл завантажено.');
+    await userEvent.type(screen.getByLabelText('Хто (email або логін)'), 'zz');
+    await userEvent.click(screen.getByRole('button', { name: 'Знайти' }));
+    await screen.findByText('Записів за цими умовами немає.');
+    expect(screen.queryByText('Файл завантажено.')).toBeNull();
+  });
+});
+
+describe('action names', () => {
+  it.each([
+    ['journal.export', 'Експорт журналу в CSV'],
+    ['invitation.revoke', 'Скасовано запрошення'],
+    ['password.reset.confirm', 'Пароль скинуто за посиланням'],
+    ['entitlement.status_auto', 'Статус доступу змінено автоматично'],
+  ])('names %s in Ukrainian', async (action, name) => {
+    window.location.hash = '#/journal';
+    mockApi({
+      ...base,
+      'GET /api/platform/journal?': () =>
+        json(200, { total: 1, page: 1, pageSize: 50, items: [{ ...row, action }] }),
+    });
+    render(<JournalPage />);
+    expect(await screen.findByRole('rowheader', { name })).toBeTruthy();
+  });
+});

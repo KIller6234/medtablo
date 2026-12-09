@@ -17,6 +17,14 @@ export const journal = {
   after: 'Стало',
   details: 'Деталі',
   impersonated: 'Від імені клієнта',
+  export: {
+    button: 'Експорт CSV',
+    busy: 'Готуємо файл…',
+    truncated: 'Файл містить лише 50 000 найновіших записів. Звузьте фільтри, щоб отримати решту.',
+    done: 'Файл завантажено.',
+    tooMany: 'Забагато експортів. Спробуйте за хвилину.',
+    hint: 'Враховує поточні фільтри',
+  },
   type: {
     platform: 'Платформа',
     partner: 'Партнер',
@@ -57,5 +65,11 @@ export const journal = {
     impersonation_end: 'Кінець сеансу підтримки',
     platform_impersonation_ticket_issued: 'Створено посилання для входу в кабінет',
     platform_user_impersonation: 'Змінено право входу в кабінети',
+    journal_export: 'Експорт журналу в CSV',
+    invitation_accept: 'Прийнято запрошення',
+    invitation_revoke: 'Скасовано запрошення',
+    password_reset_request: 'Запит на скидання пароля',
+    password_reset_confirm: 'Пароль скинуто за посиланням',
+    entitlement_status_auto: 'Статус доступу змінено автоматично',
   },
 } as const;
