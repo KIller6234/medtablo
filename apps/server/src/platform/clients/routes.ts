@@ -1,5 +1,6 @@
 // /api/platform/clients (СА-2, ДП-2, ДП-3, ДП-8, ДП-11): the owner and the manager (ADR 0017).
 import type { FastifyRequest } from 'fastify';
+import { accessChanged } from '../../access-mode-options.js';
 import { validate } from '../../http-errors.js';
 import { platformGuard } from '../guard.js';
 import type { PlatformModule } from '../modules.js';
@@ -99,6 +100,7 @@ export const clientsModule: PlatformModule = (scope, { config, db, clock, client
     const { id } = validate(req).params(s.clientParams);
     const body = validate(req).body(s.grantBody);
     const made = await grantAccess(db, clock, by(req, body.reason), id, body);
+    await accessChanged(scope, id);
     return reply.status(201).send(made);
   });
 
@@ -106,12 +108,15 @@ export const clientsModule: PlatformModule = (scope, { config, db, clock, client
     const { id, entitlementId } = validate(req).params(s.accessParams);
     const { status, reason } = validate(req).body(s.statusBody);
     await changeStatus(db, by(req, reason), id, entitlementId, status, clock);
+    await accessChanged(scope, id);
     return { ok: true };
   });
 
   scope.post('/clients/:id/entitlements/:entitlementId/extend', write, async (req) => {
     const { id, entitlementId } = validate(req).params(s.accessParams);
     const body = validate(req).body(s.extendBody);
-    return extendAccess(db, clock, by(req, body.reason), id, entitlementId, body);
+    const out = await extendAccess(db, clock, by(req, body.reason), id, entitlementId, body);
+    await accessChanged(scope, id);
+    return out;
   });
 };

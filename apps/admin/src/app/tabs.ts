@@ -2,6 +2,9 @@ import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import type { Role } from '@medtablo/shared';
 import type { MessageKey } from '../i18n/uk.js';
 
+/** An option of the access (ДП-7) a tab depends on. */
+export type TabOption = 'queue';
+
 export const TAB_IDS = [
   'schedule',
   'floors',
@@ -21,6 +24,8 @@ export interface TabDef {
   /** Visibility only; the server enforces real permissions. */
   roles: readonly Role[];
   component: LazyExoticComponent<ComponentType>;
+  /** The tab is hidden, and opens a notice, when the access has no such option. */
+  option?: TabOption;
 }
 
 const ADMIN: readonly Role[] = ['owner', 'admin'];
@@ -64,6 +69,7 @@ export const TABS: readonly TabDef[] = [
   {
     id: 'queue',
     labelKey: 'tabs.queue',
+    option: 'queue',
     // Everyone reads (the status), only the admin edits (the server decides).
     roles: ALL,
     component: lazyTab(() => import('../features/queue/QueueTab.js')),
@@ -89,3 +95,10 @@ export const TABS: readonly TabDef[] = [
 ];
 
 export const tabsFor = (role: Role): TabDef[] => TABS.filter((tab) => tab.roles.includes(role));
+
+/**
+ * Whether the access switches the tab's option off. `options` is null while unknown (not loaded,
+ * failed): the tab stays, the server enforces the option anyway.
+ */
+export const isOptionOff = (tab: TabDef, options: readonly string[] | null): boolean =>
+  tab.option !== undefined && options !== null && !options.includes(tab.option);

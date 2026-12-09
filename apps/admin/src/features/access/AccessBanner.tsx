@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
-import { ACCESS_REFUSED_EVENT } from '../../api/client.js';
 import { t, tf } from '../../i18n/uk.js';
-import { getAccess, type AccessInfo } from './api.js';
+import type { AccessInfo } from './api.js';
+import { useAccess } from './AccessProvider.js';
 import styles from './Access.module.css';
 
 const DAY_MS = 86_400_000;
@@ -31,26 +30,10 @@ function trialText(info: AccessInfo): string {
 
 /**
  * The status of the access on top of the cabinet (ДП-4): trial days, grace period, view-only modes.
- * Fetched once per mount; a failed or unexpected answer just shows nothing (the cabinet works).
+ * Reads the shared access (AccessProvider); no answer shows nothing (the cabinet works).
  */
 export function AccessBanner() {
-  const [info, setInfo] = useState<AccessInfo | null>(null);
-
-  useEffect(() => {
-    let ctl = new AbortController();
-    const load = () => {
-      ctl.abort();
-      ctl = new AbortController();
-      getAccess(ctl.signal).then(setInfo, () => undefined);
-    };
-    load();
-    // A write refused as view-only means the access changed under us: ask again.
-    window.addEventListener(ACCESS_REFUSED_EVENT, load);
-    return () => {
-      window.removeEventListener(ACCESS_REFUSED_EVENT, load);
-      ctl.abort();
-    };
-  }, []);
+  const info = useAccess();
 
   if (!info) return null;
   let tone: 'info' | 'warn' | 'bad' | 'closed';

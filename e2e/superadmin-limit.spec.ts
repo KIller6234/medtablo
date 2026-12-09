@@ -1,5 +1,5 @@
 // ДП-5, ДП-6: the operator grants a clinic a 3-screen access; the clinic's cabinet refuses the 4th
-// screen with the plan message; the access is suspended and a test alert still reaches the boards.
+// screen with the plan message; the access is suspended and the alert already on the boards stays (ДП-5).
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
@@ -47,7 +47,7 @@ function createOwner(): string {
   return secret;
 }
 
-test('3-screen access: 4th screen refused; a suspended clinic still gets the alert', async ({
+test('3-screen access: 4th screen refused; a suspended clinic keeps the alert on its boards', async ({
   page: platform,
   browser,
 }) => {
@@ -118,25 +118,27 @@ test('3-screen access: 4th screen refused; a suspended clinic still gets the ale
   await expect(dialog).toBeHidden();
   await expect(admin.getByText('Табло 4', { exact: true })).toHaveCount(0);
 
-  // 3. The operator suspends the access.
+  // 3. The clinic starts a test alert while its access is still open.
+  await admin.getByRole('link', { name: 'Тривоги' }).click();
+  await admin.getByRole('button', { name: 'Тест червоний' }).click();
+  await admin.getByRole('alertdialog').getByRole('button', { name: 'Запустити тест' }).click();
+  const alertOf = (board: Page) => board.locator('.alert-screen:not(.alert-clear)');
+  for (const board of boards.slice(0, 3))
+    await expect(alertOf(board)).toBeVisible({ timeout: 5_000 });
+
+  // 4. The operator suspends the access: the cabinet becomes view-only (ADR 0021) and the alert
+  // that is on the boards stays (ДП-5: only a closed access turns the alerts off).
   await access.getByRole('button', { name: 'Змінити статус' }).click();
   const status = platform.getByRole('dialog', { name: 'Змінити статус' });
   await status.getByLabel('Новий статус').selectOption('suspended');
   await status.getByLabel('Причина').fill('Не оплачено');
   await status.getByRole('button', { name: 'Змінити статус' }).click();
   await expect(access).toContainText('Призупинений');
-
-  // 4. A test alert still reaches every connected board of the suspended clinic (ДП-5).
-  await admin.getByRole('link', { name: 'Тривоги' }).click();
-  await admin.getByRole('button', { name: 'Тест червоний' }).click();
-  await admin.getByRole('alertdialog').getByRole('button', { name: 'Запустити тест' }).click();
   for (const board of boards.slice(0, 3)) {
-    const alert = board.locator('.alert-screen:not(.alert-clear)');
+    const alert = alertOf(board);
     await expect(alert).toBeVisible({ timeout: 5_000 });
     await expect(alert).toHaveAttribute('data-alert', 'red');
     await expect(alert.locator('.alert-title')).toHaveText('УВАГА! ОГОЛОШЕНО ПОВІТРЯНУ ТРИВОГУ');
     await expect(alert.getByTestId('alert-test')).toHaveText('ТЕСТ');
   }
-  await admin.getByRole('button', { name: 'Відбій' }).click();
-  await expect(boards[0]!.locator('.alert-clear')).toBeVisible({ timeout: 5_000 });
 });

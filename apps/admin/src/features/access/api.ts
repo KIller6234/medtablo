@@ -7,6 +7,8 @@ export const accessSchema = z.object({
   endsAt: z.string().nullable(),
   readOnly: z.boolean(),
   suspendsAt: z.string().nullable(),
+  /** Names of the switched-on options (ДП-7). */
+  options: z.array(z.string()),
 });
 export type AccessInfo = z.infer<typeof accessSchema>;
 

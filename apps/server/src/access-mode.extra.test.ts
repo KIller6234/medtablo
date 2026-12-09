@@ -193,6 +193,40 @@ describe('alerts and boards during suspension', () => {
   );
 });
 
+describe('unpairing a screen (P1.17)', () => {
+  it.each([['suspended'], ['closed']] as const)(
+    '%s: refused, the token stays valid',
+    async (name) => {
+      const cab = name === 'suspended' ? suspended : closed;
+      const token = `st_${randomBytes(32).toString('base64url')}`;
+      const row = await s.ck.k.db.screen.create({
+        data: { organizationId: cab.id, name: 'Hall', tokenHash: hashScreenToken(token) },
+      });
+      const res = await s.client(cab.cookies.owner, 'POST', `/api/screens/${row.id}/unpair`);
+      expect([res.statusCode, errCode(res)]).toEqual([403, `access_${name}`]);
+      const kept = await s.ck.k.db.screen.findUniqueOrThrow({ where: { id: row.id } });
+      expect(kept.tokenHash).toBe(hashScreenToken(token));
+    },
+  );
+
+  it('an open cabinet and a support session (same policy as PATCH of a screen) may unpair', async () => {
+    const cab = await cabinetWithRoles('active');
+    const mine = async (name: string) =>
+      s.ck.k.db.screen.create({
+        data: { organizationId: cab.id, name, tokenHash: hashScreenToken(`st_${name}`) },
+      });
+    const a = await mine('A');
+    expect(
+      (await s.client(cab.cookies.owner, 'POST', `/api/screens/${a.id}/unpair`)).statusCode,
+    ).toBe(200);
+    const b = await mine('B');
+    const support = await s.enter(cab.id);
+    expect((await s.client(support, 'POST', `/api/screens/${b.id}/unpair`)).statusCode).toBe(200);
+    const row = await s.ck.k.db.screen.findUniqueOrThrow({ where: { id: b.id } });
+    expect(row.tokenHash).toBeNull();
+  });
+});
+
 describe('closed, then a new access', () => {
   it('a new open access reopens writing; the closed row stays as history', async () => {
     const cab = await cabinetWithRoles('closed');

@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import { t } from '../i18n/uk.js';
 import { ApiError } from './errors.js';
 
-/** Fired on `window` when the server refuses a change because the access is view-only. */
+/** Fired on `window` when the server refuses a call because of the access (view-only, option off). */
 export const ACCESS_REFUSED_EVENT = 'medtablo:access-refused';
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -45,6 +45,11 @@ async function readError(res: Response): Promise<ApiError> {
       return new ApiError(res.status, code, t('impersonation.forbidden'), details);
     }
     // A suspended or closed access: the cabinet is view-only (ADR 0021).
+    if (code === 'option_disabled') {
+      // A switched-off option: the menu is out of date, let it ask again (the tab then goes away).
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(ACCESS_REFUSED_EVENT));
+      return new ApiError(res.status, code, t('access.optionOff'), details);
+    }
     if (code === 'access_suspended' || code === 'access_closed') {
       // The access changed since the banner was loaded: let it ask again.
       if (typeof window !== 'undefined') window.dispatchEvent(new Event(ACCESS_REFUSED_EVENT));

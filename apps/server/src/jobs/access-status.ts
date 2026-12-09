@@ -172,6 +172,8 @@ export interface AccessStatusJobOptions extends Partial<ScheduleOptions> {
   autoStart?: boolean;
   firstDelayMs?: number;
   clock?: () => number;
+  /** After a committed automatic status change of a client. */
+  onChanged?: (organizationId: string) => void;
 }
 
 /** Daily at 00:05 Kyiv, plus one run a minute after the start (a restart may have skipped one). */
@@ -197,6 +199,7 @@ export function registerAccessStatusJob(
           ...(o.autoCloseAfterDays === undefined
             ? {}
             : { autoCloseAfterDays: o.autoCloseAfterDays }),
+          ...(o.onChanged ? { onChanged: o.onChanged } : {}),
           onError: (err) =>
             app.log.error({ err: (err as Error).name }, 'access status job: a row failed'),
         });

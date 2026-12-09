@@ -1,11 +1,12 @@
 // The only place that reads the status, limits, options and branches of an access (ADR 0017, 0019).
-// Alerts never call it (ДП-5).
+// The alerts service never calls it; the boards' alert block is filtered by `state` (ДП-5).
 import type { PrismaClient } from '../../db.js';
 import type { EntitlementStatus } from '../../generated/prisma/enums.js';
 import { forOrganization, NOOP_HOOKS } from '../../tenant.js';
 import { cached } from './cache.js';
 
-export type EntitlementOption = 'queue' | 'widget' | 'api' | 'branding';
+export const ENTITLEMENT_OPTIONS = ['queue', 'widget', 'api', 'branding'] as const;
+export type EntitlementOption = (typeof ENTITLEMENT_OPTIONS)[number];
 export type LimitKind = 'screens' | 'branches' | 'users';
 export type EntitlementNeed =
   'read' | 'write' | `option:${EntitlementOption}` | `limit:${LimitKind}`;
@@ -120,6 +121,23 @@ export function createEntitlements({ db, clock = Date.now }: EntitlementsDeps) {
         open ?? [...own].sort((a, b) => (b.endsAt?.getTime() ?? 0) - (a.endsAt?.getTime() ?? 0))[0];
       if (!row) return { status: 'none', startsAt: null, endsAt: null };
       return { status: row.status, startsAt: row.startsAt, endsAt: row.endsAt };
+    },
+
+    /**
+     * The options of the open access (ДП-7), whatever its status: a suspended access keeps its
+     * options (the cabinet is only read-only). `[]` after a closed access (nothing is on), `null`
+     * when the organization has no access record at all (nothing is restricted, ADR 0017).
+     * `check(.., 'option:x')` cannot serve here: it answers `suspended` before it looks at options.
+     */
+    async options(
+      organizationId: string,
+      productCode: string,
+    ): Promise<readonly EntitlementOption[] | null> {
+      const { rows } = await snapshot(organizationId);
+      const own = rows.filter((r) => r.productCode === productCode);
+      if (own.length === 0) return null;
+      const open = own.find((r) => r.status !== 'closed');
+      return open ? ENTITLEMENT_OPTIONS.filter((o) => open.options.includes(o)) : [];
     },
 
     /**

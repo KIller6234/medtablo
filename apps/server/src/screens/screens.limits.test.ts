@@ -3,6 +3,9 @@
 import type { PlayerState } from '@medtablo/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { invalidateEntitlements } from '../platform/entitlements/index.js';
+import { gateAlertsByAccess } from './alert-gate.js';
+import type { AlertReader } from './player-state.js';
+import type { Entitlements } from '../platform/entitlements/index.js';
 import { errCode, makeKit, type Kit } from './test-kit.js';
 
 let k: Kit;
@@ -125,19 +128,98 @@ describe('screen limit when pairing', () => {
   });
 });
 
-describe('alerts do not depend on the access', () => {
-  it('a suspended organization still gets the test alert on its screens', async () => {
+describe('real alerts by the access status (ДП-5: only closed turns them off)', () => {
+  // The test alert route is a cabinet write and is refused in suspended/closed (ADR 0021); the
+  // service call below stands for a real alert from the poller.
+  const stateAlert = async (token: string) => {
+    const state = await k.player('GET', '/api/player/state', { token });
+    expect(state.statusCode).toBe(200);
+    return (state.json() as PlayerState).alert;
+  };
+  const withAlert = async (status: 'active' | 'suspended' | 'closed' | null) => {
     await grant(2);
     const screen = await k.pairScreen('A');
-    await grant(2, 'suspended');
+    if (status) await grant(2, status);
+    else await k.db.entitlement.deleteMany({ where: { organizationId: k.ids.org } });
+    invalidateEntitlements(k.ids.org);
     await k.app.alerts.setTest(k.ids.org, 'red', { actor: 'test' });
+    return screen;
+  };
+  const clear = async () => {
+    await k.app.alerts.setTest(k.ids.org, null, { actor: 'test' });
+    await k.app.alerts.idle();
+  };
+
+  it.each(['active', 'suspended'] as const)('%s: the boards show the alert', async (status) => {
+    const screen = await withAlert(status);
     try {
-      const state = await k.player('GET', '/api/player/state', { token: screen.token });
-      expect(state.statusCode).toBe(200);
-      expect((state.json() as PlayerState).alert).toMatchObject({ level: 'red', source: 'test' });
+      expect(await stateAlert(screen.token)).toMatchObject({ level: 'red', source: 'test' });
     } finally {
-      await k.app.alerts.setTest(k.ids.org, null, { actor: 'test' });
-      await k.app.alerts.idle();
+      await clear();
     }
+  });
+
+  it('no access record: the boards show the alert', async () => {
+    const screen = await withAlert(null);
+    try {
+      expect(await stateAlert(screen.token)).toMatchObject({ level: 'red' });
+    } finally {
+      await clear();
+    }
+  });
+
+  it('closed: no alert on the boards, the schedule still comes', async () => {
+    const screen = await withAlert('closed');
+    try {
+      const alert = await stateAlert(screen.token);
+      expect(alert).toMatchObject({ level: 'none' });
+    } finally {
+      await clear();
+    }
+  });
+
+  it('the alert returns when a new access replaces the closed one (version bumped by touch)', async () => {
+    const screen = await withAlert('closed');
+    try {
+      expect(await stateAlert(screen.token)).toMatchObject({ level: 'none' });
+      await grant(2, 'active');
+      k.app.changes.touch(k.ids.org);
+      expect(await stateAlert(screen.token)).toMatchObject({ level: 'red' });
+    } finally {
+      await clear();
+    }
+  });
+
+  it('another organization closed changes nothing here', async () => {
+    await grant(0, 'closed', k.ids.other);
+    const screen = await withAlert(null);
+    try {
+      expect(await stateAlert(screen.token)).toMatchObject({ level: 'red' });
+    } finally {
+      await clear();
+    }
+  });
+});
+
+describe('the alert gate fails open', () => {
+  it('an unreadable access shows the real alert, an explicit closed does not', async () => {
+    const entitlements = {
+      state: () => Promise.reject(new Error('boom')),
+    } as unknown as Entitlements;
+    const real = {
+      playerAlert: async () => ({ level: 'red', source: 'api' }),
+    } as unknown as AlertReader;
+    const warns: unknown[] = [];
+    const gate = gateAlertsByAccess(real, entitlements, { warn: (o) => warns.push(o) });
+    expect(await gate.playerAlert('o')).toMatchObject({ level: 'red' });
+    expect(await gate.playerAlert('o')).toMatchObject({ level: 'red' });
+    expect(warns).toHaveLength(1); // rate-limited, no spam
+    expect(JSON.stringify(warns)).not.toContain('boom');
+    const closed = {
+      state: async () => ({ status: 'closed' }),
+    } as unknown as Entitlements;
+    expect(await gateAlertsByAccess(real, closed).playerAlert('o')).toMatchObject({
+      level: 'none',
+    });
   });
 });

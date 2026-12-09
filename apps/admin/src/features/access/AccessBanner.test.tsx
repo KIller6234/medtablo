@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { request } from '../../api/client.js';
 import { errBody, json, mockApi } from '../../test/helpers.js';
 import { AccessBanner, daysLeft } from './AccessBanner.js';
+import { AccessProvider } from './AccessProvider.js';
 
 const NOW = Date.parse('2026-12-10T09:00:00.000Z');
 const access = (over: object) => ({
@@ -11,12 +12,17 @@ const access = (over: object) => ({
   endsAt: null,
   readOnly: false,
   suspendsAt: null,
+  options: ['queue'],
   ...over,
 });
 const show = (body: object) => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   mockApi({ 'GET /api/access': () => json(200, body) });
-  return render(<AccessBanner />);
+  return render(
+    <AccessProvider>
+      <AccessBanner />
+    </AccessProvider>,
+  );
 };
 afterEach(() => {
   vi.useRealTimers();
@@ -82,7 +88,11 @@ describe('access banner', () => {
   it('shows nothing when the answer is unavailable or malformed', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     mockApi({ 'GET /api/access': () => json(200, { status: 'weird' }) });
-    render(<AccessBanner />);
+    render(
+      <AccessProvider>
+        <AccessBanner />
+      </AccessProvider>,
+    );
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     await Promise.resolve();
     expect(screen.queryByRole('region')).toBeNull();
@@ -98,12 +108,40 @@ describe('a refused change', () => {
         json(200, calls++ === 0 ? access({}) : access({ status: 'suspended', readOnly: true })),
       'POST /api/floors': () => json(403, errBody('access_suspended', 'x')),
     });
-    render(<AccessBanner />);
+    render(
+      <AccessProvider>
+        <AccessBanner />
+      </AccessProvider>,
+    );
     await waitFor(() => expect(calls).toBe(1));
     expect(screen.queryByRole('region')).toBeNull();
     await expect(request('POST', '/api/floors', { body: {} })).rejects.toMatchObject({
       code: 'access_suspended',
     });
     expect((await screen.findByRole('region')).textContent).toContain('Доступ призупинено');
+  });
+});
+
+describe('a refused option', () => {
+  it('asks the access again, so the option list is fresh', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    let calls = 0;
+    mockApi({
+      'GET /api/access': () => {
+        calls++;
+        return json(200, access({}));
+      },
+      'GET /api/settings/queue': () => json(403, errBody('option_disabled', 'x')),
+    });
+    render(
+      <AccessProvider>
+        <AccessBanner />
+      </AccessProvider>,
+    );
+    await waitFor(() => expect(calls).toBe(1));
+    await expect(request('GET', '/api/settings/queue')).rejects.toMatchObject({
+      code: 'option_disabled',
+    });
+    await waitFor(() => expect(calls).toBe(2));
   });
 });

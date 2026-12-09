@@ -189,12 +189,20 @@ describe('what stays open in a read-only cabinet', () => {
     expect(errCode(res).startsWith('access_')).toBe(false);
   });
 
-  it('alerts never read the access (source scan)', () => {
+  it('the alerts service never reads the access; the boards filter it on the way out (ДП-5)', () => {
     const dir = join(__dirname, 'alerts');
     const offenders = readdirSync(dir)
       .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
       .filter((f) => /entitlement|access-mode/.test(readFileSync(join(dir, f), 'utf8')));
     expect(offenders).toEqual([]);
+    // Only a closed access turns the boards' alerts off, nothing else.
+    const gate = readFileSync(join(__dirname, 'screens', 'alert-gate.ts'), 'utf8')
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('//'))
+      .join('\n');
+    expect(gate).toMatch(/status === 'closed'/);
+    expect(gate).not.toMatch(/suspended|past_due|trial/);
+    expect(readFileSync(join(__dirname, 'app.ts'), 'utf8')).toMatch(/gateAlertsByAccess\(/);
   });
 });
 
@@ -206,10 +214,16 @@ describe('GET /api/access', () => {
   };
 
   it.each(STATUSES)(
-    '%s: only status, end, read-only flag and the suspension date',
+    '%s: only status, end, read-only flag, the suspension date and the option names',
     async (status) => {
       const body = await read(status);
-      expect(Object.keys(body).sort()).toEqual(['endsAt', 'readOnly', 'status', 'suspendsAt']);
+      expect(Object.keys(body).sort()).toEqual([
+        'endsAt',
+        'options',
+        'readOnly',
+        'status',
+        'suspendsAt',
+      ]);
       expect(body.status).toBe(status);
       expect(body.readOnly).toBe(status === 'suspended' || status === 'closed');
       expect(body.endsAt).toBe(

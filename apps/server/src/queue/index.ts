@@ -1,7 +1,9 @@
 // Wiring of the queue integration into the app (tasks 7.1-7.3, ADR 0014).
 import type { FastifyInstance } from 'fastify';
 import type { Config } from '../config.js';
+import { optionEnabled } from '../access-mode-options.js';
 import type { PrismaClient } from '../db.js';
+import { createEntitlements } from '../platform/entitlements/index.js';
 import { registerQueueDevMock } from './dev-mock.js';
 import type { QueueFetcher } from './fetcher.js';
 import { createQueueService, type QueueService } from './service.js';
@@ -55,8 +57,10 @@ export function registerQueue(
   if (!config.isProduction && config.publicUrl?.startsWith('https://')) {
     app.log.warn('NODE_ENV is not production but PUBLIC_URL is https: is this a real deployment?');
   }
+  const entitlements = createEntitlements({ db, ...(o.now ? { clock: o.now } : {}) });
   const service = createQueueService({
     db,
+    allowed: (id) => optionEnabled(entitlements, id, 'queue'),
     changes: app.changes,
     vault,
     policy,

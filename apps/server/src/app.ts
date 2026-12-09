@@ -41,6 +41,9 @@ import { createRegistry, type Registry } from './realtime/registry.js';
 import { registerRealtime, registerWebsocketPlugin } from './realtime/ws-player.js';
 import type { ScreenAuth } from './screens/screen-auth.js';
 import { registerScreens, type ScreensOptions } from './screens/index.js';
+import { accessChanged } from './access-mode-options.js';
+import { gateAlertsByAccess } from './screens/alert-gate.js';
+import { createEntitlements } from './platform/entitlements/index.js';
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
 import { pathnameOf } from './request-path.js';
@@ -371,7 +374,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const accessJob = registerAccessStatusJob(app, {
     config,
     db,
-    options: { ...opts.accessStatus, ...accessSchedule },
+    options: {
+      ...opts.accessStatus,
+      ...accessSchedule,
+      // A status change can turn the alerts of the boards on or off (closed): new state version.
+      onChanged: (id) => {
+        void accessChanged(app, id);
+      },
+    },
   });
 
   await registerAuditRoutes(app, db);
@@ -404,7 +414,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await registerDoctorRoutes(app, db);
   const screenAuth = await registerScreens(app, {
     db,
-    alerts: app.alerts,
+    alerts: gateAlertsByAccess(
+      app.alerts,
+      createEntitlements({ db, clock: opts.clock ?? Date.now }),
+    ),
     queue: app.queue,
     clock: opts.clock ?? Date.now,
     log: app.log,

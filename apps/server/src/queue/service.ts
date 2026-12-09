@@ -61,6 +61,11 @@ export interface QueueServiceOptions {
   /** Test seam: only these organizations (a shared test database holds many others). */
   onlyOrganizations?: string[];
   timeoutMs?: number;
+  /**
+   * ДП-7: false = the organization's access has no queue option (or is closed): nothing is polled
+   * and the block is gone from the boards. Default: everybody may.
+   */
+  allowed?: (organizationId: string) => Promise<boolean>;
 }
 
 interface Entry {
@@ -169,6 +174,18 @@ export function createQueueService(o: QueueServiceOptions) {
     if (old && old.json !== entry.json) o.changes.touch(id);
   }
 
+  /** Asks the access only for organizations that really have the queue switched on. */
+  async function permitted(r: { organizationId: string; queue: unknown }): Promise<boolean> {
+    if (!o.allowed || !toQueueSettings(r.queue).enabled) return true;
+    try {
+      return await o.allowed(r.organizationId);
+    } catch (err) {
+      // The access cannot be read: keep the previous behaviour for this pass, do not stop polling.
+      log.warn({ err: (err as Error).name }, 'queue: could not read the access options');
+      return true;
+    }
+  }
+
   async function loadAll(): Promise<void> {
     const before = new Map(epochs);
     const rows = await listQueueConfigs(o.db, o.onlyOrganizations);
@@ -176,7 +193,7 @@ export function createQueueService(o: QueueServiceOptions) {
     const ids = new Set(rows.map((r) => r.organizationId));
     for (const r of rows) {
       if ((epochs.get(r.organizationId) ?? 0) !== (before.get(r.organizationId) ?? 0)) continue;
-      apply(r.organizationId, r.queue);
+      apply(r.organizationId, (await permitted(r)) ? r.queue : null);
     }
     for (const id of [...entries.keys()]) {
       if (!ids.has(id) && (o.onlyOrganizations ? o.onlyOrganizations.includes(id) : true)) {
@@ -191,7 +208,12 @@ export function createQueueService(o: QueueServiceOptions) {
     const row = await forOrganization(o.db, organizationId, NOOP_HOOKS).settings.findFirst({
       select: { queue: true },
     });
-    apply(organizationId, row?.queue ?? null);
+    apply(
+      organizationId,
+      (await permitted({ organizationId, queue: row?.queue ?? null }))
+        ? (row?.queue ?? null)
+        : null,
+    );
   }
 
   function failureOf(e: Entry, error: QueueFetchError): number {

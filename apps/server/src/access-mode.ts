@@ -1,15 +1,18 @@
 // The read-only cabinet (ДП-4, ADR 0021). A suspended or closed access leaves the cabinet for
 // viewing: every UNSAFE client request is refused by ONE hook, before its body is read, so a new
 // route is closed by default and needs an entry in READ_ONLY_EXEMPT to stay open. Screens, the
-// player and alerts never pass through here (alerts do not read the access at all, ДП-5), and an
+// player and alerts never pass through here (alerts: only closed turns them off, on the way out in
+// screens/alert-gate.ts, ДП-5; options: access-mode-options.ts, ДП-7), and an
 // organization without any access record (`none`) behaves as before.
 import type { FastifyInstance } from 'fastify';
 import { guard } from './auth/index.js';
 import { isUnsafeMethod } from './auth/impersonation-policy.js';
 import type { PrismaClient } from './db.js';
+import { registerOptionGuard } from './access-mode-options.js';
 import { AppError } from './http-errors.js';
 import {
   CLIENT_PRODUCT,
+  ENTITLEMENT_OPTIONS,
   createEntitlements,
   type Entitlements,
 } from './platform/entitlements/index.js';
@@ -39,6 +42,8 @@ export interface AccessView {
   readOnly: boolean;
   /** When a lapsing access (trial, active, past_due) becomes suspended; otherwise null. */
   suspendsAt: string | null;
+  /** Names of the switched-on options (ДП-7); every option while there is no access record. */
+  options: string[];
 }
 
 const refusal = (reason: 'suspended' | 'closed') =>
@@ -84,11 +89,15 @@ export function registerAccessMode(
     return payload;
   });
 
+  // After the read-only hook: a suspended or closed cabinet is told that first.
+  registerOptionGuard(app, entitlements);
+
   app.get('/api/access', { onRequest: guard() }, async (req): Promise<AccessView> => {
     const organizationId = req.auth!.user.organizationId;
-    const [state, reason] = await Promise.all([
+    const [state, reason, options] = await Promise.all([
       entitlements.state(organizationId, CLIENT_PRODUCT),
       readOnlyReason(entitlements, organizationId),
+      entitlements.options(organizationId, CLIENT_PRODUCT),
     ]);
     const lapsing = ['trial', 'active', 'past_due'].includes(state.status);
     return {
@@ -99,6 +108,7 @@ export function registerAccessMode(
         lapsing && state.endsAt
           ? suspensionAt(state.endsAt, schedule.graceDays).toISOString()
           : null,
+      options: [...(options ?? ENTITLEMENT_OPTIONS)],
     };
   });
 }

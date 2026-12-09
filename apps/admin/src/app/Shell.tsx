@@ -1,29 +1,41 @@
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { PublicUser } from '@medtablo/shared';
 import { AccessBanner } from '../features/access/AccessBanner.js';
+import { AccessProvider, useAccess } from '../features/access/AccessProvider.js';
 import { SupportBanner } from '../features/impersonation/SupportBanner.js';
 import { ChangePasswordDialog } from '../features/users/ChangePasswordDialog.js';
 import { t } from '../i18n/uk.js';
 import { useAuth, useImpersonation } from './AuthProvider.js';
 import { useAnnouncer } from './hooks/useAnnouncer.js';
 import { useRoute } from './router.js';
-import { tabsFor } from './tabs.js';
+import { isOptionOff, tabsFor } from './tabs.js';
 import { Logo } from '../ui/Logo.js';
 import styles from './Shell.module.css';
 
-export function Shell({
-  user,
-  focusTitleOnMount = false,
-}: {
+interface ShellProps {
   user: PublicUser;
   /** After a login the focus would be lost with the removed form: put it on the <h1>. */
   focusTitleOnMount?: boolean;
-}) {
+}
+
+export function Shell(props: ShellProps) {
+  return (
+    <AccessProvider>
+      <ShellView {...props} />
+    </AccessProvider>
+  );
+}
+
+function ShellView({ user, focusTitleOnMount = false }: ShellProps) {
   const { logout } = useAuth();
+  const options = useAccess()?.options ?? null;
   const support = useImpersonation() !== null;
   const tabs = useMemo(() => tabsFor(user.role), [user.role]);
   const current = useRoute(tabs.map((tab) => tab.id));
   const active = tabs.find((tab) => tab.id === current) ?? tabs[0];
+  // A switched-off option leaves the menu; the address still opens a notice, not a broken tab.
+  const navTabs = tabs.filter((tab) => !isOptionOff(tab, options));
+  const optionOff = active ? isOptionOff(active, options) : false;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const shown = useRef(current);
@@ -105,7 +117,7 @@ export function Shell({
             className={menuOpen ? `${styles.nav} ${styles.open}` : styles.nav}
           >
             <ul className={styles.list}>
-              {tabs.map((tab) => (
+              {navTabs.map((tab) => (
                 <li key={tab.id}>
                   <a
                     className={styles.link}
@@ -155,7 +167,14 @@ export function Shell({
               {message}
             </p>
             <Suspense fallback={<p role="status">{t('shell.loadingTab')}</p>}>
-              <Active />
+              {optionOff ? (
+                <section aria-labelledby={`${titleId}-off`}>
+                  <h2 id={`${titleId}-off`}>{t('access.optionOffTitle')}</h2>
+                  <p>{t('access.optionOff')}</p>
+                </section>
+              ) : (
+                <Active />
+              )}
             </Suspense>
           </main>
           <footer className={styles.about}>

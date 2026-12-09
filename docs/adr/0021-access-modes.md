@@ -9,8 +9,8 @@ Date: 2026-12-09. Status: accepted. Builds on ADR 0017 and 0019; requirements Д
 | none (no access record) | as before (ADR 0017) | none | as before | yes |
 | trial, active | full | trial: days left | schedule | yes |
 | past_due | full | grace period, date of suspension | schedule | yes |
-| suspended | view only | "view only" | last schedule (unchanged) | yes |
-| closed | view only (reading and export) | "closed, data kept 90 days" | unchanged for now (P1.16 later) | not changed here |
+| suspended | view only | "view only" | last schedule (unchanged) | yes (real alerts) |
+| closed | view only (reading and export) | "closed, data kept 90 days" | unchanged for now (P1.16 later) | OFF |
 
 Closed is FINAL (decision of the owner, 2026-12-09): no manual status change or extension reopens it
 (409 `entitlement_closed_final`, «створіть новий доступ»). A returning client gets a NEW `Entitlement`
@@ -27,10 +27,10 @@ the status. A new route is therefore closed by default; to stay open it must be 
 `READ_ONLY_EXEMPT` (today only `POST /api/account/password`; the whole `/api/auth/` prefix is exempt:
 sign-in, sign-out, ending a support session). Safe methods are never refused, so every read and export
 works. A support session is view-only too. Screens, the player and the WebSocket have no cabinet
-session and never pass the hook; alerts do not import the entitlements at all (source-scan test).
+session and never pass the hook.
 `access-mode.test.ts` drives every unsafe guarded route of the route table through every status.
 
-`GET /api/access` (any signed-in user) answers `{ status, endsAt, readOnly, suspendsAt }` and nothing
+`GET /api/access` (any signed-in user) answers `{ status, endsAt, readOnly, suspendsAt, options }` and nothing
 else (no prices, limits, notes). `suspendsAt` is when a lapsing access becomes suspended.
 `auth/me` is untouched on purpose.
 
@@ -77,7 +77,7 @@ success.
   deployment is one process and the TTL is 60 s, so another process would lag by at most a minute.
 - The alert test endpoints (`PUT /api/settings/alerts`, `POST /api/settings/alerts/test`) are unsafe
   client routes, so they are blocked in suspended/closed like any other write (covered by the route
-  table test). Showing real alerts on the boards is not affected.
+  table test). Real alerts in suspended are shown; in closed they are not (see above).
 - Open question (QUESTIONS.md): after a closed row, a new access that has not started yet (`not_started`)
   leaves the cabinet fully working, because only `suspended` and `closed` make it view-only. This is
   the current behaviour and is pinned by a test; the owner decides whether the gap should be read-only.
@@ -86,6 +86,40 @@ success.
   route to be on it.
 - One schedule object (`graceDays`, `autoCloseAfterDays`) from `accessStatus` options feeds both the
   job and `GET /api/access`.
+
+## Alerts by status (ДП-5, decision of the owner 2026-12-09)
+
+Only `closed` turns the alerts off. The alerts service stays blind to the access (one shared poll for
+all clinics; a source-scan test keeps `alerts/**` free of entitlements). The filter is on the way out:
+`screens/alert-gate.ts` wraps the `AlertReader` of the player state and answers `NO_ALERT` for a closed
+access (status read from the 60 s entitlement cache, no extra query). The state cache is keyed by
+version, so every status change bumps it: the platform routes (grant, status, extend) call
+`changes.touch(id)` and the daily job passes `onChanged` that does the same; boards drop or regain the
+alert without a reload. `access-mode.test.ts` pins the contract (only `closed` in the gate, gate wired
+in `app.ts`). The test alert (`PUT /api/settings/alerts`, `POST .../alerts/test`) is a cabinet write
+and is blocked in suspended/closed; real alerts (poller or a manual service event) show in suspended.
+`screens.limits.test.ts` checks the real path, e2e `alerts-by-status.spec.ts` the whole chain.
+
+Closing an access during an active alert removes the block from the boards at once, WITHOUT an
+all-clear notice and without a siren (decision of the owner, ДП-5). FAIL-OPEN: if the gate cannot read
+the access (error, timeout), it shows the real alert; only an explicit `closed` turns it off (a
+rate-limited warning without details is logged, once a minute). `accessChanged()` (platform routes and
+the daily job) bumps the state version and calls `queue.reload(org)`, so the board block and the
+polling follow a change at once; the poller's 30 s refresh is the fallback. The queue poller is
+fail-open too: if the option cannot be read, polling goes on as before.
+
+## Options (ДП-7)
+
+`Entitlement.options` names the switched-on options. `entitlements.options(org, product)` returns them
+whatever the status (a suspended access keeps its options; a closed one has none; no access record
+returns null = nothing restricted). `access-mode-options.ts` registers ONE `preParsing` hook after the
+read-only hook: a route under a prefix of `OPTION_PREFIXES` (today `/api/settings/queue`) answers 403
+`option_disabled` when the option is off, for every method and before the body is read. A new queue
+route is covered by the prefix. The queue poller gets an `allowed(org)` callback (same rule) and
+neither polls nor shows the block for a clinic without the option. `GET /api/access` also returns
+`options: string[]` (names only). The cabinet hides the «Черга» tab and shows «Опцію вимкнено» at its
+address (an unknown access keeps the tab; the server decides). Not enforced yet, no server API exists:
+`widget` (СФ-5), `api` (public API), `branding` (listed in `OPTIONS_NOT_ENFORCED`, pinned by a test).
 
 ## Not done / follow-ups
 
