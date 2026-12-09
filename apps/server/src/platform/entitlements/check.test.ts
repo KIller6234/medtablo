@@ -240,3 +240,36 @@ describe('cache', () => {
     expect(await check('limit:screens')).toEqual(no('limit_reached', 2));
   });
 });
+
+describe('state', () => {
+  const state = () => createEntitlements({ db, clock: () => now }).state(org, 'medical');
+
+  it('is none without any access', async () => {
+    expect(await state()).toEqual({ status: 'none', startsAt: null, endsAt: null });
+  });
+
+  it.each(['trial', 'active', 'past_due', 'suspended'] as const)('reads %s', async (status) => {
+    await grant({ status });
+    expect(await state()).toEqual({
+      status,
+      startsAt: new Date(NOW - 86_400_000),
+      endsAt: new Date(NOW + 86_400_000),
+    });
+  });
+
+  it('is closed when only closed rows exist, with the end of the latest', async () => {
+    await grant({ status: 'closed', endsAt: new Date(NOW + 1000) });
+    await grant({
+      status: 'closed',
+      startsAt: new Date(NOW - 5 * 86_400_000),
+      endsAt: new Date(NOW + 5000),
+    });
+    expect(await state()).toMatchObject({ status: 'closed', endsAt: new Date(NOW + 5000) });
+  });
+
+  it('prefers the open row over the closed history, and has no end without a subscription', async () => {
+    await grant({ status: 'closed' });
+    await grant({ kind: 'no_subscription', endsAt: null });
+    expect(await state()).toMatchObject({ status: 'active', endsAt: null });
+  });
+});

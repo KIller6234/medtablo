@@ -2,6 +2,7 @@ import { clients } from './clients.js';
 import { journal } from './journal.js';
 import { products } from './products.js';
 import { screenList } from './screens.js';
+import { setup } from './setup.js';
 
 /** The only dictionary of the superadmin UI. No string literals in JSX. */
 export const uk = {
@@ -9,6 +10,7 @@ export const uk = {
   journal,
   products,
   screenList,
+  setup,
   app: {
     title: 'МедТабло',
     subtitle: 'Суперадмінка',

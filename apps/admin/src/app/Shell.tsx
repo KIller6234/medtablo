@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { PublicUser } from '@medtablo/shared';
+import { AccessBanner } from '../features/access/AccessBanner.js';
 import { SupportBanner } from '../features/impersonation/SupportBanner.js';
 import { ChangePasswordDialog } from '../features/users/ChangePasswordDialog.js';
 import { t } from '../i18n/uk.js';
@@ -120,6 +121,7 @@ export function Shell({
           </nav>
         </aside>
         <div className={styles.body}>
+          <AccessBanner />
           <header className={styles.top}>
             <div className={styles.user}>
               <span className={styles.name}>{user.name || user.login}</span>

@@ -15,7 +15,7 @@ const plural = new Intl.PluralRules('uk');
 
 /**
  * Throws when the access forbids one more object. `no_access` stays unlimited (ADR 0017); a
- * suspended cabinet is not made read-only here yet. Run it inside the serializable transaction that
+ * suspended or closed cabinet creates nothing (ADR 0021). Run it inside the serializable transaction that
  * creates the row, with that transaction as `db`.
  */
 export async function assertCanCreate(
@@ -41,6 +41,13 @@ export async function assertCanCreate(
       403,
       'access_closed',
       'Доступ до продукту завершено, зверніться до адміністратора платформи',
+    );
+  }
+  if (result.reason === 'suspended') {
+    throw new AppError(
+      403,
+      'access_suspended',
+      'Доступ призупинено, зверніться до адміністратора платформи',
     );
   }
   if (result.reason === 'branch_not_allowed') {

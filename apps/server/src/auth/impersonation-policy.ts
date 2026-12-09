@@ -25,6 +25,10 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   'PUT /api/users/:id/password',
   'DELETE /api/users/:id',
   'POST /api/users/:id/transfer-ownership',
+  'PUT /api/users/:id/email',
+  // Invitations add accounts to a clinic (ADR 0022): the same danger as creating a user.
+  'POST /api/invitations',
+  'DELETE /api/invitations/:id',
   // The own password of the owner whose session this is.
   'POST /api/account/password',
   // Safety and secrets (decision in ADR 0019): a third party must not change what warns people or

@@ -149,7 +149,14 @@ export function createAuditWriter(
           organizationId: ev.user.organizationId,
           userId: ev.user.id,
           actor: ev.user.login,
-          action: ev.locked ? 'password_change_locked' : 'password_change_failed',
+          action:
+            ev.purpose === 'email'
+              ? ev.locked
+                ? 'email_change_locked'
+                : 'email_change_failed'
+              : ev.locked
+                ? 'password_change_locked'
+                : 'password_change_failed',
           entity: 'account',
           entityId: ev.user.id,
           ip: ev.ip,

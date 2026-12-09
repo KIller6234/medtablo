@@ -57,6 +57,9 @@ describe('route table', () => {
       'PUT /api/users/:id/password',
       'DELETE /api/users/:id',
       'POST /api/users/:id/transfer-ownership',
+      'PUT /api/users/:id/email',
+      'POST /api/invitations',
+      'DELETE /api/invitations/:id',
       'POST /api/account/password',
       'PUT /api/settings/alerts',
       'POST /api/settings/alerts/test',
@@ -89,6 +92,8 @@ describe('forbidden in a support session: 403 impersonation_forbidden, before th
       ['POST', `/api/users/${clinic.admin.id}/transfer-ownership`, {}],
       ['PATCH', `/api/users/${clinic.admin.id}`, { role: 'viewer' }],
       ['DELETE', `/api/users/${clinic.admin.id}`, undefined],
+      ['POST', '/api/invitations', { email: 'support-new@example.org', role: 'admin' }],
+      ['PUT', `/api/users/${clinic.admin.id}/email`, { email: 'takeover@example.org' }],
       [
         'POST',
         '/api/users',
@@ -104,6 +109,7 @@ describe('forbidden in a support session: 403 impersonation_forbidden, before th
       orderBy: { id: 'asc' },
     });
     expect(after).toEqual(before);
+    expect(await k.db.invitation.count({ where: { organizationId: clinic.id } })).toBe(0);
   });
 });
 

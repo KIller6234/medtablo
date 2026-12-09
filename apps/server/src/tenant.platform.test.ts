@@ -146,6 +146,9 @@ describe('platform-only models', () => {
       () => s.platformSession.findFirst(),
       () => s.impersonationTicket.findMany(),
       () => s.impersonationTicket.deleteMany(),
+      () => s.platformSetupToken.findMany(),
+      () => s.platformSetupToken.deleteMany(),
+      () => s.platformSetupToken.create({ data: {} as never }),
       () => s.$transaction((tx) => tx.platformUser.findMany()),
     ]) {
       await expect(call()).rejects.toThrow(/platform-only/);

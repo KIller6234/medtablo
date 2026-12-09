@@ -35,7 +35,12 @@ describe('GET /api/health', () => {
     const res = await a.inject('/api/health');
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(body).toEqual({ status: 'ok', time: expect.any(String), db: 'ok' });
+    expect(body).toEqual({
+      status: 'ok',
+      time: expect.any(String),
+      db: 'ok',
+      accessStatusJob: expect.objectContaining({ stale: false }),
+    });
     expect(new Date(body.time).toISOString()).toBe(body.time);
   });
 
@@ -47,7 +52,12 @@ describe('GET /api/health', () => {
     });
     const res = await a.inject('/api/health');
     expect(res.statusCode).toBe(503);
-    expect(res.json()).toEqual({ status: 'degraded', time: expect.any(String), db: 'down' });
+    expect(res.json()).toEqual({
+      status: 'degraded',
+      time: expect.any(String),
+      db: 'down',
+      accessStatusJob: expect.objectContaining({ stale: false }),
+    });
     expect(res.body).not.toMatch(/ECONNREFUSED|hunter2|10\.1\.2\.3/);
   });
 

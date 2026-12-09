@@ -8,6 +8,8 @@ export interface RequestOptions<S extends z.ZodType | undefined = undefined> {
   body?: unknown;
   schema?: S;
   signal?: AbortSignal;
+  /** Extra request headers (a one-time token that must not go into a URL). */
+  headers?: Record<string, string>;
   /** Startup probe: 401 means "anonymous", not "session expired". */
   quiet401?: boolean;
 }
@@ -52,6 +54,7 @@ export async function request<S extends z.ZodType | undefined = undefined>(
 ): Promise<S extends z.ZodType ? z.infer<S> : undefined> {
   const headers = new Headers({ Accept: 'application/json' });
   const init: RequestInit = { method, headers, credentials: 'same-origin' };
+  for (const [name, value] of Object.entries(options.headers ?? {})) headers.set(name, value);
   if (method === 'GET') init.cache = 'no-store';
   if (options.body !== undefined) {
     headers.set('Content-Type', 'application/json');

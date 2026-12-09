@@ -3,6 +3,9 @@ import type { z } from 'zod';
 import { t } from '../i18n/uk.js';
 import { ApiError } from './errors.js';
 
+/** Fired on `window` when the server refuses a change because the access is view-only. */
+export const ACCESS_REFUSED_EVENT = 'medtablo:access-refused';
+
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface RequestOptions<S extends z.ZodType | undefined = undefined> {
@@ -40,6 +43,12 @@ async function readError(res: Response): Promise<ApiError> {
     // A support session may not do this: say so plainly instead of the generic 403 text.
     if (code === 'impersonation_forbidden') {
       return new ApiError(res.status, code, t('impersonation.forbidden'), details);
+    }
+    // A suspended or closed access: the cabinet is view-only (ADR 0021).
+    if (code === 'access_suspended' || code === 'access_closed') {
+      // The access changed since the banner was loaded: let it ask again.
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(ACCESS_REFUSED_EVENT));
+      return new ApiError(res.status, code, t('access.refused'), details);
     }
     // 403 text is ours, not the server's: the UI contract is one fixed Ukrainian message.
     return new ApiError(

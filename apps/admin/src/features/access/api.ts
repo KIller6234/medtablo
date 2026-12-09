@@ -1,0 +1,14 @@
+import { z } from 'zod';
+import { request } from '../../api/client.js';
+
+/** What the cabinet may know about its own access: no prices, limits or internal notes. */
+export const accessSchema = z.object({
+  status: z.enum(['none', 'trial', 'active', 'past_due', 'suspended', 'closed']),
+  endsAt: z.string().nullable(),
+  readOnly: z.boolean(),
+  suspendsAt: z.string().nullable(),
+});
+export type AccessInfo = z.infer<typeof accessSchema>;
+
+export const getAccess = (signal?: AbortSignal): Promise<AccessInfo> =>
+  request('GET', '/api/access', { schema: accessSchema, ...(signal ? { signal } : {}) });

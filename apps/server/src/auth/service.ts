@@ -34,7 +34,14 @@ export type AuthEvent =
   | { type: 'login_locked'; login: string; organizationId?: string; ip: string }
   | { type: 'logout'; user: AuthUser; ip: string }
   /** A wrong current password on the own password change; `locked` = this attempt set the lock. */
-  | { type: 'password_change_failed'; user: AuthUser; locked: boolean; ip: string };
+  | {
+      type: 'password_change_failed';
+      user: AuthUser;
+      locked: boolean;
+      ip: string;
+      /** What the password was asked for; default is the password change itself. */
+      purpose?: 'email';
+    };
 
 export interface AuthOptions {
   /** Session lifetime; sliding (renewed when less than half is left). Default 12 h. */
@@ -47,6 +54,8 @@ export interface AuthOptions {
   clinicMinFailureMs?: number;
   /** Login endpoint limit per IP (default 10 per minute). */
   loginRateLimit?: { max: number; timeWindowMs: number };
+  /** Password reset requests per IP (default 5 per minute); the public accept and confirm use the login limit. */
+  resetRateLimit?: { max: number; timeWindowMs: number };
   /** Limit for every /api/auth/* route per IP (default 60 per minute). */
   authRateLimit?: { max: number; timeWindowMs: number };
   /**
@@ -364,6 +373,35 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
       return token;
     },
 
+    /**
+     * Checks the current password of a signed-in user for a sensitive change (the own address), under
+     * the attempt counter and lock of sign-in: a stolen session cannot guess it. Once the account is
+     * locked the answer no longer says whether the guess was right.
+     */
+    async confirmOwnPassword(user: AuthUser, password: string, ip: string): Promise<void> {
+      const found = await repo.findUserByLogin(user.login);
+      if (!found || found.id !== user.id) throw invalidCredentials();
+      const slot = await repo.reserveLoginAttempt(user.id, new Date(), maxFailed, lockMs);
+      if (!slot.granted) throw locked();
+      if (!(await verifyPassword(found.passwordHash, password))) {
+        const isLocked = slot.lockedUntil !== null;
+        await emit({
+          type: 'password_change_failed',
+          user,
+          locked: isLocked,
+          ip,
+          purpose: 'email',
+        });
+        if (isLocked) throw locked();
+        throw new AppError(403, 'wrong_password', 'Невірний поточний пароль');
+      }
+      // A right password resets the counter, like a sign-in does.
+      await forOrganization(db, user.organizationId, NOOP_HOOKS).user.updateMany({
+        where: { id: user.id },
+        data: { failedAttempts: 0 },
+      });
+    },
+
     async purgeExpired() {
       // Support sessions first: their end is a journal row, and they expire by the support clock.
       for (const { impersonatedBy, ...s } of await repo.findExpiredSupportSessions(
@@ -373,6 +411,7 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
           await endSupportSessionNow(db, { ...s, impersonatedBy }, 'expired', null);
       }
       await repo.deleteExpiredSessions(new Date());
+      await repo.deleteStaleTokens(new Date());
     },
   };
 }

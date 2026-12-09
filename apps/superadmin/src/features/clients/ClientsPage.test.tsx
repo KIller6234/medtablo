@@ -269,6 +269,29 @@ describe('card', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('explains that an expired access must be extended before its status is changed back', async () => {
+    const expired = {
+      ...card,
+      accesses: [
+        { ...card.accesses[0]!, status: 'suspended' as const, endsAt: '2026-06-30T20:59:59.999Z' },
+      ],
+    };
+    mockApi({
+      ...base,
+      'GET /api/platform/clients/c1': () => json(200, expired),
+      'POST /api/platform/clients/c1/entitlements/e1/status': () =>
+        json(409, errBody('end_in_past', 'Строк доступу вже закінчився: спочатку продовжте строк')),
+    });
+    render(<ClientsPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Змінити статус' }));
+    const dialog = screen.getByRole('dialog', { name: 'Змінити статус' });
+    expect(dialog.textContent).toContain('спершу продовжте строк');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Новий статус'), 'active');
+    await userEvent.type(within(dialog).getByLabelText('Причина'), 'оплата');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Змінити статус' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('продовжте строк');
+  });
+
   it('appoints an owner from the administrators only', async () => {
     const fetchMock = mockApi({
       ...base,
@@ -390,5 +413,50 @@ describe('money', () => {
     ['99999999999', null],
   ])('%j -> %j kopiykas', (text, kop) => {
     expect(parseMoney(text)).toBe(kop);
+  });
+});
+
+describe('automatic status schedule', () => {
+  beforeEach(() => {
+    window.location.hash = '#/clients/c1';
+  });
+  const schedule = {
+    items: [
+      {
+        id: 'e1',
+        next: { to: 'past_due', at: '2027-01-31T22:00:00.000Z' },
+        last: { at: '2026-12-09T00:05:00.000Z', from: 'active', to: 'past_due' },
+      },
+      { id: 'e0', next: null, last: null },
+    ],
+  };
+
+  it('shows the next automatic step and that the system changed the status', async () => {
+    mockApi({ ...base, 'GET /api/platform/clients/c1/access-schedule': () => json(200, schedule) });
+    render(<ClientsPage />);
+    const row = within(await screen.findByRole('table', { name: 'Доступи' }))
+      .getByText('Активний')
+      .closest('tr')!;
+    await waitFor(() =>
+      expect(row.textContent).toContain('Далі автоматично: Прострочений з 01.02.2027'),
+    );
+    expect(row.textContent).toContain('Статус змінено системою');
+  });
+
+  it('explains that a closed access is final and needs a new one', async () => {
+    mockApi({ ...base, 'GET /api/platform/clients/c1/access-schedule': () => json(200, schedule) });
+    render(<ClientsPage />);
+    const row = within(await screen.findByRole('table', { name: 'Доступи' }))
+      .getByText('Закритий')
+      .closest('tr')!;
+    expect(row.textContent).toContain('Закритий доступ остаточний: видайте новий');
+  });
+
+  it('still shows the card when the schedule cannot be loaded', async () => {
+    mockApi(base);
+    render(<ClientsPage />);
+    expect(
+      within(await screen.findByRole('table', { name: 'Доступи' })).getByText('Закритий'),
+    ).toBeTruthy();
   });
 });

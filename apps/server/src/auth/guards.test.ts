@@ -24,9 +24,16 @@ const PUBLIC = new Set([
   'POST /api/auth/logout',
   // The ticket of a support session is spent here (ADR 0019); Origin-checked and rate limited.
   'POST /api/auth/impersonation/exchange',
+  'POST /api/auth/invitations/accept',
+  'POST /api/auth/password-reset/request',
+  'POST /api/auth/password-reset/confirm',
   // Superadmin sign-in and sign-out (Origin-checked); roles of the rest: platform/routes.test.ts.
   'POST /api/platform/auth/login',
   'POST /api/platform/auth/logout',
+  // Setup link of the first superadmin (ADR 0023): a valid one-time link instead of a session.
+  'GET /api/platform/auth/setup',
+  'POST /api/platform/auth/setup/start',
+  'POST /api/platform/auth/setup/complete',
   'POST /api/player/pair/request',
   'GET /api/player/pair/status',
   'HEAD /api/player/pair/status',
@@ -67,6 +74,9 @@ const ADMIN_ONLY = new Set([
   'POST /api/users',
   'PATCH /api/users/:id',
   'PUT /api/users/:id/password',
+  'PUT /api/users/:id/email',
+  'POST /api/invitations',
+  'DELETE /api/invitations/:id',
   'DELETE /api/users/:id',
   // Owner only (users/owner.test.ts proves that an administrator is refused too).
   'POST /api/users/:id/transfer-ownership',
@@ -74,7 +84,7 @@ const ADMIN_ONLY = new Set([
 /** Mutating routes every role (the viewer too) may call: it only changes the caller's own account. */
 const ANY_ROLE = new Set(['POST /api/account/password', 'POST /api/auth/impersonation/end']);
 /** Admin-only reads. */
-const ADMIN_ONLY_GET = new Set(['GET /api/audit', 'GET /api/users']);
+const ADMIN_ONLY_GET = new Set(['GET /api/audit', 'GET /api/users', 'GET /api/invitations']);
 const key = (r: { method: string; url: string }) => `${r.method} ${r.url}`;
 const isPublic = (r: { method: string; url: string }) => PUBLIC.has(key(r));
 

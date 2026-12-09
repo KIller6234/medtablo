@@ -40,6 +40,7 @@ await build({
     'reset-password': 'src/reset-password-cli.ts',
     'platform-create-user': 'src/platform-user-cli.ts',
     'platform-recover': 'src/platform-recover-cli.ts',
+    'create-superadmin': 'src/platform-superadmin-cli.ts',
   },
   bundle: true,
   platform: 'node',

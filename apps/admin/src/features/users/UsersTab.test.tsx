@@ -62,13 +62,20 @@ describe('UsersPanel', () => {
   it('lists the users; the own account has no role change, reset or delete', async () => {
     render(<UsersPanel selfId="u1" />);
     const own = await row('admin');
-    expect(within(own).queryByRole('button')).toBeNull();
+    // The only button on the own row is the own e-mail (it asks for the password).
+    expect(
+      within(own)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Пошта: admin']);
     expect(within(own).queryByRole('combobox')).toBeNull();
     expect(own.textContent).toMatch(/це ви/);
     const other = await row('olena');
     expect(within(other).getByRole('combobox', { name: 'Роль: olena' })).toBeTruthy();
     expect(within(other).getByRole('button', { name: 'Задати пароль: olena' })).toBeTruthy();
     expect(within(other).getByRole('button', { name: 'Видалити: olena' })).toBeTruthy();
+    // An administrator cannot change a colleague's address; only the owner can.
+    expect(within(other).queryByRole('button', { name: 'Пошта: olena' })).toBeNull();
   });
 
   it('creates a user after checking the fields', async () => {
@@ -198,5 +205,68 @@ describe('UsersPanel: the plan limit', () => {
     await ue.type(within(dialog).getByLabelText('Пароль ще раз'), 'Another-Long-Passw0rd');
     await ue.click(within(dialog).getByRole('button', { name: 'Додати' }));
     expect(await within(dialog).findByText(message)).toBeTruthy();
+  });
+});
+
+describe('e-mail of an account', () => {
+  it('is entered when an account is created and checked first', async () => {
+    const ue = userEvent.setup();
+    render(<UsersPanel selfId="u1" />);
+    await ue.click(await screen.findByRole('button', { name: 'Додати користувача' }));
+    const dialog = screen.getByRole('dialog', { name: 'Новий користувач' });
+    await ue.type(within(dialog).getByLabelText('Логін'), 'petro');
+    await ue.type(within(dialog).getByLabelText('Пошта (необов’язково)'), 'not-an-address');
+    await ue.type(within(dialog).getByLabelText('Пароль'), 'Long-enough-pass1');
+    await ue.type(within(dialog).getByLabelText('Пароль ще раз'), 'Long-enough-pass1');
+    await ue.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    expect(within(dialog).getByRole('alert').textContent).toMatch(/name@example\.org/);
+    expect(calls).toEqual([]);
+    await ue.clear(within(dialog).getByLabelText('Пошта (необов’язково)'));
+    await ue.type(within(dialog).getByLabelText('Пошта (необов’язково)'), 'petro@example.org');
+    await ue.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.body).toMatchObject({ login: 'petro', email: 'petro@example.org' });
+  });
+
+  it("the owner changes a colleague's address from the row", async () => {
+    ownRole = 'owner';
+    fail['PUT /api/users/u2/email'] = () =>
+      json(200, user('u2', 'olena', 'editor', { name: 'Олена', email: 'new@example.org' }));
+    const ue = userEvent.setup();
+    render(<UsersPanel selfId="u1" />);
+    await ue.click(within(await row('olena')).getByRole('button', { name: 'Пошта: olena' }));
+    const dialog = screen.getByRole('dialog', { name: 'Пошта користувача olena' });
+    expect(within(dialog).queryByLabelText('Ваш поточний пароль')).toBeNull();
+    await ue.type(within(dialog).getByLabelText('Пошта'), 'new@example.org');
+    await ue.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    await waitFor(() =>
+      expect(calls).toEqual([
+        { key: 'PUT /api/users/u2/email', body: { email: 'new@example.org' } },
+      ]),
+    );
+    expect((await row('olena')).textContent).toContain('new@example.org');
+  });
+
+  it('the own address asks for the current password first', async () => {
+    fail['PUT /api/users/u1/email'] = () =>
+      json(200, user('u1', 'admin', 'admin', { email: 'me@example.org' }));
+    const ue = userEvent.setup();
+    render(<UsersPanel selfId="u1" />);
+    await ue.click(within(await row('admin')).getByRole('button', { name: 'Пошта: admin' }));
+    const dialog = screen.getByRole('dialog', { name: 'Пошта користувача admin' });
+    await ue.type(within(dialog).getByLabelText('Пошта'), 'me@example.org');
+    await ue.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    expect(within(dialog).getByRole('alert').textContent).toMatch(/поточний пароль/);
+    expect(calls).toEqual([]);
+    await ue.type(within(dialog).getByLabelText('Ваш поточний пароль'), 'my-current-pass');
+    await ue.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    await waitFor(() =>
+      expect(calls).toEqual([
+        {
+          key: 'PUT /api/users/u1/email',
+          body: { email: 'me@example.org', currentPassword: 'my-current-pass' },
+        },
+      ]),
+    );
   });
 });

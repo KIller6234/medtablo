@@ -1,5 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 
+import type { JobHealth } from '../jobs/access-status.js';
+
 export type DbCheck = () => Promise<void>;
 
 function withTimeout(check: DbCheck, ms: number): Promise<void> {
@@ -11,10 +13,11 @@ function withTimeout(check: DbCheck, ms: number): Promise<void> {
 }
 
 /** GET /api/health: liveness + DB check. Exposes no versions, hosts, or error text. */
-export const healthRoutes: FastifyPluginAsync<{ checkDb: DbCheck; timeoutMs: number }> = async (
-  app,
-  { checkDb, timeoutMs },
-) => {
+export const healthRoutes: FastifyPluginAsync<{
+  checkDb: DbCheck;
+  timeoutMs: number;
+  accessJob?: () => JobHealth;
+}> = async (app, { checkDb, timeoutMs, accessJob }) => {
   app.get('/api/health', async (req, reply) => {
     let db: 'ok' | 'down' = 'ok';
     try {
@@ -29,6 +32,8 @@ export const healthRoutes: FastifyPluginAsync<{ checkDb: DbCheck; timeoutMs: num
       status: ok ? 'ok' : 'degraded',
       time: new Date().toISOString(),
       db,
+      // Timestamps only; `stale` = the daily status job has not succeeded for 26 h (ADR 0021).
+      ...(accessJob ? { accessStatusJob: accessJob() } : {}),
     });
   });
 };

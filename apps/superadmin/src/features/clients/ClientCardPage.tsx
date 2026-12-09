@@ -1,7 +1,9 @@
 // The client card (СА-2, ДП-12): addresses, accesses, caps, branches, screens, users, history.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  accessSchedule,
   clientCard,
+  type AccessSchedule,
   formOptions,
   type Access,
   type Branch,
@@ -15,6 +17,8 @@ import {
   BranchDialog,
   ExtendDialog,
   ImpersonateDialog,
+  InviteOwnerDialog,
+  RevokeOwnerInvitationDialog,
   LimitsDialog,
   OwnerDialog,
   StatusDialog,
@@ -29,6 +33,8 @@ type Open =
   | { kind: 'extend' | 'status'; access: Access }
   | { kind: 'limits' }
   | { kind: 'impersonate' }
+  | { kind: 'inviteOwner' }
+  | { kind: 'revokeInvite' }
   | { kind: 'branch'; branch: Branch | null }
   | { kind: 'owner'; user: ClientCard['users'][number] };
 
@@ -136,7 +142,7 @@ function Card({
             {t('clients.access.grant')}
           </a>
         </div>
-        <Accesses card={card} show={show} />
+        <Accesses card={card} show={show} revision={revision} />
       </div>
 
       <div className={styles.panel}>
@@ -240,6 +246,24 @@ function Card({
 
       <div className={styles.panel}>
         <h3>{t('clients.card.users')}</h3>
+        {card.users.some((u) => u.role === 'owner') ? null : (
+          <div className={styles.row}>
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => show({ kind: 'inviteOwner' })}
+            >
+              {t('clients.inviteOwner.button')}
+            </button>
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => show({ kind: 'revokeInvite' })}
+            >
+              {t('clients.inviteOwner.revokeButton')}
+            </button>
+          </div>
+        )}
         {card.users.length === 0 ? (
           <p className={styles.empty}>{t('clients.card.noUsers')}</p>
         ) : (
@@ -297,6 +321,12 @@ function Card({
       {open?.kind === 'impersonate' ? (
         <ImpersonateDialog client={client} onDone={done} onClose={close} />
       ) : null}
+      {open?.kind === 'revokeInvite' ? (
+        <RevokeOwnerInvitationDialog clientId={client.id} onDone={done} onClose={close} />
+      ) : null}
+      {open?.kind === 'inviteOwner' ? (
+        <InviteOwnerDialog clientId={client.id} onDone={done} onClose={close} />
+      ) : null}
       {open?.kind === 'limits' ? (
         <LimitsDialog client={client} onDone={done} onClose={close} />
       ) : null}
@@ -348,7 +378,16 @@ function Addresses({ addresses }: { addresses: ClientCard['addresses'] }) {
   );
 }
 
-function Accesses({ card, show }: { card: ClientCard; show: (open: Open) => void }) {
+function Accesses({
+  card,
+  show,
+  revision,
+}: {
+  card: ClientCard;
+  show: (open: Open) => void;
+  revision: number;
+}) {
+  const schedule = useSchedule(card.client.id, revision);
   if (card.accesses.length === 0) {
     return <p className={styles.empty}>{t('clients.access.none')}</p>;
   }
@@ -397,6 +436,7 @@ function Accesses({ card, show }: { card: ClientCard; show: (open: Open) => void
                   <span className={styles.badge}>{t('clients.access.noSubscription')}</span>
                 </>
               ) : null}
+              <ScheduleNote item={schedule.get(a.id)} />
             </td>
             <td>
               {formatDay(a.startsOn)} —{' '}
@@ -422,7 +462,9 @@ function Accesses({ card, show }: { card: ClientCard; show: (open: Open) => void
             </td>
             <td className={styles.note}>{a.note || t('clients.field.notSet')}</td>
             <td>
-              {a.status === 'closed' ? null : (
+              {a.status === 'closed' ? (
+                <span className={styles.hint}>{t('clients.schedule.closedFinal')}</span>
+              ) : (
                 <div className={styles.actions}>
                   {a.kind === 'subscription' ? (
                     <button
@@ -449,3 +491,39 @@ function Accesses({ card, show }: { card: ClientCard; show: (open: Open) => void
     </TableBox>
   );
 }
+
+/** Loads quietly: the card works without it, so a failure only hides the notes. */
+function useSchedule(clientId: string, revision: number): Map<string, AccessSchedule> {
+  const [items, setItems] = useState<Map<string, AccessSchedule>>(new Map());
+  useEffect(() => {
+    const ctrl = new AbortController();
+    accessSchedule(clientId, ctrl.signal).then(
+      (r) => setItems(new Map(r.items.map((i) => [i.id, i]))),
+      () => undefined,
+    );
+    return () => ctrl.abort();
+  }, [clientId, revision]);
+  return items;
+}
+
+function ScheduleNote({ item }: { item: AccessSchedule | undefined }) {
+  if (!item || (!item.next && !item.last)) return null;
+  return (
+    <div className={styles.hint}>
+      {item.next ? (
+        <div>
+          {t('clients.schedule.next')
+            .replace('{status}', t(`clients.status.${item.next.to}`))
+            .replace('{date}', formatDay(kyivDayOf(item.next.at)))}
+        </div>
+      ) : null}
+      {item.last ? (
+        <div>{t('clients.schedule.bySystem').replace('{when}', formatInstant(item.last.at))}</div>
+      ) : null}
+    </div>
+  );
+}
+
+const kyivDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv' });
+/** `YYYY-MM-DD` of an instant in Kyiv. */
+const kyivDayOf = (iso: string): string => kyivDate.format(new Date(iso));

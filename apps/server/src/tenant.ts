@@ -22,6 +22,10 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   // Read-only here: access is granted only by the platform (ADR 0017).
   'Entitlement',
   'Branch',
+  // ADR 0022: tokens are looked up by hash before the organization is known, through the one
+  // reviewed unscoped file (auth/unscoped.ts); everything else goes through this client.
+  'Invitation',
+  'PasswordResetToken',
 ]);
 export { PLATFORM_ONLY_MODELS };
 /** Organization columns only the platform writes: the row identity, its addresses and its caps. */
@@ -62,6 +66,9 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'PlatformUser',
   'PlatformSession',
   'ImpersonationTicket',
+  'PlatformSetupToken',
+  'Invitation',
+  'PasswordResetToken',
   // Boards do not show branches; a Screen moved between them notifies by itself.
   'Branch',
 ]);

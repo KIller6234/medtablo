@@ -30,6 +30,16 @@ export const transferOwnership = (id: string): Promise<UserView> =>
 export const setUserPassword = (id: string, password: string): Promise<undefined> =>
   request('PUT', `${one(id)}/password`, { body: { password } });
 
+export const setUserEmail = (
+  id: string,
+  email: string | null,
+  currentPassword?: string,
+): Promise<UserView> =>
+  request('PUT', `${one(id)}/email`, {
+    body: currentPassword ? { email, currentPassword } : { email },
+    schema: userViewSchema,
+  });
+
 export const deleteUser = (id: string): Promise<undefined> => request('DELETE', one(id));
 
 export const changeOwnPassword = (body: OwnPasswordChange): Promise<undefined> =>

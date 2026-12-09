@@ -71,6 +71,24 @@ beforeAll(async () => {
       createdBy: 'test',
     },
   });
+  const invitation = await db.invitation.create({
+    data: {
+      organizationId,
+      email: 'isolation@example.org',
+      role: 'viewer',
+      tokenHash: 'a'.repeat(64),
+      expiresAt: new Date('2030-01-01T00:00:00Z'),
+      invitedByUserId: user.id,
+    },
+  });
+  const reset = await db.passwordResetToken.create({
+    data: {
+      organizationId,
+      userId: user.id,
+      tokenHash: 'b'.repeat(64),
+      expiresAt: new Date('2030-01-01T00:00:00Z'),
+    },
+  });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -85,6 +103,8 @@ beforeAll(async () => {
   row('Settings', { id: settings.id }, { queue: { enabled: true } });
   row('OrganizationLogo', { organizationId }, { mime: 'image/webp' });
   row('Entitlement', { id: entitlement.id }, { note: 'hacked' });
+  row('Invitation', { id: invitation.id }, { role: 'admin' });
+  row('PasswordResetToken', { id: reset.id }, { usedAt: new Date('2030-01-01T00:00:00Z') });
 });
 
 afterAll(async () => {
@@ -92,6 +112,8 @@ afterAll(async () => {
   await purgeAuditLog(db, [orgs.a, orgs.b]);
   await db.entitlement.deleteMany({ where });
   await db.organizationLogo.deleteMany({ where });
+  await db.invitation.deleteMany({ where });
+  await db.passwordResetToken.deleteMany({ where });
   await db.session.deleteMany({ where });
   await db.user.deleteMany({ where });
   await db.settings.deleteMany({ where });

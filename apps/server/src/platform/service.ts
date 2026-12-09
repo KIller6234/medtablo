@@ -225,6 +225,8 @@ export function createPlatformAuth(deps: PlatformAuthDeps) {
       await db.platformSession.deleteMany({ where: { expiresAt: { lte: now } } });
       // Support tickets are worthless a minute after they were made (ADR 0019).
       await db.impersonationTicket.deleteMany({ where: { expiresAt: { lte: now } } });
+      // Setup links (ADR 0023) live 30 minutes; the rows are only hashes, but there is no reason to keep them.
+      await db.platformSetupToken.deleteMany({ where: { expiresAt: { lte: now } } });
     },
   };
 }

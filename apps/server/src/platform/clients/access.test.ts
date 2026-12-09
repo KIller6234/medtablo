@@ -203,7 +203,68 @@ describe('status change', () => {
     });
     expect(rows).toHaveLength(5);
     const back = await change(id, eid, 'active');
-    expect([back.statusCode, errCode(back)]).toEqual([409, 'access_closed']);
+    expect([back.statusCode, errCode(back)]).toEqual([409, 'entitlement_closed_final']);
+  });
+
+  it('refuses a manual return to a status the job would undo, and says to extend first', async () => {
+    const { id, eid } = await granted();
+    // The kit clock is 2026-12-08: an end in November is in the past, 7 days of grace long gone.
+    await kit.k.db.entitlement.update({
+      where: { id: eid },
+      data: {
+        startsAt: new Date('2026-01-01T00:00:00Z'),
+        endsAt: new Date('2026-11-10T21:59:59Z'),
+      },
+    });
+    await kit.k.db.entitlement.update({ where: { id: eid }, data: { status: 'suspended' } });
+    for (const status of ['active', 'trial', 'past_due']) {
+      const res = await change(id, eid, status);
+      expect([status, res.statusCode, errCode(res)]).toEqual([status, 409, 'end_in_past']);
+      expect(res.json().error.message).toMatch(/продовжте строк/);
+    }
+    expect((await row(eid)).status).toBe('suspended');
+    // Staying at or going to a later status is fine; so is closing.
+    expect((await change(id, eid, 'closed')).statusCode).toBe(200);
+  });
+
+  it('allows past_due on an access that ended yesterday (inside the grace period)', async () => {
+    const { id, eid } = await granted();
+    await kit.k.db.entitlement.update({
+      where: { id: eid },
+      data: {
+        startsAt: new Date('2026-01-01T00:00:00Z'),
+        endsAt: new Date('2026-12-07T21:59:59Z'),
+        status: 'suspended',
+      },
+    });
+    expect((await change(id, eid, 'past_due')).statusCode).toBe(200);
+    // An active status on an expired access is refused: the job would move it back at once.
+    expect(errCode(await change(id, eid, 'active'))).toBe('end_in_past');
+  });
+
+  it('closed is final: no manual change reopens it, a returning client gets a NEW access', async () => {
+    const { id, eid } = await granted();
+    expect((await change(id, eid, 'closed')).statusCode).toBe(200);
+    for (const status of ['trial', 'active', 'past_due', 'suspended']) {
+      const res = await change(id, eid, status);
+      expect([status, res.statusCode, errCode(res)]).toEqual([
+        status,
+        409,
+        'entitlement_closed_final',
+      ]);
+    }
+    const extended = await owner()('POST', `/clients/${id}/entitlements/${eid}/extend`, {
+      currentEndsAt: (await row(eid)).endsAt?.toISOString(),
+      reason: 'paid by invoice',
+      months: 1,
+    });
+    expect(errCode(extended)).toBe('entitlement_closed_final');
+    expect((await row(eid)).status).toBe('closed');
+    const again = await grant(id);
+    expect(again.statusCode).toBe(201);
+    expect(again.json().id).not.toBe(eid);
+    expect((await row(eid)).status).toBe('closed');
+    expect(await entitlementCount(id)).toBe(2);
   });
 
   it('refuses no reason, the same status and past_due without a term', async () => {
@@ -301,7 +362,9 @@ describe('extension', () => {
   it('refuses a closed access and one without a subscription', async () => {
     const closed = await granted();
     await kit.k.db.entitlement.update({ where: { id: closed.eid }, data: { status: 'closed' } });
-    expect(errCode(await extend(closed.id, closed.eid, { months: 1 }))).toBe('access_closed');
+    expect(errCode(await extend(closed.id, closed.eid, { months: 1 }))).toBe(
+      'entitlement_closed_final',
+    );
     const forever = await granted({ kind: 'no_subscription', endsOn: null });
     const res = await extend(forever.id, forever.eid, { months: 1 }, '2027-01-01T00:00:00.000Z');
     expect([res.statusCode, errCode(res)]).toEqual([409, 'no_term']);

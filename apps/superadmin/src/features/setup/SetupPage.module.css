@@ -1,0 +1,56 @@
+.card {
+  width: min(100%, 460px);
+  overflow-wrap: anywhere;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+
+.title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.step {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+
+.account {
+  margin: 0;
+}
+
+.qr {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.qr svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.secret {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--head-bg);
+  font-size: var(--fs-md);
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}

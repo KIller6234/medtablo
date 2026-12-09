@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { assignableRoleSchema, roleSchema } from './auth.js';
 import { nfc, UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
 
+const userEmailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
+
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 128;
 export const MAX_USERS_PER_ORG = 200;
@@ -33,6 +35,8 @@ export const userCreateSchema = z
         .refine((v) => !UNSAFE_TEXT_RE.test(v), UNSAFE_TEXT_ERROR),
     ).default(''),
     role: assignableRoleSchema,
+    /** Optional: where "forgot password" writes to. */
+    email: userEmailSchema.optional(),
     password: newPasswordSchema,
   })
   .strict()
@@ -54,6 +58,8 @@ export const userViewSchema = z.object({
   login: z.string(),
   name: z.string(),
   role: roleSchema,
+  /** Null when the account has no e-mail. */
+  email: z.string().nullish(),
   createdAt: z.string(),
   /** Temporarily locked after failed sign-ins. */
   locked: z.boolean(),

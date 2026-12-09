@@ -6,6 +6,8 @@ import { t, tf } from '../../i18n/uk.js';
 import { clinicFromPath } from '../../lib/clinicAddress.js';
 import { textOn } from '../../lib/contrast.js';
 import { Logo } from '../../ui/Logo.js';
+import { ForgotPasswordForm } from '../recovery/ForgotPasswordForm.js';
+import recovery from '../recovery/Recovery.module.css';
 import styles from './LoginPage.module.css';
 
 /** Server texts are shown only for these codes (apps/server/src/auth); anything else is generic. */
@@ -86,6 +88,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState<Problem | null>(null);
   const [pending, setPending] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
@@ -136,6 +139,15 @@ export function LoginPage() {
 
   const invalid = (field: 'name' | 'password') =>
     problem?.fields.includes(field) ? ('true' as const) : undefined;
+
+  if (forgot) {
+    return (
+      <main className={styles.wrap}>
+        <Brand branding={branding} />
+        <ForgotPasswordForm onBack={() => setForgot(false)} />
+      </main>
+    );
+  }
 
   return (
     <main className={styles.wrap}>
@@ -189,6 +201,9 @@ export function LoginPage() {
           aria-disabled={pending}
         >
           {pending ? t('login.pending') : t('login.submit')}
+        </button>
+        <button type="button" className={recovery.link} onClick={() => setForgot(true)}>
+          {t('login.forgot')}
         </button>
       </form>
     </main>

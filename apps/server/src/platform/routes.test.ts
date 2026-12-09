@@ -45,6 +45,10 @@ const probe: PlatformModule = (scope, { db, clientIp }) => {
 const ACCESS: Record<string, 'public' | string[]> = {
   'POST /api/platform/auth/login': 'public',
   'POST /api/platform/auth/logout': 'public',
+  // Setup link of the first superadmin (ADR 0023): valid link only, no session.
+  'GET /api/platform/auth/setup': 'public',
+  'POST /api/platform/auth/setup/start': 'public',
+  'POST /api/platform/auth/setup/complete': 'public',
   'GET /api/platform/auth/me': ['owner', 'manager'],
   'HEAD /api/platform/auth/me': ['owner', 'manager'],
   'GET /api/platform/probe/any': ['owner', 'manager'],
@@ -60,6 +64,7 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'HEAD /api/platform/screens/clients': ['owner', 'manager'],
   'GET /api/platform/journal': ['owner'],
   'HEAD /api/platform/journal': ['owner'],
+  'GET /api/platform/journal/export.csv': ['owner'],
   'GET /api/platform/journal/options': ['owner'],
   'HEAD /api/platform/journal/options': ['owner'],
   // branding/ (СА-17)
@@ -80,10 +85,14 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'HEAD /api/platform/clients/:id': ['owner', 'manager'],
   'GET /api/platform/clients/:id/history': ['owner', 'manager'],
   'HEAD /api/platform/clients/:id/history': ['owner', 'manager'],
+  'GET /api/platform/clients/:id/access-schedule': ['owner', 'manager'],
+  'HEAD /api/platform/clients/:id/access-schedule': ['owner', 'manager'],
   'PATCH /api/platform/clients/:id/limits': ['owner', 'manager'],
   'POST /api/platform/clients/:id/branches': ['owner', 'manager'],
   'PATCH /api/platform/clients/:id/branches/:branchId': ['owner', 'manager'],
   'POST /api/platform/clients/:id/owner': ['owner', 'manager'],
+  'POST /api/platform/clients/:id/owner-invitation': ['owner', 'manager'],
+  'DELETE /api/platform/clients/:id/owner-invitation': ['owner', 'manager'],
   'POST /api/platform/clients/:id/entitlements': ['owner', 'manager'],
   'POST /api/platform/clients/:id/entitlements/:entitlementId/status': ['owner', 'manager'],
   'POST /api/platform/clients/:id/entitlements/:entitlementId/extend': ['owner', 'manager'],
@@ -109,12 +118,24 @@ afterAll(async () => {
 });
 
 const platformRoutes = () => k.app.routeTable.filter((r) => r.url.startsWith('/api/platform'));
-const call = (method: string, url: string, who?: string, payload?: unknown) =>
+/** Routes that also want a header from our own client (a GET with a side effect: СА-13 export). */
+const OWN_CLIENT: Record<string, Record<string, string>> = {
+  '/api/platform/journal/export.csv': { 'x-requested-with': 'fetch' },
+};
+
+const call = (
+  method: string,
+  url: string,
+  who?: string,
+  payload?: unknown,
+  extra: Record<string, string> = {},
+) =>
   k.app.inject({
     method: method as 'POST',
     url,
     headers: {
       origin: PLATFORM_ORIGIN,
+      ...extra,
       ...(who ? { cookie: cookies[who]! } : {}),
       ...(typeof payload === 'string' ? { 'content-type': 'application/json' } : {}),
     },
@@ -139,12 +160,24 @@ describe('platform route table', () => {
       for (const who of ['owner', 'manager', 'tech', 'support', 'accountant']) {
         // A manager passes the role check and is refused by the permission (impersonation.test.ts).
         if (who === 'manager' && url.endsWith('/impersonate')) continue;
-        const res = await call(method, url, who, body);
+        const res = await call(method, url, who, body, OWN_CLIENT[url]);
         const allowed = roles.includes(who);
         expect([route, who, res.statusCode === 403]).toEqual([route, who, !allowed]);
         expect(res.statusCode).not.toBe(401);
       }
     }
+  });
+
+  it('the export is refused to the owner too without a header of our own client', async () => {
+    const url = '/api/platform/journal/export.csv';
+    const res = await call('GET', url, 'owner');
+    expect([res.statusCode, errCode(res)]).toEqual([403, 'forbidden']);
+    expect(
+      (await call('GET', url, 'owner', undefined, { 'sec-fetch-site': 'cross-site' })).statusCode,
+    ).toBe(403);
+    expect(
+      (await call('GET', url, 'owner', undefined, { 'sec-fetch-site': 'same-origin' })).statusCode,
+    ).toBe(200);
   });
 
   it('a module route without platformGuard stops the start (deny by default)', async () => {

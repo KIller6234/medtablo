@@ -1,5 +1,6 @@
 import { t } from '../i18n/uk.js';
 import { LoginPage } from '../features/login/LoginPage.js';
+import { SETUP_PATH, SetupPage } from '../features/setup/SetupPage.js';
 import { AuthProvider, useAuth } from './AuthProvider.js';
 import { Shell } from './Shell.js';
 import styles from './Shell.module.css';
@@ -30,6 +31,8 @@ function Gate() {
 }
 
 export function App() {
+  // The setup link needs no session: it must not even ask who we are.
+  if (window.location.pathname === SETUP_PATH) return <SetupPage />;
   return (
     <AuthProvider>
       <Gate />

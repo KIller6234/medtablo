@@ -34,6 +34,7 @@
     "platform:create-user": "npm run platform:create-user -w @medtablo/server --",
     "platform:reset-user": "npm run platform:reset-user -w @medtablo/server --",
     "platform:disable-user": "npm run platform:disable-user -w @medtablo/server --",
+    "create-superadmin": "npm run create-superadmin -w @medtablo/server --",
     "postinstall": "node scripts/prisma.mjs generate",
     "check:bundles": "node scripts/check-player-bundle.mjs && node scripts/check-server-bundle.mjs"
   },

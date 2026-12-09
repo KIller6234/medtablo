@@ -8,6 +8,7 @@ import { writePlatformAudit } from '../audit.js';
 import { invalidateEntitlements } from '../entitlements/index.js';
 import { changedMeanwhile, conflict, findClient, notFound, type Change } from './context.js';
 import { addMonths, endOfKyivDay, kyivDay, startOfKyivDay } from './dates.js';
+import { dueStatus } from '../status/transitions.js';
 import type { ExtendBody, GrantBody, STATUSES } from './schemas.js';
 
 /** An access as the card and the journal show it: the dates also as Kyiv days. */
@@ -28,7 +29,10 @@ export const accessView = (e: Entitlement) => ({
 });
 
 const closed = () =>
-  conflict('access_closed', 'Доступ закрито: його не можна змінити, видайте новий');
+  conflict(
+    'entitlement_closed_final',
+    'Закритий доступ остаточний: створіть новий доступ для цього клієнта',
+  );
 
 export async function grantAccess(
   db: PrismaClient,
@@ -104,6 +108,7 @@ export async function changeStatus(
   organizationId: string,
   entitlementId: string,
   status: (typeof STATUSES)[number],
+  clock: () => number = Date.now,
 ) {
   await db.$transaction(async (tx) => {
     await findClient(tx, organizationId);
@@ -112,6 +117,13 @@ export async function changeStatus(
     if (!row) throw notFound('Доступ не знайдено');
     if (row.status === 'closed') throw closed();
     if (row.status === status) throw conflict('status_unchanged', 'Статус уже такий');
+    // A status the daily job would move away from at once (the end date is past): extend first.
+    if (row.endsAt && dueStatus({ status, endsAt: row.endsAt }, clock()) !== null) {
+      throw conflict(
+        'end_in_past',
+        'Строк доступу вже закінчився: спочатку продовжте строк, потім змінюйте статус',
+      );
+    }
     if (row.kind === 'no_subscription' && (status === 'trial' || status === 'past_due')) {
       throw conflict('status_needs_term', 'Доступ без підписки не має строку для цього статусу');
     }

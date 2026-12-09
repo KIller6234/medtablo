@@ -214,6 +214,8 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
       if (o.shared) return;
       await db.auditLog.deleteMany({ where: orgs() });
       await db.session.deleteMany({ where: orgs() });
+      await db.invitation.deleteMany({ where: orgs() });
+      await db.passwordResetToken.deleteMany({ where: orgs() });
       await db.user.deleteMany({ where: orgs() });
       await db.screen.deleteMany({ where: orgs() });
       await db.floor.deleteMany({ where: orgs() });

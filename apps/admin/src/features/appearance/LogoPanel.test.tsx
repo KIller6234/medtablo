@@ -59,7 +59,7 @@ describe('LogoPanel', () => {
   it('without a logo says the cross is shown and offers a file chooser with the limits', async () => {
     render(<LogoPanel canEdit />);
     expect(await screen.findByText(/Логотип не завантажено/)).toBeTruthy();
-    expect(screen.getByText(/PNG, JPEG, WebP; до 512 КБ/)).toBeTruthy();
+    expect(screen.getByText(/PNG, JPEG, WebP; до 1 МБ/)).toBeTruthy();
     const input = screen.getByLabelText(/Файл логотипа/) as HTMLInputElement;
     expect(input.accept).toBe('image/png,image/jpeg,image/webp');
     expect(screen.queryByRole('button', { name: 'Видалити логотип' })).toBeNull();
@@ -91,8 +91,8 @@ describe('LogoPanel', () => {
     await screen.findByText(/Логотип не завантажено/);
     await pick(png(100, 'x.svg', 'image/svg+xml'));
     expect((await screen.findByRole('alert')).textContent).toMatch(/SVG не підтримується/);
-    await pick(png(600 * 1024));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/не більше 512 КБ/));
+    await pick(png(1100 * 1024));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/не більше 1 МБ/));
     expect(puts).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Завантажити логотип' })).toBeNull();
   });

@@ -1,0 +1,37 @@
+/* Text/background contrast: ink #10243a on #e3edf8 13:1, on #fef3c7 14:1; #8f1c12 on #fdecea 7.6:1;
+   white on #10243a 16:1. */
+.banner {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 2px solid transparent;
+  font-size: var(--fs-base);
+  overflow-wrap: anywhere;
+}
+
+.text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.banner[data-tone='info'] {
+  background: var(--acc2);
+  border-color: var(--acc);
+  color: var(--ink);
+}
+
+.banner[data-tone='warn'] {
+  background: #fef3c7;
+  border-color: var(--warn);
+  color: var(--ink);
+}
+
+.banner[data-tone='bad'] {
+  background: var(--bad-bg);
+  border-color: var(--bad);
+  color: var(--bad-dark);
+}
+
+.banner[data-tone='closed'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}

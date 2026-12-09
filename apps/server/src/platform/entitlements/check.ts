@@ -37,6 +37,7 @@ export interface CheckContext {
 interface Access {
   status: EntitlementStatus;
   startsAt: Date;
+  endsAt: Date | null;
   limits: unknown;
   options: string[];
   branchIds: string[];
@@ -46,6 +47,12 @@ interface Access {
 interface Snapshot {
   caps: Record<LimitKind, number | null>;
   rows: Access[];
+}
+
+export interface AccessState {
+  status: EntitlementStatus | 'none';
+  startsAt: Date | null;
+  endsAt: Date | null;
 }
 
 const deny = (reason: DenialReason): CheckResult => ({ ok: false, reason });
@@ -79,6 +86,7 @@ export function createEntitlements({ db, clock = Date.now }: EntitlementsDeps) {
           productCode: true,
           status: true,
           startsAt: true,
+          endsAt: true,
           limits: true,
           options: true,
           branchIds: true,
@@ -98,6 +106,20 @@ export function createEntitlements({ db, clock = Date.now }: EntitlementsDeps) {
     /** Reads into the cache, so a `check` inside a transaction needs no second connection. */
     async preload(organizationId: string): Promise<void> {
       await snapshot(organizationId);
+    },
+
+    /**
+     * The status the cabinet shows (banners, read-only mode): the open row, else the latest closed
+     * one, else `none`. `endsAt` is null without a subscription. Cached like `check`.
+     */
+    async state(organizationId: string, productCode: string): Promise<AccessState> {
+      const { rows } = await snapshot(organizationId);
+      const own = rows.filter((r) => r.productCode === productCode);
+      const open = own.find((r) => r.status !== 'closed');
+      const row =
+        open ?? [...own].sort((a, b) => (b.endsAt?.getTime() ?? 0) - (a.endsAt?.getTime() ?? 0))[0];
+      if (!row) return { status: 'none', startsAt: null, endsAt: null };
+      return { status: row.status, startsAt: row.startsAt, endsAt: row.endsAt };
     },
 
     /**

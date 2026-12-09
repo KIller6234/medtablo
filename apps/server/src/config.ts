@@ -150,6 +150,13 @@ const schema = z.object({
   QUEUE_MOCK_KEY: z.string().min(8).max(200).optional(),
   // Superadmin (ADR 0017): the secret that encrypts the TOTP secrets of the platform users, and the
   // origins of the superadmin UI. In production the platform routes exist only with both.
+  // Outgoing mail (ADR 0022): SMTP is on only with the host AND the sender; otherwise the console
+  // transport is used (the link of a mail is printed in development, nothing is sent).
+  SMTP_HOST: z.string().trim().min(1).max(253).optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  SMTP_USER: z.string().max(256).optional(),
+  SMTP_PASS: z.string().max(512).optional(),
+  SMTP_FROM: z.string().trim().min(3).max(254).optional(),
   PLATFORM_KEY_SECRET: strongSecret('PLATFORM_KEY_SECRET'),
   PLATFORM_ORIGINS: z
     .string()
@@ -219,6 +226,16 @@ export interface Config {
   /** The key is the random per-process session secret: nothing encrypted with it survives. */
   platformKeyIsEphemeral: boolean;
   platformOrigins: string[];
+  /** Outgoing mail; undefined = no SMTP (the console transport). */
+  smtp: SmtpConfig | undefined;
+}
+
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  user: string | undefined;
+  pass: string | undefined;
+  from: string;
 }
 
 /** Validates the environment. Throws a readable error (never prints secret values). */
@@ -329,5 +346,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     platformKeyIsEphemeral: !e.PLATFORM_KEY_SECRET && !isProduction && !e.SESSION_SECRET,
     platformOrigins:
       e.PLATFORM_ORIGINS.length > 0 || isProduction ? e.PLATFORM_ORIGINS : DEV_PLATFORM_ORIGINS,
+    smtp:
+      e.SMTP_HOST && e.SMTP_FROM
+        ? {
+            host: e.SMTP_HOST,
+            port: e.SMTP_PORT ?? 587,
+            user: e.SMTP_USER,
+            pass: e.SMTP_PASS,
+            from: e.SMTP_FROM,
+          }
+        : undefined,
   };
 }

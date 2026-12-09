@@ -115,8 +115,10 @@ model Organization {
   settings  Settings?
   logo      OrganizationLogo?
 
-  entitlements Entitlement[]
-  branches     Branch[]
+  entitlements        Entitlement[]
+  branches            Branch[]
+  invitations         Invitation[]
+  passwordResetTokens PasswordResetToken[]
 
   @@index([name])
   @@index([edrpou])
@@ -140,7 +142,6 @@ model OrganizationLogo {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-
 }
 
 model Floor {
@@ -164,23 +165,23 @@ model Floor {
 }
 
 model Doctor {
-  id             String  @id @default(cuid())
+  id             String   @id @default(cuid())
   organizationId String
   /// A floor that still has doctors cannot be deleted (Restrict; the API answers 409 floor_in_use).
   /// floorId stays nullable for legacy/imported rows only.
   floorId        String?
   spec           String
   name           String
-  cabinet        String  @default("")
+  cabinet        String   @default("")
   /// Mon..Fri as a JSON array of exactly 5 strings, e.g. ["08:00–14:00","",...];
   /// empty string = no appointments. One array (not 5 columns) keeps import/export,
   /// Zod validation and the player payload trivial; days are never queried individually.
   hours          Json
-  note           String  @default("")
-  isOff          Boolean @default(false)
+  note           String   @default("")
+  isOff          Boolean  @default(false)
   /// { [lang]: { spec, name, note } }, validated by a Zod schema in packages/shared.
-  translations   Json    @default("{}")
-  sortOrder      Int     @default(0)
+  translations   Json     @default("{}")
+  sortOrder      Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -265,16 +266,21 @@ model User {
   /// argon2id hash.
   passwordHash   String
   name           String    @default("")
+  /// Optional, lower case (CHECK): where an invitation was sent; used by "forgot password". Not unique:
+  /// one person may work in two clinics. The login stays the identity.
+  email          String?
   role           Role      @default(viewer)
   failedAttempts Int       @default(0)
   lockedUntil    DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id])
-  sessions     Session[]
+  organization        Organization         @relation(fields: [organizationId], references: [id])
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
 
   @@index([organizationId])
+  @@index([email])
 }
 
 /// Server-side sessions for the cookie (task 1.4); only a hash of the random id is stored.
@@ -455,6 +461,7 @@ model PlatformUser {
 
   sessions             PlatformSession[]
   impersonationTickets ImpersonationTicket[]
+  setupTokens          PlatformSetupToken[]
 }
 
 model PlatformSession {
@@ -484,6 +491,71 @@ model ImpersonationTicket {
   createdAt      DateTime
   expiresAt      DateTime
   usedAt         DateTime?
+
+  platformUser PlatformUser @relation(fields: [platformUserId], references: [id], onDelete: Cascade)
+
+  @@index([platformUserId])
+  @@index([expiresAt])
+}
+
+/// Invitation of a person into a clinic (ADR 0022). Only the SHA-256 of the token is stored. Active =
+/// not used, not revoked, not expired. At most one active owner invitation per clinic and one active
+/// invitation per e-mail and clinic (partial unique indexes; an expired row that would block a new one is deleted in its transaction).
+model Invitation {
+  id                      String    @id @default(cuid())
+  organizationId          String
+  /// Lower case (CHECK).
+  email                   String
+  role                    Role
+  /// SHA-256 hex (CHECK).
+  tokenHash               String    @unique
+  expiresAt               DateTime
+  usedAt                  DateTime?
+  revokedAt               DateTime?
+  /// The clinic user who invited; plain column (no relation reachable from client queries).
+  invitedByUserId         String?
+  /// The platform user who invited (the owner invitation); plain column.
+  invitedByPlatformUserId String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+  @@index([expiresAt])
+}
+
+/// "Forgot password" token (ADR 0022): SHA-256 only, one hour, used once.
+model PasswordResetToken {
+  id             String    @id @default(cuid())
+  organizationId String
+  userId         String
+  /// SHA-256 hex (CHECK).
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// One-time setup token of a platform user (the create-superadmin tool): SHA-256 only, 30 minutes
+/// (CHECK), used once. Platform-only: refused by the tenant client.
+model PlatformSetupToken {
+  id             String    @id @default(cuid())
+  platformUserId String
+  /// SHA-256 hex (CHECK).
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  usedAt         DateTime?
+  /// No default: written from the same clock reading as expiresAt (the CHECK compares them).
+  createdAt      DateTime
 
   platformUser PlatformUser @relation(fields: [platformUserId], references: [id], onDelete: Cascade)
 

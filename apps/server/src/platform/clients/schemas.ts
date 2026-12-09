@@ -1,6 +1,7 @@
 // Input of the client and access routes. Every change carries a `reason`; unknown keys are refused,
 // and the organization always comes from the address, never from a body.
 import {
+  emailSchema,
   nfc,
   ORGANIZATION_LIMITS,
   orgText,
@@ -17,7 +18,16 @@ export const EXTEND_MONTHS = [1, 3, 6, 12] as const;
 const INT4_MAX = 2_147_483_647;
 const COUNT_MAX = 1_000_000;
 /** Paths the cabinet itself uses under /admin/. */
-const RESERVED_SLUGS = ['admin', 'api', 'assets', 'impersonate', 'login', 'player'];
+const RESERVED_SLUGS = [
+  'admin',
+  'api',
+  'assets',
+  'impersonate',
+  'invite',
+  'login',
+  'player',
+  'reset-password',
+];
 
 /** Ids and product codes: nothing else exists, and a NUL byte must not reach the database. */
 const code = (max: number) =>
@@ -109,6 +119,10 @@ export const branchBody = z
     reason: reasonSchema,
   })
   .strict();
+
+/** The first owner is invited by e-mail; the clinic is the address, never the body. */
+export const ownerInvitationBody = z.object({ email: emailSchema, reason: reasonSchema }).strict();
+export const reasonBody = z.object({ reason: reasonSchema }).strict();
 
 export const ownerBody = z.object({ userId: id, reason: reasonSchema }).strict();
 

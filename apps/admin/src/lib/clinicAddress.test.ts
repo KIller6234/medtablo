@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clinicFromPath, isImpersonatePath } from './clinicAddress.js';
+import { clinicFromPath, isImpersonatePath, isInvitePath, isResetPath } from './clinicAddress.js';
 
 const UUID = '3f2b8c1a-9d4e-4f10-8a21-0c9b7e5d6a11';
 
@@ -36,5 +36,24 @@ describe('clinicFromPath', () => {
     expect(isImpersonatePath('/admin/impersonate/', '/admin/')).toBe(true);
     expect(isImpersonatePath('/admin/impersonated', '/admin/')).toBe(false);
     expect(isImpersonatePath('/admin/', '/admin/')).toBe(false);
+  });
+});
+
+describe('the pages of mailed links', () => {
+  it('are not clinics and are recognised under both bases', () => {
+    for (const [path, base] of [
+      ['/admin/invite', '/admin/'],
+      ['/invite', '/'],
+    ] as const) {
+      expect(clinicFromPath(path, base)).toBeNull();
+    }
+    expect(clinicFromPath('/admin/reset-password', '/admin/')).toBeNull();
+    expect(isInvitePath('/admin/invite', '/admin/')).toBe(true);
+    expect(isInvitePath('/admin/invite/', '/admin/')).toBe(true);
+    expect(isInvitePath('/admin/invited', '/admin/')).toBe(false);
+    expect(isInvitePath('/admin/reset-password', '/admin/')).toBe(false);
+    expect(isResetPath('/admin/reset-password', '/admin/')).toBe(true);
+    expect(isResetPath('/admin/reset-password-x', '/admin/')).toBe(false);
+    expect(isResetPath('/admin/', '/admin/')).toBe(false);
   });
 });

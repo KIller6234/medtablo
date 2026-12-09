@@ -186,6 +186,22 @@ export const updateBranch = (id: string, branchId: string, body: BranchInput) =>
 export const appointOwner = (id: string, userId: string, reason: string) =>
   request('POST', `${one(id)}/owner`, { body: { userId, reason } });
 
+const ownerInvitationSchema = z.object({
+  delivery: z.enum(['sent', 'failed']),
+  /** Only on a development machine without SMTP. */
+  devLink: z.string().optional(),
+});
+export type OwnerInvitation = z.infer<typeof ownerInvitationSchema>;
+
+export const inviteOwner = (id: string, email: string, reason: string): Promise<OwnerInvitation> =>
+  request('POST', `${one(id)}/owner-invitation`, {
+    body: { email, reason },
+    schema: ownerInvitationSchema,
+  });
+
+export const revokeOwnerInvitation = (id: string, reason: string): Promise<undefined> =>
+  request('DELETE', `${one(id)}/owner-invitation`, { body: { reason } });
+
 export interface Grant {
   productCode: string;
   planId: string | null;
@@ -248,3 +264,20 @@ export function isTicketUrl(value: string): boolean {
 const impersonationSchema = z.object({ url: z.string().max(512).refine(isTicketUrl) });
 export const impersonate = (id: string, reason: string) =>
   request('POST', `${one(id)}/impersonate`, { body: { reason }, schema: impersonationSchema });
+
+const scheduleSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      next: z.object({ to: statusSchema, at: z.string() }).nullable(),
+      last: z
+        .object({ at: z.string(), from: statusSchema.nullable(), to: statusSchema.nullable() })
+        .nullable(),
+    }),
+  ),
+});
+export type AccessSchedule = z.infer<typeof scheduleSchema>['items'][number];
+
+/** The next automatic status step and the last automatic change of every access of a client. */
+export const accessSchedule = (id: string, signal: AbortSignal) =>
+  request('GET', `${one(id)}/access-schedule`, { schema: scheduleSchema, signal });

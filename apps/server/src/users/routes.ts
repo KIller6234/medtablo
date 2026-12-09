@@ -2,6 +2,7 @@ import {
   ownPasswordChangeSchema,
   userCreateSchema,
   userPasswordResetSchema,
+  userEmailUpdateSchema,
   userRoleUpdateSchema,
 } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -10,6 +11,7 @@ import { setSessionCookie } from '../auth/cookies.js';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
+import { maskEmail } from '../mail/index.js';
 import { createEntitlements } from '../platform/entitlements/index.js';
 import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
 import {
@@ -17,6 +19,7 @@ import {
   createUser,
   deleteUser,
   listUsers,
+  setEmail,
   setPassword,
   transferOwnership,
 } from './service.js';
@@ -79,6 +82,24 @@ export async function registerUserRoutes(
           details: { login: user.login, role: { from, to: role } },
         }
       : { skip: true };
+    return user;
+  });
+
+  app.put('/api/users/:id/email', admin, async (req) => {
+    limit(req);
+    const { id } = validate(req).params(idParams);
+    const { email, currentPassword } = validate(req).body(userEmailUpdateSchema);
+    const { user: actor } = req.auth!;
+    const user = await setEmail(tenantDb(req, db), id, email, actor, async () => {
+      if (!currentPassword) throw new AppError(403, 'wrong_password', 'Невірний поточний пароль');
+      await app.authService.confirmOwnPassword(actor, currentPassword, clientIp(req));
+    });
+    req.audit = {
+      entity: 'user',
+      entityId: id,
+      action: 'email_change',
+      details: { login: user.login, email: email ? maskEmail(email) : null },
+    };
     return user;
   });
 

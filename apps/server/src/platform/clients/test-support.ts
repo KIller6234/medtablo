@@ -22,7 +22,7 @@ export interface ClientsKit {
   close(): Promise<void>;
 }
 
-type Method = 'GET' | 'POST' | 'PATCH';
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 export type Caller = (
   method: Method,
   url: string,
@@ -75,6 +75,8 @@ export async function makeClientsKit(
       await k.db.floor.deleteMany({ where });
       await k.db.branch.deleteMany({ where });
       await k.db.session.deleteMany({ where });
+      await k.db.invitation.deleteMany({ where });
+      await k.db.passwordResetToken.deleteMany({ where });
       await k.db.user.deleteMany({ where });
       await k.db.language.deleteMany({ where });
       await k.db.settings.deleteMany({ where });

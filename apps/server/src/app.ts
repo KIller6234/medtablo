@@ -17,6 +17,9 @@ import { registerAppearanceRoutes } from './appearance/routes.js';
 import { registerLogoRoutes } from './logo/routes.js';
 import { registerAuditRoutes } from './audit/routes.js';
 import { registerUserRoutes } from './users/routes.js';
+import { createRecipientLimiter, type RecipientLimiter } from './users/invitation-limits.js';
+import { registerInvitationRoutes } from './users/invitation-routes.js';
+import { createMailTransport, type MailTransport } from './mail/index.js';
 import { isGuard, registerAuth, type AuthOptions } from './auth/index.js';
 import { registerDoctorImportRoutes } from './doctors/import-routes.js';
 import type { ImportRateLimit } from './user-limiter.js';
@@ -24,6 +27,9 @@ import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
 import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
 import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
+import { registerAccessMode } from './access-mode.js';
+import { DEFAULT_SCHEDULE } from './platform/status/transitions.js';
+import { registerAccessStatusJob, type AccessStatusJobOptions } from './jobs/access-status.js';
 import { registerPlatform, type PlatformOptions } from './platform/index.js';
 import { platformGuardRoles } from './platform/guard.js';
 import { isPlatformRequest } from './platform/csrf.js';
@@ -48,6 +54,10 @@ declare module 'fastify' {
     routeTable: RouteInfo[];
     /** The WebSocket registry (ADR 0012): `closeScreen`, `closeOrganization`, stats. */
     realtime: Registry;
+    /** Outgoing mail (ADR 0022): SMTP when configured, the console transport otherwise. */
+    mailTransport: MailTransport;
+    /** Invitations per recipient address and day, shared by the cabinet and the platform. */
+    invitationRecipients: RecipientLimiter;
   }
 }
 export interface RouteInfo {
@@ -147,6 +157,10 @@ export interface BuildAppOptions {
   platform?: PlatformOptions;
   /** Branded sign-in page (СА-17): limit and timing floors (tests). */
   branding?: { perMinute?: number; minAnswerMs?: number; clinicMinFailureMs?: number };
+  /** Daily access status job (ДП-3): schedule and autostart seams. */
+  accessStatus?: AccessStatusJobOptions;
+  /** Mail (ADR 0022): a transport instead of the configured one, and the floor of a reset answer (tests). */
+  mail?: { transport?: MailTransport; resetMinMs?: number };
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -299,10 +313,18 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // Before the screens module too: the player state reads the queue block from it.
   registerQueue(app, { config, db, ...(opts.queue ? { options: opts.queue } : {}) });
 
+  const mailTransport = opts.mail?.transport ?? createMailTransport(config, app.log);
+  app.decorate('mailTransport', mailTransport);
+  app.decorate('invitationRecipients', createRecipientLimiter(opts.clock ?? Date.now));
+
   await registerAuth(app, {
     config,
     db,
     clientIp,
+    audit,
+    transport: mailTransport,
+    clock: opts.clock ?? Date.now,
+    ...(opts.mail?.resetMinMs === undefined ? {} : { resetMinMs: opts.mail.resetMinMs }),
     // With a mocked DB check and no injected client there is no database to purge.
     options: {
       purgeOnStart: !(opts.checkDb && !opts.db),
@@ -335,8 +357,32 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     ...(opts.apiRateLimit ? { limit: opts.apiRateLimit } : {}),
   });
 
+  // Before every client route: the read-only cabinet of a suspended or closed access (ADR 0021).
+  const accessSchedule = {
+    graceDays: opts.accessStatus?.graceDays ?? DEFAULT_SCHEDULE.graceDays,
+    autoCloseAfterDays:
+      opts.accessStatus?.autoCloseAfterDays ?? DEFAULT_SCHEDULE.autoCloseAfterDays,
+  };
+  registerAccessMode(app, {
+    db,
+    clock: opts.clock ?? Date.now,
+    schedule: accessSchedule,
+  });
+  const accessJob = registerAccessStatusJob(app, {
+    config,
+    db,
+    options: { ...opts.accessStatus, ...accessSchedule },
+  });
+
   await registerAuditRoutes(app, db);
   await registerUserRoutes(app, db, (req) => clientIp(req), opts.passwordRateLimit);
+  await registerInvitationRoutes(app, {
+    config,
+    db,
+    transport: mailTransport,
+    clock: opts.clock ?? Date.now,
+    ...(opts.passwordRateLimit ? { rate: opts.passwordRateLimit } : {}),
+  });
   await registerFloorRoutes(app, db);
   await registerAppearanceRoutes(app, db);
   registerPublicBranding(app, {
@@ -385,7 +431,11 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   const checkDb = opts.checkDb ?? (await defaultDbCheck());
-  await app.register(healthRoutes, { checkDb, timeoutMs: opts.dbCheckTimeoutMs ?? 2500 });
+  await app.register(healthRoutes, {
+    checkDb,
+    timeoutMs: opts.dbCheckTimeoutMs ?? 2500,
+    accessJob: () => accessJob.snapshot(),
+  });
 
   return app;
 }

@@ -3,7 +3,9 @@
 // the failed-attempt slot reservation, which is keyed by a user id already resolved here, and the
 // lookup of the organization behind the address of a branded sign-in page, and the lookups of the
 // staff member behind a support session (impersonation.ts is the other reviewed unscoped file: its
-// ticket is consumed before any organization is known). They use the plain client on purpose; every other query must go through forOrganization(db, organizationId). Do not add
+// ticket is consumed before any organization is known), and the lookups of the public invitation
+// and password reset routes (a token by its hash, the accounts behind a login or an e-mail), which
+// also run before the organization is known. They use the plain client on purpose; every other query must go through forOrganization(db, organizationId). Do not add
 // anything else here.
 import { clinicWhere } from '../appearance/branding.js';
 import type { PrismaClient } from '../db.js';
@@ -13,11 +15,12 @@ const USER_FIELDS = {
   organizationId: true,
   login: true,
   name: true,
+  email: true,
   role: true,
   passwordHash: true,
   failedAttempts: true,
   lockedUntil: true,
-  organization: { select: { deletedAt: true } },
+  organization: { select: { deletedAt: true, name: true, displayName: true } },
 } as const;
 
 export function unscopedAuthRepo(db: PrismaClient) {
@@ -115,6 +118,69 @@ export function unscopedAuthRepo(db: PrismaClient) {
       return db.session.findMany({
         where: { impersonatedBy: { not: null }, expiresAt: { lte: now } },
         select: { id: true, organizationId: true, impersonatedBy: true },
+      });
+    },
+    /** The invitation behind a link; every state is returned, the caller decides what is valid. */
+    findInvitationByTokenHash(tokenHash: string) {
+      return db.invitation.findUnique({
+        where: { tokenHash },
+        select: {
+          id: true,
+          organizationId: true,
+          email: true,
+          role: true,
+          expiresAt: true,
+          usedAt: true,
+          revokedAt: true,
+          invitedByUserId: true,
+          organization: { select: { deletedAt: true } },
+        },
+      });
+    },
+    findResetTokenByTokenHash(tokenHash: string) {
+      return db.passwordResetToken.findUnique({
+        where: { tokenHash },
+        select: {
+          id: true,
+          organizationId: true,
+          userId: true,
+          expiresAt: true,
+          usedAt: true,
+          user: { select: { login: true } },
+          organization: { select: { deletedAt: true } },
+        },
+      });
+    },
+    /** Accounts that registered this address; a few at most are written to. */
+    findUsersByEmail(email: string, take: number) {
+      return db.user.findMany({
+        where: { email, organization: { deletedAt: null } },
+        select: {
+          id: true,
+          organizationId: true,
+          login: true,
+          email: true,
+          organization: { select: { name: true, displayName: true } },
+        },
+        orderBy: { id: 'asc' },
+        take,
+      });
+    },
+    /** Spent and lapsed one-time rows, kept a day or a month for the journal's sake, then removed. */
+    async deleteStaleTokens(now: Date) {
+      const day = new Date(now.getTime() - 86_400_000);
+      const month = new Date(now.getTime() - 30 * 86_400_000);
+      await db.passwordResetToken.deleteMany({
+        where: { OR: [{ expiresAt: { lt: day } }, { usedAt: { lt: day } }] },
+      });
+      await db.invitation.deleteMany({
+        where: {
+          OR: [
+            { expiresAt: { lt: month } },
+            { usedAt: { lt: month } },
+            { revokedAt: { lt: month } },
+          ],
+        },
       });
     },
     /** Support sessions are not here: they end through impersonation.ts (journalled). */

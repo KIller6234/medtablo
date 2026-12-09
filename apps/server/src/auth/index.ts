@@ -8,6 +8,11 @@ import { AppError } from '../http-errors.js';
 import { forOrganization } from '../tenant.js';
 import { SESSION_COOKIE } from './cookies.js';
 import { csrfOriginGuard } from './csrf.js';
+import type { AuditWriter } from '../audit/index.js';
+import type { MailTransport } from '../mail/index.js';
+import { createEntitlements } from '../platform/entitlements/index.js';
+import { createRecoveryService, type RecoveryService } from './recovery.js';
+import { recoveryRoutes } from './recovery-routes.js';
 import { authRoutes } from './routes.js';
 import {
   createAuthService,
@@ -28,6 +33,8 @@ declare module 'fastify' {
   interface FastifyInstance {
     authService: AuthService;
     authConfig: Config;
+    /** Public invitation accept and password reset (ADR 0022). */
+    recovery: RecoveryService;
   }
   interface FastifyRequest {
     /** Set by guard(). */
@@ -45,12 +52,33 @@ const MINUTE = 60_000;
 
 export async function registerAuth(
   app: FastifyInstance,
-  deps: { config: Config; db: PrismaClient; options?: AuthOptions; clientIp: ClientIpResolver },
+  deps: {
+    config: Config;
+    db: PrismaClient;
+    options?: AuthOptions;
+    clientIp: ClientIpResolver;
+    audit: AuditWriter;
+    transport: MailTransport;
+    clock: () => number;
+    /** Floor of the answer time of a password reset request (tests lower it). */
+    resetMinMs?: number;
+  },
 ): Promise<void> {
   const { config, db, options = {}, clientIp } = deps;
   const service = createAuthService(db, options);
   app.decorate('authService', service);
   app.decorate('authConfig', config);
+  const recovery = createRecoveryService({
+    db,
+    config,
+    transport: deps.transport,
+    audit: deps.audit,
+    entitlements: createEntitlements({ db }),
+    log: app.log,
+    clock: deps.clock,
+    resetMinMs: deps.resetMinMs ?? 400,
+  });
+  app.decorate('recovery', recovery);
   app.decorateRequest('auth', null);
 
   await app.register(cookie); // unsigned cookie: the value is a random token checked against the DB
@@ -65,7 +93,10 @@ export async function registerAuth(
   if (options.purgeOnStart !== false) sweep();
   const timer = setInterval(sweep, 60 * MINUTE);
   timer.unref();
-  app.addHook('onClose', async () => clearInterval(timer));
+  app.addHook('onClose', async () => {
+    clearInterval(timer);
+    await recovery.idle(); // background reset mails and journal rows finish before the database closes
+  });
 
   await app.register(
     async (scope) => {
@@ -93,6 +124,13 @@ export async function registerAuth(
         clientIp,
         clinicMinFailureMs: options.clinicMinFailureMs ?? 500,
         db,
+      });
+      await scope.register(recoveryRoutes, {
+        recovery,
+        clientIp,
+        accept: login,
+        resetRequest: options.resetRateLimit ?? { max: 5, timeWindowMs: MINUTE },
+        resetConfirm: login,
       });
     },
     { prefix: '/api/auth' },

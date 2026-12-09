@@ -13,6 +13,7 @@ import { AppError } from '../http-errors.js';
 import { assertCanCreate, type Entitlements } from '../platform/entitlements/index.js';
 import type { forOrganization } from '../tenant.js';
 import { isUniqueViolation, withConflictRetry } from '../tx-errors.js';
+import { revokeInvitationsOf, rolesAbove } from './invitations.js';
 
 export type ScopedDb = ReturnType<typeof forOrganization>;
 
@@ -20,6 +21,7 @@ const FIELDS = {
   id: true,
   login: true,
   name: true,
+  email: true,
   role: true,
   createdAt: true,
   lockedUntil: true,
@@ -29,6 +31,7 @@ interface Row {
   id: string;
   login: string;
   name: string;
+  email: string | null;
   role: Role;
   createdAt: Date;
   lockedUntil: Date | null;
@@ -38,6 +41,7 @@ const toView = (u: Row): UserView => ({
   id: u.id,
   login: u.login,
   name: u.name,
+  email: u.email,
   role: u.role,
   createdAt: u.createdAt.toISOString(),
   locked: u.lockedUntil !== null && u.lockedUntil.getTime() > Date.now(),
@@ -56,7 +60,17 @@ const ownerProtected = () =>
 const notOwner = () => new AppError(403, 'forbidden', 'Недостатньо прав');
 
 /** Journal actors that are not accounts: no user may be mistaken for them. */
-const RESERVED_LOGINS: ReadonlySet<string> = new Set(['system', 'server-cli']);
+export const RESERVED_LOGINS: ReadonlySet<string> = new Set(['system', 'server-cli']);
+
+const looksLikeAddress = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+
+/**
+ * A login that is an address is allowed only when it is the account's own address: "forgot password"
+ * accepts a login or an address, and a login equal to somebody else's address would capture the mail
+ * meant for them.
+ */
+export const loginIsForeignAddress = (login: string, own: string | null | undefined): boolean =>
+  looksLikeAddress(login) && login !== own;
 
 export async function listUsers(db: ScopedDb): Promise<UserView[]> {
   const rows = await db.user.findMany({ select: FIELDS, orderBy: { login: 'asc' } });
@@ -71,6 +85,9 @@ export async function createUser(
 ): Promise<UserView> {
   if (RESERVED_LOGINS.has(input.login)) {
     throw new AppError(409, 'login_reserved', 'Цей логін зарезервований системою, оберіть інший');
+  }
+  if (loginIsForeignAddress(input.login, input.email)) {
+    throw new AppError(409, 'login_reserved', 'Логін не може бути чужою поштовою адресою');
   }
   const passwordHash = await hashPassword(input.password);
   await entitlements.preload(organizationId);
@@ -87,6 +104,7 @@ export async function createUser(
           login: input.login,
           name: input.name,
           role: input.role,
+          ...(input.email ? { email: input.email } : {}),
           passwordHash,
         },
         select: FIELDS,
@@ -122,6 +140,8 @@ export function changeRole(db: ScopedDb, id: string, role: AssignableRole) {
       throw lastAdmin();
     }
     await tx.user.updateMany({ where: { id }, data: { role } });
+    // Invitations that the new role could not have sent stop working (ADR 0022).
+    await revokeInvitationsOf(tx, id, new Date(), rolesAbove(role));
     // Support sessions are closed (and journalled) by the platform side, not swept here.
     await tx.session.deleteMany({ where: { userId: id, impersonatedBy: null } });
     return { user: toView({ ...row, role }), from: row.role, changed: true };
@@ -136,6 +156,7 @@ export function deleteUser(db: ScopedDb, id: string) {
     if (row.role === 'admin' && (await tx.user.count({ where: ADMINS })) <= 1) {
       throw lastAdmin();
     }
+    await revokeInvitationsOf(tx, id, new Date());
     await tx.user.deleteMany({ where: { id } }); // sessions cascade
     return toView(row);
   });
@@ -196,6 +217,39 @@ export async function setPassword(
     }
     // Support sessions are closed (and journalled) by the platform side, not swept here.
     await tx.session.deleteMany({ where: { userId: id, impersonatedBy: null } });
+    return toView(await tx.user.findFirstOrThrow({ where: { id }, select: FIELDS }));
+  });
+}
+
+/**
+ * Sets or clears the address "forgot password" writes to. Who may: the person themself (with the
+ * current password), or the owner for somebody else; an administrator cannot redirect a colleague's
+ * reset. A changed address also drops the unused reset links of the account and ends its sessions,
+ * so a link mailed to the old address is dead. The address is not confirmed by a mail yet (ADR 0022).
+ */
+export async function setEmail(
+  db: ScopedDb,
+  id: string,
+  email: string | null,
+  actor: { id: string; role: Role },
+  /** Checks the own current password under the sign-in attempt counter (auth service). */
+  confirmPassword: () => Promise<void>,
+): Promise<UserView> {
+  const self = actor.id === id;
+  if (!self && actor.role !== 'owner') throw notOwner();
+  if (self) await confirmPassword();
+  return db.$transaction(async (tx) => {
+    const before = await tx.user.findFirst({ where: { id }, select: { email: true } });
+    if (!before) throw notFound();
+    const { count } = await tx.user.updateMany({
+      where: { id, ...(self ? {} : { role: { not: 'owner' as const } }) },
+      data: { email },
+    });
+    if (count === 0) throw ownerProtected();
+    if (before.email !== email) {
+      await tx.passwordResetToken.deleteMany({ where: { userId: id, usedAt: null } });
+      if (!self) await tx.session.deleteMany({ where: { userId: id, impersonatedBy: null } });
+    }
     return toView(await tx.user.findFirstOrThrow({ where: { id }, select: FIELDS }));
   });
 }

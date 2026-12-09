@@ -6,6 +6,8 @@ import {
   createBranch,
   extendAccess,
   impersonate,
+  inviteOwner,
+  revokeOwnerInvitation,
   setLimits,
   STATUSES,
   updateBranch,
@@ -123,6 +125,9 @@ export function StatusDialog({
       <p>
         {access.productName}: {t(`clients.status.${access.status}`)}
       </p>
+      {access.endsAt && Date.parse(access.endsAt) < Date.now() ? (
+        <p className={styles.hint}>{t('clients.statusChange.expiredHint')}</p>
+      ) : null}
       <Field
         label={t('clients.statusChange.next')}
         error={missing ? t('clients.error.required') : undefined}
@@ -321,6 +326,74 @@ export function ImpersonateDialog({
           </a>
         </p>
       ) : null}
+    </ActionDialog>
+  );
+}
+
+/** The first owner of a clinic: invited by e-mail, never given a password by the platform. */
+export function InviteOwnerDialog({
+  clientId,
+  onDone,
+  onClose,
+}: DialogProps & { clientId: string }) {
+  const [email, setEmail] = useState('');
+  const [bad, setBad] = useState(false);
+  return (
+    <ActionDialog
+      title={t('clients.inviteOwner.title')}
+      submitLabel={t('clients.inviteOwner.submit')}
+      onClose={onClose}
+      onSubmit={(reason) => {
+        const address = email.trim().toLowerCase();
+        const valid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address) && address.length <= 254;
+        setBad(!valid);
+        if (!valid) return false;
+        return inviteOwner(clientId, address, reason).then(({ delivery, devLink }) => {
+          if (delivery === 'failed') return onDone(t('clients.inviteOwner.notSent'));
+          onDone(
+            devLink
+              ? t('clients.inviteOwner.devLink').replace('{link}', devLink)
+              : t('clients.inviteOwner.sent').replace('{email}', address),
+          );
+        });
+      }}
+    >
+      <p>{t('clients.inviteOwner.intro')}</p>
+      <Field
+        label={t('clients.inviteOwner.email')}
+        error={bad ? t('clients.inviteOwner.badEmail') : undefined}
+      >
+        {(a) => (
+          <input
+            {...a}
+            type="email"
+            autoComplete="off"
+            maxLength={254}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        )}
+      </Field>
+    </ActionDialog>
+  );
+}
+
+/** Withdraws the open owner invitation (a lost mail, a wrong address), so a new one can be sent. */
+export function RevokeOwnerInvitationDialog({
+  clientId,
+  onDone,
+  onClose,
+}: DialogProps & { clientId: string }) {
+  return (
+    <ActionDialog
+      title={t('clients.inviteOwner.revokeTitle')}
+      submitLabel={t('clients.inviteOwner.revokeButton')}
+      onClose={onClose}
+      onSubmit={(reason) =>
+        revokeOwnerInvitation(clientId, reason).then(() => onDone(t('clients.inviteOwner.revoked')))
+      }
+    >
+      <p>{t('clients.inviteOwner.revokeIntro')}</p>
     </ActionDialog>
   );
 }

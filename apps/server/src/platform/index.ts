@@ -7,6 +7,7 @@ import { AppError } from '../http-errors.js';
 import { authRoutes, PLATFORM_PUBLIC_ROUTES } from './auth-routes.js';
 import { PLATFORM_PREFIX, platformOriginGuard } from './csrf.js';
 import { platformGuardRoles } from './guard.js';
+import { SETUP_PUBLIC_ROUTES, setupRoutes } from './setup/routes.js';
 import { PLATFORM_MODULES, type PlatformDeps, type PlatformModule } from './modules.js';
 import { createPlatformAuth } from './service.js';
 import { createTotpVault } from './vault.js';
@@ -64,7 +65,11 @@ export async function registerPlatform(
           .concat(route.onRequest ?? [])
           .some((hook) => platformGuardRoles(hook) !== undefined);
         for (const method of ([] as string[]).concat(route.method)) {
-          if (!guarded && !PLATFORM_PUBLIC_ROUTES.has(`${method} ${route.url}`)) {
+          if (
+            !guarded &&
+            !PLATFORM_PUBLIC_ROUTES.has(`${method} ${route.url}`) &&
+            !SETUP_PUBLIC_ROUTES.has(`${method} ${route.url}`)
+          ) {
             throw new Error(`Platform route without platformGuard(): ${method} ${route.url}`);
           }
         }
@@ -82,7 +87,12 @@ export async function registerPlatform(
       scope.addHook('onRequest', async (req, reply) => {
         if (req.routeOptions.config.rateLimit == null) await limitAll.call(scope, req, reply);
       });
-      const modules = [authRoutes(login), ...PLATFORM_MODULES, ...(options.modules ?? [])];
+      const modules = [
+        authRoutes(login),
+        setupRoutes(login),
+        ...PLATFORM_MODULES,
+        ...(options.modules ?? []),
+      ];
       for (const register of modules) await register(scope, deps);
     },
     { prefix: PLATFORM_PREFIX },

@@ -9,12 +9,13 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog.js';
 import schedule from '../schedule/Schedule.module.css';
 import { messageOf } from './password.js';
 import { RoleSelect } from './RoleSelect.js';
-import { NewUserDialog, SetPasswordDialog } from './UserDialogs.js';
+import { EmailDialog, NewUserDialog, SetPasswordDialog } from './UserDialogs.js';
 import styles from './Users.module.css';
 
 type Action =
   | { kind: 'new' }
   | { kind: 'password'; user: UserView }
+  | { kind: 'email'; user: UserView }
   | { kind: 'role'; user: UserView; role: AssignableRole }
   | { kind: 'delete'; user: UserView }
   | { kind: 'transfer'; user: UserView };
@@ -64,7 +65,9 @@ export function UsersPanel({
     );
 
   async function confirm() {
-    if (!action || action.kind === 'new' || action.kind === 'password') return;
+    if (!action || action.kind === 'new' || action.kind === 'password' || action.kind === 'email') {
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -136,6 +139,7 @@ export function UsersPanel({
             <tr>
               <th scope="col">{t('users.login')}</th>
               <th scope="col">{t('users.name')}</th>
+              <th scope="col">{t('users.email')}</th>
               <th scope="col">{t('users.role')}</th>
               <th scope="col">{t('users.actions')}</th>
             </tr>
@@ -151,6 +155,7 @@ export function UsersPanel({
                     {user.locked ? <span className={styles.badge}>{t('users.locked')}</span> : null}
                   </th>
                   <td data-label={t('users.name')}>{user.name || t('common.dash')}</td>
+                  <td data-label={t('users.email')}>{user.email ?? t('common.dash')}</td>
                   <td data-label={t('users.role')}>
                     {self || user.role === 'owner' ? (
                       t(`roles.${user.role}`)
@@ -167,7 +172,18 @@ export function UsersPanel({
                   <td>
                     <div className={styles.actions}>
                       {self ? (
-                        <span className={schedule.muted}>{t('users.selfNote')}</span>
+                        <>
+                          <span className={schedule.muted}>{t('users.selfNote')}</span>
+                          <button
+                            type="button"
+                            className={`${schedule.btn}${lockedClass}`}
+                            aria-label={`${t('users.email')}: ${user.login}`}
+                            {...locked}
+                            onClick={change({ kind: 'email', user })}
+                          >
+                            {t('users.email')}
+                          </button>
+                        </>
                       ) : user.role === 'owner' ? (
                         <span className={schedule.muted}>{t('users.ownerNote')}</span>
                       ) : (
@@ -181,6 +197,17 @@ export function UsersPanel({
                               onClick={change({ kind: 'transfer', user })}
                             >
                               {t('users.transfer')}
+                            </button>
+                          ) : null}
+                          {isOwner ? (
+                            <button
+                              type="button"
+                              className={`${schedule.btn}${lockedClass}`}
+                              aria-label={`${t('users.email')}: ${user.login}`}
+                              {...locked}
+                              onClick={change({ kind: 'email', user })}
+                            >
+                              {t('users.email')}
                             </button>
                           ) : null}
                           <button
@@ -227,6 +254,20 @@ export function UsersPanel({
           onClose={close}
           onDone={() => {
             announce(tf('users.passwordSet', { login: action.user.login }));
+            close();
+          }}
+        />
+      ) : null}
+      {action?.kind === 'email' ? (
+        <EmailDialog
+          user={action.user}
+          self={action.user.id === selfId}
+          onClose={close}
+          onDone={(user, cleared) => {
+            replace(user);
+            announce(
+              tf(cleared ? 'users.emailCleared' : 'users.emailSaved', { login: user.login }),
+            );
             close();
           }}
         />

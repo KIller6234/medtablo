@@ -6,6 +6,7 @@ import { hashPassword } from '../auth/passwords.js';
 import type { PrismaClient } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { writePlatformAudit } from './audit.js';
+import { SETUP_PENDING_MARKER } from './setup/pending.js';
 import { issueTotpSecret, parseCredentials } from './create-user.js';
 
 const normalize = (email: string) => email.trim().toLowerCase();
@@ -13,7 +14,7 @@ const normalize = (email: string) => email.trim().toLowerCase();
 async function findUser(db: PrismaClient, email: string) {
   const user = await db.platformUser.findUnique({
     where: { email: normalize(email) },
-    select: { id: true, email: true, disabledAt: true },
+    select: { id: true, email: true, disabledAt: true, passwordHash: true },
   });
   if (!user) throw new Error('Platform user not found');
   return user;
@@ -58,6 +59,11 @@ export async function resetPlatformUser(
   raw: { email: string; password: string },
 ): Promise<{ email: string; secret: string; uri: string }> {
   const user = await findUser(db, raw.email);
+  if (user.passwordHash === SETUP_PENDING_MARKER) {
+    throw new Error(
+      'The setup of this user is not finished: issue a link with create-superadmin --email <email> --force',
+    );
+  }
   const { password } = parseCredentials({ email: user.email, password: raw.password });
   const passwordHash = await hashPassword(password);
   const { totpSecretEnc, secret, uri } = issueTotpSecret(keySecret, user.id, user.email);
@@ -95,6 +101,11 @@ export async function disablePlatformUser(
     await tx.platformUser.updateMany({
       where: { id: user.id, disabledAt: null },
       data: { disabledAt: new Date() },
+    });
+    // A setup link must not outlive the disabling: it would enable the account again.
+    await tx.platformSetupToken.updateMany({
+      where: { platformUserId: user.id, usedAt: null },
+      data: { usedAt: new Date() },
     });
     await endAccess(tx, user);
     await journal(

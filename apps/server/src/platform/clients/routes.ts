@@ -5,6 +5,7 @@ import { platformGuard } from '../guard.js';
 import type { PlatformModule } from '../modules.js';
 import { changeStatus, extendAccess, grantAccess } from './access.js';
 import type { Change } from './context.js';
+import { inviteOwner, revokeOwnerInvitation } from './owner-invitation.js';
 import * as s from './schemas.js';
 import * as clients from './service.js';
 
@@ -68,6 +69,32 @@ export const clientsModule: PlatformModule = (scope, { config, db, clock, client
     return { ok: true };
   });
 
+  scope.post('/clients/:id/owner-invitation', write, async (req, reply) => {
+    const { id } = validate(req).params(s.clientParams);
+    const { email, reason } = validate(req).body(s.ownerInvitationBody);
+    const issued = await inviteOwner(
+      {
+        db,
+        config,
+        transport: scope.mailTransport,
+        recipients: scope.invitationRecipients,
+        log: req.log,
+      },
+      new Date(clock()),
+      by(req, reason),
+      id,
+      email,
+    );
+    return reply.status(201).send(issued);
+  });
+
+  scope.delete('/clients/:id/owner-invitation', write, async (req, reply) => {
+    const { id } = validate(req).params(s.clientParams);
+    const { reason } = validate(req).body(s.reasonBody);
+    await revokeOwnerInvitation(db, new Date(clock()), by(req, reason), id);
+    return reply.status(204).send();
+  });
+
   scope.post('/clients/:id/entitlements', write, async (req, reply) => {
     const { id } = validate(req).params(s.clientParams);
     const body = validate(req).body(s.grantBody);
@@ -78,7 +105,7 @@ export const clientsModule: PlatformModule = (scope, { config, db, clock, client
   scope.post('/clients/:id/entitlements/:entitlementId/status', write, async (req) => {
     const { id, entitlementId } = validate(req).params(s.accessParams);
     const { status, reason } = validate(req).body(s.statusBody);
-    await changeStatus(db, by(req, reason), id, entitlementId, status);
+    await changeStatus(db, by(req, reason), id, entitlementId, status, clock);
     return { ok: true };
   });
 

@@ -15,12 +15,19 @@ const failure = (result: CheckResult, kind?: LimitKind) =>
   );
 
 describe('assertCanCreate', () => {
-  it.each(['no_access', 'not_started', 'suspended', 'option_disabled'] as const)(
-    'does not block creation on %s (ADR 0017; suspension is a later task)',
+  it.each(['no_access', 'not_started', 'option_disabled'] as const)(
+    'does not block creation on %s (ADR 0017)',
     async (reason) => {
       await expect(run({ ok: false, reason })).resolves.toBeUndefined();
     },
   );
+
+  it('blocks a suspended access', async () => {
+    expect(await failure({ ok: false, reason: 'suspended' })).toMatchObject({
+      status: 403,
+      code: 'access_suspended',
+    });
+  });
 
   it('blocks a closed access and a branch outside it', async () => {
     expect(await failure({ ok: false, reason: 'closed' })).toMatchObject({

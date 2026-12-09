@@ -23,6 +23,15 @@ const ACTIONS: Record<string, MessageKey> = {
   alert_start: 'audit.actions.alertStart',
   alert_change: 'audit.actions.alertChange',
   alert_end: 'audit.actions.alertEnd',
+  email_change: 'audit.actions.emailChange',
+  email_change_failed: 'audit.actions.emailChangeFailed',
+  email_change_locked: 'audit.actions.emailChangeLocked',
+  'invitation.create': 'audit.actions.invitationCreate',
+  'invitation.revoke': 'audit.actions.invitationRevoke',
+  'invitation.accept': 'audit.actions.invitationAccept',
+  'password.reset.request': 'audit.actions.resetRequest',
+  'password.reset.confirm': 'audit.actions.resetConfirm',
+  'entitlement.status_auto': 'audit.actions.accessAutoStatus',
 };
 
 const VERBS: Record<string, MessageKey> = {
@@ -72,6 +81,7 @@ export function detailsText({ details, entity }: AuditItem): string {
   const d = record(details);
   const out: string[] = [];
   if (typeof d.login === 'string') out.push(d.login);
+  if (typeof d.email === 'string') out.push(d.email);
   if (typeof d.role === 'string') out.push(roleName(d.role));
   else if (d.role) {
     const { from, to } = record(d.role);
