@@ -138,12 +138,14 @@ describe('inspectLogo: refused', () => {
   });
 
   it('header dimensions over the limit are refused without decoding', () => {
-    const max = LOGO_LIMITS.maxSide;
+    const max = LOGO_LIMITS.maxInputSide;
     expect(bad(pngHeaderOnly(max + 1, 10))).toBe('dimensions');
     expect(bad(pngHeaderOnly(10, max + 1))).toBe('dimensions');
     expect(bad(pngHeaderOnly(0xffffff, 0xffffff))).toBe('dimensions');
     expect(bad(pngHeaderOnly(0, 10))).toBe('dimensions');
-    expect(bad(pngHeaderOnly(max, max))).toBe('ok');
+    expect(bad(pngHeaderOnly(max, max))).toBe('dimensions'); // over the pixel budget
+    expect(bad(pngHeaderOnly(4096, 4096))).toBe('ok');
+    expect(bad(pngHeaderOnly(4097, 4096))).toBe('dimensions');
     expect(bad(jpeg(max + 1, 10, { exif: false }))).toBe('dimensions');
     expect(bad(jpeg(0, 10, { exif: false }))).toBe('dimensions');
     expect(bad(webp(max + 1, 10))).toBe('dimensions');

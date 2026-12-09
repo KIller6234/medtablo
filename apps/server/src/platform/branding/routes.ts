@@ -2,8 +2,10 @@
 import { LOGO_LIMITS } from '@medtablo/shared';
 import { z } from 'zod';
 import { BRANDING_SELECT, brandingFields } from '../../appearance/branding.js';
-import { validate } from '../../http-errors.js';
+import { AppError, validate } from '../../http-errors.js';
 import { INFO, infoOf, prepareLogo, storeLogo } from '../../logo/store.js';
+import { MINUTE_MS } from '../../screens/limits.js';
+import { WindowLimiter } from '../../screens/window-limiter.js';
 import { reasonSchema, writePlatformAudit, type PlatformAuditEntry } from '../audit.js';
 import { findClient } from '../clients/context.js';
 import { platformGuard } from '../guard.js';
@@ -22,7 +24,9 @@ const fieldsBody = z.object({ ...brandingFields, reason: reasonSchema }).strict(
 const logoBody = z.object({ data: z.base64().nullable(), reason: reasonSchema }).strict();
 const LOGO_BODY_LIMIT = Math.ceil(LOGO_LIMITS.maxBytes / 3) * 4 + 4 * 1024;
 
-export const brandingModule: PlatformModule = (scope, { db, clientIp }) => {
+export const brandingModule: PlatformModule = (scope, { db, clientIp, clock }) => {
+  // Decoding an image is heavy: a platform user may upload at most this many logos per minute.
+  const uploads = new WindowLimiter(10, MINUTE_MS, clock);
   const read = { onRequest: platformGuard('owner', 'manager') };
   const write = { onRequest: platformGuard('owner', 'manager') };
 
@@ -65,7 +69,13 @@ export const brandingModule: PlatformModule = (scope, { db, clientIp }) => {
   scope.put('/clients/:id/logo', { ...write, bodyLimit: LOGO_BODY_LIMIT }, async (req) => {
     const { id } = validate(req).params(params);
     const { data, reason } = validate(req).body(logoBody);
-    const prepared = data === null ? null : prepareLogo(Buffer.from(data, 'base64'));
+    const verdict = uploads.hit(req.platform!.user.id);
+    if (!verdict.ok) {
+      throw new AppError(429, 'rate_limited', 'Забагато запитів, спробуйте пізніше', {
+        retryAfterSec: verdict.retryAfterSec,
+      });
+    }
+    const prepared = data === null ? null : await prepareLogo(Buffer.from(data, 'base64'), req.log);
     const entry = (action: string): Omit<PlatformAuditEntry, 'before' | 'after'> => ({
       actor: req.platform!.user,
       ip: clientIp(req),

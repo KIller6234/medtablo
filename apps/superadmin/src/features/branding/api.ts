@@ -5,7 +5,7 @@ import { request } from '../../api/client.js';
 // The superadmin does not depend on @medtablo/shared: the limits repeat schemas/logo.ts and are only
 // a quick answer, the server decides.
 export const ACCEPT: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
-export const MAX_BYTES = 512 * 1024;
+export const MAX_BYTES = 1024 * 1024;
 
 const brandingSchema = z.object({
   displayName: z.string().nullable(),

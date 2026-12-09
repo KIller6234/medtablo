@@ -10,7 +10,8 @@
     "reset-password": "node --env-file-if-exists=../../.env --import tsx src/reset-password-cli.ts",
     "platform:create-user": "node --env-file-if-exists=../../.env --import tsx src/platform-user-cli.ts",
     "platform:reset-user": "node --env-file-if-exists=../../.env --import tsx src/platform-recover-cli.ts reset",
-    "platform:disable-user": "node --env-file-if-exists=../../.env --import tsx src/platform-recover-cli.ts disable"
+    "platform:disable-user": "node --env-file-if-exists=../../.env --import tsx src/platform-recover-cli.ts disable",
+    "create-superadmin": "node --env-file-if-exists=../../.env --import tsx src/platform-superadmin-cli.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
@@ -22,6 +23,7 @@
     "@prisma/client": "7.10.1",
     "argon2": "0.45.2",
     "fastify": "^5.12.8",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

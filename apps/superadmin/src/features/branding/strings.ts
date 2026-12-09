@@ -13,7 +13,7 @@ export const s = {
   editFields: 'Змінити назву й колір',
   editLogo: 'Змінити логотип',
   file: 'Файл логотипа',
-  fileHint: 'PNG, JPEG або WebP, до 512 КБ; SVG не підтримується.',
-  badFile: 'Виберіть PNG, JPEG або WebP до 512 КБ',
+  fileHint: 'PNG, JPEG або WebP, до 1 МБ; SVG не підтримується.',
+  badFile: 'Виберіть PNG, JPEG або WebP до 1 МБ',
   remove: 'Видалити поточний логотип',
 } as const;

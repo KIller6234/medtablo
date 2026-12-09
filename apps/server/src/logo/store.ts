@@ -1,12 +1,17 @@
 // Checking and storing the logo bytes, shared by the cabinet and the superadmin (ADR 0016).
 import { createHash, randomBytes } from 'node:crypto';
-import { LOGO_LIMITS, logoUrlOf, type LogoInfo, type LogoMime } from '@medtablo/shared';
+import { logoUrlOf, type LogoInfo, type LogoMime } from '@medtablo/shared';
 import { AppError } from '../http-errors.js';
-import { inspectLogo, type LogoRefusal } from './image.js';
+import type { LogoRefusal } from './image.js';
+import { normalizeLogo, type LogoLogger } from './normalize.js';
 
 const REFUSALS: Record<LogoRefusal, { status: number; message: string }> = {
   empty: { status: 400, message: 'Файл порожній' },
-  too_large: { status: 413, message: 'Файл завеликий: не більше 512 КБ' },
+  too_large: { status: 413, message: 'Файл завеликий: не більше 1 МБ' },
+  too_complex: {
+    status: 400,
+    message: 'Зображення занадто складне: спростіть його або зменште розміри',
+  },
   unsupported_type: {
     status: 415,
     message: 'Непідтримуваний тип файлу: дозволені PNG, JPEG і WebP (SVG не підтримується)',
@@ -14,7 +19,7 @@ const REFUSALS: Record<LogoRefusal, { status: number; message: string }> = {
   corrupt: { status: 400, message: 'Файл пошкоджений або не є зображенням' },
   dimensions: {
     status: 400,
-    message: `Розміри зображення поза межами: не більше ${LOGO_LIMITS.maxSide}×${LOGO_LIMITS.maxSide} пікселів`,
+    message: 'Розміри зображення завеликі: не більше 16 мегапікселів (наприклад, 4096×4096)',
   },
   animated: { status: 400, message: 'Анімовані зображення не підтримуються' },
 };
@@ -53,8 +58,8 @@ export const infoOf = (row: Row | null): LogoInfo => ({
 });
 
 /** Refuses a bad file; otherwise the columns to store, without the owner and the address token. */
-export function prepareLogo(input: Buffer) {
-  const result = inspectLogo(input);
+export async function prepareLogo(input: Buffer, log?: LogoLogger) {
+  const result = await normalizeLogo(input, { log });
   if (!result.ok) throw refusal(result.reason);
   return {
     mime: result.mime,
@@ -66,7 +71,7 @@ export function prepareLogo(input: Buffer) {
   };
 }
 
-type Prepared = ReturnType<typeof prepareLogo>;
+type Prepared = Awaited<ReturnType<typeof prepareLogo>>;
 type Fields = Prepared & { token: string };
 /** The two calls `storeLogo` makes: met by the plain and by the tenant-scoped transaction. */
 interface LogoWriter {

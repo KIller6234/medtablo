@@ -1,3 +1,5 @@
+> Amended by [ADR 0020](0020-logo-normalization.md): limit 1 MiB, the picture is decoded and re-encoded with sharp (WebP/PNG, up to 512 px). The structural checks below remain the first line of defence.
+
 # ADR 0016: Organization logo (task A.1)
 
 Status: accepted. Follows ADR 0012 (every content write passes the tenant hook and reaches the boards through the state cache and the WebSocket) and ADR 0006 (the player is one light bundle; an image is never part of it).

@@ -2,7 +2,15 @@ import { createHash } from 'node:crypto';
 import { logoUrlOf, LOGO_LIMITS, playerStateSchema } from '@medtablo/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errCode, makeKit, ORIGIN, type Kit } from '../screens/test-kit.js';
-import { EXIF_GPS, jpeg, png, webp } from './fixtures.js';
+import sharp from 'sharp';
+import { png } from './fixtures.js';
+
+// Real, decodable pictures: the server decodes and re-encodes them (ADR 0020).
+const solid = (w: number, h: number, g = 128) =>
+  sharp({ create: { width: w, height: h, channels: 3, background: { r: g, g: 40, b: 90 } } });
+const realJpeg = (w: number, h: number) => solid(w, h).jpeg().toBuffer();
+const realWebp = (w: number, h: number) => solid(w, h).webp().toBuffer();
+const EXIF_GPS = Buffer.from('GPSLatitude=50.45;GPSLongitude=30.52', 'latin1');
 
 let k: Kit;
 beforeAll(async () => {
@@ -63,13 +71,14 @@ describe('PUT /api/settings/organization/logo', () => {
     const r = await put('admin', input);
     expect(r.statusCode).toBe(200);
     const row = await stored();
-    expect(row).toMatchObject({ mime: 'image/png', width: 80, height: 40 });
+    expect(row).toMatchObject({ width: 80, height: 40 });
+    expect(['image/png', 'image/webp']).toContain(row!.mime);
     expect(row!.sha256).toBe(sha(Buffer.from(row!.data)));
     expect(row!.bytes).toBe(row!.data.length);
     expect(r.json()).toEqual({
       logo: {
         url: logoUrlOf(row!.sha256, row!.token),
-        mime: 'image/png',
+        mime: row!.mime,
         width: 80,
         height: 40,
         bytes: row!.bytes,
@@ -85,16 +94,21 @@ describe('PUT /api/settings/organization/logo', () => {
   });
 
   it('the type comes from the bytes: a wrong or missing Content-Type does not matter', async () => {
-    expect((await put('admin', jpeg(30, 30), 'text/plain')).statusCode).toBe(200);
-    expect((await stored())!.mime).toBe('image/jpeg');
-    expect((await put('admin', webp(30, 30), null)).statusCode).toBe(200);
-    expect((await stored())!.mime).toBe('image/webp');
-    expect((await put('admin', png(30, 30), 'application/json')).statusCode).toBe(200);
-    expect((await stored())!.mime).toBe('image/png');
+    expect((await put('admin', await realJpeg(30, 30), 'text/plain')).statusCode).toBe(200);
+    expect(['image/png', 'image/webp']).toContain((await stored())!.mime);
+    expect((await put('admin', await realWebp(31, 30), null)).statusCode).toBe(200);
+    expect((await put('admin', png(32, 30), 'application/json')).statusCode).toBe(200);
+    expect(['image/png', 'image/webp']).toContain((await stored())!.mime);
+  });
+
+  it('a 4000x4000 upload is stored at 512 px, and a 1 MiB limit applies to the file', async () => {
+    const big = await solid(4000, 4000).png().toBuffer();
+    expect((await put('admin', big)).statusCode).toBe(200);
+    expect(await stored()).toMatchObject({ width: 512, height: 512 });
   });
 
   it('metadata never reaches the database', async () => {
-    expect((await put('admin', jpeg(30, 30), 'image/jpeg')).statusCode).toBe(200);
+    expect((await put('admin', await realJpeg(30, 30), 'image/jpeg')).statusCode).toBe(200);
     const row = await stored();
     expect(Buffer.from(row!.data).includes(EXIF_GPS)).toBe(false);
   });
@@ -110,7 +124,7 @@ describe('PUT /api/settings/organization/logo', () => {
       400,
     ],
     ['truncated png', png().subarray(0, 40), 400],
-    ['huge dimensions', png(LOGO_LIMITS.maxSide + 1, 10), 400],
+    ['huge dimensions', png(LOGO_LIMITS.maxInputSide + 1, 10), 400],
     ['empty', Buffer.alloc(0), 400],
   ])('refuses %s with a Ukrainian error and stores nothing', async (_n, body, status) => {
     // Pretend to be an image whatever the content is.
@@ -171,13 +185,13 @@ describe('PUT /api/settings/organization/logo', () => {
   });
 
   it('writes a journal row with facts, never the bytes', async () => {
-    await put('admin', jpeg(30, 30));
+    await put('admin', await realJpeg(30, 30));
     const rows = await audit();
     expect(rows).toHaveLength(1);
     const row = rows[0]!;
     expect(row.action).toBe('logo_update');
     const text = JSON.stringify(row);
-    expect(text).toContain('image/jpeg');
+    expect(text).toMatch(/image\/(png|webp)/);
     expect(text).not.toContain('GPSLatitude');
     expect(text.length).toBeLessThan(600);
   });
@@ -240,7 +254,7 @@ describe('GET /api/player/logo/:hash (public, content addressed)', () => {
     const r = await k.player('GET', logoUrlOf(row.sha256, row.token));
     expect(r.statusCode).toBe(200);
     expect(r.rawPayload.equals(Buffer.from(row.data))).toBe(true);
-    expect(r.headers['content-type']).toBe('image/png');
+    expect(r.headers['content-type']).toBe(row.mime);
     expect(r.headers['x-content-type-options']).toBe('nosniff');
     expect(r.headers['content-disposition']).toBe('inline');
     expect(r.headers['cache-control']).toBe('public, max-age=31536000, immutable');

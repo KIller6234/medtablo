@@ -87,7 +87,7 @@ test('branding of a client card: PNG accepted, SVG and a big file refused, keybo
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'),
   });
   await send('Перевірка SVG');
-  await expect(dialog.getByText('Виберіть PNG, JPEG або WebP до 512 КБ')).toBeVisible();
+  await expect(dialog.getByText('Виберіть PNG, JPEG або WebP до 1 МБ')).toBeVisible();
   await expect(dialog).toBeVisible();
 
   // An SVG renamed to .png with a PNG type: the server decides from the bytes.
@@ -104,10 +104,10 @@ test('branding of a client card: PNG accepted, SVG and a big file refused, keybo
   await input.setInputFiles({
     name: 'big.png',
     mimeType: 'image/png',
-    buffer: Buffer.alloc(600 * 1024, 1),
+    buffer: Buffer.alloc(1100 * 1024, 1),
   });
   await send('Завеликий файл');
-  await expect(dialog.getByText('Виберіть PNG, JPEG або WebP до 512 КБ')).toBeVisible();
+  await expect(dialog.getByText('Виберіть PNG, JPEG або WebP до 1 МБ')).toBeVisible();
   await page.screenshot({
     path: path.join(root, 'docs/screenshots/superadmin-branding-refused.png'),
   });

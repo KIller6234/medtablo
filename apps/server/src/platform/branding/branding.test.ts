@@ -76,7 +76,9 @@ describe('platform branding', () => {
       reason,
     });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json()).toMatchObject({ logo: { mime: 'image/png', width: 40, height: 20 } });
+    expect(ok.json()).toMatchObject({
+      logo: { mime: expect.stringMatching(/^image\/(png|webp)$/), width: 40, height: 20 },
+    });
     // The boards refetch although the write did not go through the tenant client.
     expect(kit.k.app.changes.versions.get(id)).toBeGreaterThan(version);
     const served = await kit.k.app.inject({
@@ -104,13 +106,32 @@ describe('platform branding', () => {
     expect((await patch(id, body)).statusCode).toBe(400);
     expect((await send('owner', `/clients/${id}/logo`, { data: null })).statusCode).toBe(400);
     expect((await patch('nope', { ...body, reason: 'r' })).statusCode).toBe(404);
-    const huge = Buffer.concat([png(4, 4), Buffer.alloc(600 * 1024)]).toString('base64');
+    const huge = Buffer.concat([png(4, 4), Buffer.alloc(1100 * 1024)]).toString('base64');
     expect(
       (await send('owner', `/clients/${id}/logo`, { data: huge, reason: 'r' })).statusCode,
     ).toBe(413);
     await kit.k.db.organization.update({ where: { id }, data: { deletedAt: new Date() } });
     expect((await patch(id, { ...body, reason: 'r' })).statusCode).toBe(404);
     expect((await kit.as('owner')('GET', `/clients/${id}/branding`)).statusCode).toBe(404);
+  });
+});
+
+describe('logo upload rate limit', () => {
+  it('10 per minute per platform user, the 11th is 429 with Retry-After; another user is not affected', async () => {
+    const id = await kit.client();
+    const burst = await kit.k.session(await kit.k.user('logo-burst', 'owner'));
+    const put = (cookie: string) =>
+      kit.k.app.inject({
+        method: 'PUT',
+        url: `/api/platform/clients/${id}/logo`,
+        headers: { origin: PLATFORM_ORIGIN, cookie },
+        payload: { data: null, reason: 'burst' },
+      });
+    for (let i = 0; i < 10; i++) expect((await put(burst)).statusCode).toBe(200);
+    const limited = await put(burst);
+    expect([limited.statusCode, errCode(limited)]).toEqual([429, 'rate_limited']);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+    expect((await put(cookies.owner!)).statusCode).toBe(200);
   });
 });
 

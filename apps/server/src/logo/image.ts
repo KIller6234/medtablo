@@ -1,4 +1,5 @@
-// Organization logo validation and sanitising (task A.1, ADR 0016). No image library: the file is
+// Organization logo STRUCTURAL validation and sanitising (task A.1, ADR 0016); first line of defence,
+// normalize.ts (sharp, ADR 0020) decodes and re-encodes the result. This step needs no image library: the file is
 // recognised by its MAGIC BYTES (never by name or Content-Type), parsed structurally (PNG chunks,
 // JPEG segments, WebP RIFF chunks), the pixel size is read from the header without decoding, and
 // the file is REBUILT from the parts that draw the picture. Metadata (EXIF/GPS, XMP, text chunks,
@@ -11,7 +12,13 @@
 import { LOGO_LIMITS, type LogoMime } from '@medtablo/shared';
 
 export type LogoRefusal =
-  'empty' | 'too_large' | 'unsupported_type' | 'corrupt' | 'dimensions' | 'animated';
+  | 'empty'
+  | 'too_large'
+  | 'too_complex'
+  | 'unsupported_type'
+  | 'corrupt'
+  | 'dimensions'
+  | 'animated';
 
 export type LogoResult =
   | { ok: true; mime: LogoMime; width: number; height: number; data: Buffer }
@@ -35,8 +42,13 @@ export function crc32(buf: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+/** Declared INPUT size: refused before any decoder sees the file (ADR 0020). */
 const sizeOk = (w: number, h: number) =>
-  w >= 1 && h >= 1 && w <= LOGO_LIMITS.maxSide && h <= LOGO_LIMITS.maxSide;
+  w >= 1 &&
+  h >= 1 &&
+  w <= LOGO_LIMITS.maxInputSide &&
+  h <= LOGO_LIMITS.maxInputSide &&
+  w * h <= LOGO_LIMITS.maxInputPixels;
 
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 /** Chunks that draw the picture (and its colours); everything else is metadata and is dropped. */

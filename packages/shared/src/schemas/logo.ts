@@ -1,10 +1,20 @@
 import { z } from 'zod';
 
 /**
- * Organization logo (task A.1, ADR 0016). The limits are shared so the admin form can refuse a
+ * Organization logo (task A.1, ADR 0016, ADR 0020 normalisation). The limits are shared so the admin form can refuse a
  * bad file before it is sent; the server re-checks everything on the bytes themselves.
  */
-export const LOGO_LIMITS = { maxBytes: 512 * 1024, maxSide: 2000 } as const;
+export const LOGO_LIMITS = {
+  /** The uploaded file (input), 1 MiB. */
+  maxBytes: 1024 * 1024,
+  /** The stored picture is scaled down so its longer side is at most this many pixels (never enlarged). */
+  maxSide: 512,
+  /** Header-declared size of the INPUT, checked before anything is decoded (decompression-bomb guard). */
+  maxInputSide: 8192,
+  maxInputPixels: 4096 * 4096,
+  /** What the server stores (and the board caches) never exceeds this. */
+  maxStoredBytes: 512 * 1024,
+} as const;
 
 /** SVG is deliberately absent: a vector image can carry script (stored XSS). */
 export const LOGO_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;

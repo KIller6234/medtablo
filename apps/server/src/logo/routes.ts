@@ -65,7 +65,10 @@ export async function registerLogoRoutes(app: FastifyInstance, d: LogoRoutesDeps
         },
       },
       async (req, reply) => {
-        const prepared = prepareLogo(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+        const prepared = await prepareLogo(
+          Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+          req.log,
+        );
         const organizationId = req.auth!.user.organizationId;
         const row = await tenantDb(req, db).$transaction((tx) =>
           storeLogo(tx, organizationId, prepared),

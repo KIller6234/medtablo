@@ -3,7 +3,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createPrisma } from '../apps/server/src/db.js';
 import { DEMO_ORG_ID } from '../apps/server/src/seed.js';
-import { exifWith, jpeg, png } from '../apps/server/src/logo/fixtures.js';
+import sharp from 'sharp';
+import { exifWith, png } from '../apps/server/src/logo/fixtures.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 import { adminApi } from './support/admin-api.js';
 import { loginGate } from './support/login-gate.js';
@@ -19,6 +20,12 @@ async function login(page: Page) {
   await page.getByRole('button', { name: 'Увійти' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Розклад' })).toBeVisible();
 }
+
+// A real, decodable JPEG: the server decodes and re-encodes every upload (ADR 0020).
+const realJpeg = (w: number, h: number) =>
+  sharp({ create: { width: w, height: h, channels: 3, background: { r: 20, g: 90, b: 160 } } })
+    .jpeg()
+    .toBuffer();
 
 async function wipeLogo() {
   const db = createPrisma(process.env.E2E_DATABASE_URL!);
@@ -109,7 +116,11 @@ test('admin uploads a logo, the board shows it, delete brings the cross back', a
     await expect(player.locator('header svg.logo')).toHaveCount(0);
 
     // A JPEG replaces it (the type comes from the bytes), still one logo.
-    await chooser.setInputFiles({ name: 'l.jpg', mimeType: 'image/jpeg', buffer: jpeg(120, 60) });
+    await chooser.setInputFiles({
+      name: 'l.jpg',
+      mimeType: 'image/jpeg',
+      buffer: await realJpeg(120, 60),
+    });
     await admin.getByRole('button', { name: 'Завантажити логотип' }).click();
     await expect
       .poll(() => admin.getByAltText('Поточний логотип закладу').getAttribute('src'))
