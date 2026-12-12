@@ -183,3 +183,22 @@ export const extendBody = z
     message: 'Вкажіть або період, або дату',
   });
 export type ExtendBody = z.output<typeof extendBody>;
+
+/** ДП-8: extend the access of a group of clients (owner only). */
+export const BULK_EXTEND_MAX = 200;
+export const bulkExtendBody = z
+  .object({
+    /** One id per attempt: a repeat of the same request never extends a client twice. */
+    requestId: z.uuid(),
+    clientIds: z.array(id).min(1).max(BULK_EXTEND_MAX),
+    productCode: code(32),
+    months: z.literal(EXTEND_MONTHS).optional(),
+    until: day.optional(),
+    reason: reasonSchema,
+  })
+  .strict()
+  .refine((v) => (v.months === undefined) !== (v.until === undefined), {
+    path: ['months'],
+    message: 'Вкажіть або період, або дату',
+  });
+export type BulkExtendBody = z.output<typeof bulkExtendBody>;

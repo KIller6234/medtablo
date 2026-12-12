@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
+  BULK_EXTEND_MAX,
   formOptions,
   listClients,
   STATUSES,
@@ -12,7 +13,8 @@ import { formatDay } from './format.js';
 import { useHeadingFocus, useLoad, usePageTitle } from './hooks.js';
 import { ImpersonateDialog } from './dialogs.js';
 import { LoadState, TableBox } from './parts.js';
-import { useCanImpersonate } from '../../app/AuthProvider.js';
+import { useCanImpersonate, useIsOwner } from '../../app/AuthProvider.js';
+import { BulkExtendDialog } from './BulkExtend.js';
 
 const FILTERS = ['search', 'product', 'status', 'region'] as const;
 type Filters = Record<(typeof FILTERS)[number], string>;
@@ -30,6 +32,8 @@ export function ClientListPage({ query, focus }: { query: string; focus: boolean
     const value = given.get(key);
     if (value) params.set(key, value);
   }
+  // A new filter starts a new selection: what was ticked under other conditions is not carried over.
+  const filterKey = FILTERS.map((k) => params.get(k) ?? '').join('\u0000');
   const options = useLoad('options', formOptions);
   const list = useLoad(params.toString(), (signal) => listClients(params, signal));
   const heading = useHeadingFocus(focus);
@@ -51,7 +55,13 @@ export function ClientListPage({ query, focus }: { query: string; focus: boolean
         <LoadState error={options.error} retry={options.reload} />
       )}
       {list.data && options.data ? (
-        <Results list={list.data} options={options.data} params={params} />
+        <Results
+          key={filterKey}
+          list={list.data}
+          options={options.data}
+          params={params}
+          reload={list.reload}
+        />
       ) : (
         <LoadState error={list.error} retry={list.reload} />
       )}
@@ -128,15 +138,38 @@ function Results({
   list,
   options,
   params,
+  reload,
 }: {
   list: ClientList;
   options: Options;
   params: URLSearchParams;
+  reload: () => void;
 }) {
   const productName = (code: string) => options.products.find((p) => p.code === code)?.name ?? code;
   const canImpersonate = useCanImpersonate();
   const [entering, setEntering] = useState<ClientList['items'][number] | null>(null);
   const [notice, setNotice] = useState('');
+  const isOwner = useIsOwner();
+  // The chosen clients stay chosen while the pages of the list are turned.
+  const [picked, setPicked] = useState<Map<string, string>>(new Map());
+  const [bulk, setBulk] = useState(false);
+  const toggle = (id: string, name: string, on: boolean) =>
+    setPicked((m) => {
+      const next = new Map(m);
+      if (on) next.set(id, name);
+      else next.delete(id);
+      return next;
+    });
+  const allOnPage = list.items.length > 0 && list.items.every((c) => picked.has(c.id));
+  const toggleAll = (on: boolean) =>
+    setPicked((m) => {
+      const next = new Map(m);
+      for (const c of list.items) {
+        if (!on) next.delete(c.id);
+        else if (next.size < BULK_EXTEND_MAX) next.set(c.id, c.name);
+      }
+      return next;
+    });
   const pages = Math.max(1, Math.ceil(list.total / list.pageSize));
   const counts = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
   for (const c of list.items) for (const a of c.accesses) counts[a.status] += 1;
@@ -164,12 +197,48 @@ function Results({
           ))}
         </ul>
       ) : null}
+      {isOwner ? (
+        <div className={styles.bulkBar}>
+          <button
+            type="button"
+            className={styles.primary}
+            aria-disabled={picked.size === 0}
+            onClick={() => {
+              if (picked.size > 0) setBulk(true);
+            }}
+          >
+            {t('clients.bulk.button')}
+            {picked.size > 0 ? ` (${picked.size})` : ''}
+          </button>
+          {picked.size > 0 ? (
+            <button type="button" className={styles.button} onClick={() => setPicked(new Map())}>
+              {t('clients.bulk.clear')}
+            </button>
+          ) : null}
+          <span role="status">
+            {t('clients.bulk.count')}: {picked.size}
+            {picked.size >= BULK_EXTEND_MAX ? `. ${t('clients.bulk.limit')}` : ''}.{' '}
+            {t('clients.bulk.filterHint')}
+          </span>
+        </div>
+      ) : null}
       {list.items.length === 0 ? (
         <p className={styles.empty}>{t('clients.list.empty')}</p>
       ) : (
         <TableBox label={t('clients.list.title')}>
           <thead>
             <tr>
+              {isOwner ? (
+                <th scope="col">
+                  <input
+                    type="checkbox"
+                    className={styles.tick}
+                    aria-label={t('clients.bulk.selectAll')}
+                    checked={allOnPage}
+                    onChange={(e) => toggleAll(e.target.checked)}
+                  />
+                </th>
+              ) : null}
               {(['name', 'edrpou', 'region', 'screens', 'accesses'] as const).map((key) => (
                 <th key={key} scope="col">
                   {t(`clients.field.${key}`)}
@@ -181,6 +250,18 @@ function Results({
           <tbody>
             {list.items.map((c) => (
               <tr key={c.id} className={styles.clickable}>
+                {isOwner ? (
+                  <td>
+                    <input
+                      type="checkbox"
+                      className={styles.tick}
+                      aria-label={`${t('clients.bulk.selectOne')}: ${c.name}`}
+                      checked={picked.has(c.id)}
+                      disabled={!picked.has(c.id) && picked.size >= BULK_EXTEND_MAX}
+                      onChange={(e) => toggle(c.id, c.name, e.target.checked)}
+                    />
+                  </td>
+                ) : null}
                 <th scope="row">
                   <a className={styles.rowLink} href={`#/clients/${encodeURIComponent(c.id)}`}>
                     {c.name}
@@ -232,6 +313,18 @@ function Results({
           </tbody>
         </TableBox>
       )}
+      {bulk ? (
+        <BulkExtendDialog
+          clients={[...picked].map(([id, name]) => ({ id, name }))}
+          products={options.products}
+          today={options.today}
+          onDone={() => {
+            setPicked(new Map());
+            reload();
+          }}
+          onClose={() => setBulk(false)}
+        />
+      ) : null}
       {entering ? (
         <ImpersonateDialog
           client={entering}

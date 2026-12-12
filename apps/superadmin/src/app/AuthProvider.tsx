@@ -84,3 +84,9 @@ export function useCanImpersonate(): boolean {
   const session = useContext(AuthContext)?.session;
   return session?.status === 'authenticated' && authApi.mayImpersonate(session.user);
 }
+
+/** Bulk changes are for the platform owner only (the server checks it too). */
+export function useIsOwner(): boolean {
+  const session = useContext(AuthContext)?.session;
+  return session?.status === 'authenticated' && session.user.role === 'owner';
+}

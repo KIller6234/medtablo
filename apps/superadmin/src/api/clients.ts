@@ -284,3 +284,30 @@ export type AccessSchedule = z.infer<typeof scheduleSchema>['items'][number];
 /** The next automatic status step and the last automatic change of every access of a client. */
 export const accessSchedule = (id: string, signal: AbortSignal) =>
   request('GET', `${one(id)}/access-schedule`, { schema: scheduleSchema, signal });
+
+const bulkResultSchema = z.discriminatedUnion('status', [
+  z.object({ clientId: z.string(), status: z.literal('ok'), endsOn: z.string() }),
+  z.object({ clientId: z.string(), status: z.literal('skipped'), code: z.string() }),
+]);
+const bulkSchema = z.object({
+  total: z.number(),
+  ok: z.number(),
+  skipped: z.number(),
+  results: z.array(bulkResultSchema),
+});
+export type BulkResult = z.infer<typeof bulkResultSchema>;
+export type BulkOutcome = z.infer<typeof bulkSchema>;
+
+export interface BulkExtendInput {
+  requestId: string;
+  clientIds: string[];
+  productCode: string;
+  months?: 1 | 3 | 6 | 12;
+  until?: string;
+  reason: string;
+}
+/** ДП-8: one request, the answer says per client what happened. Owner only. */
+export const bulkExtend = (body: BulkExtendInput): Promise<BulkOutcome> =>
+  request('POST', '/api/platform/entitlements/bulk-extend', { body, schema: bulkSchema });
+
+export const BULK_EXTEND_MAX = 200;

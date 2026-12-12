@@ -1,9 +1,11 @@
 // /api/platform/clients (СА-2, ДП-2, ДП-3, ДП-8, ДП-11): the owner and the manager (ADR 0017).
 import type { FastifyRequest } from 'fastify';
 import { accessChanged } from '../../access-mode-options.js';
-import { validate } from '../../http-errors.js';
+import { ipBucketKey } from '../../client-ip.js';
+import { AppError, validate } from '../../http-errors.js';
 import { platformGuard } from '../guard.js';
 import type { PlatformModule } from '../modules.js';
+import { bulkExtend } from './bulk-extend.js';
 import { changeStatus, extendAccess, grantAccess } from './access.js';
 import type { Change } from './context.js';
 import { inviteOwner, revokeOwnerInvitation } from './owner-invitation.js';
@@ -11,8 +13,15 @@ import * as s from './schemas.js';
 import * as clients from './service.js';
 
 const BODY_LIMIT = 16 * 1024;
+/** 200 ids and a reason fit in 32 KB; a bulk change is rarer and dearer than the rest. */
+const BULK_BODY_LIMIT = 32 * 1024;
+const BULK_DEFAULT = { max: 10, timeWindowMs: 60_000 };
 
-export const clientsModule: PlatformModule = (scope, { config, db, clock, clientIp }) => {
+export const clientsModule: PlatformModule = (
+  scope,
+  { config, db, clock, clientIp, bulkRateLimit },
+) => {
+  const bulk = bulkRateLimit ?? BULK_DEFAULT;
   const read = { onRequest: platformGuard('owner', 'manager') };
   const write = { onRequest: platformGuard('owner', 'manager'), bodyLimit: BODY_LIMIT };
   const by = (req: FastifyRequest, reason: string): Change => ({
@@ -119,4 +128,32 @@ export const clientsModule: PlatformModule = (scope, { config, db, clock, client
     await accessChanged(scope, id);
     return out;
   });
+
+  // Owner only: one request changes the access of up to 200 clients. Two limits besides the global
+  // one of the platform: per IP BEFORE the guard (so 401 and 403 are counted too; a route-level
+  // `config.rateLimit` would run after the guard), and per user after it. createRateLimit() does
+  // not use the "already ran" flag that the global limiter sets, so the three stack.
+  const window = { max: bulk.max, timeWindow: bulk.timeWindowMs };
+  const perIp = scope.createRateLimit(window);
+  const perUser = scope.createRateLimit({
+    ...window,
+    keyGenerator: (req) => req.platform?.user.id ?? ipBucketKey(clientIp(req)),
+  });
+  const limit = (check: typeof perIp) => async (req: FastifyRequest) => {
+    const result = await check(req);
+    if (!result.isAllowed && result.isExceeded) {
+      throw new AppError(429, 'too_many_requests', 'Забагато запитів, спробуйте пізніше');
+    }
+  };
+  scope.post(
+    '/entitlements/bulk-extend',
+    {
+      onRequest: [limit(perIp), platformGuard('owner'), limit(perUser)],
+      bodyLimit: BULK_BODY_LIMIT,
+    },
+    async (req) => {
+      const body = validate(req).body(s.bulkExtendBody);
+      return bulkExtend(db, clock, by(req, body.reason), body, (id) => accessChanged(scope, id));
+    },
+  );
 };
