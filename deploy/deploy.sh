@@ -78,8 +78,12 @@ main() {
   done
 
   [ "$(id -u)" -ne 0 ] || die "не запускайте від root: використайте користувача medtablo"
-  command -v node >/dev/null || die "node не знайдено (потрібен Node.js 20)"
-  [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] || die "потрібен Node.js >= 20"
+  # Node 22 is required to BUILD and deploy. A rollback only switches the symlink, so it must work on whatever
+  # Node the previous release supports (e.g. after returning to Node 20, UPGRADE_PLATFORM.md).
+  if [ "$mode" != "rollback" ]; then
+    command -v node >/dev/null || die "node не знайдено (потрібен Node.js 22)"
+    [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || die "потрібен Node.js >= 22"
+  fi
   [ -r "$ENV_FILE" ] || die "немає $ENV_FILE (створіть за .env.example, див. deploy/README.md)"
 
   # Dry run changes nothing: no directories, no lock, no fetch, no checkout.
@@ -87,7 +91,7 @@ main() {
     if [ "$mode" = "rollback" ]; then
       log "dry-run: перемкнув би current на реліз з $BASE/previous і перезапустив; перевірив би health"
     else
-      log "dry-run: git fetch + checkout $ref у $SRC_DIR; збірка нового релізу (git archive, npm ci --ignore-scripts, rebuild, build з ADMIN_BASE=$ADMIN_BASE);"
+      log "dry-run: git fetch + checkout $ref у $SRC_DIR; збірка нового релізу (git archive, npm ci --ignore-scripts, rebuild, build з ADMIN_BASE=$ADMIN_BASE; копіювання player, admin і superadmin у www/);"
       log "dry-run: backup.sh predeploy; prisma migrate deploy; перемикання current; перезапуск; healthcheck; автовідкат при невдачі"
     fi
     return 0
@@ -164,8 +168,8 @@ main() {
   (
     cd "$building"
     env -u NODE_ENV npm ci --ignore-scripts --no-audit --no-fund
-    # argon2: its prebuilt binary segfaults on Node 20.20; node-gyp-build detects that and compiles from
-    # source, so build-essential and python3 are REQUIRED on the server (the smoke test below loads it).
+    # argon2: its prebuilt binary segfaulted on Node 20.20; node-gyp-build detects a bad binary and compiles
+    # from source, so build-essential and python3 are REQUIRED on the server (the smoke test below loads it).
     env -u NODE_ENV npm rebuild argon2 esbuild prisma @prisma/engines
     env -u NODE_ENV node scripts/prisma.mjs generate
     env -u NODE_ENV ADMIN_BASE="$ADMIN_BASE" npm run build
@@ -177,11 +181,14 @@ main() {
   #    devDependencies are deliberately NOT pruned (no `npm prune --omit=dev`): step 5 runs
   #    `prisma migrate deploy` from this release and the Prisma CLI is a devDependency.
 
-  # 3. Static files: the board at the root of www/, the admin in www/admin/ (the FastPanel site root points here).
-  mkdir -p "$building/www/admin"
+  # 3. Static files: the board at the root of www/, the admin in www/admin/, the platform superadmin in
+  #    www/superadmin/ (the FastPanel site root points here). The final /admin and /organization layout is R1.4c.
+  mkdir -p "$building/www/admin" "$building/www/superadmin"
   cp -R "$building/apps/player/dist/." "$building/www/"
   cp -R "$building/apps/admin/dist/." "$building/www/admin/"
-  [ -f "$building/www/index.html" ] && [ -f "$building/www/admin/index.html" ] || die "збірка не створила index.html"
+  cp -R "$building/apps/superadmin/dist/." "$building/www/superadmin/"
+  [ -f "$building/www/index.html" ] && [ -f "$building/www/admin/index.html" ] \
+    && [ -f "$building/www/superadmin/index.html" ] || die "збірка не створила index.html"
   chmod -R go-w "$building/www"
   find "$building/www" -type d -exec chmod 755 {} +
   find "$building/www" -type f -exec chmod 644 {} +

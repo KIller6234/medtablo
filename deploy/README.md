@@ -30,7 +30,7 @@ SSH-доступ із правами sudo, доступ до FastPanel, доме
 
 Cloudflare: у `.env` задайте `CLOUDFLARE_MODE=true` (лише коли домен справді проксується Cloudflare), налаштування Cloudflare, правила кешу, перевірка
 заголовків і закриття джерела від прямого доступу описані в `deploy/cloudflare.md`. Закриття джерела від прямого доступу (файрвол лише для діапазонів Cloudflare І Authenticated Origin Pulls або секретний заголовок, `default_server` з 444) ОБОВ'ЯЗКОВЕ: без нього публічно не відкривайте. Без `CLOUDFLARE_MODE` за Cloudflare ліміти й журнал бачать адресу вузла Cloudflare.
-Node.js 20 вийшов із підтримки в квітні 2026: питання про перехід на 22 є в QUESTIONS.md.
+Проєкт вимагає Node.js 22 LTS (Node 20 вийшов із підтримки в квітні 2026); `deploy.sh` відмовиться працювати на старішому.
 
 ## 1. Користувач і каталоги
 
@@ -42,21 +42,23 @@ sudo chmod 755 /opt/medtablo            # nginx (користувач сайту
 sudo install -d -o medtablo -g medtablo -m 700 /var/backups/medtablo
 # Android-оновлення (ADR 0025, необов'язково): каталог APK поза web root, лише для користувача сервера
 sudo install -d -o medtablo -g medtablo -m 750 /var/lib/medtablo/apk       # у medtablo.env: APK_STORAGE_DIR=/var/lib/medtablo/apk
+# Каталог має існувати ДО старту: у medtablo.service є ReadWritePaths=/var/lib/medtablo/apk (інакше systemd не запустить сервіс).
+# Інший шлях у APK_STORAGE_DIR вимагає такого самого шляху в ReadWritePaths юніта.
 ```
 
 Команди від імені цього користувача запускаємо як `sudo -u medtablo <команда>` (оболонка йому не потрібна).
 
-## 2. Node.js 20
+## 2. Node.js 22
 
 ```bash
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs git curl build-essential python3   # обов'язкові: argon2 збирається з коду (див. нижче)
-node -v   # має бути v20.x
+node -v   # має бути v22.x
 ```
 
 Обробка логотипа (ADR 0020) використовує `sharp`: готовий бінарник libvips приходить пакетами `@img/sharp-linux-x64` (опційні залежності, скрипти встановлення не потрібні, тому `npm ci --ignore-scripts` у `deploy.sh` працює). Потрібні Linux x64 з glibc 2.26+ (Ubuntu 22.04 підходить) і процесор з SSE4.2; Alpine/musl потребує іншого пакета. Ніяких системних бібліотек ставити не треба.
 
-Готовий бінарник `argon2@0.45.2` на Node 20.20.2 падає з Segmentation fault (перевірено локально). `npm rebuild argon2` у `deploy.sh`
+Готовий бінарник `argon2@0.45.2` на Node 20.20.2 падав із Segmentation fault (перевірено локально; на Node 22 не перевірялось, тому збірка з коду лишається обов'язковою). `npm rebuild argon2` у `deploy.sh`
 це помічає й збирає бібліотеку з коду, тому без `build-essential` і `python3` розгортання не вдасться.
 
 ## 3. PostgreSQL 16
@@ -226,7 +228,7 @@ sudo -u medtablo node --env-file=/etc/medtablo/medtablo.env /opt/medtablo/curren
 
 ### Суперадмінка платформи (поки не потрібна для роботи табло)
 
-Інтерфейс суперадмінки (`apps/superadmin`) збирається разом із релізом, але **ще не віддається** вебсервером: окремий
+Інтерфейс суперадмінки (`apps/superadmin`) збирається разом із релізом і копіюється `deploy.sh` у `www/superadmin/` (остаточні шляхи `/admin/` і `/organization/` задає R1.4c), але **ще не віддається** вебсервером: окремий
 піддомен і обмеження за IP це завдання P1.15. Доки його не зроблено, обидві змінні нижче можна не задавати: тоді маршрутів
 `/api/platform/*` немає, а табло й адмінка працюють як завжди.
 
@@ -288,6 +290,11 @@ $RUN $DIST/create-superadmin.js --email you@example.org
 4. У додатковій nginx-конфігурації сайту вставте вміст `deploy/nginx-site.conf` (заголовки безпеки, `/api/` і `/ws`
    на `127.0.0.1:3000`, правила кешу, `client_max_body_size 5m`). Збережіть: панель перевірить конфіг і перезавантажить nginx.
    Якщо панель не приймає директиву, не обходьте її; опишіть помилку.
+   **Перед цим** оголосіть зони rate limit (директива `limit_req_zone` дозволена лише в блоці `http`, тому вона не входить
+   у фрагмент і без неї `nginx -t` падає): `sudo install -m 644 /opt/medtablo/src/deploy/nginx-zones.conf /etc/nginx/conf.d/medtablo-zones.conf && sudo nginx -t`.
+   (файл з `src` має бути з потрібної ревізії: після `git fetch` і `git checkout` або `deploy.sh`; на працюючому сервері, де `src` ще старий, вставте з нього лише рядок `limit_req_zone … zone=apk_upload` вручну, як у `UPGRADE_PLATFORM.md`, крок 4.)
+   Якщо FastPanel не підключає `conf.d/*.conf`, додайте вміст `deploy/nginx-zones.conf` у `http` способом, який дозволяє панель
+   (окремий файл у каталозі, що підключається до `http`); продовжуйте лише після `syntax is ok`. Зону оголошують один раз на сервер.
 5. Не відкривайте порт 3000 назовні: Node слухає лише `127.0.0.1`.
 6. Заголовок HSTS у фрагменті має `includeSubDomains`: браузери вимагатимуть HTTPS для ВСІХ піддоменів домену на 180 днів.
    Якщо на піддоменах є щось лише на HTTP, приберіть `includeSubDomains` (у `deploy/nginx-site.conf` і в налаштуваннях сервера).
@@ -354,7 +361,7 @@ ls -l /var/backups/medtablo                            # файли -rw------- (
 У дампі лікарі, облікові записи й хеші паролів: перед виносом із сервера ЗАШИФРУЙТЕ (наприклад `age -r <відкритий-ключ> файл.dump > файл.dump.age`
 або `gpg --encrypt`), ключ зберігайте окремо від бекапів.
 **Файли Android (APK).** Якщо задано `APK_STORAGE_DIR`, `backup.sh` кладе поруч з дампом архів `apk-<вид>-<час>.tar` (лише `*.apk`, без тимчасових файлів) із `.sha256` і ротує так само, як дампи (14 щоденних, 5 «predeploy»). Без архіву рядки релізів у базі посилатимуться на файли, яких нема, і оновлення екранів зупиниться (сервер тоді просто нічого не пропонує). Відновлення файлів вручну: `sudo -u medtablo tar --extract --file=<apk-...tar> --directory=/var/lib/medtablo/apk`; `restore.sh` каталог APK не чіпає. Не перевірено на VPS.
-**Nginx і завантаження APK.** Розділ у `nginx-site.conf` дозволяє тіло до 95 МБ лише для `POST /api/platform/apk/releases` (решта API лишається на 5 МБ) і вимикає буферизацію завантаження APK для екранів. Сервер приймає файл до 90 МБ. Для цього шляху в `nginx-site.conf` є `limit_req` (6 запитів на хвилину, burst 2): зону `apk_upload` додайте в блок `http` (рядок із коментаря), а таке саме правило rate limiting додайте в Cloudflare для `/api/platform/apk/releases` (за Cloudflare nginx бачить адреси Cloudflare, тож власний ліміт грубий). Cloudflare на безкоштовному тарифі пропускає запит до 100 МБ, тож 90 МБ проходить; якщо підняти ліміт, перевірте тариф. Не перевірено на VPS.
+**Nginx і завантаження APK.** Розділ у `nginx-site.conf` дозволяє тіло до 95 МБ лише для `POST /api/platform/apk/releases` (решта API лишається на 5 МБ) і вимикає буферизацію завантаження APK для екранів. Сервер приймає файл до 90 МБ. Для цього шляху в `nginx-site.conf` є `limit_req` (6 запитів на хвилину, burst 2): зона `apk_upload` оголошена у `deploy/nginx-zones.conf` (блок `http`, див. розділ 7, п. 4), а таке саме правило rate limiting додайте в Cloudflare для `/api/platform/apk/releases` (за Cloudflare nginx бачить адреси Cloudflare, тож власний ліміт грубий). Cloudflare на безкоштовному тарифі пропускає запит до 100 МБ, тож 90 МБ проходить; якщо підняти ліміт, перевірте тариф. Не перевірено на VPS.
 Як альтернатива таймеру, рядок cron для користувача `medtablo`: `15 3 * * * BACKUP_DIR=/var/backups/medtablo /opt/medtablo/current/deploy/backup.sh daily`.
 
 ### Перевірка відновлення на тестовій базі (зробіть один раз після першого бекапу і раз на квартал)
@@ -447,7 +454,8 @@ sudo -u postgres psql -d medtablo -c "UPDATE \"User\" SET role = 'admin' WHERE r
    /opt/medtablo/current/deploy/healthcheck.sh --retries 15
    ```
 
-4. FastPanel: замініть раніше вставлений фрагмент nginx повним вмістом нового `/opt/medtablo/current/deploy/nginx-site.conf`
+4. Якщо зон `deploy/nginx-zones.conf` на сервері ще немає (`ls /etc/nginx/conf.d/medtablo-zones.conf`), встановіть їх (розділ 7, п. 4).
+   FastPanel: замініть раніше вставлений фрагмент nginx повним вмістом нового `/opt/medtablo/current/deploy/nginx-site.conf`
    (змінилися `/ws`, логотип, `sw-kill.js`). `deploy.sh` налаштування панелі не змінює.
 5. Адмінка, вкладка «Тривоги»: перевірте область, заново виберіть район або громаду (стара привʼязка до громади видаляється
    міграцією) і стан звʼязку з Ukraine Alarm.

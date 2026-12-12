@@ -2,7 +2,7 @@
 
 ## 1. Підготовка (один раз)
 
-1. Встанови Node.js 20 LTS, Git і Docker Desktop (для PostgreSQL). Для Android-частини — Android Studio (JDK + SDK).
+1. Встанови Node.js 22 LTS, Git і Docker Desktop (для PostgreSQL). Для Android-частини — Android Studio (JDK + SDK).
 2. Встанови Claude Code: `npm install -g @anthropic-ai/claude-code`, потім у терміналі `claude` і увійди своїм акаунтом.
 3. Розпакуй цю папку, наприклад у `C:\dev\medtablo`, і зроби з неї репозиторій:
    ```

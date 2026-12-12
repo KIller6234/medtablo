@@ -34,9 +34,12 @@ MemoryMax=768M
 TasksMax=256
 LimitNOFILE=8192
 
-# Isolation. The app writes nothing to disk (logs go to journald), so no ReadWritePaths are needed.
+# Isolation. The only disk writes are the uploaded Android APKs (APK_STORAGE_DIR, ADR 0025); logs go to journald and
+# logos are stored in the database. The directory MUST exist before start (see deploy/README.md), otherwise systemd
+# fails the namespace setup. If APK_STORAGE_DIR points elsewhere, change the path below to match.
 NoNewPrivileges=true
 ProtectSystem=strict
+ReadWritePaths=/var/lib/medtablo/apk
 ProtectHome=true
 ProtectProc=invisible
 ProcSubset=pid
