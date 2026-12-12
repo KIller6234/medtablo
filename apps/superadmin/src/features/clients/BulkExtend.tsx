@@ -48,6 +48,7 @@ export function BulkExtendDialog({
   const [period, setPeriod] = useState<Period>(1);
   const [until, setUntil] = useState('');
   const [reason, setReason] = useState('');
+  const [includeTrial, setIncludeTrial] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [bad, setBad] = useState<string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -76,7 +77,7 @@ export function BulkExtendDialog({
     if (!confirmed) wrong.push('confirm');
     setBad(wrong);
     if (wrong.length > 0) return focusInvalid(form.current);
-    const sig = JSON.stringify([product, period, until, reason.trim()]);
+    const sig = JSON.stringify([product, period, until, includeTrial, reason.trim()]);
     if (attempt.current.form !== '' && attempt.current.form !== sig) {
       attempt.current = { id: crypto.randomUUID(), form: sig };
     }
@@ -88,6 +89,7 @@ export function BulkExtendDialog({
         clientIds: clients.map((c) => c.id),
         productCode: product,
         ...(period === 'custom' ? { until } : { months: period }),
+        includeTrial,
         reason: reason.trim(),
       });
       setOutcome(result);
@@ -204,6 +206,18 @@ export function BulkExtendDialog({
               />
             )}
           </Field>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={includeTrial}
+              aria-describedby={`${titleId}-trial`}
+              onChange={(e) => setIncludeTrial(e.target.checked)}
+            />
+            {t('clients.bulk.includeTrial')}
+          </label>
+          <p id={`${titleId}-trial`} className={styles.hint}>
+            {t('clients.bulk.includeTrialHint')}
+          </p>
           <p className={styles.hint}>{t('clients.bulk.trialWarning')}</p>
           <section aria-label={t('clients.bulk.list')}>
             <p>

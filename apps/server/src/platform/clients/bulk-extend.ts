@@ -13,6 +13,7 @@ export type BulkReason =
   | 'not_found'
   | 'no_access'
   | 'entitlement_closed_final'
+  | 'trial_skipped'
   | 'no_term'
   | 'date_not_later'
   | 'write_conflict'
@@ -58,15 +59,19 @@ async function extendOne(
       });
       const row = rows.find((r) => r.status !== 'closed');
       if (!row) throw new Skip(rows.length > 0 ? 'entitlement_closed_final' : 'no_access');
+      // A trial is not a paid access: it is extended only when the operator asked for it.
+      if (row.status === 'trial' && !body.includeTrial) throw new Skip('trial_skipped');
       if (!row.endsAt) throw new Skip('no_term');
       const now = clock();
       const base = kyivDay(row.endsAt.getTime() > now ? row.endsAt : now);
       const day = body.until ?? addMonths(base, body.months!);
       if (day <= base) throw new Skip('date_not_later');
       const endsAt = endOfKyivDay(day);
+      // Extending a trial is not making it paid: it stays a trial, only the end moves.
+      const status = row.status === 'trial' ? 'trial' : 'active';
       const { count } = await tx.entitlement.updateMany({
         where: { id: row.id, organizationId, status: row.status, endsAt: row.endsAt },
-        data: { endsAt, status: 'active' },
+        data: { endsAt, status },
       });
       if (count !== 1) throw changedMeanwhile();
       await writePlatformAudit(tx, {
@@ -82,7 +87,7 @@ async function extendOne(
         },
         after: {
           productCode: row.productCode,
-          status: 'active',
+          status,
           endsOn: day,
           bulkId: body.requestId,
         },
@@ -164,6 +169,7 @@ function writeSummary(
       entityId: body.requestId,
       after: {
         productCode: body.productCode,
+        includeTrial: body.includeTrial,
         ...(body.until ? { until: body.until } : { months: body.months }),
         requested,
         processed: results.length,

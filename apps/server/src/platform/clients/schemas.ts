@@ -11,23 +11,13 @@ import {
 import { z } from 'zod';
 import { reasonSchema } from '../audit.js';
 import { isDay } from './dates.js';
+import { slugSchema } from './slug.js';
 
 export const STATUSES = ['trial', 'active', 'past_due', 'suspended', 'closed'] as const;
 export const OPTIONS = ['queue', 'widget', 'api', 'branding'] as const;
 export const EXTEND_MONTHS = [1, 3, 6, 12] as const;
 const INT4_MAX = 2_147_483_647;
 const COUNT_MAX = 1_000_000;
-/** Paths the cabinet itself uses under /admin/. */
-const RESERVED_SLUGS = [
-  'admin',
-  'api',
-  'assets',
-  'impersonate',
-  'invite',
-  'login',
-  'player',
-  'reset-password',
-];
 
 /** Ids and product codes: nothing else exists, and a NUL byte must not reach the database. */
 const code = (max: number) =>
@@ -94,13 +84,7 @@ export const createClientBody = z
   })
   .strict();
 
-const slug = z
-  .string()
-  .min(3)
-  .max(63)
-  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-  .refine((v) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v))
-  .refine((v) => !RESERVED_SLUGS.includes(v));
+const slug = slugSchema;
 
 export const limitsBody = z
   .object({
@@ -194,6 +178,8 @@ export const bulkExtendBody = z
     productCode: code(32),
     months: z.literal(EXTEND_MONTHS).optional(),
     until: day.optional(),
+    /** A trial is skipped unless the operator switches this on. */
+    includeTrial: z.boolean().default(false),
     reason: reasonSchema,
   })
   .strict()

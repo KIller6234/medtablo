@@ -169,4 +169,48 @@ describe('bulk extension in the client list', () => {
     expect(ids[0]).toBe(ids[1]);
     expect(ids[2]).not.toBe(ids[0]);
   });
+  describe('trial (R1.1)', () => {
+    it('has the unchecked box "Включити trial" and sends includeTrial=false by default', async () => {
+      const fetchMock = mockApi(
+        routes('owner', {
+          [BULK]: () =>
+            json(200, {
+              total: 1,
+              ok: 0,
+              skipped: 1,
+              results: [{ clientId: 'c1', status: 'skipped', code: 'trial_skipped' }],
+            }),
+        }),
+      );
+      renderPage();
+      const dialog = await fill('x');
+      const box = within(dialog).getByRole('checkbox', { name: 'Включити trial' });
+      expect((box as HTMLInputElement).checked).toBe(false);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Продовжити' }));
+      await waitFor(() => expect(sent(fetchMock)).toHaveLength(1));
+      expect(sent(fetchMock)[0]).toMatchObject({ includeTrial: false });
+      expect(
+        await within(dialog).findByText(/Пропущено: Тріал пропущено: поставте «Включити trial»/),
+      ).toBeTruthy();
+    });
+
+    it('sends includeTrial=true when ticked, and that is a different request than before', async () => {
+      const fetchMock = mockApi(
+        routes('owner', { [BULK]: () => json(500, errBody('internal', 'Збій сервера')) }),
+      );
+      renderPage();
+      const dialog = await fill('x');
+      const send = () =>
+        userEvent.click(within(dialog).getByRole('button', { name: 'Продовжити' }));
+      await send();
+      await within(dialog).findByRole('alert');
+      await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Включити trial' }));
+      await send();
+      await waitFor(() => expect(sent(fetchMock)).toHaveLength(2));
+      const [first, second] = sent(fetchMock);
+      expect(first.includeTrial).toBe(false);
+      expect(second.includeTrial).toBe(true);
+      expect(second.requestId).not.toBe(first.requestId);
+    });
+  });
 });

@@ -59,11 +59,11 @@ const api = (page: Page, method: string, url: string, body: unknown) =>
     [method, url, body] as const,
   );
 
-const grant = (endsOn: string | null) => ({
+const grant = (endsOn: string | null, status: 'trial' | 'active' = 'active') => ({
   productCode: 'medical',
   planId: null,
   kind: endsOn ? 'subscription' : 'no_subscription',
-  status: 'active',
+  status,
   startsOn: '2026-12-01',
   endsOn,
   limits: { screens: 2, branches: 1, users: 2 },
@@ -84,7 +84,7 @@ test('bulk extension: partial success, reasons, keyboard, manager has no button'
   await signIn(page, EMAIL, secret);
 
   const made: Record<string, string> = {};
-  for (const key of ['alpha', 'beta', 'closed', 'bare']) {
+  for (const key of ['alpha', 'beta', 'closed', 'bare', 'trial']) {
     const res = await api(page, 'POST', '/api/platform/clients', {
       name: `${PREFIX} ${key}`,
       region: 10,
@@ -97,12 +97,13 @@ test('bulk extension: partial success, reasons, keyboard, manager has no button'
     ['alpha', '2099-01-31'],
     ['beta', '2099-03-31'],
     ['closed', '2099-01-31'],
+    ['trial', '2099-01-31'],
   ] as const) {
     const res = await api(
       page,
       'POST',
       `/api/platform/clients/${made[key]}/entitlements`,
-      grant(end),
+      grant(end, key === 'trial' ? 'trial' : 'active'),
     );
     expect(res.status).toBe(201);
     if (key === 'closed') {
@@ -123,15 +124,16 @@ test('bulk extension: partial success, reasons, keyboard, manager has no button'
   const bulkButton = page.getByRole('button', { name: /Продовжити вибраним/ });
   await expect(bulkButton).toHaveAttribute('aria-disabled', 'true');
 
-  // Select all four by keyboard (the header checkbox), open the dialog.
+  // Select all five by keyboard (the header checkbox), open the dialog.
   const all = page.getByRole('checkbox', { name: 'Вибрати всіх на сторінці' });
   await all.focus();
   await page.keyboard.press('Space');
-  await expect(bulkButton).toHaveText('Продовжити вибраним (4)');
+  await expect(bulkButton).toHaveText('Продовжити вибраним (5)');
   await bulkButton.press('Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAccessibleName('Продовжити доступ вибраним клієнтам');
   await expect(dialog.getByLabel('Продукт')).toBeFocused();
+  await expect(dialog.getByLabel('Включити trial')).not.toBeChecked();
   await dialog.getByLabel('3 місяці').check();
   await dialog.getByLabel('Коментар').fill(`Груповий рахунок ${RUN}`);
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
@@ -151,7 +153,8 @@ test('bulk extension: partial success, reasons, keyboard, manager has no button'
   await expect(row('beta')).toContainText('Продовжено до 30.06.2099');
   await expect(row('closed')).toContainText('Пропущено: Доступ закрито остаточно');
   await expect(row('bare')).toContainText('Пропущено: Немає доступу до цього продукту');
-  await expect(dialog).toContainText('Продовжено: 2, пропущено: 2');
+  await expect(row('trial')).toContainText('Пропущено: Тріал пропущено');
+  await expect(dialog).toContainText('Продовжено: 2, пропущено: 3');
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
   await page.screenshot({ path: path.join(root, 'docs/screenshots/superadmin-bulk-extend.png') });
   await page.keyboard.press('Escape');

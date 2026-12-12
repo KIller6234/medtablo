@@ -219,6 +219,88 @@ describe('bulk extension', () => {
   });
 });
 
+describe('bulk extension: trial and other statuses (R1.1)', () => {
+  it('skips a trial by default with the reason, extends past_due and suspended', async () => {
+    const trial = await granted({ status: 'trial' });
+    const late = await granted();
+    await kit.k.db.entitlement.update({ where: { id: late.eid }, data: { status: 'past_due' } });
+    const held = await granted();
+    await kit.k.db.entitlement.update({ where: { id: held.eid }, data: { status: 'suspended' } });
+    vi.mocked(invalidateEntitlements).mockClear();
+    const res = await bulk([trial.id, late.id, held.id]);
+    expect(res.statusCode).toBe(200);
+    const out = res.json() as { ok: number; skipped: number; results: Result[] };
+    expect([out.ok, out.skipped]).toEqual([2, 1]);
+    expect(out.results.map((r) => [r.status, r.code ?? 'ok'])).toEqual([
+      ['skipped', 'trial_skipped'],
+      ['ok', 'ok'],
+      ['ok', 'ok'],
+    ]);
+    expect((await row(trial.eid)).status).toBe('trial');
+    expect((await row(trial.eid)).endsAt).toEqual(new Date('2027-01-31T21:59:59.999Z'));
+    expect((await row(late.eid)).status).toBe('active');
+    expect((await row(held.eid)).status).toBe('active');
+    expect(await log(trial.id)).toHaveLength(0);
+    expect(invalidateEntitlements).toHaveBeenCalledTimes(2);
+  });
+
+  it('includeTrial=true extends the trial too and keeps it a trial', async () => {
+    const trial = await granted({ status: 'trial' });
+    const res = await bulk([trial.id], { includeTrial: true });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { results: Result[] }).results[0]).toMatchObject({ status: 'ok' });
+    // Extending a trial is not making it paid: the status stays, only the end moves.
+    expect((await row(trial.eid)).status).toBe('trial');
+    expect((await row(trial.eid)).endsAt).toEqual(new Date('2027-02-28T21:59:59.999Z'));
+    const entry = await kit.k.db.auditLog.findFirstOrThrow({
+      where: { organizationId: trial.id, action: 'entitlement.extend' },
+    });
+    expect(entry.before).toMatchObject({ status: 'trial' });
+    expect(entry.after).toMatchObject({ status: 'trial' });
+  });
+
+  it('includeTrial=false is the same as the default; a closed access is skipped either way', async () => {
+    const trial = await granted({ status: 'trial' });
+    const closed = await granted();
+    await kit.k.db.entitlement.update({ where: { id: closed.eid }, data: { status: 'closed' } });
+    const res = await bulk([trial.id, closed.id], { includeTrial: true });
+    const out = res.json() as { results: Result[] };
+    expect(out.results.map((r) => r.code ?? 'ok')).toEqual(['ok', 'entitlement_closed_final']);
+    const off = await granted({ status: 'trial' });
+    const second = await bulk([off.id], { includeTrial: false });
+    expect((second.json() as { results: Result[] }).results[0]?.code).toBe('trial_skipped');
+  });
+
+  it('refuses a non-boolean includeTrial and unknown fields (strict)', async () => {
+    const a = await granted({ status: 'trial' });
+    expect((await bulk([a.id], { includeTrial: 'yes' })).statusCode).toBe(400);
+    expect((await bulk([a.id], { includeTrial: 1 })).statusCode).toBe(400);
+    expect((await bulk([a.id], { includeTrails: true })).statusCode).toBe(400);
+    expect((await row(a.eid)).status).toBe('trial');
+  });
+
+  it('a manager cannot send includeTrial either', async () => {
+    const a = await granted({ status: 'trial' });
+    const res = await bulk([a.id], { includeTrial: true }, 'manager');
+    expect(res.statusCode).toBe(403);
+    expect((await row(a.eid)).status).toBe('trial');
+  });
+
+  it('the summary row counts the skipped trial and records the flag', async () => {
+    const trial = await granted({ status: 'trial' });
+    const requestId = randomUUID();
+    await bulk([trial.id], { requestId });
+    const summary = await kit.k.db.auditLog.findFirstOrThrow({
+      where: { action: 'entitlement.bulk_extend', entityId: requestId },
+    });
+    expect(summary.after).toMatchObject({
+      includeTrial: false,
+      skipped: 1,
+      skippedClients: [{ clientId: trial.id, code: 'trial_skipped' }],
+    });
+  });
+});
+
 describe('bulk extension: notifications, repeats, races', () => {
   it('tells the boards about every extended client and about no skipped one', async () => {
     const good = await granted();

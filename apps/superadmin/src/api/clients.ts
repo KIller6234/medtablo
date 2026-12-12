@@ -304,6 +304,7 @@ export interface BulkExtendInput {
   productCode: string;
   months?: 1 | 3 | 6 | 12;
   until?: string;
+  includeTrial: boolean;
   reason: string;
 }
 /** ДП-8: one request, the answer says per client what happened. Owner only. */
