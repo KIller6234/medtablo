@@ -65,6 +65,7 @@ describe('route table', () => {
       'POST /api/settings/alerts/test',
       'PUT /api/settings/queue',
       'POST /api/settings/queue/check',
+      'PUT /api/settings/ticker',
     ]) {
       expect(SUPPORT_FORBIDDEN.has(route), route).toBe(true);
     }
@@ -124,6 +125,11 @@ describe('alarm and queue settings are closed to a support session (A1-1, A1-3)'
       ['PUT', '/api/settings/alerts', { enabled: false }],
       ['PUT', '/api/settings/queue', { enabled: true, url: 'https://evil.example/q' }],
       ['POST', '/api/settings/queue/check', undefined],
+      [
+        'PUT',
+        '/api/settings/ticker',
+        { enabled: true, speed: 'normal', texts: { uk: 'Чужий текст' } },
+      ],
     ];
     for (const [method, url, payload] of calls) {
       const res = await s.client(ck, method as 'POST', url, payload);

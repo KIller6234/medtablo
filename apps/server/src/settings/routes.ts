@@ -127,9 +127,18 @@ export async function registerSettingsRoutes(
           // Saving the same values changes nothing: no write, no updatedAt bump, no journal row.
           if (diff) {
             await ensureSettings(tx);
+            // The same column also holds the ticker (task D1): keep every key that is not ours.
+            const kept: Record<string, unknown> =
+              row?.langRotation &&
+              typeof row.langRotation === 'object' &&
+              !Array.isArray(row.langRotation)
+                ? { ...(row.langRotation as Record<string, unknown>) }
+                : {};
+            delete kept.langs;
+            delete kept.seconds;
             const { count } = await tx.settings.updateMany({
               where: {},
-              data: { langRotation: body },
+              data: { langRotation: { ...kept, ...body } },
             });
             // A write that touched no row must not be answered or journaled as done.
             if (count !== 1)

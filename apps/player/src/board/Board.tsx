@@ -10,6 +10,7 @@ import { pageSlice } from './paginate.js';
 import { todayColumn } from './schedule.js';
 import { useFitPages } from './useFitPages.js';
 import { usePage } from './usePage.js';
+import { Ticker, tickerSegments, useTickerActive } from '../ticker/Ticker.js';
 import { QueueStrip } from '../queue/QueueStrip.js';
 import { queueView, ticketsByDoctor } from '../queue/view.js';
 import { callKey, useFreshCalls } from '../queue/useFreshCalls.js';
@@ -95,8 +96,14 @@ export function Board({
   const clock = useCallback(now, [now]);
   const today = useTodayColumn(clock);
   const pager = <footer className="pager">{t('page', { p: (page % pages) + 1, n: pages })}</footer>;
+  // The moving line (D1) has its own row above the bottom strip, so it never covers the schedule.
+  const tickerOn = useTickerActive(state.ticker, clock);
+  const ticker =
+    tickerOn && state.ticker && tickerSegments(state.ticker, state.langRotation.langs).length > 0
+      ? state.ticker
+      : null;
   return (
-    <div className="board">
+    <div className={ticker ? 'board has-ticker' : 'board'}>
       <Header state={state} now={clock} />
       {view && <QueueStrip view={view} fresh={fresh} />}
       <div className={sideMap ? 'bmid with-side' : 'bmid'}>
@@ -129,6 +136,7 @@ export function Board({
           </aside>
         ) : null}
       </div>
+      {ticker ? <Ticker ticker={ticker} langs={state.langRotation.langs} /> : null}
     </div>
   );
 }

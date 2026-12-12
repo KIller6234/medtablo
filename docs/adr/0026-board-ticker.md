@@ -1,0 +1,27 @@
+# ADR 0026: moving line (ticker) at the bottom of the board
+
+Date: 2026-12-10. Status: accepted (task Д1).
+
+## Context
+
+`docs/PLAN.md` (Д1) asks for a moving line at the bottom of the board. `CLAUDE.md` says "do not add video, announcements, slides". The owner's plan item wins; the conflict is recorded in `docs/QUESTIONS.md`. The line stays a plain one-line text, no media.
+
+## Decisions
+
+- **Storage without a migration.** `Settings` has no spare column and the schema is busy with other work, so the value is kept as the key `ticker` inside `Settings.langRotation` (`{ enabled, speed: slow|normal|fast, texts: { <lang>: string } }`). The language rotation save keeps every key it does not own; the ticker save is SERIALIZABLE with conflict retry. A later migration may move it to its own column; the API (`/api/settings/ticker`) would not change.
+- **API.** `GET` any role, `PUT` admin and editor (owner as admin), viewer reads only (see "Who edits"). Zod strict body, NFC, trimmed, control/bidi characters refused, 300 characters per language, at most 30 languages. Plain text: the board renders it as a React text node, never HTML. The journal stores changed fields and text lengths, never the text.
+- **Player state.** Optional `ticker: { speed, texts }` (only `uk` and the rotation languages; absent when off, empty, or the access is closed). An old player ignores it; a malformed block is dropped (`.catch(undefined)`). It lives in the cached state body, so a change reaches boards by the normal version bump (WebSocket, at most 5 s), and the IndexedDB cache keeps it for the offline mode.
+- **Display.** One continuous line made of the rotation languages in order (a missing translation uses Ukrainian, equal texts are shown once), so the language switch never restarts the scroll. One CSS `transform` animation (`translate3d`, `will-change`), duration computed once per text from the measured width; no per-frame timers. Own row above the bottom strip, so the schedule never overlaps. `prefers-reduced-motion`: the run is hidden, a still line of the current language (two lines at most, then cut) is shown. The alert screen replaces the board, so the line never moves during an alert. Colours are the theme header pair (WCAG AA).
+
+## Update 2026-12-11: period and zones (task D1, second part)
+
+- **Zones = floors.** Confirmed by the owner (2026-12-11): a zone is the chosen floors, empty = every screen (the owner also allowed screens; this task implements floors, which cover every screen of a floor). `floorIds` (empty = every screen). A floor screen shows the line for "every screen" or its own floor; an all-floors screen shows it when at least one floor is named. The server cuts the block per screen when it builds the state (the state is cached per organization and floor, so the decision is part of the cached body). `PUT` checks the ids against the client's own floors through the tenant client: a foreign or unknown id is 422, nothing is stored.
+- **Period.** `from` / `to` are Kyiv wall time `YYYY-MM-DDTHH:mm` (to the minute; the admin enters Kyiv time whatever the zone of the browser), `to` is the first minute without the line. Checked: real calendar date, end later than start, at most 366 days. A wall time inside the spring gap moves forward, an ambiguous autumn time is the first occurrence (`packages/shared/src/schemas/ticker-time.ts`, tested).
+- **Who decides "active".** The BOARD, not the server. The state body is cached per version, so a server-side window would need a timer plus a version bump per organization and would still be wrong for an offline board. The server converts the bounds to ISO instants and sends them; the player compares them with its server-corrected clock (`serverTime - deviceNow` offset, the same as the schedule day) every 5 s and mounts or unmounts the line, so no new state, no WebSocket event and no cron are needed, and a cached state from the IndexedDB never shows an expired line. Cost: a few lines of timer code per board and the check is as precise as 5 s.
+- **Rate limit.** `PUT /api/settings/ticker`: 10 per minute per address (before the guard, so 401 and 403 count) and per user (after it), 429 `too_many_requests`.
+- **Board measure.** The scroll duration is measured again on `document.fonts.ready` and on `ResizeObserver` (web font, resized window).
+- Journal: the period bounds and the NUMBER of floors, never the text or the ids.
+
+- **Who edits (owner, 2026-12-11).** admin and editor change the line (`PUT /api/settings/ticker` guard `admin, editor`, owner passes as admin); viewer only reads. Smooth scrolling on a Mi Box S stays open until checked on the device.
+- **Deleted floor.** The stored ids are never rewritten by a floor delete. `GET` returns them raw; the admin panel prunes them against the live floor list (the draft is dirty, so the next save drops them; without this `PUT` would be 422 `unknown_floor` and the user stuck). The state builder prunes too (`pruneZones`, shared). If zones were chosen and not one floor is left, the line is shown NOWHERE, never silently on every screen (safer than widening); the panel keeps "only chosen floors", shows a warning and refuses to save with no floor ticked until the admin picks floors or "all screens". Years before 2000 are refused in the period.
+- **Support session.** `PUT /api/settings/ticker` is in `SUPPORT_FORBIDDEN` (ADR 0019): the line is free text read by every visitor, so platform staff acting as the client may not change it (reading stays open).

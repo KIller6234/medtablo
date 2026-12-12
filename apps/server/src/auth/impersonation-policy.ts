@@ -38,6 +38,9 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   'POST /api/settings/alerts/test',
   'PUT /api/settings/queue',
   'POST /api/settings/queue/check',
+  // The moving line is free text every visitor of the clinic reads on the board: a third party must
+  // not put words there on the clinic's behalf (same reason as the alarm texts above).
+  'PUT /api/settings/ticker',
 ]);
 
 export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([
