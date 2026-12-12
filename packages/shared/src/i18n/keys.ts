@@ -38,6 +38,8 @@ export const STRING_GROUPS = {
     'fullscreenBtn',
     'fullscreenHint',
     'renderError',
+    'closedTitle',
+    'closedText',
   ],
   alert: [
     'alarmTitle',

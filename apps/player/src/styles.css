@@ -1037,3 +1037,100 @@ body {
   width: 19%;
   --bw: 13.4cqw;
 }
+
+/* Closed access (ДП-4). Head text on head, a pair the palette test checks in every theme. */
+.closed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  padding: 4cqw;
+  background: var(--head);
+  color: var(--head-text);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.closed-title {
+  margin: 0;
+  font-size: 6cqw;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.closed-text {
+  margin: 0;
+  max-width: 70cqw;
+  font-size: 2.6cqw;
+  text-wrap: balance;
+}
+
+.closed-en {
+  font-size: 2.2cqw;
+}
+
+/* Moving line (task D1): its own row above the bottom strip (the strip lies over the stage, so the
+   row keeps 3.2cqw under itself). Header colours = the AA pair of every theme. */
+.board.has-ticker > .bmid > .bbody {
+  padding-bottom: 1.1cqw;
+}
+.ticker {
+  flex: none;
+  position: relative;
+  overflow: hidden;
+  margin: 0 0 3.2cqw;
+  height: 4.4cqw;
+  display: flex;
+  align-items: center;
+  background: var(--head);
+  color: var(--head-text);
+  font-size: 2.6cqw;
+  font-weight: 600;
+  line-height: 1.2;
+  contain: layout paint;
+}
+.ticker-run {
+  display: inline-block;
+  flex: none;
+  white-space: nowrap;
+  /* One board width of lead-in: the text enters from the right edge and leaves on the left. */
+  padding-left: 100%;
+  will-change: transform;
+  animation: ticker-run var(--ticker-dur, 30s) linear infinite;
+}
+.ticker-seg::after {
+  content: '\2022';
+  margin: 0 1.6cqw;
+}
+.ticker-still {
+  display: none;
+}
+@keyframes ticker-run {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker {
+    height: auto;
+    min-height: 4.4cqw;
+    padding: 0.5cqw 2cqw;
+  }
+  .ticker-run {
+    display: none;
+  }
+  .ticker-still {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+}

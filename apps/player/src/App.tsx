@@ -7,6 +7,7 @@ import { createWebAudio, type WebAudio } from './sound/audio.js';
 import { useSiren } from './sound/useSiren.js';
 import { AlertFallback, AlertScreen } from './alert/AlertScreen.js';
 import { useAlertView } from './alert/view.js';
+import { ClosedScreen } from './closed/ClosedScreen.js';
 import { PairingScreen } from './pairing/PairingScreen.js';
 import { FullscreenControl, isAndroidApp } from './shell/Fullscreen.js';
 import { RenderGuard } from './shell/RenderGuard.js';
@@ -66,7 +67,9 @@ export function App({
   // The header clock and the "today" column use the same corrected instant (not the raw device clock).
   const boardNow = useCallback(() => new Date(Date.now() + offset), [offset]);
   const { code, step } = useRotation(rotation, clock);
-  const alertNow = snap.state?.alert;
+  // A closed access shows no alert of any kind, the all-clear screen included (ДП-5).
+  const closed = snap.state?.closed === true;
+  const alertNow = closed ? undefined : snap.state?.alert;
   const alertView = useAlertView(alertNow, clock);
   useEffect(() => reportAlert(alertNow), [alertNow]);
   // The siren (6.5) only from a state that came from the network; the mark (8.2) while sound is blocked.
@@ -100,7 +103,9 @@ export function App({
         data-phase={rotating ? step % 2 : undefined}
       >
         {snap.phase === 'board' && snap.state ? (
-          alertView !== 'none' && alertNow ? (
+          closed ? (
+            <ClosedScreen />
+          ) : alertView !== 'none' && alertNow ? (
             // The warning replaces the schedule; only the offline note stays (the alert may be a
             // cached one, and the staff must know the board is not live).
             <RenderGuard

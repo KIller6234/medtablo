@@ -35,3 +35,22 @@
   border-color: var(--ink);
   color: #fff;
 }
+
+/* White on --ink 16:1. A closed access is final, so the notice is large, not a thin bar. */
+.closedPanel {
+  padding: var(--space-5, 28px) clamp(14px, 3vw, 32px);
+}
+
+.closedPanel > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 70ch;
+}
+
+.closedTitle {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+}

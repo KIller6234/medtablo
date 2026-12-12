@@ -52,8 +52,22 @@ export function AccessBanner() {
       [tone, text] = ['bad', t('access.suspended')];
       break;
     case 'closed':
-      [tone, text] = ['closed', t('access.closed')];
-      break;
+      return (
+        <section
+          aria-label={t('access.regionLabel')}
+          className={`${styles.banner} ${styles.closedPanel}`}
+          data-tone="closed"
+        >
+          <div role="status">
+            <p className={styles.closedTitle}>{t('access.closedTitle')}</p>
+            {info.endsAt ? (
+              <p className={styles.text}>{tf('access.closedEnded', { date: day(info.endsAt) })}</p>
+            ) : null}
+            <p className={styles.text}>{t('access.closed')}</p>
+            <p className={styles.text}>{t('access.closedBoards')}</p>
+          </div>
+        </section>
+      );
     default:
       return null;
   }

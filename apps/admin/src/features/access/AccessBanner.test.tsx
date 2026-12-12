@@ -76,6 +76,16 @@ describe('access banner', () => {
     const text = (await screen.findByRole('region')).textContent!;
     expect(text).toContain('Доступ закрито');
     expect(text).toContain('експорт');
+    expect(text).toContain('Доступ до сервісу завершено');
+    expect(text).toContain('Строк доступу закінчився 01.11.2026');
+    expect(text).toContain('Табло закладу показують повідомлення «Доступ завершено»');
+  });
+
+  it('closed without an end date: no date line, the rest stays', async () => {
+    show(access({ status: 'closed', readOnly: true, endsAt: null }));
+    const text = (await screen.findByRole('region')).textContent!;
+    expect(text).toContain('Доступ до сервісу завершено');
+    expect(text).not.toContain('Строк доступу закінчився');
   });
 
   it.each(['active', 'none'])('%s: nothing is shown', async (status) => {

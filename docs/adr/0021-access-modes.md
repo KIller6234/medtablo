@@ -10,7 +10,7 @@ Date: 2026-12-09. Status: accepted. Builds on ADR 0017 and 0019; requirements Д
 | trial, active | full | trial: days left | schedule | yes |
 | past_due | full | grace period, date of suspension | schedule | yes |
 | suspended | view only | "view only" | last schedule (unchanged) | yes (real alerts) |
-| closed | view only (reading and export) | "closed, data kept 90 days" | unchanged for now (P1.16 later) | OFF |
+| closed | view only (reading and export) | "closed, data kept 90 days" | "Доступ завершено" (see the closed screen) | OFF |
 
 Closed is FINAL (decision of the owner, 2026-12-09): no manual status change or extension reopens it
 (409 `entitlement_closed_final`, «створіть новий доступ»). A returning client gets a NEW `Entitlement`
@@ -123,5 +123,48 @@ address (an unknown access keeps the tab; the server decides). Not enforced yet,
 
 ## Not done / follow-ups
 
-Mails 14/7/1 days before the end and on a status change (ДП-9) need the mailer (P1.17). The player
-screen «Доступ завершено» for closed and the frozen-schedule marker for suspended are part of P1.16.
+Mails 14/7/1 days before the end and on a status change (ДП-9) need the mailer (P1.17). The
+frozen-schedule marker for suspended is part of P1.16 (the closed screen is done, see below).
+
+## The closed screen (2026-12-09, ДП-4, ДП-5)
+
+Board: the player state gets `closed: true` (shared `playerStateSchema`, only ever the literal `true`;
+absent = open). `alert-gate.ts` exposes `accessClosed(org)` next to `playerAlert(org)`: one cached access
+read, same fail-open (an unreadable access is NOT closed). `buildPlayerStateBody` sends no doctors and no
+queue block for a closed client, so the board gets nothing to show but the notice (no schedule data on
+the wire). Status changes bump the state version, so a board follows within seconds. The player shows
+`ClosedScreen` (static Ukrainian and English, neutral text, role main, white on the theme header colour)
+with priority over everything, and passes no alert to the siren and the alert view when `closed`: after
+the alert is switched off by closing, the 60 s "all clear" screen is never shown (the open risk of
+ДП-5 is closed). The state of a board is stored in the offline cache like any other.
+
+Cabinet: a closed access shows a large notice in the access region (title, end date, view and export
+only, 90 days, what the boards show) instead of the thin bar; the cabinet itself stays as it was
+(view-only, export open, sign-out and password change work). There is no source of a support contact in
+the platform configuration, so the text sends the client to "the administrator of the platform".
+Suspended: the banner is unchanged. Open: a returning client gets a new access (see above).
+
+Fail-open and the state cache: if the access cannot be read for a moment, the state is built as OPEN
+(with the schedule) and that state is cached per version, so a closed client can look open for up to the
+cache lifetime (10 minutes) or until the next change bumps the version. Accepted: a missed siren costs
+more than a short delay of the closed notice.
+
+## Addendum: the product and branch switcher (P1.16, КК-3)
+
+`GET /api/switcher` (any signed-in role, also in a suspended or closed cabinet, which stays view-only
+by the one read-only hook) lists the products with an open access (trial, active, past due,
+suspended; closed ones are history) and the branches of the own organization only, narrowed by
+`Entitlement.branchIds` of the selected product (empty = all). An organization without any access
+record sees the clinic product, as before. The browser keeps its choice in `localStorage` per user as
+a hint (`?product=&branch=`); the server answers with the choice it accepts, so a stale, foreign or
+hand-edited value falls back and never reaches data. The switcher is hidden when there is nothing to
+choose. Accepted limit: for now the choice filters nothing in the cabinet (see `docs/QUESTIONS.md`).
+
+Review round (P1.16): the switcher is on in dev and e2e and OFF in a production build (`VITE_SWITCHER`,
+`features/switcher/flag.ts`), because it filters nothing yet and would mislead; the follow-up is
+P1.16b. The product select lists only products that have a cabinet (`CABINET_PRODUCTS`, now
+`medical`). Records exist but all are closed: `products: []`, `branches: []`, `selected.productCode:
+null` (no fallback to the clinic product and no full branch list). The branch list is bounded by
+`MAX_BRANCHES` (200) and the answer says `truncated`. The choice lives in `sessionStorage` (per tab,
+per user id), so it does not outlive the sign-in; an older answer of a changed choice is aborted and
+dropped.

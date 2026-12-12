@@ -12,6 +12,7 @@ import { DEFAULT_THEME, ORGANIZATION_LIMITS, themeSchema } from './appearance.js
 import { DAYS_COUNT, DOCTOR_LIMITS } from './doctor.js';
 import { FLOOR_LIMITS } from './floor.js';
 import { logoUrlSchema } from './logo.js';
+import { playerTickerSchema } from './ticker.js';
 import { DEFAULT_LANG_ROTATION, langRotationSchema } from './lang-rotation.js';
 
 /**
@@ -124,5 +125,15 @@ export const playerStateSchema = z.object({
    * queue is not enabled, and a malformed block is dropped, never fails the schedule.
    */
   queue: playerQueueSchema.optional().catch(undefined),
+  /**
+   * The access of the clinic is closed (ДП-4): the board shows "access ended" instead of the
+   * schedule. Present only as `true`; anything else (or absent) is an open access.
+   */
+  closed: z.literal(true).optional().catch(undefined),
+  /**
+   * Moving line at the bottom (task D1). Absent when off, empty or the access is closed; a
+   * malformed block (or a state from an older server) is dropped, never fails the schedule.
+   */
+  ticker: playerTickerSchema.optional().catch(undefined),
 });
 export type PlayerState = z.infer<typeof playerStateSchema>;

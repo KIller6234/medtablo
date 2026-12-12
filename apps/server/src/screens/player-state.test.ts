@@ -1,5 +1,7 @@
-import { BUILTIN_STRINGS, playerStateSchema } from '@medtablo/shared';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { BUILTIN_STRINGS, NO_ALERT, playerStateSchema } from '@medtablo/shared';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { buildPlayerState } from './player-state.js';
+import { invalidateEntitlements } from '../platform/entitlements/index.js';
 import { errCode, makeKit, type Kit } from './test-kit.js';
 
 let k: Kit;
@@ -294,5 +296,115 @@ describe('GET /api/player/state: languages', () => {
     await rotate(['uk', 'en', 'de', 'pl', 'cs']);
     const s = await k.pairScreen('Т', null);
     expect((await state(s.token)).body.length).toBeLessThan(10_000);
+  });
+});
+
+describe('closed access in the state (ДП-4, ADR 0021)', () => {
+  const reader = (closed: boolean) => ({
+    playerAlert: async () => ({ ...NO_ALERT }),
+    accessClosed: async () => closed,
+  });
+  const calls = [
+    { ticket: 'A1', cabinet: '101' },
+    { ticket: 'B2', cabinet: '999' },
+  ];
+  const queueCalls: { filter: { cabinets: Set<string> } | null }[] = [];
+  const queueReader = {
+    playerQueue: (_org: string, filter: { cabinets: Set<string> } | null) => {
+      queueCalls.push({ filter });
+      return { ok: true, updatedAt: '2026-12-09T10:00:00.000Z', calls };
+    },
+  };
+  const build = (alerts?: ReturnType<typeof reader>, floorId: string | null = null) =>
+    buildPlayerState(
+      k.db,
+      { organizationId: k.ids.org, floorId },
+      Date.now(),
+      undefined,
+      alerts,
+      queueReader,
+    );
+  beforeEach(() => {
+    queueCalls.length = 0;
+  });
+
+  it('the queue block: an open client gets it, a closed one never (all floors and one floor)', async () => {
+    const f1 = await k.floor(1);
+    await doctor(f1, 'Лікар');
+    for (const floorId of [null, f1]) {
+      queueCalls.length = 0;
+      const open = await build(reader(false), floorId);
+      expect(open.queue?.calls).toHaveLength(2);
+      expect(queueCalls).toHaveLength(1);
+      if (floorId) expect([...queueCalls[0]!.filter!.cabinets]).toEqual(['101']);
+      else expect(queueCalls[0]!.filter).toBeNull();
+      queueCalls.length = 0;
+      const closed = await build(reader(true), floorId);
+      expect(closed.queue).toBeUndefined();
+      expect(closed.doctors).toEqual([]);
+      expect(queueCalls).toEqual([]);
+    }
+  });
+
+  it('a closed client: closed flag, no doctors, no queue; schedule data is not sent', async () => {
+    const f1 = await k.floor(1);
+    await doctor(f1, 'Прихований');
+    const body = playerStateSchema.parse(await build(reader(true)));
+    expect(body.closed).toBe(true);
+    expect(body.doctors).toEqual([]);
+    expect(body.queue).toBeUndefined();
+    expect(JSON.stringify(body)).not.toContain('Прихований');
+  });
+
+  it('an open client (or no reader, or a failing one) has no closed key and keeps the doctors', async () => {
+    const f1 = await k.floor(1);
+    await doctor(f1, 'Видимий');
+    const failing = {
+      playerAlert: async () => ({ ...NO_ALERT }),
+      accessClosed: async (): Promise<boolean> => {
+        throw new Error('boom');
+      },
+    };
+    for (const r of [reader(false), failing, undefined]) {
+      const body = await build(r);
+      expect('closed' in body).toBe(false);
+      expect(body.doctors.map((d) => d.name)).toEqual(['Видимий']);
+    }
+  });
+});
+
+describe('GET /api/player/state of a closed client (through the app)', () => {
+  afterEach(async () => {
+    await k.db.entitlement.deleteMany({ where: { organizationId: k.ids.org } });
+    invalidateEntitlements(k.ids.org);
+  });
+
+  it('closed: the flag, no doctors, no queue, no alert; an open access has none of it', async () => {
+    const f1 = await k.floor(1);
+    await doctor(f1, 'Лікар закритого');
+    const s = await k.pairScreen('Табло', f1);
+    const open = playerStateSchema.parse((await state(s.token)).json());
+    expect('closed' in open).toBe(false);
+    expect(open.doctors).toHaveLength(1);
+
+    await k.db.entitlement.create({
+      data: {
+        organizationId: k.ids.org,
+        productCode: 'medical',
+        limits: { screens: 5, branches: 5, users: 5 },
+        startsAt: new Date(Date.now() - 90 * 86_400_000),
+        endsAt: new Date(Date.now() - 30 * 86_400_000),
+        status: 'closed',
+        createdBy: 'system',
+      },
+    });
+    invalidateEntitlements(k.ids.org);
+    const res = await state(s.token);
+    const body = playerStateSchema.parse(res.json());
+    expect(body.closed).toBe(true);
+    expect(body.doctors).toEqual([]);
+    expect(body.queue).toBeUndefined();
+    expect(body.alert).toMatchObject({ level: 'none', clearedAt: null });
+    expect(res.body).not.toContain('Лікар закритого');
   });
 });

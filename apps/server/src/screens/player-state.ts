@@ -8,16 +8,21 @@ import {
   logoUrlOf,
   normalizeCabinet,
   playerLanguageSchema,
+  playerTicker,
+  pruneZones,
   toLangRotation,
+  toTicker,
   toLook,
   translationsFor,
   type PlayerAlert,
+  type PlayerTicker,
   type PlayerState,
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import type { QueueReader } from '../queue/service.js';
+import { asObject } from '../settings/as-object.js';
 import type { ScreenIdentity } from './guards.js';
 
 const asHours = (v: unknown): string[] => {
@@ -95,6 +100,11 @@ export async function buildPlayerState(
  */
 export interface AlertReader {
   playerAlert(organizationId: string): Promise<PlayerAlert>;
+  /**
+   * True only for an explicitly CLOSED access (ДП-4): the board then shows "access ended" and gets
+   * no schedule. Optional; a failure counts as not closed (fail-open, like the alerts).
+   */
+  accessClosed?(organizationId: string): Promise<boolean>;
 }
 
 /** What the state depends on: the organization and the floor, nothing else of the screen. */
@@ -118,7 +128,10 @@ export async function buildPlayerStateBody(
   const alertPromise = alerts
     ? alerts.playerAlert(screen.organizationId).catch(() => ({ ...NO_ALERT }))
     : null;
-  const [org, logo, floor, rows, ukRow, settings] = await Promise.all([
+  const closedPromise = alerts?.accessClosed
+    ? alerts.accessClosed(screen.organizationId).catch(() => false)
+    : null;
+  const [org, logo, floor, allRows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
       select: {
         name: true,
@@ -163,6 +176,9 @@ export async function buildPlayerStateBody(
   if (screen.floorId && !floor) {
     throw new AppError(409, 'screen_floor_missing', 'Поверх екрана не знайдено');
   }
+  // A closed client's board gets no schedule at all (nothing more than it needs to say "ended").
+  const closed = closedPromise ? await closedPromise : false;
+  const rows = closed ? [] : allRows;
   const rotation = toLangRotation(settings?.langRotation);
   // Only the chosen languages are read (bounded by the rotation limit), never the whole table.
   const chosen = rotation.langs.filter((c) => c !== FALLBACK_LANG);
@@ -183,19 +199,34 @@ export async function buildPlayerStateBody(
     tr ? { ...o, tr } : o;
   // Queue calls (7.2): a floor screen gets only the calls of cabinets its own doctors sit in, an
   // all-floors screen gets all of them. The reader is in memory and never throws.
-  const queueBlock = queue
-    ? queue.playerQueue(
-        screen.organizationId,
-        screen.floorId
-          ? {
-              // '' (a doctor without a usable cabinet) must never match a call.
-              cabinets: new Set(
-                rows.map((d) => normalizeCabinet(d.cabinet)).filter((c) => c !== ''),
-              ),
-            }
-          : null,
-      )
-    : undefined;
+  const queueBlock =
+    queue && !closed
+      ? queue.playerQueue(
+          screen.organizationId,
+          screen.floorId
+            ? {
+                // '' (a doctor without a usable cabinet) must never match a call.
+                cabinets: new Set(
+                  rows.map((d) => normalizeCabinet(d.cabinet)).filter((c) => c !== ''),
+                ),
+              }
+            : null,
+        )
+      : undefined;
+  // The moving line (D1): a closed client gets none (ДП-4); texts only for uk and the rotation.
+  // Zones naming floors that were deleted are pruned; if none is left the line is shown nowhere.
+  let tickerBlock: PlayerTicker | undefined;
+  if (!closed) {
+    let ticker = toTicker(asObject(settings?.langRotation).ticker);
+    let lost = false;
+    if (ticker.floorIds.length > 0) {
+      const alive = new Set(
+        (await scoped.floor.findMany({ select: { id: true } })).map((f) => f.id),
+      );
+      ({ ticker, lost } = pruneZones(ticker, alive));
+    }
+    if (!lost) tickerBlock = playerTicker(ticker, langs, { floorId: screen.floorId });
+  }
   return {
     organization: withTr(
       {
@@ -229,7 +260,9 @@ export async function buildPlayerStateBody(
     ),
     languages,
     langRotation: { langs, seconds: rotation.seconds },
+    ...(closed ? { closed: true as const } : {}),
     ...(alertPromise ? { alert: await alertPromise } : {}),
     ...(queueBlock ? { queue: queueBlock } : {}),
+    ...(tickerBlock ? { ticker: tickerBlock } : {}),
   };
 }

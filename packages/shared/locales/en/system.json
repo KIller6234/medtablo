@@ -8,5 +8,7 @@
   "soundLocked": "Click anywhere to enable sound",
   "fullscreenBtn": "Full screen",
   "fullscreenHint": "F11 — full screen",
-  "renderError": "Display error, retrying…"
+  "renderError": "Display error, retrying…",
+  "closedTitle": "Access ended",
+  "closedText": "Access to the service has ended. Please contact the administration."
 }
