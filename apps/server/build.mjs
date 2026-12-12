@@ -41,6 +41,7 @@ await build({
     'platform-create-user': 'src/platform-user-cli.ts',
     'platform-recover': 'src/platform-recover-cli.ts',
     'create-superadmin': 'src/platform-superadmin-cli.ts',
+    'create-organization': 'src/create-organization.ts',
   },
   bundle: true,
   platform: 'node',

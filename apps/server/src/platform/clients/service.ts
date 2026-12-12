@@ -111,6 +111,35 @@ export async function formOptions(db: PrismaClient, now: number) {
 }
 
 /**
+ * What the cabinet and the boards expect of every organization: its settings row (alerts of the
+ * client's region from the first screen) and the built-in languages. Shared with the
+ * create-organization command.
+ */
+export async function initOrganization(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  region: number,
+): Promise<void> {
+  await tx.settings.create({
+    data: {
+      organizationId,
+      langRotation: {
+        langs: [...DEFAULT_LANG_ROTATION.langs],
+        seconds: DEFAULT_LANG_ROTATION.seconds,
+      },
+      alerts: { oblast: region },
+      queue: {},
+    },
+  });
+  await tx.language.createMany({
+    data: [
+      { organizationId, code: 'uk', name: 'Українська', builtin: true },
+      { organizationId, code: 'en', name: 'English', builtin: true },
+    ],
+  });
+}
+
+/**
  * A new organization gets what the cabinet and the boards expect of every one: its settings row
  * (alerts of the client's region from the first screen) and the built-in languages. The uuid is the
  * database's default. Floors, users and screens are added by the clinic.
@@ -120,23 +149,7 @@ export function createClient(db: PrismaClient, change: Change, body: CreateBody)
   const data = { name: body.name, edrpou: body.edrpou, region: body.region, contacts };
   return db.$transaction(async (tx) => {
     const { id } = await tx.organization.create({ data, select: { id: true } });
-    await tx.settings.create({
-      data: {
-        organizationId: id,
-        langRotation: {
-          langs: [...DEFAULT_LANG_ROTATION.langs],
-          seconds: DEFAULT_LANG_ROTATION.seconds,
-        },
-        alerts: { oblast: body.region },
-        queue: {},
-      },
-    });
-    await tx.language.createMany({
-      data: [
-        { organizationId: id, code: 'uk', name: 'Українська', builtin: true },
-        { organizationId: id, code: 'en', name: 'English', builtin: true },
-      ],
-    });
+    await initOrganization(tx, id, body.region);
     await writePlatformAudit(tx, {
       ...change,
       action: 'client.create',
