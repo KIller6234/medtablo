@@ -67,6 +67,7 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'PlatformSession',
   'ImpersonationTicket',
   'PlatformSetupToken',
+  'ApkRelease',
   'Invitation',
   'PasswordResetToken',
   // Boards do not show branches; a Screen moved between them notifies by itself.

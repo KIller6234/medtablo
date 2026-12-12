@@ -4,6 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance } from 'fastify';
 import { ipBucketKey } from '../client-ip.js';
 import { AppError } from '../http-errors.js';
+import { broadEntries, createPlatformIpGuard } from './allowlist.js';
 import { authRoutes, PLATFORM_PUBLIC_ROUTES } from './auth-routes.js';
 import { PLATFORM_PREFIX, platformOriginGuard } from './csrf.js';
 import { platformGuardRoles } from './guard.js';
@@ -17,6 +18,10 @@ export interface PlatformOptions {
   loginRateLimit?: { max: number; timeWindowMs: number };
   /** Every other platform request per IP (default 300 per minute). */
   rateLimit?: { max: number; timeWindowMs: number };
+  /** Bulk changes (ДП-8) per IP (default 10 per minute). */
+  bulkRateLimit?: { max: number; timeWindowMs: number };
+  /** Dashboard reads per IP and per user (default 30 per minute). */
+  dashboardRateLimit?: { max: number; timeWindowMs: number };
   /** Minimum duration of a refused sign-in (tests); default PLATFORM_MIN_FAILURE_MS. */
   minFailureMs?: number;
   /** Additional route modules (tests). */
@@ -44,6 +49,27 @@ export async function registerPlatform(
   });
   app.decorate('platformAuth', auth);
   app.decorateRequest('platform', null);
+  // First: a refused address must not reach the Origin check, the limits or any route.
+  if (config.platformIpAllowlist.length > 0) {
+    if (config.isProduction && !config.cloudflareMode) {
+      app.log.warn(
+        'PLATFORM_IP_ALLOWLIST is set but CLOUDFLARE_MODE is off in production: behind Cloudflare the allowlist sees the Cloudflare address, not the client',
+      );
+    }
+    for (const entry of broadEntries(config.platformIpAllowlist)) {
+      app.log.warn({ entry }, 'PLATFORM_IP_ALLOWLIST entry is very wide (IPv4 < /16, IPv6 < /32)');
+    }
+    app.addHook(
+      'onRequest',
+      createPlatformIpGuard({
+        cidrs: config.platformIpAllowlist,
+        clientIp: deps.clientIp,
+        db,
+        log: app.log,
+        clock,
+      }),
+    );
+  }
   app.addHook('onRequest', platformOriginGuard(new Set(config.platformOrigins)));
 
   const sweep = () =>
@@ -93,7 +119,10 @@ export async function registerPlatform(
         ...PLATFORM_MODULES,
         ...(options.modules ?? []),
       ];
-      for (const register of modules) await register(scope, deps);
+      const moduleDeps: PlatformDeps = { config, db, clock, clientIp: deps.clientIp };
+      if (options.bulkRateLimit) moduleDeps.bulkRateLimit = options.bulkRateLimit;
+      if (options.dashboardRateLimit) moduleDeps.dashboardRateLimit = options.dashboardRateLimit;
+      for (const register of modules) await register(scope, moduleDeps);
     },
     { prefix: PLATFORM_PREFIX },
   );

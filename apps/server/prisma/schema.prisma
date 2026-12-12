@@ -562,3 +562,31 @@ model PlatformSetupToken {
   @@index([platformUserId])
   @@index([expiresAt])
 }
+
+/// A published Android player APK (СА-6, ADR 0025). The file lives outside the database in
+/// APK_STORAGE_DIR under `fileKey` (generated name, never the uploaded one); sha256 and size are
+/// computed by the server. Platform-only: refused by the tenant client. Rows are never deleted:
+/// a revoked release (`revokedAt`) is just no longer offered.
+model ApkRelease {
+  id             String    @id @default(cuid())
+  versionName    String
+  /// Android versionCode: strictly increasing, an update never goes down (PackageInstaller).
+  versionCode    Int       @unique
+  /// Lower-case hex (CHECK), computed on the server while the upload is written.
+  sha256         String
+  sizeBytes      Int
+  /// `<id>.apk` in APK_STORAGE_DIR (CHECK: no path characters).
+  fileKey        String    @unique
+  /// The screen must update (the app installs it as soon as no alert is on).
+  mandatory      Boolean   @default(false)
+  /// Share of screens that are offered the release (0-100), by a stable hash of the screen id.
+  rolloutPercent Int       @default(100)
+  notes          String    @default("")
+  publishedAt    DateTime  @default(now())
+  /// Plain columns (no relation): a platform user is never deleted by the journal's rule.
+  createdById    String?
+  revokedAt      DateTime?
+  revokedById    String?
+
+  @@index([revokedAt, versionCode])
+}

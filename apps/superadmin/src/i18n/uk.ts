@@ -1,4 +1,6 @@
+import { apk } from './apk.js';
 import { clients } from './clients.js';
+import { dashboard } from './dashboard.js';
 import { journal } from './journal.js';
 import { products } from './products.js';
 import { screenList } from './screens.js';
@@ -6,7 +8,9 @@ import { setup } from './setup.js';
 
 /** The only dictionary of the superadmin UI. No string literals in JSX. */
 export const uk = {
+  apk,
   clients,
+  dashboard,
   journal,
   products,
   screenList,
@@ -19,9 +23,11 @@ export const uk = {
     retry: 'Спробувати ще раз',
   },
   sections: {
+    dashboard: 'Огляд',
     clients: 'Клієнти',
     products: 'Продукти',
     screens: 'Екрани',
+    apk: 'Android',
     journal: 'Журнал',
   },
   roles: {

@@ -28,6 +28,7 @@ import { registerFloorRoutes } from './floors/routes.js';
 import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
 import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
 import { registerAccessMode } from './access-mode.js';
+import { registerSwitcher } from './switcher/routes.js';
 import { DEFAULT_SCHEDULE } from './platform/status/transitions.js';
 import { registerAccessStatusJob, type AccessStatusJobOptions } from './jobs/access-status.js';
 import { registerPlatform, type PlatformOptions } from './platform/index.js';
@@ -35,11 +36,14 @@ import { platformGuardRoles } from './platform/guard.js';
 import { isPlatformRequest } from './platform/csrf.js';
 import { registerAlertSettingsRoutes } from './settings/alerts-routes.js';
 import { registerQueueSettingsRoutes } from './settings/queue-routes.js';
+import { registerTickerSettingsRoutes } from './settings/ticker-routes.js';
 import { registerChanges, type ChangesOptions } from './realtime/changes.js';
 import { DEFAULT_WS_LIMITS, type WsLimits } from './realtime/limits.js';
 import { createRegistry, type Registry } from './realtime/registry.js';
 import { registerRealtime, registerWebsocketPlugin } from './realtime/ws-player.js';
 import type { ScreenAuth } from './screens/screen-auth.js';
+import { registerAndroidRoutes } from './apk/android-routes.js';
+import { createApkStore } from './apk/store.js';
 import { registerScreens, type ScreensOptions } from './screens/index.js';
 import { accessChanged } from './access-mode-options.js';
 import { gateAlertsByAccess } from './screens/alert-gate.js';
@@ -49,6 +53,7 @@ import type { PrismaClient } from './db.js';
 import { pathnameOf } from './request-path.js';
 import { AppError, errorBody, registerErrorHandling } from './http-errors.js';
 import { registerApiRateLimit, type ApiRateLimit } from './rate-limit.js';
+import { registerMonitoring, type MonitoringOptions } from './monitoring/index.js';
 import { healthRoutes, type DbCheck } from './routes/health.js';
 
 declare module 'fastify' {
@@ -88,6 +93,8 @@ const SENSITIVE_KEYS = [
   'apiKey',
   'key',
   'secret',
+  'botToken',
+  'TELEGRAM_BOT_TOKEN',
 ];
 
 /** Fields that must never reach the logs: at the top level, up to 3 levels deep, and in req/res headers. */
@@ -129,6 +136,8 @@ export interface BuildAppOptions {
   auth?: AuthOptions;
   /** Per-user limit of the Excel import routes (tests); default 10 per minute. */
   importRateLimit?: ImportRateLimit;
+  /** Ticker writes per window (test seam; default 10 a minute). */
+  tickerRateLimit?: ImportRateLimit;
   /** Per-user limit of the operations that hash a password (tests); default 10 per minute. */
   passwordRateLimit?: ImportRateLimit;
   /** Clock of the screens module (pairing TTL, throttles, online status); default `Date.now`. */
@@ -160,6 +169,8 @@ export interface BuildAppOptions {
   platform?: PlatformOptions;
   /** Branded sign-in page (СА-17): limit and timing floors (tests). */
   branding?: { perMinute?: number; minAnswerMs?: number; clinicMinFailureMs?: number };
+  /** Monitoring and its notifications (СА-7): notifier and autostart seams. */
+  monitoring?: MonitoringOptions;
   /** Daily access status job (ДП-3): schedule and autostart seams. */
   accessStatus?: AccessStatusJobOptions;
   /** Mail (ADR 0022): a transport instead of the configured one, and the floor of a reset answer (tests). */
@@ -371,6 +382,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     clock: opts.clock ?? Date.now,
     schedule: accessSchedule,
   });
+  registerSwitcher(app, { db });
   const accessJob = registerAccessStatusJob(app, {
     config,
     db,
@@ -409,6 +421,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await registerSettingsRoutes(app, db, opts.settings);
   await registerAlertSettingsRoutes(app, db, (req) => clientIp(req));
   await registerQueueSettingsRoutes(app, db, opts.clock ?? Date.now);
+  await registerTickerSettingsRoutes(app, db, {
+    clientIp: (req) => ipBucketKey(clientIp(req)),
+    ...(opts.tickerRateLimit ? { rateLimit: opts.tickerRateLimit } : {}),
+  });
   await registerLanguageRoutes(app, db, opts.languages);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
@@ -430,6 +446,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     authConcurrency: wsLimits.authConcurrency,
   });
 
+  // Android OTA (ADR 0025): screen-token routes, off when APK_STORAGE_DIR is not set.
+  registerAndroidRoutes(app, {
+    db,
+    store: config.apkStorageDir ? createApkStore(config.apkStorageDir) : null,
+    clock: opts.clock ?? Date.now,
+    clientIp: (req) => ipBucketKey(clientIp(req)),
+  });
+
   // GET /ws/player: public route with its own authentication (first message), see ws-player.ts.
   await registerRealtime(app, {
     config,
@@ -444,10 +468,21 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   const checkDb = opts.checkDb ?? (await defaultDbCheck());
+  registerMonitoring(app, {
+    config,
+    db,
+    checkDb,
+    dbTimeoutMs: opts.dbCheckTimeoutMs ?? 2500,
+    accessJob: () => accessJob.snapshot(),
+    alerts: () => app.alerts.health(),
+    clock: opts.clock ?? Date.now,
+    ...(opts.monitoring ? { options: opts.monitoring } : {}),
+  });
   await app.register(healthRoutes, {
     checkDb,
     timeoutMs: opts.dbCheckTimeoutMs ?? 2500,
     accessJob: () => accessJob.snapshot(),
+    alerts: () => app.alerts.health(),
   });
 
   return app;

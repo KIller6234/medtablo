@@ -10,10 +10,13 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Config } from '../config.js';
 import type { PrismaClient } from '../db.js';
+import { apkModule } from './apk/routes.js';
 import { brandingModule } from './branding/routes.js';
 import { clientsModule } from './clients/routes.js';
+import { dashboardModule } from './dashboard/routes.js';
 import { impersonationModule } from './impersonation/routes.js';
 import { journalModule } from './journal/routes.js';
+import { monitoringModule } from '../monitoring/routes.js';
 import { productsModule } from './products/routes.js';
 import { screensModule } from './screens/routes.js';
 import { statusModule } from './status/routes.js';
@@ -24,6 +27,10 @@ export interface PlatformDeps {
   clock: () => number;
   /** The attributed client IP (behind Cloudflare too), for the journal. */
   clientIp: (req: FastifyRequest) => string;
+  /** Limit of the bulk routes per IP; the default is set by the route. */
+  bulkRateLimit?: { max: number; timeWindowMs: number };
+  /** Limit of the dashboard per IP and per user; the default is set by the route. */
+  dashboardRateLimit?: { max: number; timeWindowMs: number };
 }
 
 export type PlatformModule = (scope: FastifyInstance, deps: PlatformDeps) => void | Promise<void>;
@@ -36,4 +43,7 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   screensModule,
   journalModule,
   statusModule,
+  monitoringModule,
+  dashboardModule,
+  apkModule,
 ];

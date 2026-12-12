@@ -47,6 +47,12 @@ const PUBLIC = new Set([
   'GET /api/player/logo/:address',
   'HEAD /api/player/logo/:address',
   'GET /ws/player',
+  // OTA update check and APK download (P1.14): authenticate by screen token (`createRequireScreen`)
+  // in their own onRequest, with per-IP and per-screen limits; covered by apk/android-routes tests.
+  'GET /api/android/update',
+  'HEAD /api/android/update',
+  'GET /api/android/apk/:id',
+  'HEAD /api/android/apk/:id',
   'GET /api/health',
   'HEAD /api/health',
   // Dev-only queue stand-in (not registered in production); it checks its own Bearer key.

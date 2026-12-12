@@ -11,7 +11,29 @@ const anonymous: Routes = {
   'GET /api/platform/auth/me': () => json(401, errBody('unauthorized', 'x')),
 };
 /** The first section loads its data as soon as it is shown. */
+const dashboard: Routes = {
+  'GET /api/platform/dashboard': () =>
+    json(200, {
+      generatedAt: '2026-12-09T10:00:00.000Z',
+      today: '2026-12-09',
+      failed: [],
+      clients: {
+        total: 0,
+        withoutAccess: 0,
+        byStatus: { trial: 0, active: 0, past_due: 0, suspended: 0, closed: 0 },
+      },
+      expiring: { within7: 0, within30: 0, items: [] },
+      screens: { paired: 0, online: 0, offline: 0 },
+      services: {
+        db: 'ok',
+        accessStatusJob: { enabled: true, stale: false, lastSuccessAt: null },
+        alerts: { status: 'ok', problem: false, lastSuccessAt: null },
+        problems: [],
+      },
+    }),
+};
 const clients: Routes = {
+  ...dashboard,
   'GET /api/platform/clients/options': () =>
     json(200, { today: '2026-12-08', regions: [], products: [], plans: [] }),
   'GET /api/platform/clients?': () => json(200, { total: 0, page: 1, pageSize: 50, items: [] }),
@@ -61,7 +83,7 @@ describe('sign-in', () => {
     });
     render(<App />);
     await fill();
-    const heading = await screen.findByRole('heading', { level: 1, name: 'Клієнти' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Огляд' });
     expect(document.activeElement).toBe(heading);
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
     expect(JSON.parse(String(post[1]!.body))).toEqual({
@@ -112,7 +134,7 @@ describe('sign-in', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Немає зв’язку з сервером');
     up = true;
     await userEvent.click(screen.getByRole('button', { name: 'Спробувати ще раз' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Клієнти' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Огляд' })).toBeTruthy();
   });
 });
 
@@ -121,9 +143,9 @@ describe('shell', () => {
     mockApi(signedIn('owner'));
     render(<App />);
     await screen.findByRole('heading', { level: 1 });
-    expect(navNames()).toEqual(['Клієнти', 'Продукти', 'Екрани', 'Журнал']);
+    expect(navNames()).toEqual(['Огляд', 'Клієнти', 'Продукти', 'Екрани', 'Android', 'Журнал']);
     expect(screen.getByText('Власник')).toBeTruthy();
-    for (const name of ['Продукти', 'Екрани', 'Журнал', 'Клієнти']) {
+    for (const name of ['Продукти', 'Екрани', 'Журнал', 'Клієнти', 'Огляд']) {
       await userEvent.click(screen.getByRole('link', { name }));
       const heading = await screen.findByRole('heading', { level: 1, name });
       expect(document.activeElement).toBe(heading);
@@ -136,9 +158,9 @@ describe('shell', () => {
     window.location.hash = '#/journal';
     mockApi(signedIn('manager'));
     render(<App />);
-    await screen.findByRole('heading', { level: 1, name: 'Клієнти' });
-    expect(navNames()).toEqual(['Клієнти', 'Продукти', 'Екрани']);
-    await waitFor(() => expect(window.location.hash).toBe('#/clients'));
+    await screen.findByRole('heading', { level: 1, name: 'Огляд' });
+    expect(navNames()).toEqual(['Огляд', 'Клієнти', 'Продукти', 'Екрани', 'Android']);
+    await waitFor(() => expect(window.location.hash).toBe('#/dashboard'));
   });
 
   it('a 401 of any later request returns to the sign-in with a notice', async () => {

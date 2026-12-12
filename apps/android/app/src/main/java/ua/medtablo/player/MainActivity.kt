@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var container: FrameLayout
     private lateinit var offlineView: TextView
     private var webView: WebView? = null
+    private var updates: UpdateController? = null
     private var currentUrl = ""
 
     private val handler = Handler(Looper.getMainLooper())
@@ -106,6 +107,7 @@ class MainActivity : Activity() {
             webView?.loadUrl(currentUrl)
         }
         connectivity = getSystemService(ConnectivityManager::class.java)
+        updates = UpdateController(this, prefs) { webView }.also { it.start() }
     }
 
     override fun onStart() {
@@ -293,6 +295,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        updates?.shutdown()
         handler.removeCallbacksAndMessages(null)
         webView?.destroy()
         webView = null

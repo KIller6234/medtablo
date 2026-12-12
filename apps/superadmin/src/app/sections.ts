@@ -1,5 +1,7 @@
 import type { ComponentType } from 'react';
 import type { PlatformRole } from '../api/auth.js';
+import { ApkPage } from '../features/apk/ApkPage.js';
+import { DashboardPage } from '../features/dashboard/DashboardPage.js';
 import { ClientsPage } from '../features/clients/ClientsPage.js';
 import { JournalPage } from '../features/journal/JournalPage.js';
 import { ProductsPage } from '../features/products/ProductsPage.js';
@@ -7,7 +9,7 @@ import { ScreensPage } from '../features/screens/ScreensPage.js';
 import type { MessageKey } from '../i18n/uk.js';
 
 export interface Section {
-  id: 'clients' | 'products' | 'screens' | 'journal';
+  id: 'dashboard' | 'clients' | 'products' | 'screens' | 'apk' | 'journal';
   labelKey: MessageKey;
   /** The role table of ADR 0017. The server checks every request; this only hides the link. */
   roles: readonly PlatformRole[];
@@ -17,9 +19,11 @@ export interface Section {
 const ALL: readonly PlatformRole[] = ['owner', 'manager'];
 
 const SECTIONS: readonly Section[] = [
+  { id: 'dashboard', labelKey: 'sections.dashboard', roles: ALL, component: DashboardPage },
   { id: 'clients', labelKey: 'sections.clients', roles: ALL, component: ClientsPage },
   { id: 'products', labelKey: 'sections.products', roles: ALL, component: ProductsPage },
   { id: 'screens', labelKey: 'sections.screens', roles: ALL, component: ScreensPage },
+  { id: 'apk', labelKey: 'sections.apk', roles: ALL, component: ApkPage },
   { id: 'journal', labelKey: 'sections.journal', roles: ['owner'], component: JournalPage },
 ];
 

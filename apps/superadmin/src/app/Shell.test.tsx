@@ -6,6 +6,25 @@ import { json, makeUser, mockApi } from '../test/helpers.js';
 import { App } from './App.js';
 
 const routes = {
+  'GET /api/platform/dashboard': () =>
+    json(200, {
+      generatedAt: '2026-12-09T10:00:00.000Z',
+      today: '2026-12-09',
+      failed: [],
+      clients: {
+        total: 0,
+        withoutAccess: 0,
+        byStatus: { trial: 0, active: 0, past_due: 0, suspended: 0, closed: 0 },
+      },
+      expiring: { within7: 0, within30: 0, items: [] },
+      screens: { paired: 0, online: 0, offline: 0 },
+      services: {
+        db: 'ok',
+        accessStatusJob: { enabled: true, stale: false, lastSuccessAt: null },
+        alerts: { status: 'ok', problem: false, lastSuccessAt: null },
+        problems: [],
+      },
+    }),
   'GET /api/platform/auth/me': () => json(200, { user: makeUser('owner') }),
   'GET /api/platform/clients/options': () =>
     json(200, { today: '2026-12-08', regions: [], products: [], plans: [] }),

@@ -21,6 +21,7 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
   Invitation: { organization: 'Organization' },
   PasswordResetToken: { organization: 'Organization', user: 'User' },
   PlatformSetupToken: { platformUser: 'PlatformUser' },
+  ApkRelease: {},
   Branch: { organization: 'Organization', screens: 'Screen' },
   OrganizationLogo: { organization: 'Organization' },
   Floor: { organization: 'Organization', doctors: 'Doctor', screens: 'Screen' },
@@ -58,6 +59,7 @@ export const PLATFORM_ONLY_MODELS: ReadonlySet<string> = new Set([
   'PlatformSession',
   'ImpersonationTicket',
   'PlatformSetupToken',
+  'ApkRelease',
 ]);
 
 const relationTarget = (model: string, key: string): string | undefined => {

@@ -62,6 +62,12 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'HEAD /api/platform/screens': ['owner', 'manager'],
   'GET /api/platform/screens/clients': ['owner', 'manager'],
   'HEAD /api/platform/screens/clients': ['owner', 'manager'],
+  // apk/ (СА-6, ADR 0025)
+  'GET /api/platform/apk/releases': ['owner', 'manager'],
+  'HEAD /api/platform/apk/releases': ['owner', 'manager'],
+  'POST /api/platform/apk/releases': ['owner'],
+  'PATCH /api/platform/apk/releases/:id': ['owner'],
+  'POST /api/platform/apk/releases/:id/revoke': ['owner'],
   'GET /api/platform/journal': ['owner'],
   'HEAD /api/platform/journal': ['owner'],
   'GET /api/platform/journal/export.csv': ['owner'],
@@ -85,6 +91,10 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'HEAD /api/platform/clients/:id': ['owner', 'manager'],
   'GET /api/platform/clients/:id/history': ['owner', 'manager'],
   'HEAD /api/platform/clients/:id/history': ['owner', 'manager'],
+  'GET /api/platform/monitoring': ['owner', 'manager'],
+  'HEAD /api/platform/monitoring': ['owner', 'manager'],
+  'GET /api/platform/dashboard': ['owner', 'manager'],
+  'HEAD /api/platform/dashboard': ['owner', 'manager'],
   'GET /api/platform/clients/:id/access-schedule': ['owner', 'manager'],
   'HEAD /api/platform/clients/:id/access-schedule': ['owner', 'manager'],
   'PATCH /api/platform/clients/:id/limits': ['owner', 'manager'],
@@ -96,6 +106,7 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'POST /api/platform/clients/:id/entitlements': ['owner', 'manager'],
   'POST /api/platform/clients/:id/entitlements/:entitlementId/status': ['owner', 'manager'],
   'POST /api/platform/clients/:id/entitlements/:entitlementId/extend': ['owner', 'manager'],
+  'POST /api/platform/entitlements/bulk-extend': ['owner'],
 };
 
 let k: PlatformKit;

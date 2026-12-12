@@ -6,6 +6,8 @@
 #   predeploy   taken by deploy.sh before migrations, keeps the newest 5 (KEEP_PREDEPLOY);
 #   prerestore  safety copy taken by restore.sh --production, keeps the newest 5 (KEEP_PREDEPLOY).
 # Variables: BACKUP_DIR (/var/backups/medtablo), ENV_FILE (/etc/medtablo/medtablo.env).
+# The uploaded Android APKs (APK_STORAGE_DIR, outside the database) are archived next to the dump as
+# apk-<kind>-<stamp>.tar (only `*.apk`, never the temp files), rotated like the dumps. pg_dump does not cover them.
 #
 # Rotation is by file COUNT, not age: if backups ever stop, old copies do not vanish. Deleting
 # happens only after a new backup succeeded. DB access: DATABASE_URL from ENV_FILE; the password is
@@ -84,10 +86,36 @@ mv "$tmp" "$final"
 chmod 600 "$final.sha256"
 log "готово: $size байт, контрольна сума записана"
 
+# The APK files: the database rows without the files are useless, so archive the directory too.
+apk_dir="${APK_STORAGE_DIR:-$(env_get APK_STORAGE_DIR)}"
+if [ -n "$apk_dir" ] && [ -d "$apk_dir" ]; then
+  apk_final="$BACKUP_DIR/apk-$kind-$stamp.tar"
+  apk_tmp="$apk_final.part"
+  trap 'rm -f "$tmp" "$apk_tmp"' EXIT
+  if find "$apk_dir" -maxdepth 1 -type f -name '*.apk' | grep -q .; then
+    ( cd "$apk_dir" && tar --create --file="$apk_tmp" -- *.apk )
+    tar --list --file="$apk_tmp" >/dev/null || die "архів APK не читається, бекап відхилено"
+    chmod 600 "$apk_tmp"
+    mv "$apk_tmp" "$apk_final"
+    ( cd "$BACKUP_DIR" && sha256sum "$(basename "$apk_final")" > "$(basename "$apk_final").sha256" )
+    chmod 600 "$apk_final.sha256"
+    log "APK: $(stat -c %s "$apk_final") байт, $apk_final"
+  else
+    log "APK: у $apk_dir немає файлів, архів не створюється"
+  fi
+fi
+
 # Rotation: keep the newest $keep dumps of this kind (names contain a timestamp, so name order = time order).
 mapfile -t all < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name "medtablo-$kind-*.dump" | sort -r)
 if [ "${#all[@]}" -gt "$keep" ]; then
   for old in "${all[@]:$keep}"; do
+    log "ротація: видаляю $(basename "$old")"
+    rm -f -- "$old" "$old.sha256"
+  done
+fi
+mapfile -t apk_all < <(find "$BACKUP_DIR" -maxdepth 1 -type f -name "apk-$kind-*.tar" | sort -r)
+if [ "${#apk_all[@]}" -gt "$keep" ]; then
+  for old in "${apk_all[@]:$keep}"; do
     log "ротація: видаляю $(basename "$old")"
     rm -f -- "$old" "$old.sha256"
   done
