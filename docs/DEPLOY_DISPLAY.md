@@ -3,10 +3,9 @@
 > **Продакшн уже працює** (версія `v0.5` із 2026-12-08). Цей файл описує **актуальний стан сервера** `display.itbells.app` і довідкові кроки його
 > створення (перше розгортання **вже виконано**, це не інструкція першого встановлення для поточного сервера; з нуля за ним можна відтворити
 > середовище). **Оновлення працюючого сервера до версії з платформою (суперадмінкою): `docs/UPGRADE_PLATFORM.md`.** Кроки 4–8 і 11 під час
-> оновлення не повторюють. Розділ 14 нижче описує шляхи суперадмінки (`/admin/`) і кабінету (`/organization/`) на тому ж домені. Перевірку заголовків (`curl -sI`) після оновлення робимо разом із замовником.
+> оновлення не повторюють. Розділ 14 нижче описує шляхи суперадмінки (`/admin/`, після R1.4c; зараз `/admin/` ще кабінет закладу) і кабінету (`/organization/`) на тому ж домені. Перевірку заголовків (`curl -sI`) після оновлення робимо разом із замовником.
 >
-> Рішення власника: Node.js 22 LTS (крок 1 `UPGRADE_PLATFORM.md`); у кроці 3 нижче збережено команди першого розгортання з Node 20: для нової установки з нуля
-> після переходу використовуйте `setup_22.x`. **`npm run db:seed` на продакшні не запускають** (крок 7 нижче був одноразовим при першому розгортанні).
+> Рішення власника: Node.js 22 LTS (крок 1 `UPGRADE_PLATFORM.md`); крок 3 нижче вже дає команди для Node 22 (на вже працюючому сервері Node міняють за `UPGRADE_PLATFORM.md`, не повторюючи цей крок). **`npm run db:seed` на продакшні не запускають** (крок 7 нижче був одноразовим при першому розгортанні).
 
 VPS `185.185.82.41`, Ubuntu 24.04.5, FastPanel (`:8888`), перед сервером Cloudflare з **Origin-сертифікатом** (Let's Encrypt не потрібен).
 Подробиці й пояснення: `deploy/README.md`, `deploy/cloudflare.md`. Пройдено на сервері 2026-12-08 (кроки 1, 3–11); кроки 2 (немає доступу до Cloudflare) і 12 (файрвол) не виконувались і **досі не виконані** (стан на 2026-12-11).
@@ -54,22 +53,22 @@ echo "порт SSH: ${SSH_CONNECTION##* }"
 
 **Надішліть мені:** «зроблено» і що в зоні ще є (інші сайти), без сертифіката й ключа.
 
-## 3. Пакети: PostgreSQL 16 і Node.js 20
+## 3. Пакети: PostgreSQL 16 і Node.js 22
 
-`build-essential` і `python3` обов'язкові: на Node 20 готовий бінарник бібліотеки паролів (argon2) падає, тож вона збирається з коду під час розгортання.
+`build-essential` і `python3` обов'язкові: готовий бінарник бібліотеки паролів (argon2) на Node 20 падав, тож вона збирається з коду під час розгортання (на Node 22 не перевірялось).
 
 ```bash
 cd /
 export DEBIAN_FRONTEND=noninteractive
 apt-get update && apt-get install -y git curl ca-certificates openssl sudo build-essential python3 nano postgresql-16 postgresql-client-16
-curl -fsSL https://deb.nodesource.com/setup_20.x -o /root/nodesource_setup.sh && bash /root/nodesource_setup.sh && apt-get install -y nodejs
+curl -fsSL https://deb.nodesource.com/setup_22.x -o /root/nodesource_setup.sh && bash /root/nodesource_setup.sh && apt-get install -y nodejs
 ```
 
 ```bash
 node -v; pg_lsclusters; sudo -u postgres psql -Atc 'show listen_addresses'
 ```
 
-Очікується: `v20.x`; кластер `16 main 5432 online`; `localhost`.
+Очікується: `v22.x`; кластер `16 main 5432 online`; `localhost`.
 
 **Надішліть мені:** вивід другого блоку.
 
@@ -407,6 +406,6 @@ systemctl start medtablo && /opt/medtablo/current/deploy/healthcheck.sh --retrie
   окремі `location` для APK (`POST /api/platform/apk/releases`: тіло до 95 МБ без буферизації; `/api/android/apk/`: без буферизації) лишаються.
 - **CSP** береться з фрагмента (`default-src 'self'`, лише свої скрипти й стилі, `frame-ancestors 'none'`); після відкриття перегляньте консоль браузера на порушення CSP (не перевірено).
 - **Cloudflare:** правила для `display.itbells.app` діють для обох шляхів; перевірте `curl -sI` для `/admin/` і `/organization/` (`cf-cache-status` не `HIT` для `index.html`); Rocket Loader, Email Obfuscation, Web Analytics вимкнені; rate limiting для `POST /api/platform/apk/releases`. Усі правила, що згадують шлях `/admin/`, переглянути: тепер це суперадмінка.
-- **Перед зміною nginx:** у блоці `http` має бути `limit_req_zone … zone=apk_upload` (блокер Б4), інакше `nginx -t` падає.
+- **Перед зміною nginx:** зону `apk_upload` оголосіть у блоці `http` файлом `deploy/nginx-zones.conf` (`/etc/nginx/conf.d/medtablo-zones.conf`, див. `deploy/README.md`, розд. 7), інакше `nginx -t` падає.
 
 Не перевірено на сервері: прийняття фрагмента FastPanel, заголовки, `try_files` для двох застосунків.

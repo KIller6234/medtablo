@@ -42,9 +42,9 @@
 | № | Що | Чому |
 |---|---|---|
 | Б1 | Влити гілку `superadmin-mvp` у `main`, закомітити всі файли (зокрема міграцію `20261209140000_apk_release` і зміни `schema.prisma`, які на момент перевірки були **не закомічені**), поставити тег релізу (далі `<РЕВІЗІЯ>`, наприклад `v0.6`) | `deploy.sh` будує реліз із `git archive` коміту: усе, чого немає в коміті, на сервер не потрапить. Перевірено: у закоміченому `HEAD` міграції `apk_release` немає |
-| Б2 | `deploy.sh` не копіює збірку `apps/superadmin/dist` у `www/`: інтерфейс суперадмінки сам не віддається (так само збірка кабінету під `/organization/`). Закриває задача R1.4c: `deploy.sh` збирає обидві збірки в каталоги `/admin/` і `/organization/` | Без цього `/admin/` і `/organization/` нічого не покажуть. Кореневий каталог із вихідного дерева релізу працює лише тому, що `npm prune` не виконується і права на читання типові; не перевірено |
-| Б3 | У `deploy/medtablo.service` немає `ReadWritePaths` для каталогу APK, а там `ProtectSystem=strict` (файлова система лише для читання). Без дозволу завантаження APK завершиться помилкою запису. Додати `ReadWritePaths=/var/lib/medtablo/apk` в юніт; доти діє тимчасовий drop-in із кроку 3 | Виявлено читанням `medtablo.service` і `apps/server/src/apk/store.ts` (запис через `createWriteStream`, `rename`); на сервері не перевірялось |
-| Б4 | Оновлений `nginx-site.conf` посилається на зону `apk_upload`, якої в поточному nginx сервера немає: `nginx -t` впаде, доки зону не оголошено в блоці `http` (крок 4) | Зона має бути оголошена один раз; фрагмент сам її не створює |
+| Б2 | **Частково закрито (R1.10):** `deploy.sh` тепер збирає й копіює `apps/superadmin/dist` у `www/superadmin/` поряд із табло й адмінкою (перевірка `index.html` для всіх трьох). Шляхи `/admin/` і `/organization/` та збірка кабінету під `/organization/` лишаються за R1.4c. Без R1.4c сторінка суперадмінки з `www/superadmin/` не запрацює: збірка має `base` `/`, тож її ресурси шукаються не за тим шляхом. Раніше: `deploy.sh` не копіює збірку `apps/superadmin/dist` у `www/`: інтерфейс суперадмінки сам не віддається (так само збірка кабінету під `/organization/`). Закриває задача R1.4c: `deploy.sh` збирає обидві збірки в каталоги `/admin/` і `/organization/` | Без цього `/admin/` і `/organization/` нічого не покажуть. Кореневий каталог із вихідного дерева релізу працює лише тому, що `npm prune` не виконується і права на читання типові; не перевірено |
+| Б3 | **Закрито (R1.10):** `deploy/medtablo.service` містить `ReadWritePaths=/var/lib/medtablo/apk`; після оновлення юніта drop-in кроку 3 не потрібен. Раніше: у `deploy/medtablo.service` не було `ReadWritePaths` для каталогу APK, а там `ProtectSystem=strict` (файлова система лише для читання). Без дозволу завантаження APK завершиться помилкою запису. Додати `ReadWritePaths=/var/lib/medtablo/apk` в юніт; доти діє тимчасовий drop-in із кроку 3 | Виявлено читанням `medtablo.service` і `apps/server/src/apk/store.ts` (запис через `createWriteStream`, `rename`); на сервері не перевірялось |
+| Б4 | **Закрито (R1.10):** зона оголошена у новому `deploy/nginx-zones.conf` (контекст `http`), який ставиться в `/etc/nginx/conf.d/medtablo-zones.conf` (крок 4, п. 1); `nginx-site.conf` самої зони не містить (директива в `server{}` заборонена). Раніше: оновлений `nginx-site.conf` посилався на зону `apk_upload`, якої в поточному nginx сервера немає: `nginx -t` впаде, доки зону не оголошено в блоці `http` (крок 4) | Зона має бути оголошена один раз; фрагмент сам її не створює |
 | Б5 | Код шляхів `SUPERADMIN_BASE_PATH`/`CABINET_BASE_PATH`, окремих cookie й збірок під `/admin/` та `/organization/` (R1.4a–c) | Без нього розділи про переїзд кабінету нижче не виконати. Також потрібна нова версія релізу, зібрана на Node 22 (R1.12) |
 
 ## 0. Передумови й чекліст перед початком
@@ -224,11 +224,11 @@ journalctl -u medtablo -n 30 --no-pager
 
 | Файл | Що змінити |
 |---|---|
-| `package.json` → `engines.node` | зараз `>=20`; рекомендовано `>=22`, коли всі середовища перейдуть |
-| `deploy/deploy.sh` (рядки 81–82) | повідомлення «потрібен Node.js 20» і перевірка `-ge 20`: оновити на 22 |
-| `deploy/README.md` розділ 2, `docs/DEPLOY_DISPLAY.md` крок 3 | `setup_20.x` → `setup_22.x`, `v20.x` → `v22.x` |
+| `package.json` → `engines.node` | **Зроблено (R1.12):** `>=22` |
+| `deploy/deploy.sh` (рядки 81–82) | **Зроблено (R1.12):** перевірка `-ge 22` і повідомлення про Node.js 22 |
+| `deploy/README.md` розділ 2, `docs/DEPLOY_DISPLAY.md` крок 3 | **Зроблено (R1.12):** `setup_22.x`, `v22.x` |
 | `docs/ADMIN_GUIDE.md` (таблиця «Що ще не зроблено»), `docs/SECURITY.md` (юніт «safe for Node 20») | оновити стан; захист юніта (`SystemCallFilter` тощо) перевірити на Node 22 через `systemd-analyze security` і запуск без помилок |
-| `CLAUDE.md` («Server: Node.js 20 LTS»), `START.md`, `.claude/skills/devops/SKILL.md` | замінити на 22 |
+| `CLAUDE.md` («Server: Node.js 20 LTS»), `START.md`, `.claude/skills/devops/SKILL.md` | `START.md` **зроблено (R1.12)**; `CLAUDE.md` і `.claude/skills/devops/SKILL.md` лишаються тімліду (поза списком файлів devops) |
 | CI | каталогу `.github/workflows/` у репозиторії **немає** (CI не створено): оновлювати нічого; при створенні використати `node-version: 22` |
 | `@types/node` | уже `^22.20.7`: змін не треба |
 
@@ -278,6 +278,7 @@ grep -E '^(PUBLIC_URL|PLATFORM_ORIGINS|CABINET_ORIGIN|SUPERADMIN_BASE_PATH|CABIN
 | `CABINET_BASE_PATH` | Шлях кабінету закладу | Ні (типово `/organization`) | `/organization` | — | те саме; збірка кабінету робиться під цим шляхом |
 | `PLATFORM_SETUP_URL` | Адреса сторінки першого налаштування в одноразовому посиланні | Ні | `https://display.itbells.app/admin/setup` | Не потрібна: типово `PLATFORM_ORIGINS` + `SUPERADMIN_BASE_PATH` + `/setup` | Не https (окрім localhost) або поза `PLATFORM_ORIGINS`: команда `create-superadmin` відмовить |
 | `PLATFORM_IP_ALLOWLIST` | Перелік IP/мереж, з яких дозволено `/api/platform/*` | **Не використовуємо** (рішення власника: лише пароль і TOTP; порожньо = вимкнено) | `203.0.113.0/24,198.51.100.7` | Не потрібна | Помилка запису: сервер не стартує. З `CLOUDFLARE_MODE=false` у проді перевіряється адреса Cloudflare, а не клієнта. **Не вмикайте в день оновлення**, доки не перевірили вхід: можна відрізати себе (виправлення: змінна у файлі й `systemctl restart medtablo`) |
+| `PLATFORM_SUPPORT_EMAIL`, `PLATFORM_SUPPORT_PHONE` | Контакт підтримки, який бачить клієнт із закритим доступом (табло й кабінет) | Не обов'язково; порожньо або без рядка = текст «адміністратор платформи» | `help@example.org`, `+380 44 123 45 67` | Не потрібна | Некоректний формат: сервер не стартує; порожнє значення (`PLATFORM_SUPPORT_EMAIL=`) не помилка |
 | `TELEGRAM_BOT_TOKEN` | Токен бота для сповіщень про збої | Ні | `<число>:<35 символів>` | @BotFather, `/newbot` (необов'язково; рішення власника в `QUESTIONS.md`, «Вирішено»); **секрет**: лише у цьому файлі | Є лише одна з двох змінних: сповіщення вимкнені, одне попередження в журналі. Хибний формат: сервер не стартує (значення не показується) |
 | `TELEGRAM_CHAT_ID` | Номер групи (від'ємне) або `@канал` | Ні (разом із токеном) | `-100…` | З `getUpdates` бота (запит із вашого комп'ютера) | див. вище |
 | `NOTIFY_DEDUP_MIN` | Хвилин між однаковими сповіщеннями (1–1440) | Ні | `60` | — | Типово 60; поза діапазоном: сервер не стартує |
@@ -296,6 +297,8 @@ grep -E '^(PUBLIC_URL|PLATFORM_ORIGINS|CABINET_ORIGIN|SUPERADMIN_BASE_PATH|CABIN
 
 Навіщо: `ProtectSystem=strict` робить файлову систему лише читаною; каталог APK треба створити **до** перезапуску й дозволити запис.
 
+**Спершу створіть каталог (`install -d`), і лише потім замінюйте `medtablo.service` або додавайте drop-in.** Нові юніт чи drop-in з `ReadWritePaths` для неіснуючого каталогу не дадуть сервісу стартувати (помилка `226/NAMESPACE`). Не замінюйте `ReadWritePaths` на `-` (це послабить перевірку).
+
 ```bash
 (
 set -euo pipefail
@@ -313,8 +316,7 @@ ls -ld /var/lib/medtablo/apk
 ```
 
 Очікується рядок `ReadWritePaths=/var/lib/medtablo/apk` і права `drwxr-x--- medtablo medtablo`. Каталог має існувати **до** старту,
-інакше systemd не запустить сервіс (помилка простору імен). Drop-in можна прибрати, коли `ReadWritePaths` з'явиться в самому юніті
-(блокер Б3). Не перевірено на сервері.
+інакше systemd не запустить сервіс (помилка простору імен). Drop-in можна прибрати, коли новий `medtablo.service` (з `ReadWritePaths`, блокер Б3 закрито) встановлено в `/etc/systemd/system/`. Не перевірено на сервері.
 
 Нові версії `medtablo.service`/`medtablo-backup.*` у релізі порівняйте з встановленими й за потреби скопіюйте (`deploy.sh` юніти не оновлює):
 
@@ -335,6 +337,7 @@ for f in medtablo.service medtablo-backup.service medtablo-backup.timer; do diff
 (
 set -euo pipefail
 test -d /etc/nginx/conf.d
+# те саме, що в deploy/nginx-zones.conf релізу (src на цей момент ще старий, тому рядок вписано тут)
 printf 'limit_req_zone $binary_remote_addr zone=apk_upload:1m rate=6r/m;\n' > /etc/nginx/conf.d/medtablo-zones.conf
 nginx -t
 )
