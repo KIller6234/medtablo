@@ -35,3 +35,12 @@ cabinet in `docs/platform/ARCHITECTURE.md`.
   one of its administrators.
 - Recovery when the owner is unreachable (left the clinic, lost the mailbox). Proposed: the
   superadmin transfers ownership, with a reason in the audit journal.
+
+## Update 2026-12-11 (ADR 0027): cabinet address
+
+The history above stays as it was. The decision on the base address is now made: the cabinet lives on
+`display.itbells.app/organization/login`, the branded page is `/organization/<slug|uuid>` (not `/admin/<uuid>`).
+`/admin/` now belongs to the superadmin. The base path is `CABINET_BASE_PATH` (default `/organization`), the origin is
+`PUBLIC_URL`/`CABINET_ORIGIN`; there is no separate cabinet subdomain and no redirect from the old `/admin/`. Everywhere
+this ADR says `/admin/<uuid|slug>` read `<CABINET_BASE_PATH>/<uuid|slug>`; the rules (same answer and time, rate limit,
+no list of clinics, `noindex`) are unchanged. "Not decided yet" items stay as written. See `docs/adr/0027-single-origin-paths.md`.

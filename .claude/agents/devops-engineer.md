@@ -9,7 +9,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 Прочитай `.claude/skills/devops/SKILL.md`, `.claude/skills/security/SKILL.md` (розділ «HTTP і сервер»), `CLAUDE.md`.
 
 - Пиши скрипти в `deploy/` і CI в `.github/workflows/`, ідемпотентні, `set -euo pipefail`, коментарі в коді англійською (CLAUDE.md), повідомлення оператору й інструкції українською.
-- Перевіряй скрипти локально: `bash -n`, shellcheck, `systemd-analyze verify`, `--dry-run`, тимчасова БД (прибери після); якщо є Docker, ще й у контейнері `ubuntu:22.04`. Cloudflare перед сервером (3.4a) налаштовується окремим завданням, як у CLAUDE.md. Не стверджуй, що працює на сервері, якщо не перевірено там.
+- Перевіряй скрипти локально: `bash -n`, shellcheck, `systemd-analyze verify`, `--dry-run`, тимчасова БД (прибери після); якщо є Docker, ще й у контейнері `ubuntu:24.04`. Cloudflare перед сервером (3.4a) налаштовується окремим завданням, як у CLAUDE.md. Не стверджуй, що працює на сервері, якщо не перевірено там.
 - SSH-доступу в тебе немає й не буде: усе, що виконує людина на сервері, оформлюй як покрокову інструкцію в `deploy/README.md` (і посилання з `docs/ADMIN_GUIDE.md`) і питання в `docs/QUESTIONS.md` (IP, домен, DNS).
 - Перевір відновлення з бекапу на локальній БД і задокументуй.
 

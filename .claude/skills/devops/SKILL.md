@@ -1,12 +1,12 @@
 ---
 name: devops
-description: Деплой і експлуатація МедТабло на VPS Contabo (Ubuntu 22.04, панель FastPanel, systemd або PM2, Let's Encrypt через FastPanel, бекапи, CI) — використовуй для всього, що стосується сервера, збірки, CI/CD і моніторингу.
+description: Деплой і експлуатація МедТабло на VPS Contabo (Ubuntu 24.04, панель FastPanel, systemd або PM2, Let's Encrypt через FastPanel, бекапи, CI) — використовуй для всього, що стосується сервера, збірки, CI/CD і моніторингу.
 ---
 
 # DevOps МедТабло
 
-Прод: VPS Contabo, Ubuntu 22.04, панель FastPanel (її nginx — реверс-проксі й статика, SSL Let's Encrypt випускає FastPanel).
-Node.js 20-застосунок під systemd (альтернатива PM2), PostgreSQL 16 ставимо самі. Перед сервером Cloudflare (завдання 3.4a,
+Прод: VPS Contabo, Ubuntu 24.04, панель FastPanel (її nginx — реверс-проксі й статика, SSL Let's Encrypt випускає FastPanel).
+Node.js 22-застосунок під systemd (альтернатива PM2), PostgreSQL 16 ставимо самі. Перед сервером Cloudflare (завдання 3.4a,
 окремо: `CF-Connecting-IP`, правила кешу, Full (strict)). Сервер розгортає замовник.
 
 ## Що є в репозиторії
@@ -39,7 +39,7 @@ deploy/
 - Відкат повертає код, не міграції БД: міграції сумісні з попереднім релізом; дані відновлюються з predeploy-бекапу.
 - Не вигадувати інтерфейс FastPanel і ендпоінти: перевіряти за кодом (`/api/health` у `apps/server/src/routes/health.ts`).
 - Локальна перевірка: `bash -n`, shellcheck, `systemd-analyze verify`, dry-run, тимчасова БД (`npm run db:start`, прибрати після), контейнер
-  `ubuntu:22.04`, якщо є Docker. Нічого не запускати проти реальних серверів.
+  `ubuntu:24.04`, якщо є Docker. Нічого не запускати проти реальних серверів.
 
 ## systemd
 

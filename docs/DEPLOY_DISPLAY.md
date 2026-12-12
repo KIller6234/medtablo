@@ -1,7 +1,15 @@
 # Розгортання на display.itbells.app
 
+> **Продакшн уже працює** (версія `v0.5` із 2026-12-08). Цей файл описує **актуальний стан сервера** `display.itbells.app` і довідкові кроки його
+> створення (перше розгортання **вже виконано**, це не інструкція першого встановлення для поточного сервера; з нуля за ним можна відтворити
+> середовище). **Оновлення працюючого сервера до версії з платформою (суперадмінкою): `docs/UPGRADE_PLATFORM.md`.** Кроки 4–8 і 11 під час
+> оновлення не повторюють. Розділ 14 нижче описує шляхи суперадмінки (`/admin/`) і кабінету (`/organization/`) на тому ж домені. Перевірку заголовків (`curl -sI`) після оновлення робимо разом із замовником.
+>
+> Рішення власника: Node.js 22 LTS (крок 1 `UPGRADE_PLATFORM.md`); у кроці 3 нижче збережено команди першого розгортання з Node 20: для нової установки з нуля
+> після переходу використовуйте `setup_22.x`. **`npm run db:seed` на продакшні не запускають** (крок 7 нижче був одноразовим при першому розгортанні).
+
 VPS `185.185.82.41`, Ubuntu 24.04.5, FastPanel (`:8888`), перед сервером Cloudflare з **Origin-сертифікатом** (Let's Encrypt не потрібен).
-Подробиці й пояснення: `deploy/README.md`, `deploy/cloudflare.md`. Пройдено на сервері 2026-12-08 (кроки 1, 3–11); кроки 2 (немає доступу до Cloudflare) і 12 (файрвол) не виконувались.
+Подробиці й пояснення: `deploy/README.md`, `deploy/cloudflare.md`. Пройдено на сервері 2026-12-08 (кроки 1, 3–11); кроки 2 (немає доступу до Cloudflare) і 12 (файрвол) не виконувались і **досі не виконані** (стан на 2026-12-11).
 
 Правила:
 
@@ -358,6 +366,8 @@ ufw status
 
 ## 13. Оновлення і відкат
 
+Це звичайне оновлення без нових змінних і міграцій платформи. Для оновлення до версії з платформою користуйтесь `docs/UPGRADE_PLATFORM.md`.
+
 Оновлення (після мого повідомлення, що `main` оновлено):
 
 ```bash
@@ -385,3 +395,18 @@ systemctl stop medtablo
 sudo -u medtablo /opt/medtablo/current/deploy/restore.sh /var/backups/medtablo/ФАЙЛ.dump --production
 systemctl start medtablo && /opt/medtablo/current/deploy/healthcheck.sh --retries 15
 ```
+
+## 14. Суперадмінка і кабінет: шляхи на одному домені
+
+Рішення власника 2026-12-11 (ADR 0027): окремого піддомену немає. Усе на `https://display.itbells.app`: суперадмінка `/admin/` (API `/api/platform`),
+кабінет закладу `/organization/login` і `/organization/<slug|uuid>`. Шляхи задають `SUPERADMIN_BASE_PATH=/admin` і `CABINET_BASE_PATH=/organization` у
+`/etc/medtablo/medtablo.env`; `PLATFORM_ORIGINS` = `CABINET_ORIGIN` = `https://display.itbells.app`. Повний порядок, переїзд кабінету зі старого `/admin/` і відкат: `docs/UPGRADE_PLATFORM.md`.
+
+- **Новий сайт у FastPanel, DNS і сертифікат не потрібні:** діє наявний сайт `display.itbells.app`. Наш фрагмент `/etc/nginx/medtablo-site.conf` отримує два `location`
+  (`/admin/` для збірки суперадмінки, `/organization/` для збірки кабінету, кожен зі своїм `try_files` на власний `index.html`) і проксіює `/api/` на Node (`127.0.0.1:3000`);
+  окремі `location` для APK (`POST /api/platform/apk/releases`: тіло до 95 МБ без буферизації; `/api/android/apk/`: без буферизації) лишаються.
+- **CSP** береться з фрагмента (`default-src 'self'`, лише свої скрипти й стилі, `frame-ancestors 'none'`); після відкриття перегляньте консоль браузера на порушення CSP (не перевірено).
+- **Cloudflare:** правила для `display.itbells.app` діють для обох шляхів; перевірте `curl -sI` для `/admin/` і `/organization/` (`cf-cache-status` не `HIT` для `index.html`); Rocket Loader, Email Obfuscation, Web Analytics вимкнені; rate limiting для `POST /api/platform/apk/releases`. Усі правила, що згадують шлях `/admin/`, переглянути: тепер це суперадмінка.
+- **Перед зміною nginx:** у блоці `http` має бути `limit_req_zone … zone=apk_upload` (блокер Б4), інакше `nginx -t` падає.
+
+Не перевірено на сервері: прийняття фрагмента FastPanel, заголовки, `try_files` для двох застосунків.
