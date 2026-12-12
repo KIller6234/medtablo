@@ -68,6 +68,8 @@ async function signIn(page: Page, email: string, secret: string): Promise<void> 
     .getByLabel('Код із застосунку')
     .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeFocused();
+  await page.getByRole('navigation').getByRole('link', { name: 'Клієнти' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Клієнти' })).toBeFocused();
 }
 

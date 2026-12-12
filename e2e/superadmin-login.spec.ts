@@ -53,10 +53,18 @@ test('sign in with a code, see the sections, sign out, keyboard only', async ({ 
   await page.keyboard.type(totpCode(base32Decode(secret), totpStep(Date.now())));
   await page.keyboard.press('Enter');
 
+  await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeFocused();
+  await page.getByRole('navigation').getByRole('link', { name: 'Клієнти' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Клієнти' })).toBeFocused();
   await expect(page).toHaveTitle('Клієнти — МедТабло суперадмінка');
   const nav = page.getByRole('navigation', { name: 'Розділи' });
-  await expect(nav.getByRole('link')).toHaveText(['Клієнти', 'Продукти', 'Екрани', 'Журнал']);
+  await expect(nav.getByRole('link')).toHaveText([
+    'Огляд',
+    'Клієнти',
+    'Продукти',
+    'Екрани',
+    'Журнал',
+  ]);
   await nav.getByRole('link', { name: 'Журнал' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Журнал' })).toBeFocused();
@@ -77,7 +85,7 @@ test('sign in with a code, see the sections, sign out, keyboard only', async ({ 
   const menu = page.getByRole('button', { name: 'Меню' });
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
-  await expect(nav.getByRole('link', { name: 'Клієнти' })).toBeFocused();
+  await expect(nav.getByRole('link', { name: 'Огляд' })).toBeFocused();
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => !!document.activeElement?.closest('header, main'))).toBe(

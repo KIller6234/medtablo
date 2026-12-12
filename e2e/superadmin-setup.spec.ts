@@ -102,5 +102,5 @@ test('the command, the one-time link, the password and the authenticator, then s
   await page.getByLabel('Пароль').fill(PASSWORD);
   await page.getByLabel('Код із застосунку').fill(totpCode(key, totpStep(Date.now()) + 1));
   await page.getByRole('button', { name: 'Увійти' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Клієнти' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeVisible();
 });

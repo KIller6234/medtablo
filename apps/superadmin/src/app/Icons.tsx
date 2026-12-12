@@ -2,6 +2,14 @@ import type { ReactNode } from 'react';
 import type { Section } from './sections.js';
 
 const PATHS: Record<Section['id'], ReactNode> = {
+  dashboard: (
+    <>
+      <rect x="3" y="3" width="7" height="9" rx="1" />
+      <rect x="14" y="3" width="7" height="5" rx="1" />
+      <rect x="14" y="12" width="7" height="9" rx="1" />
+      <rect x="3" y="16" width="7" height="5" rx="1" />
+    </>
+  ),
   clients: (
     <>
       <path d="M3 21V7l7-4 7 4v14" />
@@ -20,6 +28,13 @@ const PATHS: Record<Section['id'], ReactNode> = {
     <>
       <rect x="3" y="4" width="18" height="12" rx="2" />
       <path d="M8 20h8M12 16v4" />
+    </>
+  ),
+  apk: (
+    <>
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M4 20h16" />
     </>
   ),
   journal: (

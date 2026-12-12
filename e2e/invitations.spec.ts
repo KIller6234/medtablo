@@ -88,6 +88,8 @@ test('platform invites the owner, the owner invites an editor, links work once',
     .getByLabel('Код із застосунку')
     .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeFocused();
+  await page.getByRole('navigation').getByRole('link', { name: 'Клієнти' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Клієнти' })).toBeFocused();
   await page.getByLabel('Пошук: назва або ЄДРПОУ').fill(NAME);
   await page.keyboard.press('Enter');

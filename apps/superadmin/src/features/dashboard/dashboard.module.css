@@ -1,0 +1,92 @@
+/* The dashboard reuses the panels, tables and badges of clients.module.css; only its own layout
+   lives here. Text wraps and is never cut. */
+.page {
+  max-width: 1600px;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.figure {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--fig, var(--line-strong));
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.figure[data-status='trial'] {
+  --fig: var(--info);
+}
+
+.figure[data-status='active'] {
+  --fig: var(--success);
+}
+
+.figure[data-status='past_due'] {
+  --fig: var(--warning);
+}
+
+.figure[data-status='suspended'] {
+  --fig: var(--danger);
+}
+
+.figureBody {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: break-word;
+}
+
+a.figureBody:hover {
+  background: var(--row-hover);
+}
+
+a.figureBody:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-lg);
+}
+
+/* The wide table takes the room; the screens and services sit beside it when there is space. */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.services {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  align-items: center;
+}
+
+.services dt {
+  color: var(--mute);
+  font-weight: var(--fw-bold);
+}
+
+.services dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
