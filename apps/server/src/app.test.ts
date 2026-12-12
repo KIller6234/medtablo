@@ -40,6 +40,7 @@ describe('GET /api/health', () => {
       time: expect.any(String),
       db: 'ok',
       accessStatusJob: expect.objectContaining({ stale: false }),
+      alerts: { status: 'no_token', hasData: false, snapshotAgeSec: null },
     });
     expect(new Date(body.time).toISOString()).toBe(body.time);
   });
@@ -57,6 +58,7 @@ describe('GET /api/health', () => {
       time: expect.any(String),
       db: 'down',
       accessStatusJob: expect.objectContaining({ stale: false }),
+      alerts: { status: 'no_token', hasData: false, snapshotAgeSec: null },
     });
     expect(res.body).not.toMatch(/ECONNREFUSED|hunter2|10\.1\.2\.3/);
   });

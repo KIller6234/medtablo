@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { z } from 'zod';
+import { compileCidrMatcher, parseAddress } from './cidr.js';
 
 const MIN_SECRET_LENGTH = 32;
 
@@ -71,6 +74,52 @@ const strongSecret = (name: string) =>
       `${name} is still the placeholder: put a random value there`,
     )
     .optional();
+
+/**
+ * Telegram bot token (BotFather): `<digits>:<35 URL-safe characters>`. A malformed one is refused
+ * at start; the message never echoes the value. The token lives only in the environment.
+ */
+const telegramToken = z
+  .string()
+  .trim()
+  .regex(/^\d{5,15}:[A-Za-z0-9_-]{30,100}$/, 'is not a valid Telegram bot token (value hidden)');
+/** A numeric chat id (groups are negative) or a public channel name. */
+const telegramChatId = z
+  .string()
+  .trim()
+  .regex(/^(-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/, 'must be a numeric chat id or @channel');
+
+/** Comma-separated CIDR list; every entry is validated at start (compileCidrMatcher throws). */
+const cidrList = z
+  .string()
+  .default('')
+  .transform((v) =>
+    v
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      // A bare address is one host.
+      .map((s) => {
+        const a = s.includes('/') ? null : parseAddress(s);
+        return a ? `${s}/${a.v4 ? 32 : 128}` : s;
+      }),
+  )
+  .pipe(z.array(z.string().max(60)).max(100))
+  .superRefine((list, ctx) => {
+    const mapped = list.find((c) => /^::ffff:/i.test(c));
+    if (mapped !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `IPv4-mapped IPv6 entry ${JSON.stringify(mapped)}: write the IPv4 form (a.b.c.d or a.b.c.d/N)`,
+      });
+      return;
+    }
+    try {
+      compileCidrMatcher(list);
+    } catch (err) {
+      ctx.addIssue({ code: 'custom', message: (err as Error).message });
+    }
+  });
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -157,6 +206,15 @@ const schema = z.object({
   SMTP_USER: z.string().max(256).optional(),
   SMTP_PASS: z.string().max(512).optional(),
   SMTP_FROM: z.string().trim().min(3).max(254).optional(),
+  // Monitoring notifications (ADR 0024): both variables or none; the token is a secret.
+  TELEGRAM_BOT_TOKEN: telegramToken.optional(),
+  TELEGRAM_CHAT_ID: telegramChatId.optional(),
+  /** Minutes between two messages of the same event type (1-1440, default 60). */
+  NOTIFY_DEDUP_MIN: z.coerce.number().int().min(1).max(1440).default(60),
+  // Superadmin IP allowlist (ADR 0024): CIDR list; empty = off.
+  PLATFORM_IP_ALLOWLIST: cidrList,
+  // Directory of the uploaded Android APKs, outside the web root (ADR 0025). Empty = default in dev/test, off in production.
+  APK_STORAGE_DIR: z.string().trim().max(500).optional(),
   PLATFORM_KEY_SECRET: strongSecret('PLATFORM_KEY_SECRET'),
   PLATFORM_ORIGINS: z
     .string()
@@ -228,6 +286,15 @@ export interface Config {
   platformOrigins: string[];
   /** Outgoing mail; undefined = no SMTP (the console transport). */
   smtp: SmtpConfig | undefined;
+  /** Telegram notifications; undefined = off (one of the two variables missing, or both). */
+  telegram: { botToken: string; chatId: string } | undefined;
+  /** Exactly one of TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID is set: notifications stay off, warn once. */
+  telegramIncomplete: boolean;
+  notifyDedupMs: number;
+  /** CIDR ranges allowed to reach /api/platform/*; empty = the check is off. */
+  platformIpAllowlist: string[];
+  /** Where uploaded APKs are kept; undefined = the APK upload and update routes are off. */
+  apkStorageDir: string | undefined;
 }
 
 export interface SmtpConfig {
@@ -356,5 +423,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
             from: e.SMTP_FROM,
           }
         : undefined,
+    telegram:
+      e.TELEGRAM_BOT_TOKEN && e.TELEGRAM_CHAT_ID
+        ? { botToken: e.TELEGRAM_BOT_TOKEN, chatId: e.TELEGRAM_CHAT_ID }
+        : undefined,
+    telegramIncomplete: Boolean(e.TELEGRAM_BOT_TOKEN) !== Boolean(e.TELEGRAM_CHAT_ID),
+    notifyDedupMs: e.NOTIFY_DEDUP_MIN * 60_000,
+    platformIpAllowlist: e.PLATFORM_IP_ALLOWLIST,
+    apkStorageDir: e.APK_STORAGE_DIR || (isProduction ? undefined : join(tmpdir(), 'medtablo-apk')),
   };
 }
