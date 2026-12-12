@@ -2,6 +2,8 @@ import { Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEve
 import type { PublicUser } from '@medtablo/shared';
 import { AccessBanner } from '../features/access/AccessBanner.js';
 import { AccessProvider, useAccess } from '../features/access/AccessProvider.js';
+import { ProductSwitcher } from '../features/switcher/ProductSwitcher.js';
+import { SwitcherProvider } from '../features/switcher/SwitcherProvider.js';
 import { SupportBanner } from '../features/impersonation/SupportBanner.js';
 import { ChangePasswordDialog } from '../features/users/ChangePasswordDialog.js';
 import { t } from '../i18n/uk.js';
@@ -21,7 +23,9 @@ interface ShellProps {
 export function Shell(props: ShellProps) {
   return (
     <AccessProvider>
-      <ShellView {...props} />
+      <SwitcherProvider userId={props.user.id}>
+        <ShellView {...props} />
+      </SwitcherProvider>
     </AccessProvider>
   );
 }
@@ -135,6 +139,7 @@ function ShellView({ user, focusTitleOnMount = false }: ShellProps) {
         <div className={styles.body}>
           <AccessBanner />
           <header className={styles.top}>
+            <ProductSwitcher />
             <div className={styles.user}>
               <span className={styles.name}>{user.name || user.login}</span>
               <span className={styles.role}>{t(`roles.${user.role}`)}</span>
