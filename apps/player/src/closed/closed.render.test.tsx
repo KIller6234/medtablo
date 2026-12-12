@@ -58,6 +58,52 @@ describe('closed access on the board (ДП-4, ДП-5)', () => {
     expect(document.querySelector('.sched')).toBeNull();
   });
 
+  it('without a configured contact the text names the platform administrator, no contact line', () => {
+    const { session } = fakeSession(snap(state({ closed: true })));
+    render(<App session={session} />);
+    const main = screen.getByRole('main');
+    expect(main.textContent).toContain('адміністратора платформи');
+    expect(main.textContent).toContain('platform administrator');
+    expect(document.querySelector('.closed-contact')).toBeNull();
+  });
+
+  it('shows the email and the phone of the platform support, both languages', () => {
+    const support = { email: 'help@example.org', phone: '+380 44 123 45 67' };
+    const { session } = fakeSession(snap(state({ closed: true, support })));
+    render(<App session={session} />);
+    const main = screen.getByRole('main');
+    expect(main.textContent).toContain('підтримки платформи');
+    expect(main.textContent).toContain('platform support');
+    expect(main.textContent).toContain('help@example.org');
+    expect(main.textContent).toContain('+380 44 123 45 67');
+    expect(main.textContent).not.toContain('адміністратора платформи');
+    expect(document.querySelectorAll('.closed-contact')).toHaveLength(2);
+  });
+
+  it('shows only the part that is set', () => {
+    const { session } = fakeSession(
+      snap(state({ closed: true, support: { phone: '0800 123 456' } })),
+    );
+    render(<App session={session} />);
+    const text = screen.getByRole('main').textContent!;
+    expect(text).toContain('0800 123 456');
+    expect(text).not.toContain('@');
+  });
+
+  it('a long contact does not break the layout classes and stays text (no markup injected)', () => {
+    const email = `${'a'.repeat(60)}@${'b'.repeat(60)}.example.org`;
+    const { session } = fakeSession(snap(state({ closed: true, support: { email } })));
+    render(<App session={session} />);
+    expect(document.querySelector('.closed-contact')?.textContent).toContain(email);
+    expect(document.querySelector('.closed script')).toBeNull();
+  });
+
+  it('an open client never shows the contact, even if the state carries one', () => {
+    const { session } = fakeSession(snap(state({ support: { email: 'help@example.org' } })));
+    render(<App session={session} />);
+    expect(screen.queryByText(/help@example.org/)).toBeNull();
+  });
+
   it('the English part is marked as English', () => {
     const { session } = fakeSession(snap(state({ closed: true })));
     render(<App session={session} />);

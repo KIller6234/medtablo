@@ -13,6 +13,8 @@ const access = (over: object) => ({
   readOnly: false,
   suspendsAt: null,
   options: ['queue'],
+  startsAt: null,
+  support: null,
   ...over,
 });
 const show = (body: object) => {
@@ -86,6 +88,81 @@ describe('access banner', () => {
     const text = (await screen.findByRole('region')).textContent!;
     expect(text).toContain('Доступ до сервісу завершено');
     expect(text).not.toContain('Строк доступу закінчився');
+  });
+
+  it('closed without a configured contact names the platform administrator', async () => {
+    show(access({ status: 'closed', readOnly: true, endsAt: '2026-11-01T21:59:59.999Z' }));
+    const text = (await screen.findByRole('region')).textContent!;
+    expect(text).toContain('адміністратора платформи');
+    expect(text).not.toContain('Контакти підтримки');
+  });
+
+  it('closed with a contact shows the email and the phone', async () => {
+    show(
+      access({
+        status: 'closed',
+        readOnly: true,
+        endsAt: '2026-11-01T21:59:59.999Z',
+        support: { email: 'help@example.org', phone: '+380 44 123 45 67' },
+      }),
+    );
+    const text = (await screen.findByRole('region')).textContent!;
+    expect(text).toContain('Контакти підтримки платформи: help@example.org, +380 44 123 45 67');
+    expect(text).not.toContain('зверніться до адміністратора платформи');
+  });
+
+  it('closed with only a phone shows only the phone', async () => {
+    show(access({ status: 'closed', readOnly: true, support: { phone: '0800 123 456' } }));
+    const text = (await screen.findByRole('region')).textContent!;
+    expect(text).toContain('Контакти підтримки платформи: 0800 123 456');
+    expect(text).not.toContain('@');
+  });
+
+  it('an empty contact object counts as none', async () => {
+    show(access({ status: 'closed', readOnly: true, support: {} }));
+    const text = (await screen.findByRole('region')).textContent!;
+    expect(text).toContain('адміністратора платформи');
+    expect(text).not.toContain('Контакти підтримки');
+  });
+
+  it('not started after closed: view-only banner "Доступ почнеться DD.MM"', async () => {
+    show(access({ status: 'active', readOnly: true, startsAt: '2026-12-14T22:00:00.000Z' }));
+    const region = await screen.findByRole('region', { name: 'Статус доступу' });
+    expect(region.textContent).toContain('Доступ почнеться 15.12');
+    expect(region.textContent).toContain('лише для перегляду');
+    expect(region.textContent).not.toContain('2026');
+    expect(region.querySelector('[role="status"]')).not.toBeNull();
+  });
+
+  it('not started in another year: the year is shown', async () => {
+    show(access({ status: 'active', readOnly: true, startsAt: '2027-02-28T22:00:00.000Z' }));
+    expect((await screen.findByRole('region')).textContent).toContain(
+      'Доступ почнеться 01.03.2027',
+    );
+  });
+
+  it('a far date (2099) is shown with its year', async () => {
+    show(access({ status: 'active', readOnly: true, startsAt: '2099-01-31T22:00:00.000Z' }));
+    expect((await screen.findByRole('region')).textContent).toContain('01.02.2099');
+  });
+
+  it('an unreadable start date: the banner stays, without a date', async () => {
+    show(access({ status: 'active', readOnly: true, startsAt: 'garbage' }));
+    const text = (await screen.findByRole('region')).textContent!;
+    expect(text).toContain('Доступ ще не розпочато');
+    expect(text).not.toContain('Invalid');
+  });
+
+  it('a start date without the read-only flag shows nothing (the server decides)', async () => {
+    show(access({ status: 'active', readOnly: false, startsAt: '2026-12-14T22:00:00.000Z' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('a closed notice wins over a stray start date', async () => {
+    show(access({ status: 'closed', readOnly: true, startsAt: '2026-12-14T22:00:00.000Z' }));
+    expect((await screen.findByRole('region')).textContent).toContain('Доступ закрито');
   });
 
   it.each(['active', 'none'])('%s: nothing is shown', async (status) => {

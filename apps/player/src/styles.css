@@ -1072,6 +1072,10 @@ body {
   font-size: 2.2cqw;
 }
 
+.closed-contact {
+  font-weight: 700;
+}
+
 /* Moving line (task D1): its own row above the bottom strip (the strip lies over the stage, so the
    row keeps 3.2cqw under itself). Header colours = the AA pair of every theme. */
 .board.has-ticker > .bmid > .bbody {

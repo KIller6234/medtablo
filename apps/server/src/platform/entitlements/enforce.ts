@@ -36,6 +36,9 @@ export async function assertCanCreate(
       { limit },
     );
   }
+  // `not_started` is deliberately absent: a returning client's not-started access is refused earlier by
+  // the read-only hook of access-mode.ts (preParsing, `access_not_started`); a first access that starts
+  // later leaves the cabinet working (R1.3, ADR 0021).
   if (result.reason === 'closed') {
     throw new AppError(
       403,

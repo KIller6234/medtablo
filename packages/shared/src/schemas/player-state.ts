@@ -76,6 +76,15 @@ export const playerLanguageSchema = z.object({
 });
 export type PlayerLanguage = z.infer<typeof playerLanguageSchema>;
 
+/**
+ * Support contact of the platform for the closed screen (R1.2). Public text from the server
+ * configuration; each part optional, at least one when the object exists.
+ */
+export const supportContactSchema = z
+  .object({ email: z.string().max(254).optional(), phone: z.string().max(40).optional() })
+  .refine((v) => Boolean(v.email || v.phone));
+export type SupportContact = z.infer<typeof supportContactSchema>;
+
 export const playerStateSchema = z.object({
   serverTime: z.string(),
   organization: z.object({
@@ -130,6 +139,8 @@ export const playerStateSchema = z.object({
    * schedule. Present only as `true`; anything else (or absent) is an open access.
    */
   closed: z.literal(true).optional().catch(undefined),
+  /** Who to call when `closed`; absent = not configured (the text names the platform administrator). */
+  support: supportContactSchema.optional().catch(undefined),
   /**
    * Moving line at the bottom (task D1). Absent when off, empty or the access is closed; a
    * malformed block (or a state from an older server) is dropped, never fails the schedule.

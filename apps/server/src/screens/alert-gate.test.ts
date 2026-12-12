@@ -34,4 +34,21 @@ describe('gateAlertsByAccess', () => {
     expect((await gate.playerAlert('o')).level).toBe('red');
     expect(await gate.accessClosed('o')).toBe(false);
   });
+
+  it('a not-started access after a closed one keeps the alert (R1.3): only closed turns it off', async () => {
+    const future = new Date(Date.now() + 5 * 86_400_000);
+    const gate = gateAlertsByAccess(alerts, {
+      state: async () => ({ status: 'active', startsAt: future, endsAt: null }),
+    } as unknown as Entitlements);
+    expect((await gate.playerAlert('o')).level).toBe('red');
+    expect(await gate.accessClosed('o')).toBe(false);
+  });
+
+  it('carries the support contact of the platform for the closed screen (R1.2)', () => {
+    const support = { email: 'help@example.org', phone: '+380441234567' };
+    expect(
+      gateAlertsByAccess(alerts, withStatus('closed'), undefined, Date.now, support).support,
+    ).toEqual(support);
+    expect(gateAlertsByAccess(alerts, withStatus('closed')).support).toBeUndefined();
+  });
 });

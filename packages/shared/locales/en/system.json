@@ -10,5 +10,7 @@
   "fullscreenHint": "F11 — full screen",
   "renderError": "Display error, retrying…",
   "closedTitle": "Access ended",
-  "closedText": "Access to the service has ended. Please contact the administration."
+  "closedText": "Access to the service has ended.",
+  "closedNoContact": "Please contact the platform administrator.",
+  "closedContact": "Please contact platform support: {contact}"
 }

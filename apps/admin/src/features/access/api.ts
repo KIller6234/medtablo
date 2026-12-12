@@ -9,6 +9,13 @@ export const accessSchema = z.object({
   suspendsAt: z.string().nullable(),
   /** Names of the switched-on options (ДП-7). */
   options: z.array(z.string()),
+  /** Start of an access that has not started yet after a closed one; null otherwise (R1.3). */
+  startsAt: z.string().nullable().catch(null),
+  /** Support contact of the platform for the closed notice (R1.2); null = not configured. */
+  support: z
+    .object({ email: z.string().optional(), phone: z.string().optional() })
+    .nullable()
+    .catch(null),
 });
 export type AccessInfo = z.infer<typeof accessSchema>;
 

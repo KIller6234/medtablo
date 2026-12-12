@@ -78,9 +78,16 @@ success.
 - The alert test endpoints (`PUT /api/settings/alerts`, `POST /api/settings/alerts/test`) are unsafe
   client routes, so they are blocked in suspended/closed like any other write (covered by the route
   table test). Real alerts in suspended are shown; in closed they are not (see above).
-- Open question (QUESTIONS.md): after a closed row, a new access that has not started yet (`not_started`)
-  leaves the cabinet fully working, because only `suspended` and `closed` make it view-only. This is
-  the current behaviour and is pinned by a test; the owner decides whether the gap should be read-only.
+- DECIDED (R1.3, 2026-12-12): after a closed row, a new access that has not started yet
+  (`not_started`) is VIEW-ONLY like a suspended one: the same write hook answers 403
+  `access_not_started`, and `GET /api/access` adds `startsAt` (only in this case) so the cabinet shows
+  "Доступ почнеться DD.MM". Only a RETURNING client (a closed row of the product exists,
+  `entitlements.returning`) is locked: the first access of a new client that starts later leaves the
+  cabinet working, so it can be set up before the start. The alerts and the schedule of the boards
+  keep working (only `closed` turns the alerts off).
+- Support contact (R1.2): `PLATFORM_SUPPORT_EMAIL` / `PLATFORM_SUPPORT_PHONE` (optional, not secrets).
+  `GET /api/access` returns `support` and the player state carries `support` for a closed client; the
+  texts fall back to "адміністратор платформи" when nothing is configured.
 - The exempt list is explicit (`POST /api/auth/logout`, `POST /api/auth/impersonation/end`,
   `POST /api/account/password`), not a prefix; a test requires every guarded unsafe `/api/auth/*`
   route to be on it.
@@ -168,3 +175,10 @@ null` (no fallback to the clinic product and no full branch list). The branch li
 `MAX_BRANCHES` (200) and the answer says `truncated`. The choice lives in `sessionStorage` (per tab,
 per user id), so it does not outlive the sign-in; an older answer of a changed choice is aborted and
 dropped.
+
+## Addendum: bulk extension and trial (R1.1, 2026-12-12)
+
+`POST /api/platform/entitlements/bulk-extend` takes `includeTrial` (strict boolean, default false). A
+closed access is always skipped (`entitlement_closed_final`); a trial is skipped with `trial_skipped`
+unless `includeTrial` is true. An included trial STAYS a trial (only `endsAt` moves; making it paid is a
+separate status change); `past_due` and `suspended` become `active` as before.

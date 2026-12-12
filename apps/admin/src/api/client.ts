@@ -44,16 +44,17 @@ async function readError(res: Response): Promise<ApiError> {
     if (code === 'impersonation_forbidden') {
       return new ApiError(res.status, code, t('impersonation.forbidden'), details);
     }
-    // A suspended or closed access: the cabinet is view-only (ADR 0021).
+    // A suspended, closed or not-started access: the cabinet is view-only (ADR 0021).
     if (code === 'option_disabled') {
       // A switched-off option: the menu is out of date, let it ask again (the tab then goes away).
       if (typeof window !== 'undefined') window.dispatchEvent(new Event(ACCESS_REFUSED_EVENT));
       return new ApiError(res.status, code, t('access.optionOff'), details);
     }
-    if (code === 'access_suspended' || code === 'access_closed') {
+    if (code === 'access_suspended' || code === 'access_closed' || code === 'access_not_started') {
       // The access changed since the banner was loaded: let it ask again.
       if (typeof window !== 'undefined') window.dispatchEvent(new Event(ACCESS_REFUSED_EVENT));
-      return new ApiError(res.status, code, t('access.refused'), details);
+      const key = code === 'access_not_started' ? 'access.refusedNotStarted' : 'access.refused';
+      return new ApiError(res.status, code, t(key), details);
     }
     // 403 text is ours, not the server's: the UI contract is one fixed Ukrainian message.
     return new ApiError(

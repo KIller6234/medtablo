@@ -27,6 +27,7 @@ import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
 import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
 import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
+import type { SupportContact } from '@medtablo/shared';
 import { registerAccessMode } from './access-mode.js';
 import { registerSwitcher } from './switcher/routes.js';
 import { DEFAULT_SCHEDULE } from './platform/status/transitions.js';
@@ -377,10 +378,18 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     autoCloseAfterDays:
       opts.accessStatus?.autoCloseAfterDays ?? DEFAULT_SCHEDULE.autoCloseAfterDays,
   };
+  const supportContact: SupportContact | undefined =
+    config.supportEmail || config.supportPhone
+      ? {
+          ...(config.supportEmail ? { email: config.supportEmail } : {}),
+          ...(config.supportPhone ? { phone: config.supportPhone } : {}),
+        }
+      : undefined;
   registerAccessMode(app, {
     db,
     clock: opts.clock ?? Date.now,
     schedule: accessSchedule,
+    ...(supportContact ? { support: supportContact } : {}),
   });
   registerSwitcher(app, { db });
   const accessJob = registerAccessStatusJob(app, {
@@ -433,6 +442,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     alerts: gateAlertsByAccess(
       app.alerts,
       createEntitlements({ db, clock: opts.clock ?? Date.now }),
+      app.log,
+      opts.clock ?? Date.now,
+      supportContact,
     ),
     queue: app.queue,
     clock: opts.clock ?? Date.now,

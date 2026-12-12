@@ -5,6 +5,7 @@
 // screens/alert-gate.ts, ДП-5; options: access-mode-options.ts, ДП-7), and an
 // organization without any access record (`none`) behaves as before.
 import type { FastifyInstance } from 'fastify';
+import type { SupportContact } from '@medtablo/shared';
 import { guard } from './auth/index.js';
 import { isUnsafeMethod } from './auth/impersonation-policy.js';
 import type { PrismaClient } from './db.js';
@@ -44,34 +45,60 @@ export interface AccessView {
   suspendsAt: string | null;
   /** Names of the switched-on options (ДП-7); every option while there is no access record. */
   options: string[];
+  /** Start of a not-started access of a returning client (R1.3); null in every other case. */
+  startsAt: string | null;
+  /** Support contact of the platform (R1.2), only for a closed access; null otherwise or when not configured. */
+  support: SupportContact | null;
 }
 
-const refusal = (reason: 'suspended' | 'closed') =>
-  reason === 'closed'
-    ? new AppError(
-        403,
-        'access_closed',
-        'Доступ закрито: кабінет доступний лише для перегляду, зверніться до адміністратора платформи',
-      )
-    : new AppError(
-        403,
-        'access_suspended',
-        'Доступ призупинено: кабінет доступний лише для перегляду, зверніться до адміністратора платформи',
-      );
+type ReadOnlyReason = 'suspended' | 'closed' | 'not_started';
+
+const REFUSALS: Record<ReadOnlyReason, { code: string; message: string }> = {
+  closed: {
+    code: 'access_closed',
+    message:
+      'Доступ закрито: кабінет доступний лише для перегляду, зверніться до адміністратора платформи',
+  },
+  suspended: {
+    code: 'access_suspended',
+    message:
+      'Доступ призупинено: кабінет доступний лише для перегляду, зверніться до адміністратора платформи',
+  },
+  not_started: {
+    code: 'access_not_started',
+    message: 'Доступ ще не розпочато: кабінет доступний лише для перегляду до дати початку',
+  },
+};
+
+const refusal = (reason: ReadOnlyReason) =>
+  new AppError(403, REFUSALS[reason].code, REFUSALS[reason].message);
 
 async function readOnlyReason(
   entitlements: Entitlements,
   organizationId: string,
-): Promise<'suspended' | 'closed' | null> {
+): Promise<ReadOnlyReason | null> {
   const result = await entitlements.check(organizationId, CLIENT_PRODUCT, 'write');
-  return !result.ok && (result.reason === 'suspended' || result.reason === 'closed')
-    ? result.reason
-    : null;
+  if (result.ok) return null;
+  if (result.reason === 'suspended' || result.reason === 'closed') return result.reason;
+  // A new access of a returning client that has not started: view-only like a suspended one.
+  // A first access of a new client that starts later leaves the cabinet working.
+  if (
+    result.reason === 'not_started' &&
+    (await entitlements.returning(organizationId, CLIENT_PRODUCT))
+  ) {
+    return 'not_started';
+  }
+  return null;
 }
 
 export function registerAccessMode(
   app: FastifyInstance,
-  deps: { db: PrismaClient; clock?: () => number; schedule?: ScheduleOptions },
+  deps: {
+    db: PrismaClient;
+    clock?: () => number;
+    schedule?: ScheduleOptions;
+    support?: SupportContact;
+  },
 ): void {
   const entitlements = createEntitlements({
     db: deps.db,
@@ -109,6 +136,8 @@ export function registerAccessMode(
           ? suspensionAt(state.endsAt, schedule.graceDays).toISOString()
           : null,
       options: [...(options ?? ENTITLEMENT_OPTIONS)],
+      startsAt: reason === 'not_started' && state.startsAt ? state.startsAt.toISOString() : null,
+      support: state.status === 'closed' ? (deps.support ?? null) : null,
     };
   });
 }

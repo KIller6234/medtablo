@@ -40,6 +40,8 @@ export const STRING_GROUPS = {
     'renderError',
     'closedTitle',
     'closedText',
+    'closedNoContact',
+    'closedContact',
   ],
   alert: [
     'alarmTitle',
@@ -79,6 +81,7 @@ export const STRING_PLACEHOLDERS: Partial<Record<StringKey, readonly string[]>> 
   floorTitle: ['n'],
   page: ['p', 'n'],
   offlineSince: ['time'],
+  closedContact: ['contact'],
   alarmSince: ['time'],
   callsMore: ['n'],
 };

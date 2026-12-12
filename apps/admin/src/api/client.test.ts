@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { ApiError } from './errors.js';
-import { onUnauthorized, request } from './client.js';
+import { ACCESS_REFUSED_EVENT, onUnauthorized, request } from './client.js';
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -182,5 +182,20 @@ describe('request', () => {
     await expect(request('DELETE', '/api/users/u1')).rejects.toMatchObject({
       message: 'Недостатньо прав',
     });
+  });
+
+  it.each([
+    ['access_suspended', 'Кабінет лише для перегляду: доступ призупинено або закрито'],
+    ['access_closed', 'Кабінет лише для перегляду: доступ призупинено або закрито'],
+    ['access_not_started', 'Доступ ще не розпочато, кабінет лише для перегляду'],
+  ])('%s: its own text and the banner is asked to reload', async (code, text) => {
+    const heard = vi.fn();
+    window.addEventListener(ACCESS_REFUSED_EVENT, heard);
+    stubFetch(async () => json(403, errBody(code, 'raw server text')));
+    const err = await request('POST', '/api/floors', { body: {} }).catch((e: unknown) => e);
+    window.removeEventListener(ACCESS_REFUSED_EVENT, heard);
+    expect(err).toMatchObject({ status: 403, code });
+    expect((err as ApiError).message).toContain(text);
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 });

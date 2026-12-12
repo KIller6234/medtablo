@@ -215,6 +215,25 @@ const schema = z.object({
   PLATFORM_IP_ALLOWLIST: cidrList,
   // Directory of the uploaded Android APKs, outside the web root (ADR 0025). Empty = default in dev/test, off in production.
   APK_STORAGE_DIR: z.string().trim().max(500).optional(),
+  // Support contact of the platform (R1.2): shown to a CLOSED client on its boards and in the
+  // cabinet. Public by nature, not a secret; both optional.
+  PLATFORM_SUPPORT_EMAIL: z
+    .string()
+    .trim()
+    .transform((v) => v || undefined)
+    .pipe(z.email().max(254).optional())
+    .optional(),
+  PLATFORM_SUPPORT_PHONE: z
+    .string()
+    .trim()
+    .transform((v) => v || undefined)
+    .pipe(
+      z
+        .string()
+        .regex(/^\+?[0-9][0-9 ()-]{4,28}[0-9]$/, 'must look like a phone number')
+        .optional(),
+    )
+    .optional(),
   PLATFORM_KEY_SECRET: strongSecret('PLATFORM_KEY_SECRET'),
   PLATFORM_ORIGINS: z
     .string()
@@ -295,6 +314,9 @@ export interface Config {
   platformIpAllowlist: string[];
   /** Where uploaded APKs are kept; undefined = the APK upload and update routes are off. */
   apkStorageDir: string | undefined;
+  /** Support contact shown to a closed client (R1.2); undefined = "the platform administrator". */
+  supportEmail: string | undefined;
+  supportPhone: string | undefined;
 }
 
 export interface SmtpConfig {
@@ -430,6 +452,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     telegramIncomplete: Boolean(e.TELEGRAM_BOT_TOKEN) !== Boolean(e.TELEGRAM_CHAT_ID),
     notifyDedupMs: e.NOTIFY_DEDUP_MIN * 60_000,
     platformIpAllowlist: e.PLATFORM_IP_ALLOWLIST,
+    supportEmail: e.PLATFORM_SUPPORT_EMAIL,
+    supportPhone: e.PLATFORM_SUPPORT_PHONE,
     apkStorageDir: e.APK_STORAGE_DIR || (isProduction ? undefined : join(tmpdir(), 'medtablo-apk')),
   };
 }

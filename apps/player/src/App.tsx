@@ -104,7 +104,7 @@ export function App({
       >
         {snap.phase === 'board' && snap.state ? (
           closed ? (
-            <ClosedScreen />
+            <ClosedScreen support={snap.state.support} />
           ) : alertView !== 'none' && alertNow ? (
             // The warning replaces the schedule; only the offline note stays (the alert may be a
             // cached one, and the staff must know the board is not live).

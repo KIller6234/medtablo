@@ -373,6 +373,49 @@ describe('closed access in the state (ДП-4, ADR 0021)', () => {
   });
 });
 
+describe('support contact on the closed screen (R1.2)', () => {
+  const support = { email: 'help@example.org', phone: '+380441234567' };
+  const reader = (closed: boolean, contact?: { email?: string; phone?: string }) => ({
+    playerAlert: async () => ({ ...NO_ALERT }),
+    accessClosed: async () => closed,
+    ...(contact ? { support: contact } : {}),
+  });
+  const build = (alerts: ReturnType<typeof reader>) =>
+    buildPlayerState(
+      k.db,
+      { organizationId: k.ids.org, floorId: null },
+      Date.now(),
+      undefined,
+      alerts,
+    );
+
+  it('a closed client gets the configured contact, in the schema shape', async () => {
+    const body = playerStateSchema.parse(await build(reader(true, support)));
+    expect(body.support).toEqual(support);
+  });
+
+  it('only the configured part is sent', async () => {
+    const body = playerStateSchema.parse(await build(reader(true, { email: 'a@b.example' })));
+    expect(body.support).toEqual({ email: 'a@b.example' });
+  });
+
+  it('no contact configured: no key at all', async () => {
+    expect('support' in (await build(reader(true)))).toBe(false);
+  });
+
+  it('an open client never gets it, even when configured', async () => {
+    expect('support' in (await build(reader(false, support)))).toBe(false);
+  });
+
+  it('a not-started access after a closed one is an open board with its schedule (R1.3)', async () => {
+    const f1 = await k.floor(1);
+    await doctor(f1, 'Видимий');
+    const body = await build(reader(false, support));
+    expect('closed' in body).toBe(false);
+    expect(body.doctors.map((d) => d.name)).toEqual(['Видимий']);
+  });
+});
+
 describe('GET /api/player/state of a closed client (through the app)', () => {
   afterEach(async () => {
     await k.db.entitlement.deleteMany({ where: { organizationId: k.ids.org } });

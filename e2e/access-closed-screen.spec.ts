@@ -133,6 +133,8 @@ test('a closed client: board says "Доступ завершено", cabinet is 
     const closed = board.getByRole('main');
     await expect(closed).toContainText('Доступ до сервісу завершено', { timeout: 8_000 });
     await expect(closed).toContainText('Access to the service has ended');
+    // R1.2: the contact of the platform when it is configured, else its administrator.
+    await expect(closed).toContainText(/адміністратора платформи|підтримки платформи/);
     await expect(board.locator('.alert-screen')).toHaveCount(0);
     await expect(board.getByText(/ВІДБІЙ/)).toHaveCount(0);
     await expect(board.locator('.sched')).toHaveCount(0);
@@ -158,6 +160,7 @@ test('a closed client: board says "Доступ завершено", cabinet is 
     await expect(notice).toContainText('Доступ до сервісу завершено');
     await expect(notice).toContainText('Строк доступу закінчився');
     await expect(notice).toContainText('експорт');
+    await expect(notice).toContainText(/адміністратора платформи|Контакти підтримки платформи/);
     await admin.getByRole('link', { name: 'Розклад' }).click();
     await expect(admin.getByRole('button', { name: 'Експорт в Excel' })).toBeVisible();
     await admin.goto(`${process.env.E2E_ADMIN_URL!}#/floors`);

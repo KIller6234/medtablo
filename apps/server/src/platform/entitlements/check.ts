@@ -124,6 +124,16 @@ export function createEntitlements({ db, clock = Date.now }: EntitlementsDeps) {
     },
 
     /**
+     * True when the product had a CLOSED access before the open one (R1.3): a returning client.
+     * A not-started access of a returning client is view-only; a first access that starts later is
+     * not (the client sets the cabinet up before the start).
+     */
+    async returning(organizationId: string, productCode: string): Promise<boolean> {
+      const { rows } = await snapshot(organizationId);
+      return rows.some((r) => r.productCode === productCode && r.status === 'closed');
+    },
+
+    /**
      * The options of the open access (ДП-7), whatever its status: a suspended access keeps its
      * options (the cabinet is only read-only). `[]` after a closed access (nothing is on), `null`
      * when the organization has no access record at all (nothing is restricted, ADR 0017).

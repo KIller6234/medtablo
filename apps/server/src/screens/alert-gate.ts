@@ -3,7 +3,7 @@
 // knows nothing of the access (one shared poll for all clinics); the filter is on the way out.
 // FAIL-OPEN: if the access cannot be read, the real alert is shown (a missed siren costs more than
 // a shown one); only an explicit `closed` turns it off.
-import { NO_ALERT } from '@medtablo/shared';
+import { NO_ALERT, type SupportContact } from '@medtablo/shared';
 import { CLIENT_PRODUCT, type Entitlements } from '../platform/entitlements/index.js';
 import type { AlertReader } from './player-state.js';
 
@@ -20,6 +20,7 @@ export function gateAlertsByAccess(
   entitlements: Entitlements,
   log?: Logger,
   now: () => number = Date.now,
+  support?: SupportContact,
 ): GatedAlertReader {
   let lastLog = -Infinity;
   let failures = 0;
@@ -42,6 +43,7 @@ export function gateAlertsByAccess(
   };
   return {
     accessClosed: isClosed,
+    ...(support ? { support } : {}),
     async playerAlert(organizationId) {
       return (await isClosed(organizationId))
         ? { ...NO_ALERT }

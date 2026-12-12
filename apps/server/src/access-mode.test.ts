@@ -142,7 +142,7 @@ describe('what stays open in a read-only cabinet', () => {
     expect(res.statusCode).toBe(201);
   });
 
-  it('a future-start access after a closed one leaves the cabinet working (open question)', async () => {
+  it('a future-start access after a closed one is view-only (R1.3)', async () => {
     const clinic = await s.clinic();
     const db = s.ck.k.db;
     const base = {
@@ -170,7 +170,7 @@ describe('what stays open in a read-only cabinet', () => {
     invalidateEntitlements(clinic.id);
     const cookie = await s.plainSession(clinic.owner.id, clinic.id);
     const res = await s.client(cookie, 'POST', '/api/floors', { number: 1, name: 'F' });
-    expect(res.statusCode).toBe(201);
+    expect([res.statusCode, errCode(res)]).toEqual([403, 'access_not_started']);
   });
 
   it('a support session is read-only too', async () => {
@@ -221,7 +221,9 @@ describe('GET /api/access', () => {
         'endsAt',
         'options',
         'readOnly',
+        'startsAt',
         'status',
+        'support',
         'suspendsAt',
       ]);
       expect(body.status).toBe(status);

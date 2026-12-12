@@ -17,6 +17,7 @@ import {
   type PlayerAlert,
   type PlayerTicker,
   type PlayerState,
+  type SupportContact,
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
@@ -105,6 +106,8 @@ export interface AlertReader {
    * no schedule. Optional; a failure counts as not closed (fail-open, like the alerts).
    */
   accessClosed?(organizationId: string): Promise<boolean>;
+  /** Support contact of the platform for the closed screen (R1.2); a constant of the configuration. */
+  support?: SupportContact;
 }
 
 /** What the state depends on: the organization and the floor, nothing else of the screen. */
@@ -261,6 +264,7 @@ export async function buildPlayerStateBody(
     languages,
     langRotation: { langs, seconds: rotation.seconds },
     ...(closed ? { closed: true as const } : {}),
+    ...(closed && alerts?.support ? { support: alerts.support } : {}),
     ...(alertPromise ? { alert: await alertPromise } : {}),
     ...(queueBlock ? { queue: queueBlock } : {}),
     ...(tickerBlock ? { ticker: tickerBlock } : {}),
