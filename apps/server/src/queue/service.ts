@@ -4,7 +4,6 @@
 // process. State is in memory. When the normalised block (ok + calls) really changes, the
 // organization is told through `changes.touch` AFTER the in-memory state is updated (ADR 0012).
 import {
-  extractCalls,
   normalizeCabinet,
   toQueueSettings,
   type PlayerQueue,
@@ -17,6 +16,11 @@ import {
 import type { PrismaClient } from '../db.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { fetchQueue, type QueueFetcher, type QueueFetchError } from './fetcher.js';
+import {
+  createSuoqProvider,
+  type QueueProviderFactory,
+  type QueueProviderResult,
+} from './provider.js';
 import type { SsrfPolicy } from './ssrf.js';
 import { listQueueConfigs } from './unscoped.js';
 import type { KeyVault } from './vault.js';
@@ -54,6 +58,8 @@ export interface QueueServiceOptions {
   vault: KeyVault;
   policy: SsrfPolicy;
   fetcher?: QueueFetcher;
+  /** Swaps the adapter for another queue system (R1.13); default: SuoqProvider over `fetcher`. */
+  providerFactory?: QueueProviderFactory;
   now?: () => number;
   log?: Logger;
   random?: () => number;
@@ -103,6 +109,8 @@ export function createQueueService(o: QueueServiceOptions) {
   const log: Logger = o.log ?? { warn() {}, debug() {} };
   const random = o.random ?? Math.random;
   const fetcher = o.fetcher ?? fetchQueue;
+  const makeProvider: QueueProviderFactory =
+    o.providerFactory ?? ((source) => createSuoqProvider(source, fetcher));
   const maxPerMinute = o.maxPerMinute ?? MAX_REQUESTS_PER_MINUTE;
   const entries = new Map<string, Entry>();
   /** Bumped by every reload of an organization: a slower full refresh must not overwrite it. */
@@ -273,26 +281,24 @@ export function createQueueService(o: QueueServiceOptions) {
       }
       const res = error
         ? ({ kind: 'error', error } as const)
-        : await fetcher({
+        : await makeProvider({
             url: e.config.url,
             key,
             policy: o.policy,
+            listField: e.config.listField,
+            ticketField: e.config.ticketField,
+            cabinetField: e.config.cabinetField,
             ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
-          });
+          }).fetchCalls();
       // The settings changed while the request was in flight: the answer is about another source.
       if (entries.get(id) !== e || closed) return;
       if (res.kind === 'ok') {
-        const ex = extractCalls(res.json, e.config);
-        if (ex.ok) {
-          e.failures = 0;
-          e.ok = true;
-          e.calls = ex.calls;
-          e.skipped = ex.skipped;
-          e.lastSuccessAt = now();
-          wait = jittered(e.config.intervalSec * 1000);
-        } else {
-          wait = failureOf(e, { kind: 'bad_shape', httpStatus: res.httpStatus });
-        }
+        e.failures = 0;
+        e.ok = true;
+        e.calls = res.calls;
+        e.skipped = res.skipped;
+        e.lastSuccessAt = now();
+        wait = jittered(e.config.intervalSec * 1000);
       } else {
         wait = failureOf(e, res.error);
       }
@@ -473,29 +479,30 @@ export function createQueueService(o: QueueServiceOptions) {
       }
       sent.push(t);
       checksRunning++;
-      let res: Awaited<ReturnType<QueueFetcher>>;
+      let res: QueueProviderResult;
       try {
-        res = await fetcher({
+        res = await makeProvider({
           url: config.url,
           key,
           policy: o.policy,
+          listField: config.listField,
+          ticketField: config.ticketField,
+          cabinetField: config.cabinetField,
           ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
-        });
+        }).fetchCalls();
       } finally {
         checksRunning--;
       }
       if (res.kind === 'error') return failed(res.error);
-      const ex = extractCalls(res.json, config);
-      if (!ex.ok) return failed({ kind: 'bad_shape', httpStatus: res.httpStatus });
       return {
         ok: true,
         durationMs: Math.max(0, now() - started),
         httpStatus: res.httpStatus,
         error: null,
-        rawCount: ex.rawCount,
-        skipped: ex.skipped,
-        fieldsSeen: ex.fieldsSeen,
-        calls: ex.calls,
+        rawCount: res.rawCount,
+        skipped: res.skipped,
+        fieldsSeen: res.fieldsSeen,
+        calls: res.calls,
       };
     },
   };

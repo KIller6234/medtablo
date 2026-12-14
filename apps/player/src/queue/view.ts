@@ -30,6 +30,10 @@ export function queueView(queue: PlayerQueue | undefined): QueueView | null {
   };
 }
 
+/** True when the queue is enabled but its system is silent (`ok=false`): the board shows a badge. */
+export const queueUnavailable = (queue: PlayerQueue | undefined): boolean =>
+  queue !== undefined && !queue.ok;
+
 /**
  * Doctor id -> ticket for the badge next to the doctor's row. Cabinets are compared by the shared
  * normalisation ("Каб. 12А" = "12A"); an empty key never matches. Every call counts (not only the
