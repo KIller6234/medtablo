@@ -42,6 +42,7 @@ describe('GET /api/settings/lang-rotation', () => {
       expect(r.json()).toEqual({
         langs: ['uk', 'en'],
         seconds: 15,
+        nightReload: true,
         available: [
           { code: 'uk', name: 'Українська' },
           { code: 'en', name: 'English' },

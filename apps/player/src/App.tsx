@@ -11,7 +11,7 @@ import { ClosedScreen } from './closed/ClosedScreen.js';
 import { PairingScreen } from './pairing/PairingScreen.js';
 import { FullscreenControl, isAndroidApp } from './shell/Fullscreen.js';
 import { RenderGuard } from './shell/RenderGuard.js';
-import { reportAlert } from './sw/quiet.js';
+import { reportAlert, reportNightReload } from './sw/quiet.js';
 import { createApi } from './session/api.js';
 import {
   createPlayerSession,
@@ -21,6 +21,8 @@ import {
 import { createTokenStore } from './session/storage.js';
 import { I18nProvider, i18nOf } from './i18n.js';
 import { rotationOf, useRotation } from './rotation.js';
+import { QueueUnavailableBadge } from './queue/QueueUnavailableBadge.js';
+import { queueUnavailable } from './queue/view.js';
 
 export function App({
   session: injected,
@@ -71,7 +73,14 @@ export function App({
   const closed = snap.state?.closed === true;
   const alertNow = closed ? undefined : snap.state?.alert;
   const alertView = useAlertView(alertNow, clock);
+  // Only a live answer: a cached or not-live state never speaks about the queue.
+  const liveQueue =
+    snap.source === 'network' && !snap.offline && snap.offlineSince == null
+      ? snap.state?.queue
+      : undefined;
   useEffect(() => reportAlert(alertNow), [alertNow]);
+  const nightReload = snap.state?.nightReload;
+  useEffect(() => reportNightReload(nightReload), [nightReload]);
   // The siren (6.5) only from a state that came from the network; the mark (8.2) while sound is blocked.
   const { locked } = useSiren(alertNow, snap.source === 'network', makeAudio);
   const cur = snap.state?.languages?.find((l) => l.code === code);
@@ -122,11 +131,7 @@ export function App({
                 now={boardNow}
                 pagerSlot={pagerSlot}
                 // Only a live answer: a cached or not-live state never shows calls (stale).
-                queue={
-                  snap.source === 'network' && !snap.offline && snap.offlineSince == null
-                    ? snap.state.queue
-                    : undefined
-                }
+                queue={liveQueue}
               />
             </RenderGuard>
           )
@@ -141,6 +146,13 @@ export function App({
             the alert screen: the offline note stays there (the alert may be a cached one). */}
         <div className="strip">
           {snap.phase === 'board' && snap.state ? <OfflineBadge since={badgeSince} /> : null}
+          {snap.phase === 'board' &&
+          snap.state &&
+          !closed &&
+          alertView === 'none' &&
+          queueUnavailable(liveQueue) ? (
+            <QueueUnavailableBadge label={i18n.t('queueUnavailable')} />
+          ) : null}
           <div className="strip-pager" ref={setPagerSlot} />
           {soundMark ? <SoundMark /> : null}
           <FullscreenControl compact={!!soundMark} />

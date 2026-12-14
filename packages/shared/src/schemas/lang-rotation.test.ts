@@ -5,6 +5,7 @@ import {
   langRotationUpdateSchema,
   LANG_ROTATION_SECONDS,
   toLangRotation,
+  toNightReload,
 } from './lang-rotation.js';
 import { playerStateSchema } from './player-state.js';
 
@@ -87,5 +88,37 @@ describe('player state carries the rotation', () => {
     expect(
       playerStateSchema.safeParse({ ...base, langRotation: { langs: ['uk'], seconds: 5 } }).success,
     ).toBe(false);
+  });
+});
+
+describe('night reload switch (R1.8b)', () => {
+  it('PUT accepts the switch alone, strictly, and the old full body', () => {
+    expect(ok({ nightReload: false })).toBe(true);
+    expect(ok({ nightReload: true })).toBe(true);
+    expect(ok({ langs: ['uk'], seconds: 15 })).toBe(true);
+    expect(ok({ nightReload: 'no' })).toBe(false);
+    expect(ok({ nightReload: false, seconds: 15 })).toBe(false);
+    expect(ok({ nightReload: false, extra: 1 })).toBe(false);
+    expect(ok({})).toBe(false);
+  });
+  it('a stored value that is not a boolean means ON (the default)', () => {
+    expect(toNightReload(undefined)).toBe(true);
+    expect(toNightReload('false')).toBe(true);
+    expect(toNightReload(0)).toBe(true);
+    expect(toNightReload(null)).toBe(true);
+    expect(toNightReload(false)).toBe(false);
+    expect(toNightReload(true)).toBe(true);
+  });
+  it('the player state carries it only as false; garbage is dropped', () => {
+    const base = {
+      serverTime: '2026-01-05T10:00:00Z',
+      organization: { name: 'A', subtitle: '', logoUrl: null },
+      floor: null,
+      look: { theme: 'blue', largeText: false },
+      doctors: [],
+    };
+    expect(playerStateSchema.parse({ ...base, nightReload: false }).nightReload).toBe(false);
+    expect(playerStateSchema.parse(base).nightReload).toBeUndefined();
+    expect(playerStateSchema.parse({ ...base, nightReload: 'x' }).nightReload).toBeUndefined();
   });
 });

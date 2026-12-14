@@ -914,6 +914,19 @@ body {
   color: var(--today-head-text);
   border-bottom: 0.3cqw solid var(--today-head-text);
 }
+/* «Черга недоступна»: a small pill in the bottom strip (never over the table or the ticker row).
+   Palette pair todayHeadText on todayHead, already checked for AA. */
+.qdown {
+  flex: none;
+  margin: 0;
+  padding: 0.2cqw 1cqw;
+  border-radius: 1cqw;
+  font-size: 1.5cqw;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--today-head);
+  color: var(--today-head-text);
+}
 .qlabel {
   flex: none;
   margin: 0;

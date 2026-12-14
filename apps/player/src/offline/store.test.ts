@@ -229,3 +229,18 @@ describe('failure modes never throw', () => {
     expect(closeSpy).toHaveBeenCalled(); // a failed call drops the connection, it is closed first
   });
 });
+
+describe('clock offset kept with the state (R1.6)', () => {
+  it('is saved and loaded with the record', async () => {
+    const c = make();
+    await c.save(TAG, { state: STATE, etag: null, savedAt: T0, offsetMs: -3 * HOUR });
+    expect((await make().load(TAG))?.offsetMs).toBe(-3 * HOUR);
+  });
+  it('a record without it (an older build) loads without one; garbage is dropped', async () => {
+    const c = make();
+    await c.save(TAG, { state: STATE, etag: null, savedAt: T0 });
+    expect((await make().load(TAG))?.offsetMs).toBeUndefined();
+    await c.save(TAG, { state: STATE, etag: null, savedAt: T0, offsetMs: Number.NaN });
+    expect((await make().load(TAG))?.offsetMs).toBeUndefined();
+  });
+});

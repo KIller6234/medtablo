@@ -18,5 +18,6 @@
   "logoAlt": "Hospital logo",
   "calls": "Now calling",
   "callTo": "to room",
-  "callsMore": "{n} more"
+  "callsMore": "{n} more",
+  "queueUnavailable": "Queue unavailable"
 }

@@ -12,6 +12,7 @@ import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { withConflictRetry } from '../tx-errors.js';
 import { ensureSettings } from './ensure.js';
+import { nightReloadOf, setNightReload } from './night-reload.js';
 import type { forOrganization } from '../tenant.js';
 
 type Scoped = Pick<ReturnType<typeof forOrganization>, 'language'>;
@@ -38,7 +39,8 @@ export async function availableLanguages(db: Scoped): Promise<AvailableLanguage[
   return [uk, ...ok.filter((l) => l.code !== FALLBACK_LANG)];
 }
 
-const view = (rotation: LangRotation, available: AvailableLanguage[]) => ({
+const view = (rotation: LangRotation, available: AvailableLanguage[], nightReload: boolean) => ({
+  nightReload,
   langs: effectiveLangs(
     rotation.langs,
     available.map((l) => l.code),
@@ -77,11 +79,25 @@ export async function registerSettingsRoutes(
       availableLanguages(scoped),
     ]);
     reply.header('cache-control', 'no-store');
-    return view(toLangRotation(row?.langRotation), available);
+    return view(toLangRotation(row?.langRotation), available, nightReloadOf(row?.langRotation));
   });
 
   app.put('/api/settings/lang-rotation', { onRequest: guard('admin') }, async (req, reply) => {
     const body = validate(req).body(langRotationUpdateSchema);
+    // The nightly reload switch (R1.8b) has its own body; the rotation stays untouched.
+    if ('nightReload' in body) {
+      const { prev, changed } = await setNightReload(req, db, body.nightReload);
+      req.audit = changed
+        ? { entity: 'night-reload', details: { nightReload: { from: prev, to: body.nightReload } } }
+        : { skip: true };
+      const scoped = tenantDb(req, db);
+      const [row, available] = await Promise.all([
+        scoped.settings.findFirst({ select: { langRotation: true } }),
+        availableLanguages(scoped),
+      ]);
+      reply.header('cache-control', 'no-store');
+      return view(toLangRotation(row?.langRotation), available, body.nightReload);
+    }
     // Read, check and write in one transaction: the journal compares with what was overwritten.
     // A listed language that is switched off (`enabled=false`) is switched on here, in the same
     // transaction (task 4.3b): "shown on the board" is one admin action, never a half-done state.
@@ -145,11 +161,17 @@ export async function registerSettingsRoutes(
               throw new AppError(409, 'write_conflict', 'Дані змінилися одночасно, повторіть дію');
           }
           const available = await availableLanguages(tx);
-          return { old: prev, changed: diff || enabled.length > 0, enabled, available };
+          return {
+            old: prev,
+            changed: diff || enabled.length > 0,
+            enabled,
+            available,
+            night: nightReloadOf(row?.langRotation),
+          };
         },
         { isolationLevel: options.isolationLevel ?? 'Serializable', timeout: TX_TIMEOUT_MS },
       );
-    const { old, changed, enabled, available } = await withConflictRetry(attempt);
+    const { old, changed, enabled, available, night } = await withConflictRetry(attempt);
     req.audit = changed
       ? {
           entity: 'lang-rotation',
@@ -161,6 +183,6 @@ export async function registerSettingsRoutes(
         }
       : { skip: true };
     reply.header('cache-control', 'no-store');
-    return view(body, available);
+    return view(body, available, night);
   });
 }

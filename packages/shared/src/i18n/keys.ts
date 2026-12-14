@@ -26,6 +26,7 @@ export const STRING_GROUPS = {
     'calls',
     'callTo',
     'callsMore',
+    'queueUnavailable',
   ],
   system: [
     'loading',

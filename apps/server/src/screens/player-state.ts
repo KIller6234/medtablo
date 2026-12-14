@@ -24,6 +24,7 @@ import { AppError } from '../http-errors.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import type { QueueReader } from '../queue/service.js';
 import { asObject } from '../settings/as-object.js';
+import { nightReloadOf } from '../settings/night-reload.js';
 import type { ScreenIdentity } from './guards.js';
 
 const asHours = (v: unknown): string[] => {
@@ -268,5 +269,6 @@ export async function buildPlayerStateBody(
     ...(alertPromise ? { alert: await alertPromise } : {}),
     ...(queueBlock ? { queue: queueBlock } : {}),
     ...(tickerBlock ? { ticker: tickerBlock } : {}),
+    ...(nightReloadOf(settings?.langRotation) ? {} : { nightReload: false as const }),
   };
 }

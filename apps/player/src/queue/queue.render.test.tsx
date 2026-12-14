@@ -228,3 +228,52 @@ describe('queueView / ticketsByDoctor', () => {
     expect(queueView(queue([call(1)], false))).toBeNull();
   });
 });
+
+describe('"Черга недоступна" badge', () => {
+  const badge = () => document.querySelector('.qdown');
+  const alertOf = (level: 'red' | 'yellow' | 'none', clearedAt: string | null = null) => ({
+    level,
+    since: null,
+    source: 'api' as const,
+    data: true,
+    oblast: 3,
+    map: null,
+    clearedAt,
+    siren: false,
+    sirenSeconds: 30,
+    showMap: false,
+  });
+
+  it('shown while the queue block says ok=false', () => {
+    mount(snap(state(queue([call(1)], false))));
+    expect(badge()?.textContent).toBe('Черга недоступна');
+  });
+  it('absent when the queue is fine, absent from the state, or the state is not live', () => {
+    mount(snap(state(queue([call(1)]))));
+    expect(badge()).toBeNull();
+    cleanup();
+    mount(snap(state(undefined)));
+    expect(badge()).toBeNull();
+    cleanup();
+    mount(snap(state(queue([], false)), { source: 'cache', offlineSince: Date.now() - 60_000 }));
+    expect(badge()).toBeNull();
+  });
+  it('comes and goes with the answers', () => {
+    const push = mount(snap(state(queue([call(1)]))));
+    expect(badge()).toBeNull();
+    push(snap(state(queue([], false))));
+    expect(badge()).not.toBeNull();
+    push(snap(state(queue([call(1)]))));
+    expect(badge()).toBeNull();
+  });
+  it('never on the alert screen or the 60 s all-clear, nor on a closed access', () => {
+    mount(snap(state(queue([], false), { alert: alertOf('red') })));
+    expect(badge()).toBeNull();
+    cleanup();
+    mount(snap(state(queue([], false), { alert: alertOf('none', new Date().toISOString()) })));
+    expect(badge()).toBeNull();
+    cleanup();
+    mount(snap(state(queue([], false), { closed: true })));
+    expect(badge()).toBeNull();
+  });
+});

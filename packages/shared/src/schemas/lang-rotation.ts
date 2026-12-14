@@ -29,8 +29,18 @@ export const langRotationSchema = z.object({
 });
 export type LangRotation = z.infer<typeof langRotationSchema>;
 
-/** PUT body: both fields, nothing else. */
-export const langRotationUpdateSchema = langRotationSchema.strict();
+/** The switch of the nightly board reload (R1.8b): alone in its own PUT body. */
+export const nightReloadUpdateSchema = z.object({ nightReload: z.boolean() }).strict();
+export type NightReloadUpdate = z.infer<typeof nightReloadUpdateSchema>;
+
+/** Stored in `Settings.langRotation.nightReload`; absent or not a boolean = ON (the default). */
+export const toNightReload = (v: unknown): boolean => v !== false;
+
+/** PUT body: either both rotation fields (nothing else) or only the nightly reload switch. */
+export const langRotationUpdateSchema = z.union([
+  langRotationSchema.strict(),
+  nightReloadUpdateSchema,
+]);
 export type LangRotationUpdate = z.input<typeof langRotationUpdateSchema>;
 
 /** A stored value may be anything (older data, manual edit): bad parts fall back to the default. */
@@ -69,6 +79,8 @@ export const LANG_ROTATION_MAX_LANGS = MAX_PLAYER_LANGUAGES;
 
 /** GET/PUT answer: the effective rotation plus the languages the admin may pick from. */
 export const langRotationViewSchema = langRotationSchema.extend({
+  /** Nightly board reload (R1.8b); an older server sends none, which means on. */
+  nightReload: z.boolean().default(true),
   available: z
     .array(z.object({ code: codeSchema, name: z.string().max(MAX_LANGUAGE_NAME) }))
     .max(100),

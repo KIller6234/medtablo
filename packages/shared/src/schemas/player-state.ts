@@ -146,5 +146,10 @@ export const playerStateSchema = z.object({
    * malformed block (or a state from an older server) is dropped, never fails the schedule.
    */
   ticker: playerTickerSchema.optional().catch(undefined),
+  /**
+   * Nightly reload of the board (R1.8b). Present only as `false` (switched off by the admin);
+   * absent or anything else = on.
+   */
+  nightReload: z.literal(false).optional().catch(undefined),
 });
 export type PlayerState = z.infer<typeof playerStateSchema>;

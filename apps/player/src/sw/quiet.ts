@@ -15,3 +15,13 @@ export function isQuiet(nowMs: number = serverNow()): boolean {
   const cleared = current.clearedAt ? Date.parse(current.clearedAt) : NaN;
   return !(Number.isFinite(cleared) && nowMs - cleared < ALERT_CLEAR_DISPLAY_MS);
 }
+
+let nightReload: boolean | undefined;
+
+/** The app reports the admin switch of the state on screen (`false` = off; absent = on). */
+export function reportNightReload(flag: false | undefined): void {
+  nightReload = flag;
+}
+
+/** The nightly reload is on unless the admin switched it off (default on, R1.8b). */
+export const isNightReloadOn = (): boolean => nightReload !== false;

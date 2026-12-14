@@ -299,6 +299,7 @@ export function createPlayerSession({
           etag,
           savedAt: lastSaveAt,
           ...(alertHeld ? { alertAt } : {}),
+          ...(snap.clock ? { offsetMs: snap.clock.offsetMs } : {}),
         }),
       );
     };
@@ -457,14 +458,30 @@ export function createPlayerSession({
       const state = { ...snap.state, alert: held };
       set({ state });
       armAlertExpiry(ALERT_CACHE_TTL_MS - age);
-      quietly(cache.save(tokenTag(token), { state, etag: null, savedAt: now(), alertAt }));
+      quietly(
+        cache.save(tokenTag(token), {
+          state,
+          etag: null,
+          savedAt: now(),
+          alertAt,
+          ...(rec.offsetMs === undefined ? {} : { offsetMs: rec.offsetMs }),
+        }),
+      );
       return;
     }
     if (snap.phase === 'pairing') return;
     lastOkAt = confirmedAt = rec.savedAt;
     alertAt = since;
     const state = (alert ? rec.state : rest) as PlayerState;
-    set({ phase: 'board', state, source: 'cache', offlineSince: rec.savedAt });
+    // The offset of the last network answer; the cached `serverTime` itself is never used.
+    if (rec.offsetMs !== undefined) setClockOffset(rec.offsetMs);
+    set({
+      phase: 'board',
+      state,
+      source: 'cache',
+      offlineSince: rec.savedAt,
+      ...(rec.offsetMs !== undefined && !snap.clock ? { clock: { offsetMs: rec.offsetMs } } : {}),
+    });
     if (state.alert) armAlertExpiry(ALERT_CACHE_TTL_MS - age);
   }
 

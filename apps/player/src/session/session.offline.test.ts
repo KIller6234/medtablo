@@ -5,6 +5,7 @@ import { tokenTag, type CachedState, type StateCache } from '../offline/store.js
 import type { ApiResult, PlayerApi, StateResult } from './api.js';
 import { createPlayerSession, type PlayerEnv, type SessionSnapshot } from './session.js';
 import { createTokenStore } from './storage.js';
+import { serverNow, setClockOffset } from '../serverClock.js';
 
 const TOKEN = `st_${'a'.repeat(43)}`;
 const NOW = Date.parse('2026-01-05T10:00:00Z');
@@ -302,6 +303,7 @@ describe('saving while online', () => {
       state: FRESH,
       etag: 'W/"1"',
       savedAt: NOW,
+      offsetMs: 0,
     });
   });
 
@@ -468,5 +470,34 @@ describe('an alert in a cached state (ADR 0012 section 5)', () => {
     start(fakeCache({ tag, rec: rec as CachedState }));
     await flush();
     expect(snap.state?.alert).toBeUndefined();
+  });
+});
+
+describe('server clock survives a restart (R1.6)', () => {
+  it('a cold start offline uses the saved offset, not the cached serverTime and not 0', async () => {
+    start(fakeCache(cachedRecord({ offsetMs: -3 * HOUR })));
+    await flush();
+    expect(snap.clock).toEqual({ offsetMs: -3 * HOUR });
+    expect(serverNow()).toBe(Date.now() - 3 * HOUR);
+  });
+  it('no saved offset (older record): no clock, the device time is used', async () => {
+    setClockOffset(0);
+    start(fakeCache(cachedRecord()));
+    await flush();
+    expect(snap.clock).toBeUndefined();
+  });
+  it('a fresh answer saves its offset with the state', async () => {
+    const cache = fakeCache(cachedRecord());
+    start(cache);
+    await flush(1_000);
+    api.pairStatus.mockResolvedValue(paired());
+    api.state.mockResolvedValue({
+      ok: true,
+      data: { ...FRESH, serverTime: new Date(NOW - 2 * HOUR).toISOString() },
+      etag: 'W/"n"',
+      notModified: false,
+    });
+    await flush(30_000);
+    expect(cache.held()?.rec.offsetMs).toBeCloseTo(-2 * HOUR, -5);
   });
 });

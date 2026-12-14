@@ -9,7 +9,9 @@ import { pageGuard } from './shell/reloadGuard.js';
 import { startWatchdog } from './shell/watchdog.js';
 import { keepAwake } from './shell/wakeLock.js';
 import { browserNightlyDeps, scheduleNightlyReload } from './sw/nightly.js';
-import { isQuiet } from './sw/quiet.js';
+import { isNightReloadOn, isQuiet } from './sw/quiet.js';
+import { tokenTag } from './offline/store.js';
+import { createTokenStore } from './session/storage.js';
 import { browserRegisterEnv, registerServiceWorker } from './sw/register.js';
 
 // Avoid zod's `new Function` probe, which a strict CSP reports as a violation.
@@ -29,7 +31,13 @@ if (root)
 // the board works the same without a service worker, and the nightly reload also picks up a new build there.
 if (import.meta.env.PROD) {
   void registerServiceWorker(browserRegisterEnv());
-  scheduleNightlyReload(browserNightlyDeps(() => isQuiet()));
+  scheduleNightlyReload(
+    browserNightlyDeps(
+      () => isQuiet(),
+      isNightReloadOn,
+      tokenTag(createTokenStore().get() ?? 'unpaired'),
+    ),
+  );
 }
 
 // Self-healing (8.3): a frozen page is reloaded (at most 3 times in 10 minutes, see reloadGuard);

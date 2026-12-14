@@ -113,3 +113,50 @@ test('the nightly reload does not fire during an alert and fires once it is over
   await expect(page.getByText('Нічний Н.Н.').first()).toBeVisible();
   expect(await page.evaluate((k) => localStorage.getItem(k), LAST_RELOAD_KEY)).not.toBeNull();
 });
+
+test('switched off by the admin (state nightReload: false): no reload all night', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const start = new Date('2026-12-06T00:50:00Z'); // 02:50 Kyiv
+  let serverMs = start.getTime();
+  const serverTime = () => new Date(serverMs).toISOString();
+  await page.addInitScript((t) => localStorage.setItem('medtablo.screenToken', t), TOKEN);
+  await page.route('**/api/**', (route) => {
+    const url = route.request().url();
+    if (url.includes('/state'))
+      return route.fulfill({
+        json: {
+          serverTime: serverTime(),
+          organization: { name: 'Лікарня Ніч', subtitle: '', logoUrl: null },
+          floor: { number: 1, name: '' },
+          look: { theme: 'blue', largeText: false },
+          doctors: [],
+          languages: [],
+          langRotation: { langs: ['uk'], seconds: 15 },
+          nightReload: false,
+        },
+        headers: { etag: 'W/"1"', 'cache-control': 'no-store' },
+      });
+    if (url.includes('pair/status'))
+      return route.fulfill({
+        json: { status: 'paired', screen: { id: 's', name: 'x', floorId: null } },
+      });
+    return route.fulfill({ json: { serverTime: serverTime() } });
+  });
+  await page.clock.install({ time: start });
+  let navigations = 0;
+  await page.goto(board.url + '/');
+  page.on('framenavigated', (f) => {
+    if (f === page.mainFrame()) navigations++;
+  });
+  await expect(page.getByText('Лікарня Ніч').first()).toBeVisible();
+  for (let passed = 0; passed < 180; passed += 10) {
+    const beat = page.waitForResponse('**/api/player/heartbeat');
+    serverMs += 10 * 60_000;
+    await page.clock.fastForward(10 * 60_000);
+    await (await beat).finished();
+  }
+  expect(navigations).toBe(0);
+  expect(await page.evaluate((k) => localStorage.getItem(k), LAST_RELOAD_KEY)).toBeNull();
+});

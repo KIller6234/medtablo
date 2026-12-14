@@ -43,6 +43,8 @@ export interface NightlyDeps {
   /** Device time: only for the "last reload" marker, which must survive a lost server offset. */
   deviceNow(): number;
   random(): number;
+  /** The admin switch (default on): off = skip tonight, look again at the next night. */
+  enabled?(): boolean;
   /** False while an alert is on screen (6.x wires it). */
   quiet(): boolean;
   /** False while the device has no network: a reload without a network and without a worker is a blank page. */
@@ -68,6 +70,7 @@ export function scheduleNightlyReload(d: NightlyDeps): () => void {
       const night = sec >= WINDOW_START_SEC && sec < RETRY_UNTIL_SEC;
       const last = d.lastReloadAt();
       if (!night) arm(msUntilReload(d.now(), d.random()));
+      else if (d.enabled && !d.enabled()) arm(msUntilReload(d.now(), d.random()) + MIN_GAP_MS);
       else if (last !== null && Math.abs(d.deviceNow() - last) < MIN_GAP_MS)
         arm(msUntilReload(d.now(), d.random()) + MIN_GAP_MS);
       else if (d.quiet() && d.online()) {
@@ -80,12 +83,39 @@ export function scheduleNightlyReload(d: NightlyDeps): () => void {
   return () => cancel();
 }
 
-export function browserNightlyDeps(quiet: () => boolean = () => true): NightlyDeps {
+/** Kyiv calendar date `YYYY-MM-DD` of an instant. */
+const kyivDate = (ms: number): string =>
+  zonedFormat(new Date(ms), CLINIC_TZ, 'en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+
+/**
+ * A number in [0, 1) that is the same for a screen on one Kyiv day (FNV-1a of seed and date): a
+ * reloaded page picks the same minute, and a hospital's boards spread over the window.
+ */
+export function stableRandom(seed: string, day: string): number {
+  let h = 0x811c9dc5;
+  for (const ch of `${seed}|${day}`) {
+    h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  }
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0;
+  return ((h ^ (h >>> 15)) >>> 0) / 4_294_967_296;
+}
+
+export function browserNightlyDeps(
+  quiet: () => boolean = () => true,
+  enabled: () => boolean = () => true,
+  seed?: string,
+): NightlyDeps {
   return {
     now: serverNow,
     deviceNow: Date.now,
-    random: Math.random,
+    random: seed === undefined ? Math.random : () => stableRandom(seed, kyivDate(serverNow())),
     quiet,
+    enabled,
     online: () => navigator.onLine !== false,
     reload: () => location.reload(),
     lastReloadAt() {

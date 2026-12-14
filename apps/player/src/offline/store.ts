@@ -17,6 +17,8 @@ export interface CachedState {
   savedAt: number;
   /** Set only while an alert is held unconfirmed: when it was last confirmed (`alert-hold.ts`). */
   alertAt?: number;
+  /** `serverTime - deviceTime` at the last network answer: a cold start offline keeps the right day and hours. */
+  offsetMs?: number;
 }
 
 /** The last good state of this screen. Every method resolves; none throws (ADR 0012 section 5). */
@@ -160,8 +162,14 @@ export function createStateCache(deps: Deps = {}): StateCache {
           await remove();
           return null;
         }
-        const { state, etag, savedAt, alertAt } = rec;
-        return { state, etag, savedAt, ...(alertAt === undefined ? {} : { alertAt }) };
+        const { state, etag, savedAt, alertAt, offsetMs } = rec;
+        return {
+          state,
+          etag,
+          savedAt,
+          ...(alertAt === undefined ? {} : { alertAt }),
+          ...(offsetMs === undefined ? {} : { offsetMs }),
+        };
       }, null),
     save: (tag, rec) =>
       queue<void>(async () => {
@@ -172,6 +180,7 @@ export function createStateCache(deps: Deps = {}): StateCache {
               savedAt: rec.savedAt,
               etag: rec.etag,
               alertAt: rec.alertAt,
+              offsetMs: rec.offsetMs,
               tokenTag: tag,
               state: rec.state,
             },
@@ -197,6 +206,9 @@ export function createStateCache(deps: Deps = {}): StateCache {
       savedAt: r.savedAt,
       ...(typeof r.alertAt === 'number' && Number.isFinite(r.alertAt)
         ? { alertAt: r.alertAt }
+        : {}),
+      ...(typeof r.offsetMs === 'number' && Number.isFinite(r.offsetMs)
+        ? { offsetMs: r.offsetMs }
         : {}),
       tokenTag: r.tokenTag,
     };
