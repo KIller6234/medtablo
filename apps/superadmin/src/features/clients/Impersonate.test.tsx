@@ -8,7 +8,7 @@ import { ClientsPage } from './ClientsPage.js';
 import { card, list, options } from './fixtures.js';
 
 const IMPERSONATE = 'POST /api/platform/clients/c1/impersonate';
-const URL_OK = '/admin/impersonate#ticket=tk_123';
+const URL_OK = '/organization/impersonate#ticket=tk_123';
 
 type Routes = Parameters<typeof mockApi>[0];
 function routes(me: unknown, extra: Routes = {}): Routes {
@@ -132,8 +132,8 @@ describe('the dialog', () => {
     expect(tab.location.href).toBe(URL_OK);
   });
 
-  it('accepts an absolute cabinet url on the configured origin', async () => {
-    const abs = 'https://app.example.org/admin/impersonate#ticket=tk_123';
+  it('accepts an absolute cabinet url on this origin', async () => {
+    const abs = `${window.location.origin}/organization/impersonate#ticket=tk_123`;
     mockApi(routes(may, { [IMPERSONATE]: () => json(200, { url: abs }) }));
     renderPage();
     await userEvent.click(await listButton());
@@ -171,17 +171,17 @@ describe('the dialog', () => {
 
   it.each([
     ['javascript:alert(1)'],
-    ['https:evil.com/admin/impersonate#ticket=x'],
-    ['//evil.example/admin/impersonate#ticket=tk_1'],
-    ['https://user:pw@app.example.org/admin/impersonate#ticket=tk_1'],
+    ['https:evil.com/organization/impersonate#ticket=x'],
+    ['//evil.example/organization/impersonate#ticket=tk_1'],
+    ['https://user:pw@app.example.org/organization/impersonate#ticket=tk_1'],
     ['https://app.example.org/other#ticket=tk_1'],
-    ['https://app.example.org/admin/impersonate#ticket=tk_1&x=1'],
-    ['https://app.example.org/admin/impersonate?ticket=tk_1'],
-    ['https://app.example.org/admin/impersonate?a=1#ticket=tk_1'],
-    ['https://app.example.org/admin/impersonate#ticket=tk_1#x'],
-    ['https://app.example.org/admin/impersonate#other=tk_1'],
-    ['ftp://app.example.org/admin/impersonate#ticket=tk_1'],
-    ['/admin/impersonate'],
+    ['https://app.example.org/organization/impersonate#ticket=tk_1&x=1'],
+    ['https://app.example.org/organization/impersonate?ticket=tk_1'],
+    ['https://app.example.org/organization/impersonate?a=1#ticket=tk_1'],
+    ['https://app.example.org/organization/impersonate#ticket=tk_1#x'],
+    ['https://app.example.org/organization/impersonate#other=tk_1'],
+    ['ftp://app.example.org/organization/impersonate#ticket=tk_1'],
+    ['/organization/impersonate'],
   ])('refuses %s', async (bad) => {
     mockApi(routes(may, { [IMPERSONATE]: () => json(200, { url: bad }) }));
     renderPage();

@@ -14,7 +14,7 @@ import {
 } from './support/second-org.js';
 
 const shots = path.resolve(import.meta.dirname, '..', 'docs', 'screenshots');
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 // Fresh ids each run: the organizations keep journal rows of the sign-ins.
 const RUN = Date.now().toString(36);
 const DAY = 86_400_000;
@@ -61,7 +61,7 @@ test.afterAll(async () => {
 
 async function open(page: Page, status: Status) {
   const org = orgs.get(status)!;
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await page.getByLabel('Логін').fill(`${ORG2_LOGIN}${org.suffix}`);
   await page.getByLabel('Пароль').fill(ORG2_PASSWORD);
   await loginGate();
@@ -81,7 +81,7 @@ const floorCount = async (organizationId: string) => {
 };
 
 async function tryAddFloor(page: Page, number: string) {
-  await page.goto(`${adminUrl()}#/floors`);
+  await page.goto(`${cabinetUrl()}#/floors`);
   await page.getByRole('button', { name: 'Додати поверх' }).click();
   await page.getByLabel('Номер поверху').fill(number);
   await page.getByRole('button', { name: 'Зберегти' }).click();
@@ -114,7 +114,7 @@ for (const [status, text] of [
     await expect(page.getByRole('alert')).toContainText('Кабінет лише для перегляду');
     expect(await floorCount(org.id)).toBe(before);
     // Reading still works.
-    await page.goto(`${adminUrl()}#/floors`);
+    await page.goto(`${cabinetUrl()}#/floors`);
     await expect(page.getByRole('table', { name: 'Поверхи закладу' })).toBeVisible();
     const axe = await new AxeBuilder({ page }).include('[aria-label="Статус доступу"]').analyze();
     expect(axe.violations).toEqual([]);

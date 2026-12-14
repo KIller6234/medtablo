@@ -5,6 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const EMAIL = 'clients-owner@platform.example';
@@ -50,12 +51,13 @@ test('create a client, grant the access, extend it', async ({ page, context }) =
   const secret = createOwner();
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(process.env.E2E_SUPERADMIN_URL!);
+  await page.goto(process.env.E2E_PLATFORM_URL!);
   await page.getByLabel('Email').fill(EMAIL);
   await page.getByLabel('Пароль').fill(PASSWORD);
   await page
     .getByLabel('Код із застосунку')
     .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
+  await loginGate();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeFocused();
   await page.getByRole('navigation').getByRole('link', { name: 'Клієнти' }).click();
@@ -77,7 +79,7 @@ test('create a client, grant the access, extend it', async ({ page, context }) =
   await expect(page.getByRole('heading', { level: 2, name: NAME })).toBeFocused();
   await expect(page).toHaveTitle(`${NAME} — МедТабло суперадмінка`);
   const address = await page.locator('code').first().innerText();
-  expect(address).toMatch(/\/admin\/[0-9a-f-]{36}$/);
+  expect(address).toMatch(/\/organization\/[0-9a-f-]{36}$/);
   await page.getByRole('button', { name: 'Копіювати: Постійна адреса' }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
 

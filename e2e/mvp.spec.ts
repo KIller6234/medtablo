@@ -4,7 +4,7 @@ import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 import { buildScheduleXlsx, FIXTURE_DOCTORS } from './support/schedule-xlsx.js';
 import { loginGate } from './support/login-gate.js';
 
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 
 async function expectNoAxeViolations(page: Page): Promise<void> {
@@ -51,7 +51,7 @@ test('MVP: login, Excel import, two screens each show only their floor', async (
   browser,
 }) => {
   // 1. Login
-  await admin.goto(adminUrl());
+  await admin.goto(cabinetUrl());
   await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
   await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
   await loginGate();

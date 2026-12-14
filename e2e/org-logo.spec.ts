@@ -10,10 +10,11 @@ import { adminApi } from './support/admin-api.js';
 import { loginGate } from './support/login-gate.js';
 
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 
 async function login(page: Page) {
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await page.getByLabel('Логін').fill(ADMIN_LOGIN);
   await page.getByLabel('Пароль').fill(ADMIN_PASSWORD);
   await loginGate();

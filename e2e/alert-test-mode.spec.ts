@@ -31,6 +31,7 @@ import {
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 const apiUrl = () => process.env.E2E_API_URL!;
 
@@ -141,7 +142,7 @@ async function adminUi(browser: Browser): Promise<Page> {
   const context = await browser.newContext({ locale: 'uk-UA' });
   const page = await context.newPage();
   boards.push({ context, page });
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await page.getByLabel('Логін').fill(ADMIN_LOGIN);
   await page.getByLabel('Пароль').fill(ADMIN_PASSWORD);
   await loginGate();

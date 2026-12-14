@@ -32,7 +32,7 @@ function Gate() {
 
 export function App() {
   // The setup link needs no session: it must not even ask who we are.
-  if (window.location.pathname === SETUP_PATH) return <SetupPage />;
+  if (window.location.pathname.replace(/\/+$/, '') === SETUP_PATH) return <SetupPage />;
   return (
     <AuthProvider>
       <Gate />

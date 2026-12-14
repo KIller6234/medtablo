@@ -82,7 +82,7 @@ test('admin sets the line in the UI; the board runs it, never over the schedule'
   const board = await openBoard(browser, `Рядок ${RUN}`);
   await expect(board.locator('.ticker')).toHaveCount(0);
 
-  await admin.goto(process.env.E2E_ADMIN_URL!);
+  await admin.goto(process.env.E2E_CABINET_URL!);
   await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
   await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
   await loginGate();

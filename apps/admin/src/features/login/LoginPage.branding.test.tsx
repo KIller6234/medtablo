@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../../app/AuthProvider.js';
 import { errBody, json, makeUser, mockApi } from '../../test/helpers.js';
 import { LoginPage } from './LoginPage.js';
@@ -10,7 +10,9 @@ const SLUG = 'likarnia-3';
 const LOGO = `/api/player/logo/${'a'.repeat(64)}-${'b'.repeat(32)}`;
 const NOTHING = { name: null, logoUrl: null, color: null };
 
-function setup(branding: () => Response, path = `/admin/${SLUG}`) {
+beforeEach(() => vi.stubEnv('BASE_URL', '/organization/'));
+
+function setup(branding: () => Response, path = `/organization/${SLUG}`) {
   window.history.replaceState(null, '', path);
   const fetch = mockApi({
     'GET /api/auth/me': () => json(401, errBody('unauthorized', 'x')),
@@ -37,6 +39,7 @@ const sentBody = (fetch: ReturnType<typeof setup>) =>
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   window.history.replaceState(null, '', '/');
 });
 
@@ -83,6 +86,14 @@ describe('branded sign-in page', () => {
 
   it('the general page asks for no branding', async () => {
     const fetch = setup(() => json(200, NOTHING), '/');
+    await screen.findByLabelText('Логін');
+    await signIn();
+    expect(fetch.mock.calls.some(([url]) => String(url).includes('/public/'))).toBe(false);
+    expect(sentBody(fetch)).toEqual({ login: 'admin', password: 'secret' });
+  });
+
+  it('/organization/login is the general sign-in: no branding is asked for', async () => {
+    const fetch = setup(() => json(200, NOTHING), '/organization/login');
     await screen.findByLabelText('Логін');
     await signIn();
     expect(fetch.mock.calls.some(([url]) => String(url).includes('/public/'))).toBe(false);

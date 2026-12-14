@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createPrisma } from '../apps/server/src/db.js';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const PASSWORD = 'e2e-platform-password';
@@ -51,22 +52,28 @@ async function seedScreens(): Promise<void> {
         name: 'Хол біля реєстратури',
         branchId: branch.id,
         floorId: floor.id,
+        // A paired screen (it has a token) that was seen just now: the "online" filter needs both.
+        tokenHash: 'e2e-catalogue-paired-screen',
         lastSeenAt: new Date(),
       },
     });
-    await db.screen.create({ data: { organizationId: ORG, name: 'Запасний телевізор' } });
+    // Paired but never connected: "Не підключався" (without a token the screen is "Відв’язаний").
+    await db.screen.create({
+      data: { organizationId: ORG, name: 'Запасний телевізор', tokenHash: 'e2e-catalogue-spare' },
+    });
   } finally {
     await db.$disconnect();
   }
 }
 
 async function signIn(page: Page, email: string, secret: string): Promise<void> {
-  await page.goto(process.env.E2E_SUPERADMIN_URL!);
+  await page.goto(process.env.E2E_PLATFORM_URL!);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Пароль').fill(PASSWORD);
   await page
     .getByLabel('Код із застосунку')
     .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
+  await loginGate();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeFocused();
   await page.getByRole('navigation').getByRole('link', { name: 'Клієнти' }).click();

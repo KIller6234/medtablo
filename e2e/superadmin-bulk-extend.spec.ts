@@ -6,6 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const RUN = Date.now().toString(36);
@@ -34,12 +35,13 @@ function createUser(role: 'owner' | 'manager', email: string): string {
 }
 
 async function signIn(page: Page, email: string, secret: string) {
-  await page.goto(process.env.E2E_SUPERADMIN_URL!);
+  await page.goto(process.env.E2E_PLATFORM_URL!);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Пароль').fill(PASSWORD);
   await page
     .getByLabel('Код із застосунку')
     .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
+  await loginGate();
   await page.keyboard.press('Enter');
   // The landing section is not the point of this spec: signed in means the sign-out button.
   await expect(page.getByRole('button', { name: 'Вийти' })).toBeVisible();
@@ -117,9 +119,7 @@ test('bulk extension: partial success, reasons, keyboard, manager has no button'
     }
   }
 
-  await page.goto(
-    `${process.env.E2E_SUPERADMIN_URL!}#/clients?search=${encodeURIComponent(PREFIX)}`,
-  );
+  await page.goto(`${process.env.E2E_PLATFORM_URL!}#/clients?search=${encodeURIComponent(PREFIX)}`);
   await expect(page.getByRole('link', { name: `${PREFIX} alpha` })).toBeVisible();
   const bulkButton = page.getByRole('button', { name: /Продовжити вибраним/ });
   await expect(bulkButton).toHaveAttribute('aria-disabled', 'true');
@@ -179,7 +179,7 @@ test('bulk extension: partial success, reasons, keyboard, manager has no button'
   const managerPage = await other.newPage();
   await signIn(managerPage, managerEmail, managerSecret);
   await managerPage.goto(
-    `${process.env.E2E_SUPERADMIN_URL!}#/clients?search=${encodeURIComponent(PREFIX)}`,
+    `${process.env.E2E_PLATFORM_URL!}#/clients?search=${encodeURIComponent(PREFIX)}`,
   );
   await expect(managerPage.getByRole('link', { name: `${PREFIX} alpha` })).toBeVisible();
   await expect(managerPage.getByRole('checkbox')).toHaveCount(0);

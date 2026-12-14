@@ -8,6 +8,7 @@ import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 
 const shots = path.resolve(import.meta.dirname, '..', 'docs', 'screenshots');
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 
 test('unpair: the TV gets a new code, the row stays as "Не підключено", delete is separate', async ({
@@ -25,7 +26,7 @@ test('unpair: the TV gets a new code, the row stays as "Не підключен�
     const id = await api.pair(firstCode, name, floorId);
     await expect(board.locator('.pair-code')).toBeHidden();
 
-    await admin.goto(adminUrl());
+    await admin.goto(cabinetUrl());
     await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
     await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
     await loginGate();

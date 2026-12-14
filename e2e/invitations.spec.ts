@@ -21,8 +21,8 @@ const NAME = `Клініка запрошень ${RUN}`;
 const OWNER_LOGIN = `inv-boss-${RUN}`;
 const EDITOR_LOGIN = `inv-editor-${RUN}`;
 const PASSWORD = 'e2e-Invite-Password-12345';
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
-const superUrl = () => process.env.E2E_SUPERADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
+const platformUrl = () => process.env.E2E_PLATFORM_URL!;
 const linkIn = (text: string) => /https?:\/\/\S*token=[\w-]+/.exec(text)?.[0] ?? '';
 
 let org: SecondOrg;
@@ -81,12 +81,13 @@ test('platform invites the owner, the owner invites an editor, links work once',
   await page.setViewportSize({ width: 1280, height: 900 });
 
   // 1. The superadmin: «Запросити власника» in the client card.
-  await page.goto(superUrl());
+  await page.goto(platformUrl());
   await page.getByLabel('Email').fill(STAFF);
   await page.getByLabel('Пароль').fill(PLATFORM_PASSWORD);
   await page
     .getByLabel('Код із застосунку')
     .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
+  await loginGate();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeFocused();
   await page.getByRole('navigation').getByRole('link', { name: 'Клієнти' }).click();
@@ -112,7 +113,7 @@ test('platform invites the owner, the owner invites an editor, links work once',
   const notice = page.getByRole('status').filter({ hasText: 'Тестовий режим' });
   await expect(notice).toBeVisible();
   const ownerLink = linkIn((await notice.textContent()) ?? '');
-  expect(ownerLink).toContain('/admin/invite#token=');
+  expect(ownerLink).toContain('/organization/invite#token=');
   // The owner does not exist yet, but an invitation is already open: a second one is refused.
   await invite.click();
   await page.getByRole('dialog').getByLabel('Пошта власника').fill(`other-${RUN}@example.org`);
@@ -141,7 +142,7 @@ test('platform invites the owner, the owner invites an editor, links work once',
   await guest.screenshot({ path: shot('admin-invite-done.png') });
 
   // The link works once.
-  await guest.goto(adminUrl()); // a mailed link always opens a fresh page
+  await guest.goto(cabinetUrl()); // a mailed link always opens a fresh page
   await guest.goto(ownerLink);
   await guest.getByLabel('Логін', { exact: true }).fill(`${OWNER_LOGIN}-2`);
   await guest.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
@@ -151,7 +152,7 @@ test('platform invites the owner, the owner invites an editor, links work once',
 
   // 3. The new owner signs in and invites an editor; the list shows the state.
   await loginGate();
-  await guest.goto(adminUrl());
+  await guest.goto(cabinetUrl());
   await guest.getByLabel('Логін').fill(OWNER_LOGIN);
   await guest.getByLabel('Пароль').fill(PASSWORD);
   await guest.getByLabel('Пароль').press('Enter');
@@ -189,7 +190,7 @@ test('platform invites the owner, the owner invites an editor, links work once',
   await editor.getByRole('button', { name: 'Створити обліковий запис' }).click();
   await expect(editor.getByRole('status')).toContainText('Обліковий запис створено');
   await loginGate();
-  await editor.goto(adminUrl());
+  await editor.goto(cabinetUrl());
   await editor.getByLabel('Логін').fill(EDITOR_LOGIN);
   await editor.getByLabel('Пароль').fill(PASSWORD);
   await editor.getByLabel('Пароль').press('Enter');

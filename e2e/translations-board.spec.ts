@@ -7,7 +7,7 @@ import { loginGate } from './support/login-gate.js';
 // Task 4.3d: translations written in the admin reach the board; untranslated fields stay Ukrainian.
 test.use({ trace: 'off' }); // manual contexts + retained trace raced on the artifacts folder
 
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 const SHOTS = 'docs/screenshots/i18n';
 const db = () => createPrisma(process.env.E2E_DATABASE_URL!);
@@ -88,7 +88,7 @@ test('task 4.3d: German doctor, floor and organization texts reach the board, th
 }) => {
   test.slow(); // waits for real language slots
   await admin.setViewportSize({ width: 1280, height: 800 });
-  await admin.goto(adminUrl());
+  await admin.goto(cabinetUrl());
   // The login route allows 10 attempts a minute per IP and the whole suite shares the address:
   // in a full run the neighbouring specs may have used the budget up, so wait out a 429 and retry.
   const heading = admin.getByRole('heading', { level: 1, name: 'Розклад' });

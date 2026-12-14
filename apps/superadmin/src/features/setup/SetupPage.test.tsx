@@ -58,6 +58,13 @@ describe('the setup page', () => {
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/auth/me'))).toBe(false);
   });
 
+  it('a trailing slash in the address is still the setup page', async () => {
+    window.history.pushState({}, '', `/setup/#token=${TOKEN}`);
+    mockApi(link());
+    render(<App />);
+    expect(await screen.findByText(EMAIL)).toBeTruthy();
+  });
+
   it('says the link is invalid, with no email, when the server refuses it', async () => {
     open();
     mockApi({

@@ -1,5 +1,6 @@
 // The client and access API of the superadmin (server: apps/server/src/platform/clients).
 import { z } from 'zod';
+import { cabinetPath, extraCabinetOrigin } from '../lib/cabinet.js';
 import { request } from './client.js';
 
 const statusSchema = z.enum(['trial', 'active', 'past_due', 'suspended', 'closed']);
@@ -236,28 +237,37 @@ export const extendAccess = (id: string, entitlementId: string, body: Extension)
     schema: z.object({ endsOn: z.string() }),
   });
 
-const TICKET_PATH = '/admin/impersonate';
 const TICKET_VALUE = /^[\w.~%-]+$/;
+const hasControl = (value: string): boolean =>
+  [...value].some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f);
+const RELATIVE = 'http://relative.invalid';
+
+/** An absolute link is trusted only on this origin (or the dev/e2e cabinet origin), over https or loopback. */
+function trustedOrigin(u: URL): boolean {
+  const secure = u.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(u.hostname);
+  if (!secure) return false;
+  return u.origin === window.location.origin || u.origin === extraCabinetOrigin();
+}
 
 /**
- * The one-time link the server returns: the cabinet ticket page and nothing else. Relative (one
- * origin through the dev proxy) or absolute http(s) (the configured cabinet origin); no credentials,
- * no other path, no query, and a fragment of exactly one parameter `ticket` (a fragment is never
- * sent to a server, so the ticket stays out of access logs). Anything else is not followed.
+ * The one-time link the server returns: the cabinet ticket page and nothing else. A path on this
+ * origin, or an absolute link to this very origin (https, or loopback in development); no control
+ * characters, credentials, query or other path, and a fragment of exactly one parameter `ticket`
+ * (a fragment is never sent to a server, so the ticket stays out of access logs). Anything else is not followed.
  */
 export function isTicketUrl(value: string): boolean {
-  if (value.startsWith('//') || value.includes('\\')) return false;
-  if (!value.startsWith('/') && !/^https?:\/\//.test(value)) return false;
+  if (hasControl(value) || value.includes('\\')) return false;
+  const absolute = /^https?:\/\//i.test(value);
+  if (!absolute && (!value.startsWith('/') || value.startsWith('//'))) return false;
   let u: URL;
   try {
-    u = new URL(value, 'http://relative.invalid');
+    u = new URL(value, RELATIVE);
   } catch {
     return false;
   }
-  const relative = value.startsWith('/');
-  if (!relative && u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+  if (absolute ? !trustedOrigin(u) : u.origin !== RELATIVE) return false;
   if (u.username || u.password || u.search || value.includes('?')) return false;
-  if (u.pathname !== TICKET_PATH) return false;
+  if (u.pathname !== cabinetPath('impersonate')) return false;
   if (value.indexOf('#') !== value.lastIndexOf('#')) return false;
   const params = [...new URLSearchParams(u.hash.slice(1))];
   const ticket = params.find(([key]) => key === 'ticket')?.[1] ?? null;

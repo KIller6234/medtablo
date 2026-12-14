@@ -9,7 +9,7 @@ import { loginGate } from './support/login-gate.js';
 // Task 4.4: "Транслітерувати всіх" in the doctors tab of the language editor, through the real UI.
 test.use({ trace: 'off' }); // manual contexts + retained trace raced on the artifacts folder
 
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 const SHOTS = 'docs/screenshots/i18n';
 const db = () => createPrisma(process.env.E2E_DATABASE_URL!);
@@ -63,7 +63,7 @@ test.afterAll(async () => {
 });
 
 async function login(page: Page, who = ADMIN_LOGIN, password = ADMIN_PASSWORD, first = 'Розклад') {
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   // 10 logins a minute per IP are shared by the suite: wait out a 429 and retry.
   const heading = page.getByRole('heading', { level: 1, name: first });
   for (let attempt = 0; attempt < 4; attempt += 1) {

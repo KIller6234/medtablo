@@ -8,9 +8,9 @@ import { InvitePage } from '../features/recovery/InvitePage.js';
 import { ResetPasswordPage } from '../features/recovery/ResetPasswordPage.js';
 import { isImpersonatePath, isInvitePath, isResetPath } from '../lib/clinicAddress.js';
 
-const BASE = import.meta.env.BASE_URL;
-
 function Gate() {
+  // Read per render, not at module load, so a test can stub `BASE_URL` (the build's base is `/organization/`, ADR 0027).
+  const BASE = import.meta.env.BASE_URL;
   const { status, user, freshLogin, refresh } = useAuth();
   // A support ticket in the address is traded for a session before anything else is shown.
   const [exchanging, setExchanging] = useState(() =>

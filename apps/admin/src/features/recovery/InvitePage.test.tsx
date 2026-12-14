@@ -10,8 +10,12 @@ const PASSWORD = 'Another-Long-Passw0rd';
 
 function open(token: string | null = TOKEN, how: 'query' | 'fragment' = 'fragment') {
   const mark = how === 'fragment' ? '#' : '?';
-  window.history.replaceState(null, '', `/admin/invite${token ? `${mark}token=${token}` : ''}`);
-  return render(<InvitePage home="/admin/" />);
+  window.history.replaceState(
+    null,
+    '',
+    `/organization/invite${token ? `${mark}token=${token}` : ''}`,
+  );
+  return render(<InvitePage home="/organization/" />);
 }
 const fill = async (over: { login?: string; password?: string; repeat?: string } = {}) => {
   await userEvent.type(screen.getByLabelText('Логін'), over.login ?? 'olena');
@@ -44,7 +48,7 @@ describe('InvitePage', () => {
   it('removes the token from the address and asks for no Referer', () => {
     open();
     expect(window.location.search).toBe('');
-    expect(window.location.pathname).toBe('/admin/invite');
+    expect(window.location.pathname).toBe('/organization/invite');
     expect(document.head.querySelector('meta[name="referrer"]')?.getAttribute('content')).toBe(
       'no-referrer',
     );
@@ -69,7 +73,7 @@ describe('InvitePage', () => {
       password: PASSWORD,
     });
     expect(screen.getByRole('link', { name: 'Перейти до входу' }).getAttribute('href')).toBe(
-      '/admin/',
+      '/organization/',
     );
   });
 

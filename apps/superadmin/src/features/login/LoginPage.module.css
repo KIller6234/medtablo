@@ -113,3 +113,20 @@
   background: var(--acc-dark);
   cursor: progress;
 }
+
+/* Quiet on purpose (ADR 0027): a clinic that landed here finds the way, the page stays about the platform. */
+.clinics {
+  align-self: center;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+}
+
+.clinics:hover {
+  color: var(--acc);
+}
+
+.clinics:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

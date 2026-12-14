@@ -9,8 +9,12 @@ const TOKEN = 'R'.repeat(43);
 const PASSWORD = 'Another-Long-Passw0rd';
 
 function open(token: string | null = TOKEN) {
-  window.history.replaceState(null, '', `/admin/reset-password${token ? `#token=${token}` : ''}`);
-  return render(<ResetPasswordPage home="/admin/" />);
+  window.history.replaceState(
+    null,
+    '',
+    `/organization/reset-password${token ? `#token=${token}` : ''}`,
+  );
+  return render(<ResetPasswordPage home="/organization/" />);
 }
 const fill = async (password = PASSWORD, repeat = PASSWORD) => {
   await userEvent.type(screen.getByLabelText('Пароль'), password);

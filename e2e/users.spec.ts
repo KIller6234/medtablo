@@ -35,7 +35,7 @@ async function signIn(browser: Browser, login: string, password: string): Promis
   const context = await browser.newContext({ locale: 'uk-UA' });
   contexts.push(context);
   const page = await context.newPage();
-  await page.goto(process.env.E2E_ADMIN_URL!);
+  await page.goto(process.env.E2E_CABINET_URL!);
   await page.getByLabel('Логін').fill(login);
   await page.getByLabel('Пароль', { exact: true }).fill(password);
   await loginGate();

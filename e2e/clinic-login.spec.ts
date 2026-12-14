@@ -1,4 +1,4 @@
-// СА-17: the owner brands the sign-in page of the clinic; `/admin/<slug>` shows it and lets in only
+// СА-17: the owner brands the sign-in page of the clinic; `/organization/<slug>` shows it and lets in only
 // that clinic's users.
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -21,6 +21,7 @@ const SLUG = 'miska-likarnia-3';
 const NAME =
   'Комунальне некомерційне підприємство «Міська клінічна лікарня № 3» Деснянського району';
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 
 let second: SecondOrg;
 
@@ -67,7 +68,7 @@ test('the owner brands the page; it shows the clinic and refuses a foreign user'
   }
 
   // The owner sets the name and the colour on the «Вигляд» tab, by keyboard.
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await signIn(page, ADMIN_LOGIN, ADMIN_PASSWORD);
   await expect(page.getByRole('heading', { level: 1, name: 'Розклад' })).toBeVisible();
   await page.getByRole('link', { name: 'Вигляд' }).click();
@@ -79,7 +80,7 @@ test('the owner brands the page; it shows the clinic and refuses a foreign user'
   const ctx = await browser.newContext({ locale: 'uk-UA', viewport: { width: 1280, height: 800 } });
   try {
     const visitor = await ctx.newPage();
-    await visitor.goto(`${adminUrl()}/admin/${SLUG}`);
+    await visitor.goto(`${cabinetUrl()}${SLUG}`);
     await expect(visitor.getByText(NAME)).toBeVisible();
     await expect(visitor).toHaveTitle(`Вхід — ${NAME}`);
     await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
@@ -111,7 +112,7 @@ test('the owner brands the page; it shows the clinic and refuses a foreign user'
     await signIn(visitor, ADMIN_LOGIN, ADMIN_PASSWORD);
     await expect(visitor.getByRole('heading', { level: 1, name: 'Розклад' })).toBeVisible();
     await visitor.getByRole('link', { name: 'Екрани' }).click();
-    await expect(visitor).toHaveURL(`${adminUrl()}/admin/${SLUG}#/screens`);
+    await expect(visitor).toHaveURL(`${cabinetUrl()}${SLUG}#/screens`);
   } finally {
     await ctx.close();
   }
@@ -120,7 +121,11 @@ test('the owner brands the page; it shows the clinic and refuses a foreign user'
   const other = await browser.newContext({ locale: 'uk-UA' });
   try {
     const visitor = await other.newPage();
-    await visitor.goto(`${adminUrl()}/admin/no-such-clinic`);
+    await visitor.goto(`${cabinetUrl()}no-such-clinic`);
+    await expect(visitor.getByText('МедТабло', { exact: true })).toBeVisible();
+    await expect(visitor).toHaveTitle('Вхід — МедТабло');
+    // `/organization/login` is the general page too (the link of the superadmin sign-in leads here).
+    await visitor.goto(`${cabinetUrl()}login`);
     await expect(visitor.getByText('МедТабло', { exact: true })).toBeVisible();
     await expect(visitor).toHaveTitle('Вхід — МедТабло');
     await signIn(visitor, `${ORG2_LOGIN}_brand`, ORG2_PASSWORD);

@@ -7,7 +7,7 @@ import { loginGate } from './support/login-gate.js';
 
 test.use({ trace: 'off' }); // manual contexts + retained trace raced on the artifacts folder
 
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 const SHOTS = 'docs/screenshots/i18n';
 
@@ -103,7 +103,7 @@ test('task 4.2: the admin chooses languages and the interval; the board rotates 
   page: admin,
   browser,
 }) => {
-  await admin.goto(adminUrl());
+  await admin.goto(cabinetUrl());
   await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
   await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
   await loginGate();

@@ -68,7 +68,7 @@ export const card: ClientCard = {
     maxScreens: 5,
     maxUsers: null,
   },
-  addresses: { uuid: 'https://boards.example.org/admin/uuid-1', slug: null },
+  addresses: { uuid: 'https://boards.example.org/organization/uuid-1', slug: null },
   accesses: [
     {
       ...access,

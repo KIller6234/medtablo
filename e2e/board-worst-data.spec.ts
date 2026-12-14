@@ -9,7 +9,7 @@ import { loginGate } from './support/login-gate.js';
 // artifacts folder (ENOENT in ctx.close()); this spec needs no trace.
 test.use({ trace: 'off' });
 
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 
 const COUNT = 40;
@@ -116,7 +116,7 @@ for (const vp of [
       await db.$disconnect();
     }
 
-    await admin.goto(adminUrl());
+    await admin.goto(cabinetUrl());
     await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
     await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
     await loginGate();
@@ -233,7 +233,7 @@ for (const vp of [
       await db.$disconnect();
     }
 
-    await admin.goto(adminUrl());
+    await admin.goto(cabinetUrl());
     await admin.getByLabel('Логін').fill(ADMIN_LOGIN);
     await admin.getByLabel('Пароль').fill(ADMIN_PASSWORD);
     await loginGate();

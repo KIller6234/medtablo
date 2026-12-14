@@ -11,14 +11,20 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const HOST = '127.0.0.1';
+export const CABINET_BASE = '/organization/';
+export const SUPERADMIN_BASE = '/admin/';
 export const ADMIN_LOGIN = 'admin';
 export const ADMIN_PASSWORD = 'e2e-Password-12345';
 export const PLATFORM_KEY_SECRET = 'e2e-platform-key-e2e-platform-key-0123456789';
 
 export interface Stack {
+  /** Origins of the dev servers (what the server's CORS/CSRF checks and the API calls use). */
   adminUrl: string;
   playerUrl: string;
   superadminUrl: string;
+  /** Where the pages live (ADR 0027): the cabinet under `/organization/`, the superadmin under `/admin/`. */
+  cabinetUrl: string;
+  platformUrl: string;
   /** The API server itself (no dev proxy in between), for checks of its raw answers. */
   apiUrl: string;
   databaseUrl: string;
@@ -176,16 +182,21 @@ export async function startStack(): Promise<Stack> {
         ],
         {
           cwd: path.join(root, 'apps', app),
-          env: { ...baseEnv, MEDTABLO_API_ORIGIN: apiUrl },
+          env: { ...baseEnv, MEDTABLO_API_ORIGIN: apiUrl, VITE_CABINET_ORIGIN: adminUrl },
           stdio: ['ignore', 'ignore', 'inherit'],
         },
       );
       children.push(child);
       return child;
     };
-    const apps: [string, string, number][] = [['superadmin', superadminUrl, superadminPort]];
+    const apps: [string, string, number][] = [
+      ['superadmin', `${superadminUrl}${SUPERADMIN_BASE}`, superadminPort],
+    ];
     if (boardApps) {
-      apps.push(['admin', adminUrl, adminPort], ['player', playerUrl, playerPort]);
+      apps.push(
+        ['admin', `${adminUrl}${CABINET_BASE}`, adminPort],
+        ['player', playerUrl, playerPort],
+      );
     }
     const servers = apps.map(([app, url, port]) => ({ app, url, child: viteIn(app, port) }));
 
@@ -193,7 +204,18 @@ export async function startStack(): Promise<Stack> {
       waitFor(`${apiUrl}/api/health`, server, 'server'),
       ...servers.map((s) => waitFor(s.url, s.child, `${s.app} dev server`)),
     ]);
-    return { adminUrl, playerUrl, superadminUrl, apiUrl, databaseUrl, stop };
+    const cabinetUrl = `${adminUrl}${CABINET_BASE}`;
+    const platformUrl = `${superadminUrl}${SUPERADMIN_BASE}`;
+    return {
+      adminUrl,
+      playerUrl,
+      superadminUrl,
+      cabinetUrl,
+      platformUrl,
+      apiUrl,
+      databaseUrl,
+      stop,
+    };
   } catch (err) {
     await stop();
     throw err;

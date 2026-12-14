@@ -82,7 +82,8 @@ describe('inviting the first owner', () => {
   it('shows the test-mode link only when the server returned one', async () => {
     mockApi(
       routes({
-        [INVITE]: () => json(201, { delivery: 'sent', devLink: 'http://x/admin/invite?token=abc' }),
+        [INVITE]: () =>
+          json(201, { delivery: 'sent', devLink: 'http://x/organization/invite?token=abc' }),
       }),
     );
     const dialog = await openDialog();

@@ -19,7 +19,7 @@ function messageFor(e: unknown): string {
   return t('common.error');
 }
 
-/** `/admin/reset-password#token=...`: the new password for the link of a "forgot password" mail. */
+/** `/organization/reset-password#token=...`: the new password for the link of a "forgot password" mail. */
 export function ResetPasswordPage({ home }: { home: string }) {
   const token = useOneTimeToken();
   const [view, setView] = useState<View>(token ? 'form' : 'invalid');

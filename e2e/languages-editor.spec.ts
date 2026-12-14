@@ -9,7 +9,7 @@ import { loginGate } from './support/login-gate.js';
 // Task 4.3b: the "Мови" tab and the translation editor, through the real admin UI.
 test.use({ trace: 'off' }); // manual contexts + retained trace raced on the artifacts folder
 
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 const SHOTS = 'docs/screenshots/i18n';
 const PASSWORD = 'e2e-Role-Password-12345';
@@ -68,7 +68,7 @@ test.afterAll(async () => {
 
 /** Waits for the role's first tab (a specific heading: the login page has an h1 too). */
 async function login(page: Page, loginName: string, password: string, firstTab = 'Розклад') {
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await page.getByLabel('Логін').fill(loginName);
   await page.getByLabel('Пароль').fill(password);
   await loginGate();

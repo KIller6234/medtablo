@@ -6,6 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -80,11 +81,13 @@ test('the command, the one-time link, the password and the authenticator, then s
 
   const key = base32Decode(secret);
   await page.getByLabel('Код із застосунку').fill('000000');
+  await loginGate();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText('Невірний код');
   await expect(page.getByLabel('Код із застосунку')).toBeFocused();
 
   await page.keyboard.type(totpCode(key, totpStep(Date.now())));
+  await loginGate();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Доступ активовано' })).toBeFocused();
   await page.screenshot({ path: path.join(root, 'docs/screenshots/superadmin-setup-done.png') });
@@ -97,10 +100,11 @@ test('the command, the one-time link, the password and the authenticator, then s
   expect(page.url().endsWith('/setup')).toBe(true);
 
   // The account works: password plus the next code (the confirmed one is spent).
-  await page.goto(process.env.E2E_SUPERADMIN_URL!);
+  await page.goto(process.env.E2E_PLATFORM_URL!);
   await page.getByLabel('Email').fill(EMAIL);
   await page.getByLabel('Пароль').fill(PASSWORD);
   await page.getByLabel('Код із застосунку').fill(totpCode(key, totpStep(Date.now()) + 1));
+  await loginGate();
   await page.getByRole('button', { name: 'Увійти' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeVisible();
 });

@@ -18,6 +18,7 @@ import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 test.use({ trace: 'off' });
 
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const db = () => createPrisma(process.env.E2E_DATABASE_URL!);
 const CODE = 'it';
 const SECOND = 'e2e-second-admin';
@@ -95,12 +96,12 @@ test.afterAll(async () => {
 });
 
 async function home(page: Page) {
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await expect(page.getByRole('link', { name: 'Мови' })).toBeVisible();
 }
 
 async function openDoctors(page: Page) {
-  await page.goto(`${adminUrl()}/#/languages/${CODE}`);
+  await page.goto(`${cabinetUrl()}#/languages/${CODE}`);
   await page.getByRole('tab', { name: 'Лікарі' }).click();
   await expect(page.getByRole('table', { name: /Переклади лікарів/ })).toBeVisible();
 }

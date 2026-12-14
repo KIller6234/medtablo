@@ -25,6 +25,7 @@ import { craftZip, zerosDeflate, type CraftEntry } from './support/zip-craft.js'
 test.use({ trace: 'off' });
 
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const db = () => createPrisma(process.env.E2E_DATABASE_URL!);
 const PASSWORD = 'e2e-Hostile-Password-12345';
 const USERS = {
@@ -102,7 +103,7 @@ test.afterAll(clean);
 async function adminPage(browser: Browser, state: State = states.admin!): Promise<Page> {
   const ctx = await browser.newContext({ locale: 'uk-UA', storageState: state });
   const page = await ctx.newPage();
-  await page.goto(`${adminUrl()}/#/languages`);
+  await page.goto(`${cabinetUrl()}#/languages`);
   await expect(page.getByRole('heading', { level: 1, name: 'Мови' })).toBeVisible();
   return page;
 }
@@ -685,7 +686,7 @@ test('Excel import after the zip guard move: hostile .xlsx files get a friendly 
 }) => {
   const ctx = await browser.newContext({ locale: 'uk-UA', storageState: states.admin! });
   const page = await ctx.newPage();
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await expect(page.getByRole('heading', { level: 1, name: 'Розклад' })).toBeVisible();
   const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const wb = (name = 'xl/workbook.xml'): CraftEntry => ({ name, data: Buffer.from('<workbook/>') });

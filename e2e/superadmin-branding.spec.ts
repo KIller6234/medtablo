@@ -7,6 +7,7 @@ import { png } from '../apps/server/src/logo/fixtures.js';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { createSecondOrg } from './support/second-org.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const EMAIL = 'branding-owner@platform.example';
@@ -43,13 +44,15 @@ test('branding of a client card: PNG accepted, SVG and a big file refused, keybo
 }) => {
   const secret = createOwner();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto(process.env.E2E_SUPERADMIN_URL!);
+  await page.goto(process.env.E2E_PLATFORM_URL!);
   await page.getByLabel('Email').fill(EMAIL);
   await page.getByLabel('Пароль').fill(PASSWORD);
   await page
     .getByLabel('Код із застосунку')
     .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
+  await loginGate();
   await page.keyboard.press('Enter');
+  await page.getByRole('navigation').getByRole('link', { name: 'Клієнти' }).click();
   await page.getByRole('link', { name: CLINIC }).click();
 
   await page.getByRole('button', { name: 'Показати брендування' }).press('Enter');

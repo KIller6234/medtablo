@@ -61,13 +61,15 @@ test('3-screen access: 4th screen refused; a suspended clinic keeps the alert on
   // 1. The operator grants the access.
   const secret = createOwner();
   await platform.setViewportSize({ width: 1440, height: 900 });
-  await platform.goto(process.env.E2E_SUPERADMIN_URL!);
+  await platform.goto(process.env.E2E_PLATFORM_URL!);
   await platform.getByLabel('Email').fill(EMAIL);
   await platform.getByLabel('Пароль').fill(PASSWORD);
   await platform
     .getByLabel('Код із застосунку')
     .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
+  await loginGate();
   await platform.keyboard.press('Enter');
+  await platform.getByRole('navigation').getByRole('link', { name: 'Клієнти' }).click();
   await platform.getByRole('link', { name: CLINIC }).click();
   await platform.getByRole('link', { name: 'Видати доступ' }).click();
   await platform.getByLabel('Продукт').selectOption('medical');
@@ -83,7 +85,7 @@ test('3-screen access: 4th screen refused; a suspended clinic keeps the alert on
 
   // 2. The cabinet connects three screens and is refused the fourth.
   const admin = await newPage();
-  await admin.goto(process.env.E2E_ADMIN_URL!);
+  await admin.goto(process.env.E2E_CABINET_URL!);
   await admin.getByLabel('Логін').fill(`${ORG2_LOGIN}${SUFFIX}`);
   await admin.getByLabel('Пароль').fill(ORG2_PASSWORD);
   await loginGate();

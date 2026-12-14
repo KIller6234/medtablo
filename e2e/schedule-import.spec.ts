@@ -4,12 +4,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 import { loginGate } from './support/login-gate.js';
 
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const TEMPLATE = path.resolve(import.meta.dirname, '../reference/schedule-template.xlsx');
 
 async function login(page: Page) {
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await page.getByLabel('Логін').fill(ADMIN_LOGIN);
   await page.getByLabel('Пароль').fill(ADMIN_PASSWORD);
   await loginGate();

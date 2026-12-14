@@ -8,7 +8,7 @@ import styles from './Support.module.css';
 type State = { kind: 'working' } | { kind: 'invalid'; note: string | null };
 
 /**
- * `/admin/impersonate#ticket=...`: trades the one-time ticket from the superadmin for a session.
+ * `/organization/impersonate#ticket=...`: trades the one-time ticket from the superadmin for a session.
  * The ticket leaves the address bar before anything is sent, so it cannot be copied or bookmarked.
  */
 export function ImpersonatePage({ onDone, home }: { onDone: () => void; home: string }) {

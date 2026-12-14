@@ -7,10 +7,12 @@ import { errBody, json, makeUser, mockApi } from '../../test/helpers.js';
 const EXCHANGE = 'POST /api/auth/impersonation/exchange';
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/admin/impersonate#ticket=abc123');
+  vi.stubEnv('BASE_URL', '/organization/');
+  window.history.replaceState(null, '', '/organization/impersonate#ticket=abc123');
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   window.history.replaceState(null, '', '/');
 });
 
@@ -58,14 +60,14 @@ describe('impersonation exchange page', () => {
       await screen.findByRole('heading', { name: 'Посилання недійсне або застаріло' }),
     ).toBeTruthy();
     const link = screen.getByRole('link', { name: 'Перейти до сторінки входу' });
-    expect(link.getAttribute('href')).toBe('/');
+    expect(link.getAttribute('href')).toBe('/organization/');
     expect(window.location.search).toBe('');
     expect(window.location.hash).not.toContain('ticket');
     expect(document.body.textContent).not.toContain('undefined');
   });
 
   it('treats a missing ticket as invalid without asking the server', async () => {
-    window.history.replaceState(null, '', '/admin/impersonate');
+    window.history.replaceState(null, '', '/organization/impersonate');
     const fetchMock = mockApi({
       'GET /api/auth/me': () => json(401, errBody('unauthorized', 'x')),
     });

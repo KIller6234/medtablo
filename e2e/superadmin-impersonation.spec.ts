@@ -10,6 +10,7 @@ import { createPrisma } from '../apps/server/src/db.js';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { createSecondOrg, type SecondOrg } from './support/second-org.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const PASSWORD = 'e2e-platform-password';
@@ -22,6 +23,7 @@ const LONG_NAME =
   'Комунальне некомерційне підприємство «Міська клінічна лікарня № 3» Деснянського району міста Києва';
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
 const superUrl = () => process.env.E2E_SUPERADMIN_URL!;
+const platformUrl = () => process.env.E2E_PLATFORM_URL!;
 
 function createStaff(email: string, role: 'owner' | 'manager'): string {
   const out = execFileSync(
@@ -44,12 +46,13 @@ function createStaff(email: string, role: 'owner' | 'manager'): string {
 }
 
 async function signIn(page: Page, email: string, secret: string): Promise<void> {
-  await page.goto(superUrl());
+  await page.goto(platformUrl());
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Пароль').fill(PASSWORD);
   await page
     .getByLabel('Код із застосунку')
     .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
+  await loginGate();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeFocused();
   await page.getByRole('navigation').getByRole('link', { name: 'Клієнти' }).click();
@@ -139,7 +142,7 @@ test('owner signs in as the client: bar, restrictions, exit, one-time ticket, jo
   const issuedUrl = ((await (await issued).json()) as { url: string }).url;
   const cabinetOrigin = new URL(adminUrl()).origin;
   // The server names the cabinet itself (CABINET_ORIGIN): the link works from the superadmin's host.
-  expect(issuedUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/admin\/impersonate#ticket=[\w-]+$/);
+  expect(issuedUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/organization\/impersonate#ticket=[\w-]+$/);
   expect(new URL(issuedUrl).origin).toBe(cabinetOrigin);
   expect(new URL(issuedUrl).origin).not.toBe(new URL(superUrl()).origin);
   const ticketPath = issuedUrl.slice(cabinetOrigin.length);
@@ -259,11 +262,11 @@ test('owner signs in as the client: bar, restrictions, exit, one-time ticket, jo
   // A made-up ticket.
   // A hash-only change would not reload the page: leave it first.
   await second.goto('about:blank');
-  await second.goto(`${cabinetOrigin}/admin/impersonate#ticket=${'A'.repeat(43)}`);
+  await second.goto(`${cabinetOrigin}/organization/impersonate#ticket=${'A'.repeat(43)}`);
   await expect(
     second.getByRole('heading', { name: 'Посилання недійсне або застаріло' }),
   ).toBeVisible();
-  await second.goto(`${cabinetOrigin}/admin/impersonate`);
+  await second.goto(`${cabinetOrigin}/organization/impersonate`);
   await expect(
     second.getByRole('heading', { name: 'Посилання недійсне або застаріло' }),
   ).toBeVisible();
@@ -338,7 +341,7 @@ test('an expired ticket and an expired support session both end at the sign-in',
         body: JSON.stringify({ reason: 'Перевірка строків' }),
       });
       const { url } = (await res.json()) as { url: string };
-      return url.slice(url.indexOf('/admin/'));
+      return url.slice(url.indexOf('/organization/'));
     }, withOwner.id);
   const cabinet = new URL(adminUrl()).origin;
   const db = createPrisma(process.env.E2E_DATABASE_URL!);

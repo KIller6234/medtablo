@@ -74,12 +74,15 @@ describe('InvitationsPanel', () => {
 
   it('shows the development link only when the server gave one', async () => {
     open({
-      'POST /api/invitations': () => issued('sent', 'http://localhost:5173/admin/invite?token=abc'),
+      'POST /api/invitations': () =>
+        issued('sent', 'http://localhost:5173/organization/invite?token=abc'),
     });
     await userEvent.click(await screen.findByRole('button', { name: 'Запросити за поштою' }));
     await userEvent.type(screen.getByLabelText('Пошта'), 'new@example.org');
     await userEvent.click(screen.getByRole('button', { name: 'Запросити' }));
-    expect(await screen.findByText('http://localhost:5173/admin/invite?token=abc')).toBeTruthy();
+    expect(
+      await screen.findByText('http://localhost:5173/organization/invite?token=abc'),
+    ).toBeTruthy();
   });
 
   it('warns when the mail could not be sent', async () => {

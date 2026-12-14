@@ -13,7 +13,7 @@ import {
 } from './support/second-org.js';
 
 const shots = path.resolve(import.meta.dirname, '..', 'docs', 'screenshots');
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 // Fresh ids each run: the organizations keep journal rows of the sign-ins.
 const RUN = Date.now().toString(36);
 const DAY = 86_400_000;
@@ -67,7 +67,7 @@ test.afterAll(async () => {
 
 async function open(page: Page, kind: Kind) {
   const org = orgs.get(kind)!;
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await page.getByLabel('Логін').fill(`${ORG2_LOGIN}${org.suffix}`);
   await page.getByLabel('Пароль').fill(ORG2_PASSWORD);
   await loginGate();

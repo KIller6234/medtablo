@@ -8,6 +8,7 @@ import { createPrisma } from '../apps/server/src/db.js';
 import { fakeApk } from '../apps/server/src/apk/fixture.js';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const PASSWORD = 'e2e-platform-password';
@@ -39,12 +40,13 @@ function createUser(email: string, role: 'owner' | 'manager'): string {
 }
 
 async function signIn(page: Page, email: string, secret: string): Promise<void> {
-  await page.goto(process.env.E2E_SUPERADMIN_URL!);
+  await page.goto(process.env.E2E_PLATFORM_URL!);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Пароль').fill(PASSWORD);
   await page
     .getByLabel('Код із застосунку')
     .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
+  await loginGate();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeFocused();
   await page.getByRole('link', { name: 'Android' }).click();

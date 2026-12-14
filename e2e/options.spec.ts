@@ -43,7 +43,7 @@ test.afterAll(async () => {
 });
 
 async function open(page: Page, suffix: string) {
-  await page.goto(process.env.E2E_ADMIN_URL!);
+  await page.goto(process.env.E2E_CABINET_URL!);
   await page.getByLabel('Логін').fill(`${ORG2_LOGIN}${suffix}`);
   await page.getByLabel('Пароль').fill(ORG2_PASSWORD);
   await loginGate();
@@ -72,7 +72,7 @@ test('without the queue option: no tab, a notice at the address, API 403', async
   const nav = await open(page, clinics.off.suffix);
   await expect(nav.getByRole('link', { name: 'Екрани' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Черга' })).toHaveCount(0);
-  await page.goto(`${process.env.E2E_ADMIN_URL!}#/queue`);
+  await page.goto(`${process.env.E2E_CABINET_URL!}#/queue`);
   await expect(page.getByRole('heading', { level: 2, name: 'Опцію вимкнено' })).toBeVisible();
   await expect(page.getByText('недоступний у вашому тарифі')).toBeVisible();
   await page.screenshot({ path: path.join(root, 'docs/screenshots/option-queue-off.png') });

@@ -25,7 +25,7 @@ function messageFor(e: unknown): string {
   return t('common.error');
 }
 
-/** `/admin/invite#token=...`: the invited person chooses the login and the password. */
+/** `/organization/invite#token=...`: the invited person chooses the login and the password. */
 export function InvitePage({ home }: { home: string }) {
   const token = useOneTimeToken();
   const [view, setView] = useState<View>(token ? 'form' : 'invalid');

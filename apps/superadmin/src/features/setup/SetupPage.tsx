@@ -9,7 +9,8 @@ import login from '../login/LoginPage.module.css';
 import { QrCode } from './QrCode.js';
 import styles from './SetupPage.module.css';
 
-export const SETUP_PATH = '/setup';
+// Under the build's base (`/admin/`, ADR 0027); the dev server serves the same.
+export const SETUP_PATH = `${import.meta.env.BASE_URL.replace(/\/+$/, '')}/setup`;
 const MIN_PASSWORD = 12;
 
 type Phase =

@@ -17,7 +17,7 @@ test('admin switches the nightly reload off and on', async ({ page }) => {
       .nightReload;
   try {
     await api.ctx.put('/api/settings/lang-rotation', { data: { nightReload: true } });
-    await page.goto(process.env.E2E_ADMIN_URL!);
+    await page.goto(process.env.E2E_CABINET_URL!);
     await page.getByLabel('Логін').fill(ADMIN_LOGIN);
     await page.getByLabel('Пароль').fill(ADMIN_PASSWORD);
     await loginGate();

@@ -44,7 +44,7 @@ test.beforeAll(async () => {
 });
 
 async function signIn(admin: Page) {
-  await admin.goto(process.env.E2E_ADMIN_URL!);
+  await admin.goto(process.env.E2E_CABINET_URL!);
   await admin.getByLabel('Логін').fill(`${ORG2_LOGIN}${SUFFIX}`);
   await admin.getByLabel('Пароль').fill(ORG2_PASSWORD);
   await loginGate();
@@ -58,7 +58,7 @@ test('not started after closed: banner with the date, writes refused', async ({ 
   const banner = page.getByRole('region', { name: 'Статус доступу' });
   await expect(banner).toContainText('Доступ почнеться');
   await expect(banner).toContainText('лише для перегляду');
-  await page.goto(`${process.env.E2E_ADMIN_URL!}#/floors`);
+  await page.goto(`${process.env.E2E_CABINET_URL!}#/floors`);
   await expect(page.getByRole('table', { name: 'Поверхи закладу' })).toBeVisible();
   const refused = await page.evaluate(async () => {
     const res = await fetch('/api/floors', {

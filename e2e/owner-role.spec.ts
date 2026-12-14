@@ -55,7 +55,7 @@ async function openUsers(browser: Browser, login: string): Promise<Page> {
   });
   contexts.push(context);
   const page = await context.newPage();
-  await page.goto(process.env.E2E_ADMIN_URL!);
+  await page.goto(process.env.E2E_CABINET_URL!);
   await page.getByLabel('Логін').fill(login);
   await page.getByLabel('Пароль', { exact: true }).fill(ORG2_PASSWORD);
   await loginGate();

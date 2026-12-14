@@ -148,7 +148,7 @@ describe('card', () => {
   it('shows the sections, the address and the history', async () => {
     mockApi(base);
     render(<ClientsPage />);
-    expect(await screen.findByText('https://boards.example.org/admin/uuid-1')).toBeTruthy();
+    expect(await screen.findByText('https://boards.example.org/organization/uuid-1')).toBeTruthy();
     for (const name of ['Доступи', 'Філії', 'Екрани', 'Користувачі', 'Історія змін']) {
       expect(screen.getByRole('heading', { level: 3, name })).toBeTruthy();
     }
@@ -217,7 +217,9 @@ describe('card', () => {
     mockApi(base);
     render(<ClientsPage />);
     await user.click(await screen.findByRole('button', { name: 'Копіювати: Постійна адреса' }));
-    expect(await navigator.clipboard.readText()).toBe('https://boards.example.org/admin/uuid-1');
+    expect(await navigator.clipboard.readText()).toBe(
+      'https://boards.example.org/organization/uuid-1',
+    );
     expect(screen.getByText('Адресу скопійовано')).toBeTruthy();
   });
 

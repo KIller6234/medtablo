@@ -6,6 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { loginGate } from './support/login-gate.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const EMAIL = 'owner@platform.example';
@@ -38,19 +39,27 @@ const violations = async (page: Page) =>
 test('sign in with a code, see the sections, sign out, keyboard only', async ({ page }) => {
   const secret = createOwner();
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto(process.env.E2E_SUPERADMIN_URL!);
+  await page.goto(process.env.E2E_PLATFORM_URL!);
 
   const email = page.getByLabel('Email');
   await expect(email).toBeFocused();
   await expect(page).toHaveTitle('Вхід — МедТабло суперадмінка');
   expect(await violations(page)).toEqual([]);
   await page.screenshot({ path: path.join(root, 'docs/screenshots/superadmin-login.png') });
+  // ADR 0027: no indexing, no clinic branding, a quiet way to the cabinet sign-in.
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  expect(new URL(page.url()).pathname).toBe('/admin/');
+  await expect(page.getByRole('link', { name: 'Вхід для закладів' })).toHaveAttribute(
+    'href',
+    '/organization/login',
+  );
 
   await page.keyboard.type(EMAIL);
   await page.keyboard.press('Tab');
   await page.keyboard.type(PASSWORD);
   await page.keyboard.press('Tab');
   await page.keyboard.type(totpCode(base32Decode(secret), totpStep(Date.now())));
+  await loginGate();
   await page.keyboard.press('Enter');
 
   await expect(page.getByRole('heading', { level: 1, name: 'Огляд' })).toBeFocused();
@@ -63,6 +72,7 @@ test('sign in with a code, see the sections, sign out, keyboard only', async ({ 
     'Клієнти',
     'Продукти',
     'Екрани',
+    'Android',
     'Журнал',
   ]);
   await nav.getByRole('link', { name: 'Журнал' }).focus();
@@ -70,10 +80,10 @@ test('sign in with a code, see the sections, sign out, keyboard only', async ({ 
   await expect(page.getByRole('heading', { level: 1, name: 'Журнал' })).toBeFocused();
   expect(await violations(page)).toEqual([]);
 
-  const cookie = (await page.context().cookies(`${page.url().split('#')[0]}api/platform/`)).find(
-    (c) => c.name === 'medtablo_platform_session',
+  const cookie = (await page.context().cookies(`${new URL(page.url()).origin}/api/platform/`)).find(
+    (c) => c.name === 'medtablo_platform',
   );
-  expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Lax' });
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict' });
 
   // The session survives a reload.
   await page.reload();

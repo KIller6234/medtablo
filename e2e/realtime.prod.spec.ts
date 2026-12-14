@@ -12,6 +12,7 @@ import { startBoardServer, type BoardServer } from './support/prod-board.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 
 const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const apiUrl = () => process.env.E2E_API_URL!;
 const DOCTOR = 'Прод Тестенко';
 
@@ -57,7 +58,7 @@ function watch(page: Page): Wire {
 }
 
 async function adminLogin(page: Page) {
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await page.getByLabel('Логін').fill(ADMIN_LOGIN);
   await page.getByLabel('Пароль').fill(ADMIN_PASSWORD);
   await loginGate();

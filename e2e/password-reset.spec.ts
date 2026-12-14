@@ -16,7 +16,7 @@ const RUN = Date.now().toString(36);
 const LOGIN = `reset-user-${RUN}`;
 const OLD = 'e2e-Old-Password-12345';
 const NEW = 'e2e-New-Password-12345';
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 
 let org: SecondOrg;
 let userId = '';
@@ -67,7 +67,7 @@ test('forgot password: the same answer for anyone, a link sets a new password on
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await page.getByRole('button', { name: 'Забули пароль?' }).click();
   const field = page.getByLabel('Логін або пошта');
   await expect(field).toBeFocused();
@@ -91,7 +91,7 @@ test('forgot password: the same answer for anyone, a link sets a new password on
 
   // The link of the mail: the token leaves the address bar, short passwords are refused.
   const token = await plantToken();
-  await page.goto(`${adminUrl()}/admin/reset-password#token=${token}`);
+  await page.goto(`${cabinetUrl()}reset-password#token=${token}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Новий пароль' })).toBeVisible();
   expect(page.url()).not.toContain('token=');
   await expect(page.getByLabel('Пароль', { exact: true })).toBeFocused();
@@ -110,7 +110,7 @@ test('forgot password: the same answer for anyone, a link sets a new password on
 
   // The new password signs in, the old one does not, the link is spent.
   await loginGate();
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await page.getByLabel('Логін').fill(LOGIN);
   await page.getByLabel('Пароль').fill(OLD);
   await page.getByLabel('Пароль').press('Enter');
@@ -120,7 +120,7 @@ test('forgot password: the same answer for anyone, a link sets a new password on
   await expect(page.getByRole('link', { name: 'Розклад' })).toBeVisible();
 
   await page.context().clearCookies();
-  await page.goto(`${adminUrl()}/admin/reset-password#token=${token}`);
+  await page.goto(`${cabinetUrl()}reset-password#token=${token}`);
   await page.getByLabel('Пароль', { exact: true }).fill(`${NEW}x`);
   await page.getByLabel('Пароль ще раз').fill(`${NEW}x`);
   await page.getByRole('button', { name: 'Зберегти пароль' }).click();
@@ -129,8 +129,8 @@ test('forgot password: the same answer for anyone, a link sets a new password on
   // An expired link is refused the same way.
   const lapsed = await plantToken({ expiresAt: new Date(Date.now() + 1500) });
   await page.waitForTimeout(1700);
-  await page.goto(adminUrl()); // a mailed link always opens a fresh page
-  await page.goto(`${adminUrl()}/admin/reset-password#token=${lapsed}`);
+  await page.goto(cabinetUrl()); // a mailed link always opens a fresh page
+  await page.goto(`${cabinetUrl()}reset-password#token=${lapsed}`);
   await page.getByLabel('Пароль', { exact: true }).fill(`${NEW}y`);
   await page.getByLabel('Пароль ще раз').fill(`${NEW}y`);
   await page.getByRole('button', { name: 'Зберегти пароль' }).click();

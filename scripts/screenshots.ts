@@ -96,10 +96,10 @@ async function main(): Promise<void> {
     const admin = await context.newPage();
 
     // 1. Login and password
-    await admin.goto(stack.adminUrl);
+    await admin.goto(stack.cabinetUrl);
     await expect(button(admin, 'Увійти')).toBeVisible();
     await shot(admin, '01-login');
-    await login(admin, stack.adminUrl, ADMIN_PASSWORD);
+    await login(admin, stack.cabinetUrl, ADMIN_PASSWORD);
     await expect(admin.getByRole('heading', { level: 1, name: 'Розклад' })).toBeVisible();
     await expect(admin.getByText('Уварова Оксана Олексіївна')).toBeVisible();
 
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
       admin.getByText('Пароль змінено. На інших пристроях потрібно увійти знову.'),
     ).toBeVisible();
     await button(admin, 'Вийти').click();
-    await login(admin, stack.adminUrl, NEW_PASSWORD);
+    await login(admin, stack.cabinetUrl, NEW_PASSWORD);
     await expect(admin.getByRole('heading', { level: 1, name: 'Розклад' })).toBeVisible();
     await expect(admin.getByText('Уварова Оксана Олексіївна')).toBeVisible();
     await shot(admin, '03-schedule');

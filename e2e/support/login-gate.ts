@@ -1,4 +1,4 @@
-// The login route allows 10 attempts a minute per IP and the whole suite shares one address, so a
+// Both login routes (the cabinet and the platform) allow 10 attempts a minute per IP and the whole suite shares one address, so a
 // run of fast specs that each sign in could trip the limit and fail on a "too many requests" page
 // (seen as an unexplained first-run failure). Every sign-in calls `loginGate()` first: it keeps a
 // shared log of sign-in times (one file per stack, specs run in one worker one after another) and

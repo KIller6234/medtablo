@@ -58,6 +58,7 @@ export const uk = {
     rateLimited: 'Забагато запитів. Зачекайте хвилину.',
     unknown: 'Не вдалося увійти. Спробуйте ще раз.',
     sessionExpired: 'Сеанс завершено. Увійдіть знову.',
+    clinicsLink: 'Вхід для закладів',
   },
   common: {
     forbidden: 'Недостатньо прав',

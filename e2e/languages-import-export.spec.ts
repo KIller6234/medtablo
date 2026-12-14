@@ -10,7 +10,7 @@ import { loginGate } from './support/login-gate.js';
 // Task 4.3c: export and import of a language folder (zip built and read in the browser).
 test.use({ trace: 'off' }); // manual contexts + retained trace raced on the artifacts folder
 
-const adminUrl = () => process.env.E2E_ADMIN_URL!;
+const cabinetUrl = () => process.env.E2E_CABINET_URL!;
 const playerUrl = () => process.env.E2E_PLAYER_URL!;
 const SHOTS = 'docs/screenshots/i18n';
 const db = () => createPrisma(process.env.E2E_DATABASE_URL!);
@@ -86,7 +86,7 @@ test.beforeAll(async () => {
 test.afterAll(clean);
 
 async function login(page: Page) {
-  await page.goto(adminUrl());
+  await page.goto(cabinetUrl());
   await page.getByLabel('Логін').fill(ADMIN_LOGIN);
   await page.getByLabel('Пароль').fill(ADMIN_PASSWORD);
   await loginGate();

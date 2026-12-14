@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../api/errors.js';
 import { useAuth } from '../../app/AuthProvider.js';
 import { t } from '../../i18n/uk.js';
+import { cabinetPath } from '../../lib/cabinet.js';
 import styles from './LoginPage.module.css';
 
 function messageFor(e: unknown): string {
@@ -145,6 +146,9 @@ export function LoginPage({ notice }: { notice: string | null }) {
         <button type="submit" className={styles.submit} aria-disabled={pending}>
           {pending ? t('login.pending') : t('login.submit')}
         </button>
+        <a className={styles.clinics} href={cabinetPath('login')}>
+          {t('login.clinicsLink')}
+        </a>
       </form>
     </main>
   );
