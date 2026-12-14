@@ -5,6 +5,7 @@ import { AppearancePanel } from './AppearancePanel.js';
 import { BrandingPanel } from './BrandingPanel.js';
 import { TickerPanel } from '../ticker/TickerPanel.js';
 import { LogoPanel } from './LogoPanel.js';
+import { BoardViewPanel } from './BoardViewPanel.js';
 import { NightReloadPanel } from './NightReloadPanel.js';
 
 /** The tab title (h1) is rendered by Shell; roles only lock the controls, the server enforces them. */
@@ -20,6 +21,7 @@ export default function AppearanceTab() {
       <LogoPanel canEdit={isOwner} />
       <BrandingPanel canEdit={isOwner} />
       <AppearancePanel canEdit={canEdit} />
+      <BoardViewPanel canEdit={canEdit} />
       <NightReloadPanel canEdit={canEdit} />
       <TickerPanel canEdit={user.role !== 'viewer'} />
     </>

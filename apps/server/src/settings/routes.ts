@@ -4,6 +4,7 @@ import {
   LANGUAGE_CODE_PATTERN,
   langRotationUpdateSchema,
   toLangRotation,
+  type BoardView,
   type LangRotation,
 } from '@medtablo/shared';
 import type { FastifyInstance } from 'fastify';
@@ -12,6 +13,7 @@ import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { withConflictRetry } from '../tx-errors.js';
 import { ensureSettings } from './ensure.js';
+import { boardViewOf, setBoardView } from './board-view.js';
 import { nightReloadOf, setNightReload } from './night-reload.js';
 import type { forOrganization } from '../tenant.js';
 
@@ -39,8 +41,14 @@ export async function availableLanguages(db: Scoped): Promise<AvailableLanguage[
   return [uk, ...ok.filter((l) => l.code !== FALLBACK_LANG)];
 }
 
-const view = (rotation: LangRotation, available: AvailableLanguage[], nightReload: boolean) => ({
+const view = (
+  rotation: LangRotation,
+  available: AvailableLanguage[],
+  nightReload: boolean,
+  boardView: BoardView | null,
+) => ({
   nightReload,
+  boardView,
   langs: effectiveLangs(
     rotation.langs,
     available.map((l) => l.code),
@@ -79,7 +87,12 @@ export async function registerSettingsRoutes(
       availableLanguages(scoped),
     ]);
     reply.header('cache-control', 'no-store');
-    return view(toLangRotation(row?.langRotation), available, nightReloadOf(row?.langRotation));
+    return view(
+      toLangRotation(row?.langRotation),
+      available,
+      nightReloadOf(row?.langRotation),
+      boardViewOf(row?.langRotation),
+    );
   });
 
   app.put('/api/settings/lang-rotation', { onRequest: guard('admin') }, async (req, reply) => {
@@ -96,7 +109,43 @@ export async function registerSettingsRoutes(
         availableLanguages(scoped),
       ]);
       reply.header('cache-control', 'no-store');
-      return view(toLangRotation(row?.langRotation), available, body.nightReload);
+      return view(
+        toLangRotation(row?.langRotation),
+        available,
+        body.nightReload,
+        boardViewOf(row?.langRotation),
+      );
+    }
+    // Rows per page and flip period (R1.7): own body, the rotation stays untouched.
+    if ('boardView' in body) {
+      const { prev, changed } = await setBoardView(req, db, body.boardView);
+      req.audit = changed
+        ? {
+            entity: 'board-view',
+            details: {
+              rowsPerPage: {
+                from: prev?.rowsPerPage ?? null,
+                to: body.boardView?.rowsPerPage ?? null,
+              },
+              pageSeconds: {
+                from: prev?.pageSeconds ?? null,
+                to: body.boardView?.pageSeconds ?? null,
+              },
+            },
+          }
+        : { skip: true };
+      const scoped = tenantDb(req, db);
+      const [row, available] = await Promise.all([
+        scoped.settings.findFirst({ select: { langRotation: true } }),
+        availableLanguages(scoped),
+      ]);
+      reply.header('cache-control', 'no-store');
+      return view(
+        toLangRotation(row?.langRotation),
+        available,
+        nightReloadOf(row?.langRotation),
+        body.boardView,
+      );
     }
     // Read, check and write in one transaction: the journal compares with what was overwritten.
     // A listed language that is switched off (`enabled=false`) is switched on here, in the same
@@ -167,11 +216,12 @@ export async function registerSettingsRoutes(
             enabled,
             available,
             night: nightReloadOf(row?.langRotation),
+            boardView: boardViewOf(row?.langRotation),
           };
         },
         { isolationLevel: options.isolationLevel ?? 'Serializable', timeout: TX_TIMEOUT_MS },
       );
-    const { old, changed, enabled, available, night } = await withConflictRetry(attempt);
+    const { old, changed, enabled, available, night, boardView } = await withConflictRetry(attempt);
     req.audit = changed
       ? {
           entity: 'lang-rotation',
@@ -183,6 +233,6 @@ export async function registerSettingsRoutes(
         }
       : { skip: true };
     reply.header('cache-control', 'no-store');
-    return view(body, available, night);
+    return view(body, available, night, boardView);
   });
 }

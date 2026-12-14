@@ -13,6 +13,8 @@ export function useFitPages(
   areaRef: RefObject<HTMLElement | null>,
   measureRef: RefObject<HTMLTableElement | null>,
   deps: readonly unknown[],
+  /** The admin's rows-per-page cap (R1.7); absent = pages are filled by height alone. */
+  maxRows?: number,
 ): number[] {
   const [counts, setCounts] = useState<number[] | null>(null);
   const last = useRef('');
@@ -38,7 +40,7 @@ export function useFitPages(
         reset();
         return;
       }
-      const next = paginate(heights, available);
+      const next = paginate(heights, available, maxRows);
       const key = next.join(',');
       if (key !== last.current) {
         last.current = key;
@@ -51,7 +53,7 @@ export function useFitPages(
     ro.observe(area);
     ro.observe(table);
     return () => ro.disconnect();
-  }, [areaRef, measureRef, total, ...deps]);
+  }, [areaRef, measureRef, total, maxRows, ...deps]);
 
   return counts && counts.reduce((s, c) => s + c, 0) === total
     ? counts

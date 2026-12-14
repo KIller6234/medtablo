@@ -2,14 +2,20 @@
  * Splits rows into pages by their measured heights: rows are added one by one until the next one
  * does not fit `available`; the rest moves to the next page. A page always holds at least one row,
  * so a row taller than the page is shown alone instead of being dropped.
+ * `maxRows` (the admin's "rows per page", R1.7) caps a page; rows that do not fit still move on.
  * Returns the number of rows on each page (empty for no rows).
  */
-export function paginate(heights: readonly number[], available: number): number[] {
+export function paginate(
+  heights: readonly number[],
+  available: number,
+  maxRows = Number.POSITIVE_INFINITY,
+): number[] {
+  const cap = Math.max(1, maxRows);
   const counts: number[] = [];
   let used = 0;
   let count = 0;
   for (const h of heights) {
-    if (count > 0 && used + h > available) {
+    if (count > 0 && (count >= cap || used + h > available)) {
       counts.push(count);
       used = 0;
       count = 0;

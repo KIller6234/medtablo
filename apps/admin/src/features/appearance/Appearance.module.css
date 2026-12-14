@@ -228,3 +228,21 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-field);
 }
+
+.numberRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.numberField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 280px;
+}
+
+.numberField input {
+  width: 8em;
+  min-height: 44px;
+}

@@ -76,19 +76,29 @@ export function Board({
     return { tickets: m, ticketKey: [...m].join('|') };
   }, [queue, state.doctors]);
   const fresh = useFreshCalls(queue, view ? view.shown.map(callKey) : []);
-  const counts = useFitPages(state.doctors.length, ROWS_PER_PAGE, area, measure, [
-    state.doctors,
-    showFloor,
-    state.look.largeText,
-    // Another language = other header texts: measure again before the next paint, not a frame later.
-    code,
-    // The strip and the badges change the free height / the row heights: measure again.
-    view?.shown.length,
-    view?.more,
-    ticketKey,
-  ]);
+  // "Вигляд" (R1.7): rows per page and flip period from the admin; absent = the defaults.
+  const rowsPerPage = state.boardView?.rowsPerPage ?? ROWS_PER_PAGE;
+  const pageSeconds = state.boardView?.pageSeconds ?? PAGE_SECONDS;
+  const counts = useFitPages(
+    state.doctors.length,
+    rowsPerPage,
+    area,
+    measure,
+    [
+      state.doctors,
+      showFloor,
+      state.look.largeText,
+      // Another language = other header texts: measure again before the next paint, not a frame later.
+      code,
+      // The strip and the badges change the free height / the row heights: measure again.
+      view?.shown.length,
+      view?.more,
+      ticketKey,
+    ],
+    state.boardView?.rowsPerPage,
+  );
   const pages = Math.max(1, counts.length);
-  const page = usePage(PAGE_SECONDS, counts);
+  const page = usePage(pageSeconds, counts);
   // Missing flag (a state cached by an older build) = shown.
   const sideMap =
     state.alert !== undefined && state.alert.oblast !== null && state.alert.showMap !== false;

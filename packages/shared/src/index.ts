@@ -7,6 +7,7 @@ export * from './schemas/text.js';
 export * from './schemas/doctor.js';
 export * from './schemas/floor.js';
 export * from './schemas/screen.js';
+export * from './schemas/board-view.js';
 export * from './schemas/lang-rotation.js';
 export * from './schemas/ticker.js';
 export * from './schemas/ticker-time.js';

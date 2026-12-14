@@ -43,6 +43,7 @@ describe('GET /api/settings/lang-rotation', () => {
         langs: ['uk', 'en'],
         seconds: 15,
         nightReload: true,
+        boardView: null,
         available: [
           { code: 'uk', name: 'Українська' },
           { code: 'en', name: 'English' },

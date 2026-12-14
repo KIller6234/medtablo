@@ -6,6 +6,7 @@ import {
   MAX_LANGUAGE_NAME,
   MAX_PLAYER_LANGUAGES,
 } from '../i18n/limits.js';
+import { boardViewSchema, boardViewUpdateSchema } from './board-view.js';
 
 /** SPEC 6.2.4: the board switches language every 10..60 s. */
 export const LANG_ROTATION_SECONDS = { min: 10, max: 60 } as const;
@@ -40,6 +41,7 @@ export const toNightReload = (v: unknown): boolean => v !== false;
 export const langRotationUpdateSchema = z.union([
   langRotationSchema.strict(),
   nightReloadUpdateSchema,
+  boardViewUpdateSchema,
 ]);
 export type LangRotationUpdate = z.input<typeof langRotationUpdateSchema>;
 
@@ -81,6 +83,8 @@ export const LANG_ROTATION_MAX_LANGS = MAX_PLAYER_LANGUAGES;
 export const langRotationViewSchema = langRotationSchema.extend({
   /** Nightly board reload (R1.8b); an older server sends none, which means on. */
   nightReload: z.boolean().default(true),
+  /** Rows per page and page period (R1.7); null = never saved (the board fills pages by height). */
+  boardView: boardViewSchema.nullable().default(null),
   available: z
     .array(z.object({ code: codeSchema, name: z.string().max(MAX_LANGUAGE_NAME) }))
     .max(100),

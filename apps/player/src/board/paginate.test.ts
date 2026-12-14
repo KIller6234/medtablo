@@ -21,6 +21,19 @@ describe('paginate (rows by measured height)', () => {
     expect(paginate([200, 50, 50, 50, 200, 200], 400)).toEqual([4, 2]);
   });
 
+  it('maxRows caps a page even when more would fit (R1.7); no cap = by height only', () => {
+    expect(paginate([10, 10, 10, 10, 10], 1000, 3)).toEqual([3, 2]);
+    expect(paginate([10, 10, 10, 10, 10], 1000)).toEqual([5]);
+    expect(paginate([100, 100, 100, 100], 250, 3)).toEqual([2, 2]);
+    expect(paginate([10, 10, 10], 1000, 0)).toEqual([1, 1, 1]);
+  });
+
+  it('an explicit 7 on a tall page gives 7 rows, not everything that fits (R1.7)', () => {
+    const tall = Array.from({ length: 10 }, () => 50);
+    expect(paginate(tall, 10_000)).toEqual([10]);
+    expect(paginate(tall, 10_000, 7)).toEqual([7, 3]);
+  });
+
   it('a row taller than the page still gets a page of its own (never dropped)', () => {
     expect(paginate([500, 100, 100], 300)).toEqual([1, 2]);
     expect(paginate([100, 900, 100], 300)).toEqual([1, 1, 1]);
