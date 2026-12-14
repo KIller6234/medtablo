@@ -473,3 +473,66 @@ describe('audit', () => {
     });
   });
 });
+
+describe('shelter: last change (R1.7)', () => {
+  type WithMeta = Item & { shelterChanged: { by: string; at: string } | null };
+  const meta = async (who = 'admin') =>
+    ((await call('GET', '/api/floors', who)).json() as { items: WithMeta[] }).items;
+
+  it('is null for a floor nobody gave an address, and for a name-only change', async () => {
+    const f = await add(1);
+    await call('PATCH', `/api/floors/${f.id}`, 'admin', { name: 'Перший' });
+    await settle();
+    expect((await meta())[0]!.shelterChanged).toBeNull();
+  });
+
+  it('names who and when changed the address; the newest change wins', async () => {
+    const f = await add(1, { shelter: 'Підвал' });
+    await settle();
+    const first = (await meta())[0]!.shelterChanged;
+    expect(first).toMatchObject({ by: L.admin });
+    expect(Number.isNaN(Date.parse(first!.at))).toBe(false);
+    await call('PATCH', `/api/floors/${f.id}`, 'editor', { shelter: 'Паркінг' });
+    await settle();
+    expect((await meta('viewer'))[0]!.shelterChanged).toMatchObject({ by: L.editor });
+    // Clearing the address is a change too.
+    await call('PATCH', `/api/floors/${f.id}`, 'admin', { shelter: '' });
+    await settle();
+    expect((await meta())[0]!.shelterChanged).toMatchObject({ by: L.admin });
+  });
+
+  it('a patch that keeps the same address does not move it', async () => {
+    const f = await add(1, { shelter: 'Підвал' });
+    await settle();
+    await call('PATCH', `/api/floors/${f.id}`, 'editor', { shelter: 'Підвал' });
+    await settle();
+    expect((await meta())[0]!.shelterChanged).toMatchObject({ by: L.admin });
+  });
+
+  it('is per floor and never from another organization', async () => {
+    const a = await add(1, { shelter: 'A' });
+    await add(2);
+    await call('PATCH', `/api/floors/${a.id}`, 'other', { shelter: 'x' });
+    await settle();
+    const rows = await meta();
+    expect(rows.find((r) => r.number === 1)!.shelterChanged).toMatchObject({ by: L.admin });
+    expect(rows.find((r) => r.number === 2)!.shelterChanged).toBeNull();
+  });
+
+  it('finds the change behind more than 2000 other journal rows of the floor', async () => {
+    const f = await add(1, { shelter: 'Підвал' });
+    await settle();
+    await db.auditLog.createMany({
+      data: Array.from({ length: 2100 }, () => ({
+        organizationId: ids.org,
+        actor: 'noise',
+        action: 'PATCH /api/floors/:id',
+        entity: 'floor',
+        entityId: f.id,
+        details: { fields: ['name'] },
+        createdAt: new Date(Date.now() + 60_000),
+      })),
+    });
+    expect((await meta())[0]!.shelterChanged).toMatchObject({ by: L.admin });
+  });
+});

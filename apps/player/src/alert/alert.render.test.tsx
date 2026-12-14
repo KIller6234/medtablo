@@ -175,6 +175,135 @@ describe('alert screen', () => {
     expect(screen.getByText('Адресу укриття уточніть у персоналу закладу')).toBeTruthy();
   });
 
+  describe('screen for all floors (R1.7): the shelters by floor', () => {
+    const shelters = [
+      { number: 1, shelter: '' },
+      { number: 2, shelter: 'вул. Лікарняна, 1', tr: { en: { shelter: 'Likarniana St, 1' } } },
+      { number: 3, shelter: 'Паркінг -1' },
+    ];
+    const items = () =>
+      [...document.querySelectorAll('.alert-shelters li')].map((li) => li.textContent);
+
+    it('lists every floor; an empty address says to ask the staff; the headline texts are as before', () => {
+      mount(state(alert(), { floor: null, shelters }));
+      expect(items()).toEqual([
+        'Поверх 1: Уточніть у персоналу',
+        'Поверх 2: вул. Лікарняна, 1',
+        'Поверх 3: Паркінг -1',
+      ]);
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+        'УВАГА! ОГОЛОШЕНО ПОВІТРЯНУ ТРИВОГУ',
+      );
+      expect(screen.getByText('ПРОСИМО ПРОЙТИ ДО НАЙБЛИЖЧОГО УКРИТТЯ')).toBeTruthy();
+      expect(screen.queryByText('Адресу укриття уточніть у персоналу закладу')).toBeNull();
+      expect(screen.queryByText('Найближче укриття:')).toBeNull();
+    });
+
+    it('speaks the language of the rotation, Ukrainian where a floor has no translation', () => {
+      mount(state(alert(), { floor: null, shelters }, { langs: ['en'], seconds: 10 }));
+      expect(items()).toEqual([
+        'Floor 1: Ask the staff',
+        'Floor 2: Likarniana St, 1',
+        'Floor 3: Паркінг -1',
+      ]);
+    });
+
+    it('a screen bound to a floor ignores the list and shows its own address as before', () => {
+      mount(state(alert(), { shelters }));
+      expect(document.querySelector('.alert-shelters')).toBeNull();
+      expect(document.querySelector('.alert-address')?.textContent).toBe(
+        'вул. Лікарняна, 1\nпідвал, вхід з двору',
+      );
+    });
+
+    it('all-floors screen without the list keeps the one-line fallback', () => {
+      mount(state(alert(), { floor: null }));
+      expect(screen.getByText('Адресу укриття уточніть у персоналу закладу')).toBeTruthy();
+    });
+
+    it('ground and basement have their own words, other minus floors use U+2212', () => {
+      mount(
+        state(alert(), {
+          floor: null,
+          shelters: [
+            { number: -2, shelter: 'А' },
+            { number: -1, shelter: 'Б' },
+            { number: 0, shelter: 'В' },
+            { number: 1, shelter: 'Г' },
+          ],
+        }),
+      );
+      expect(items()).toEqual(['Поверх \u22122: А', 'Підвал: Б', 'Цокольний: В', 'Поверх 1: Г']);
+    });
+
+    describe('many floors with long addresses (needs layout: it is faked here)', () => {
+      const protos: [string, PropertyDescriptor | undefined][] = [];
+      const fake = (name: 'offsetHeight' | 'clientHeight', get: (el: HTMLElement) => number) => {
+        protos.push([name, Object.getOwnPropertyDescriptor(HTMLElement.prototype, name)]);
+        Object.defineProperty(HTMLElement.prototype, name, {
+          configurable: true,
+          get(this: HTMLElement) {
+            return get(this);
+          },
+        });
+      };
+      beforeEach(() => {
+        // Every item is 100 px, the box is 460 px, 60 px of it are the time line and the counter.
+        fake('offsetHeight', (el) =>
+          el.tagName === 'LI'
+            ? 100
+            : el.tagName === 'UL'
+              ? el.children.length * 100
+              : el.tagName === 'P'
+                ? 30
+                : 0,
+        );
+        fake('clientHeight', (el) => (el.classList.contains('alert-shelterbox') ? 460 : 0));
+      });
+      afterEach(() => {
+        for (const [name, d] of protos.splice(0))
+          if (d) Object.defineProperty(HTMLElement.prototype, name, d);
+          else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+      });
+
+      it('18 floors, addresses up to 1000 characters: pages of what fits, every floor on exactly one page, in order', () => {
+        const many = Array.from({ length: 18 }, (_, i) => ({
+          number: i - 2,
+          shelter: `Адреса ${i} ${'дуже довга '.repeat(i === 5 ? 90 : 8)}`.slice(0, 1000),
+        }));
+        mount(state(alert(), { floor: null, shelters: many }));
+        const seen: string[] = [];
+        expect(items()).toHaveLength(4);
+        expect(screen.getByText('Сторінка 1 з 5')).toBeTruthy();
+        expect(document.querySelector('.alert-shelters')?.getAttribute('data-size')).toBe('s');
+        for (let p = 0; p < 5; p++) {
+          seen.push(...items().map((x) => x ?? ''));
+          run(10);
+        }
+        expect(seen).toHaveLength(18);
+        expect(seen[0]).toContain('\u22122:');
+        expect(seen[17]).toContain('Адреса 17');
+        expect(seen.some((x) => x.includes('Адреса 5 '))).toBe(true);
+      });
+
+      it('fits on one page: no counter shown, nothing hidden', () => {
+        mount(
+          state(alert(), {
+            floor: null,
+            shelters: [
+              { number: 1, shelter: 'А' },
+              { number: 2, shelter: 'Б' },
+            ],
+          }),
+        );
+        expect(items()).toHaveLength(2);
+        expect((document.querySelector('.alert-pager') as HTMLElement).style.visibility).toBe(
+          'hidden',
+        );
+      });
+    });
+  });
+
   it('a held alert without data still shows the warning, with "no data" on the map', () => {
     mount(state(alert({ data: false, map: null })));
     expect(screenEl()?.getAttribute('data-alert')).toBe('red');

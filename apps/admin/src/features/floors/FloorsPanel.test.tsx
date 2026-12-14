@@ -13,6 +13,7 @@ const fl = (id: string, number: number, over: Partial<Floor> = {}): Floor => ({
   shelter: '',
   doctors: 0,
   screens: 0,
+  shelterChanged: null,
   ...over,
 });
 
@@ -500,5 +501,49 @@ describe('FloorsPanel: delete', () => {
         'Немає зв’язку з сервером',
       ),
     );
+  });
+});
+
+describe('FloorsPanel: shelter changed by / empty warning (R1.7)', () => {
+  it('shows who and when changed the address, from the server; nothing when unknown', async () => {
+    floors = [
+      fl('f1', 1, {
+        shelter: 'Підвал',
+        shelterChanged: { by: 'olena', at: '2026-12-10T08:30:00.000Z' },
+      }),
+      fl('f2', 2, { shelter: 'Паркінг' }),
+    ];
+    renderPanel();
+    await screen.findByRole('table');
+    const first = rowOf(/Підвал/);
+    expect(within(first).getByText(/Востаннє змінив: olena, /)).toBeTruthy();
+    expect(within(first).getByText(/10\.12\.2026/)).toBeTruthy();
+    expect(within(rowOf(/Паркінг/)).queryByText(/Востаннє змінив/)).toBeNull();
+  });
+
+  it('an empty address on a floor that has screens is a warning; without screens it is the old hint', async () => {
+    floors = [fl('f1', 1, { screens: 2 }), fl('f2', 2, { screens: 0 })];
+    renderPanel();
+    await screen.findByRole('table');
+    const warn = screen.getAllByRole('row')[1]!;
+    expect(within(warn).getByText(/Адреса укриття порожня, а на поверсі є екрани: 2/)).toBeTruthy();
+    const quiet = screen.getAllByRole('row')[2]!;
+    expect(within(quiet).queryByText(/Адреса укриття порожня/)).toBeNull();
+    expect(within(quiet).getByText(/не буде адреси укриття/)).toBeTruthy();
+  });
+
+  it('the edit form repeats "changed by" and the warning, for an editor too', async () => {
+    floors = [
+      fl('f1', 1, {
+        screens: 1,
+        shelterChanged: { by: 'ivan', at: '2026-12-10T08:30:00.000Z' },
+      }),
+    ];
+    renderPanel(true);
+    await screen.findByRole('table');
+    await userEvent.click(screen.getByRole('button', { name: 'Редагувати: поверх 1' }));
+    const form = screen.getByRole('group', { name: 'Редагування: поверх 1' });
+    expect(within(form).getByText(/Востаннє змінив: ivan, /)).toBeTruthy();
+    expect(within(form).getByText(/Адреса укриття порожня, а на поверсі є екрани: 1/)).toBeTruthy();
   });
 });

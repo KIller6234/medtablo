@@ -122,7 +122,12 @@ export function App({
               recover={recover}
               fallback={<AlertFallback view={alertView} level={alertNow.level} />}
             >
-              <AlertScreen view={alertView} alert={alertNow} floor={snap.state.floor} />
+              <AlertScreen
+                view={alertView}
+                alert={alertNow}
+                floor={snap.state.floor}
+                shelters={snap.state.shelters}
+              />
             </RenderGuard>
           ) : (
             <RenderGuard key="board" recover={recover}>

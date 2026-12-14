@@ -15,7 +15,7 @@ export interface AdminApi {
     spec?: string;
   }): Promise<string>;
   setCabinet(id: string, cabinet: string): Promise<void>;
-  pair(code: string, name: string, floorId: string): Promise<string>;
+  pair(code: string, name: string, floorId: string | null): Promise<string>;
   deleteScreen(id: string): Promise<void>;
   dispose(): Promise<void>;
 }

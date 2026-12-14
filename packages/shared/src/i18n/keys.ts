@@ -51,6 +51,10 @@ export const STRING_GROUPS = {
     'go',
     'shelter',
     'shelterNone',
+    'shelterFloor',
+    'shelterStaff',
+    'floorGround',
+    'floorBasement',
     'testMark',
     'alarmSince',
     'clear',
@@ -84,6 +88,7 @@ export const STRING_PLACEHOLDERS: Partial<Record<StringKey, readonly string[]>> 
   offlineSince: ['time'],
   closedContact: ['contact'],
   alarmSince: ['time'],
+  shelterFloor: ['n'],
   callsMore: ['n'],
 };
 

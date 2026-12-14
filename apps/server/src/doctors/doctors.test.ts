@@ -426,6 +426,7 @@ describe('tenant isolation', () => {
       'number',
       'screens',
       'shelter',
+      'shelterChanged',
     ]);
   });
 });

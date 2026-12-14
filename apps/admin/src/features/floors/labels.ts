@@ -31,3 +31,20 @@ export function inUseMessage(e: ApiError): string {
   const d = (e.details ?? {}) as { doctors?: unknown; screens?: unknown };
   return inUseText(count(d.doctors), count(d.screens));
 }
+
+const WHEN = new Intl.DateTimeFormat('uk-UA', {
+  timeZone: 'Europe/Kyiv',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** "Востаннє змінив: olena, 10.12.2026, 10:30" (from the journal), or null when unknown. */
+export function shelterChangedText(c: { by: string; at: string } | null): string | null {
+  if (!c) return null;
+  const at = new Date(c.at);
+  if (Number.isNaN(at.getTime())) return null;
+  return tf('floors.shelterChanged', { who: c.by, when: WHEN.format(at) });
+}

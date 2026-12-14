@@ -1,7 +1,10 @@
 import { useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react';
-import type { PlayerAlert, PlayerState } from '@medtablo/shared';
+import type { PlayerAlert, PlayerState, Translate } from '@medtablo/shared';
 import { hhmm } from '../board/OfflineBadge.js';
 import { makeI18n, useI18n } from '../i18n.js';
+import { PAGE_SECONDS } from '../config.js';
+import { pageSlice, paginate } from '../board/paginate.js';
+import { usePage } from '../board/usePage.js';
 import { AlertMap } from './AlertMap.js';
 import type { AlertView } from './view.js';
 
@@ -36,10 +39,13 @@ export function AlertScreen({
   view,
   alert,
   floor,
+  shelters,
 }: {
   view: Exclude<AlertView, 'none'>;
   alert: PlayerAlert;
   floor: PlayerState['floor'];
+  /** Shelters of every floor: the list of an all-floors screen (R1.7); ignored on a floor screen. */
+  shelters?: PlayerState['shelters'];
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -99,17 +105,103 @@ export function AlertScreen({
       <div className="alert-corner">
         <AlertMap alert={alert} legend={false} />
       </div>
-      <ShelterBox
-        key={`${i18n.code}|${address}|${since}`}
-        address={address}
-        attrs={shelter?.attrs}
-        since={Number.isFinite(since) ? since : null}
-      />
+      {!floor && shelters && shelters.length > 0 ? (
+        <ShelterList shelters={shelters} since={Number.isFinite(since) ? since : null} />
+      ) : (
+        <ShelterBox
+          key={`${i18n.code}|${address}|${since}`}
+          address={address}
+          attrs={shelter?.attrs}
+          since={Number.isFinite(since) ? since : null}
+        />
+      )}
     </section>
   );
 }
 
 const TIERS = ['l', 'm', 's', 'xs'] as const;
+
+/** Floor label of the list: ground and basement have their own words, a minus is U+2212. */
+function floorLabel(n: number, name: string, t: Translate): string {
+  if (n === 0) return name ? `${name}:` : t('floorGround');
+  if (n === -1) return name ? `${name}:` : t('floorBasement');
+  return t('shelterFloor', { n: n < 0 ? `\u2212${Math.abs(n)}` : String(n) });
+}
+
+/**
+ * Shelters by floor for a screen of all floors (R1.7): "Floor N: address", an empty address reads
+ * "ask the staff". The font never goes below 1.6 cqw (legible from afar); what does not fit goes to
+ * the next page. The pages turn like the board's ones, the page counter says "Page p of n", and
+ * every floor is on exactly one page: nothing is cut off and nothing is dropped. After a language
+ * change the pages are measured again (other texts wrap differently).
+ */
+function ShelterList({
+  shelters,
+  since,
+}: {
+  shelters: NonNullable<PlayerState['shelters']>;
+  since: number | null;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const [counts, setCounts] = useState<number[] | null>(null);
+  const lines = shelters.reduce((n, s) => n + estLines(s.shelter, 40), 0);
+  const size = lines <= 4 ? 'l' : lines <= 8 ? 'm' : 's';
+  // A new language or new data: show everything once, so it can be measured before paint.
+  useLayoutEffect(() => setCounts(null), [i18n.code, shelters, since]);
+  useLayoutEffect(() => {
+    const el = box.current;
+    const ul = list.current;
+    if (counts !== null || !el || !ul) return;
+    // Everything of the box that is not the list (time line, page counter) and the gaps between.
+    const others = [...el.children].filter((c) => c !== ul) as HTMLElement[];
+    const flexGap = Number.parseFloat(getComputedStyle(el).rowGap) || 0;
+    const extra = others.reduce((n, c) => n + c.offsetHeight + flexGap, 0);
+    const available = el.clientHeight - extra;
+    if (ul.offsetHeight <= available + 1) {
+      setCounts([shelters.length]);
+      return;
+    }
+    const gap = Number.parseFloat(getComputedStyle(ul).rowGap) || 0;
+    const heights = [...ul.children].map((li) => (li as HTMLElement).offsetHeight + gap);
+    setCounts(paginate(heights, available + gap));
+  }, [counts, shelters.length]);
+  const fitted = counts ?? [shelters.length];
+  const page = usePage(PAGE_SECONDS, fitted);
+  const rows = counts === null ? shelters : pageSlice(shelters, fitted, page);
+  const pages = fitted.length;
+  return (
+    <div className="alert-shelterbox alert-shelterbox-list" ref={box}>
+      <ul className="alert-shelters" data-size={size} ref={list}>
+        {rows.map((s) => {
+          const f = i18n.field(s.tr, 'shelter', s.shelter);
+          const text = f.text.trim();
+          const name = i18n.field(s.tr, 'name', s.name ?? '').text.trim();
+          return (
+            <li key={s.number}>
+              <span className="alert-floor">{floorLabel(s.number, name, t)}</span>{' '}
+              <b className="alert-address" {...(text ? f.attrs : {})}>
+                {text || t('shelterStaff')}
+              </b>
+            </li>
+          );
+        })}
+      </ul>
+      <p
+        className="alert-since alert-pager"
+        style={{ visibility: pages > 1 ? 'visible' : 'hidden' }}
+        aria-hidden={pages > 1 ? undefined : true}
+      >
+        {t('page', { p: (page % pages) + 1, n: pages })}
+      </p>
+      {since !== null ? (
+        <p className="alert-since">{t('alarmSince', { time: hhmm(since) })}</p>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * The address area. The tier from `shelterSize` is only an estimate; after layout the real height is

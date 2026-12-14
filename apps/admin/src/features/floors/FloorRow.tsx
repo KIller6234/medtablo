@@ -1,5 +1,6 @@
 import type { Floor } from '@medtablo/shared';
 import { t, tf } from '../../i18n/uk.js';
+import { shelterChangedText } from './labels.js';
 import { Pencil, Trash } from '../schedule/Icons.js';
 import schedule from '../schedule/Schedule.module.css';
 import styles from './Floors.module.css';
@@ -19,6 +20,7 @@ export function FloorRow({ floor, actions: a }: { floor: Floor; actions: RowActi
     if (a && !a.busy) fn();
   };
   const busy = a?.busy ? true : undefined;
+  const changed = shelterChangedText(floor.shelterChanged ?? null);
   return (
     <tr>
       <th scope="row" className={styles.numberCell} data-label={t('floors.colNumber')}>
@@ -34,11 +36,18 @@ export function FloorRow({ floor, actions: a }: { floor: Floor; actions: RowActi
         )}
       </td>
       <td data-label={t('floors.colShelter')} className={styles.shelterCell}>
-        {floor.shelter ? (
-          floor.shelter
-        ) : (
-          <span className={styles.missing}>{t('floors.shelterMissing')}</span>
-        )}
+        <div>
+          {floor.shelter ? (
+            floor.shelter
+          ) : floor.screens > 0 ? (
+            <span className={styles.missing}>
+              {tf('floors.shelterEmptyWarn', { n: floor.screens })}
+            </span>
+          ) : (
+            <span className={styles.missing}>{t('floors.shelterMissing')}</span>
+          )}
+        </div>
+        {changed ? <div className={styles.changed}>{changed}</div> : null}
       </td>
       <td data-label={t('floors.colDoctors')} className={styles.countCell}>
         {floor.doctors}

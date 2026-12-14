@@ -9,6 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { AppError, validate } from '../http-errors.js';
 import { isForeignKeyViolation, isUniqueViolation } from '../tx-errors.js';
 
@@ -56,6 +57,39 @@ function patchDetails(body: FloorPatch, before: string, after: string): Record<s
   };
 }
 
+/**
+ * Who and when last changed the shelter of each floor (R1.7), read from the journal (no column):
+ * the newest `floor` row that recorded a shelter change (a hash on a patch, a length on a create).
+ * The database filters on the key, so any number of other changes of the floor in between
+ * (name, number) never hides it; one row per floor comes back.
+ */
+async function lastShelterChanges(
+  scoped: ReturnType<typeof tenantDb>,
+  floorIds: string[],
+): Promise<Map<string, { by: string; at: string }>> {
+  const out = new Map<string, { by: string; at: string }>();
+  if (floorIds.length === 0) return out;
+  const rows = await scoped.auditLog.findMany({
+    where: {
+      entity: 'floor',
+      entityId: { in: floorIds },
+      actorType: 'client',
+      OR: [
+        { details: { path: ['shelterHash'], not: Prisma.JsonNull } },
+        { details: { path: ['shelterLen'], not: Prisma.JsonNull } },
+      ],
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    distinct: ['entityId'],
+    select: { entityId: true, actor: true, createdAt: true },
+  });
+  for (const r of rows) {
+    if (r.entityId && !out.has(r.entityId))
+      out.set(r.entityId, { by: r.actor, at: r.createdAt.toISOString() });
+  }
+  return out;
+}
+
 const notFound = () => new AppError(404, 'not_found', 'Поверх не знайдено');
 const numberTaken = () =>
   new AppError(409, 'floor_number_taken', 'Поверх з таким номером уже існує');
@@ -75,8 +109,17 @@ export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient
       orderBy: [{ number: 'asc' }, { id: 'asc' }],
       select: SELECT,
     });
+    // The journal is written after the answer of a write: wait for it, so a reload right after
+    // a save already shows the new "changed by".
+    await app.auditIdle();
+    const changes = await lastShelterChanges(
+      tenantDb(req, db),
+      rows.map((r) => r.id),
+    );
     reply.header('cache-control', 'no-store');
-    return { items: rows.map(present) };
+    return {
+      items: rows.map((r) => ({ ...present(r), shelterChanged: changes.get(r.id) ?? null })),
+    };
   });
 
   app.post('/api/floors', write, async (req, reply) => {
@@ -94,7 +137,15 @@ export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient
         if (isUniqueViolation(e)) throw numberTaken();
         throw e;
       });
-    req.audit = { entity: 'floor', entityId: floor.id, details: { number: floor.number } };
+    req.audit = {
+      entity: 'floor',
+      entityId: floor.id,
+      details: {
+        number: floor.number,
+        // The text itself stays out of the journal; its length marks "an address was set".
+        ...(floor.shelter ? { shelterLen: { from: 0, to: floor.shelter.length } } : {}),
+      },
+    };
     return reply.status(201).send(present(floor));
   });
 

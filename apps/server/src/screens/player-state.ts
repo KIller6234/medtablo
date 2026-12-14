@@ -1,5 +1,6 @@
 import {
   cleanStrings,
+  FLOOR_LIMITS,
   effectiveLangs,
   FALLBACK_LANG,
   LANGUAGE_CODE_PATTERN,
@@ -24,6 +25,7 @@ import { AppError } from '../http-errors.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import type { QueueReader } from '../queue/service.js';
 import { asObject } from '../settings/as-object.js';
+import { boardViewOf } from '../settings/board-view.js';
 import { nightReloadOf } from '../settings/night-reload.js';
 import type { ScreenIdentity } from './guards.js';
 
@@ -231,6 +233,16 @@ export async function buildPlayerStateBody(
     }
     if (!lost) tickerBlock = playerTicker(ticker, langs, { floorId: screen.floorId });
   }
+  // Shelters of every floor for a screen bound to no floor (R1.7): the alert lists them.
+  const shelterRows =
+    !screen.floorId && !closed
+      ? await scoped.floor.findMany({
+          orderBy: [{ number: 'asc' }, { id: 'asc' }],
+          take: FLOOR_LIMITS.perOrganization,
+          select: { number: true, name: true, shelter: true, translations: true },
+        })
+      : [];
+  const boardView = boardViewOf(settings?.langRotation);
   return {
     organization: withTr(
       {
@@ -270,5 +282,16 @@ export async function buildPlayerStateBody(
     ...(queueBlock ? { queue: queueBlock } : {}),
     ...(tickerBlock ? { ticker: tickerBlock } : {}),
     ...(nightReloadOf(settings?.langRotation) ? {} : { nightReload: false as const }),
+    ...(boardView ? { boardView } : {}),
+    ...(shelterRows.length > 0
+      ? {
+          shelters: shelterRows.map((f) =>
+            withTr(
+              { number: f.number, ...(f.name ? { name: f.name } : {}), shelter: f.shelter },
+              translationsFor(f.translations, 'floor', trLangs),
+            ),
+          ),
+        }
+      : {}),
   };
 }

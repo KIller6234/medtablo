@@ -1,6 +1,6 @@
 // Task 6.7: the admin starts «Тест червоний» / «Тест жовтий» / «Відбій» in the admin UI (panel
 // «Тест тривоги») and every OPEN board shows the full-screen warning within 5 s with the shelter of
-// ITS OWN floor (an all-floors screen has no single shelter: the "ask the staff" line), the «ТЕСТ»
+// ITS OWN floor (an all-floors screen lists the shelters by floor, R1.7), the «ТЕСТ»
 // mark and the exact texts of CLAUDE.md. A board of ANOTHER organization is not touched. After
 // «Відбій» every board shows «ВІДБІЙ ПОВІТРЯНОЇ ТРИВОГИ» and, after 60 s, the schedule returns.
 //
@@ -46,7 +46,6 @@ const T = {
   yellow: 'ЖОВТИЙ РІВЕНЬ НЕБЕЗПЕКИ',
   go: 'ПРОСИМО ПРОЙТИ ДО НАЙБЛИЖЧОГО УКРИТТЯ',
   shelter: 'Найближче укриття:',
-  none: 'Адресу укриття уточніть у персоналу закладу',
   clear: 'ВІДБІЙ ПОВІТРЯНОЇ ТРИВОГИ',
 };
 
@@ -184,9 +183,11 @@ async function expectWarning(page: Page, level: 'red' | 'yellow', address: strin
   await expect(a.locator('.alert-go')).toHaveText(T.go);
   await expect(a.getByTestId('alert-test')).toHaveText('ТЕСТ');
   if (address === null) {
-    await expect(a.locator('.alert-shelter[data-fallback="true"] .alert-address')).toHaveText(
-      T.none,
-    );
+    // R1.7: an all-floors screen lists the shelters by floor ("Поверх N: адреса").
+    const list = a.locator('.alert-shelters');
+    await expect(list).toBeVisible();
+    await expect(list.locator('li', { hasText: SHELTER_1 })).toContainText('Поверх');
+    await expect(list.locator('li', { hasText: SHELTER_2 })).toContainText('Поверх');
     await expect(a.locator('.alert-shelter-label')).toHaveCount(0);
   } else {
     await expect(a.locator('.alert-shelter-label')).toHaveText(T.shelter);

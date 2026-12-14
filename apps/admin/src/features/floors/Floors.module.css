@@ -41,6 +41,20 @@
   font-size: var(--fs-sm);
 }
 
+.missingEdit {
+  display: block;
+  color: var(--bad-dark);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+
+.changed {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
 .editGrid {
   display: grid;
   grid-template-columns: minmax(160px, 220px) minmax(220px, 1fr);

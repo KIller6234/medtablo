@@ -26,6 +26,8 @@ export const floorSchema = z.object({
   shelter: z.string(),
   doctors: z.number().int().min(0),
   screens: z.number().int().min(0),
+  /** Who and when last changed the shelter (from the journal); null = never or unknown (R1.7). */
+  shelterChanged: z.object({ by: z.string(), at: z.string() }).nullable().optional(),
 });
 export type Floor = z.infer<typeof floorSchema>;
 

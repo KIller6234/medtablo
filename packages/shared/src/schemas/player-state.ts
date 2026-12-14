@@ -8,6 +8,7 @@ import {
 } from '../i18n/limits.js';
 import { playerAlertSchema } from '../alerts/player-alert.js';
 import { playerQueueSchema } from '../queue/player-queue.js';
+import { boardViewSchema } from './board-view.js';
 import { DEFAULT_THEME, ORGANIZATION_LIMITS, themeSchema } from './appearance.js';
 import { DAYS_COUNT, DOCTOR_LIMITS } from './doctor.js';
 import { FLOOR_LIMITS } from './floor.js';
@@ -151,5 +152,24 @@ export const playerStateSchema = z.object({
    * absent or anything else = on.
    */
   nightReload: z.literal(false).optional().catch(undefined),
+  /** Rows per page and flip period (R1.7). Present only when the admin saved it (even 7 / 10): then it is the cap. */
+  boardView: boardViewSchema.optional().catch(undefined),
+  /**
+   * Shelters of every floor, for a screen bound to no floor (R1.7): the alert screen lists them.
+   * Only on such a screen (a floor screen gets its own `floor.shelter`); absent when the access is
+   * closed. Ordered by floor number.
+   */
+  shelters: z
+    .array(
+      z.object({
+        number: z.number().int(),
+        name: z.string().max(FLOOR_LIMITS.name).optional(),
+        shelter: z.string().max(FLOOR_LIMITS.shelter * 2),
+        tr: floorTrSchema.optional(),
+      }),
+    )
+    .max(FLOOR_LIMITS.perOrganization)
+    .optional()
+    .catch(undefined),
 });
 export type PlayerState = z.infer<typeof playerStateSchema>;

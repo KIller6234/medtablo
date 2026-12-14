@@ -145,3 +145,13 @@ describe('language code limits', () => {
     expect(MAX_LANGUAGE_NAME).toBe(80);
   });
 });
+
+describe('texts fixed by the owner (R1.7)', () => {
+  it('English offline line and the all-clear sub line live in the catalogue', () => {
+    expect(BUILTIN_STRINGS.en.offline).toBe('No connection to the server. Reconnecting…');
+    expect(BUILTIN_STRINGS.uk.offline).toBe('Немає зв’язку з сервером, повторюємо спробу…');
+    expect(BUILTIN_STRINGS.uk.clearSub).toBe('Можна повертатися до черги на прийом');
+    expect(BUILTIN_STRINGS.en.shelterStaff).toBe('Ask the staff');
+    expect(BUILTIN_STRINGS.uk.shelterStaff).toBe('Уточніть у персоналу');
+  });
+});

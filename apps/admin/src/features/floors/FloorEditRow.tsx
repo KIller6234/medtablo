@@ -1,5 +1,6 @@
 import { FLOOR_LIMITS, type Floor } from '@medtablo/shared';
 import { t, tf } from '../../i18n/uk.js';
+import { shelterChangedText } from './labels.js';
 import { EditField, fieldAria } from '../schedule/EditField.js';
 import schedule from '../schedule/Schedule.module.css';
 import type { ParsedForm } from './form.js';
@@ -25,6 +26,13 @@ export function FloorEditRow({ floor, colSpan, onSubmit, onCancel }: Props) {
   const numberId = f.fieldId('number');
   const numberHintId = `${numberId}-hint`;
   const numberErr = f.errors.number;
+  const changed = shelterChangedText(floor?.shelterChanged ?? null);
+  const emptyWarn = floor && floor.screens > 0 && floor.shelter === '';
+  const changedId = `${shelterId}-changed`;
+  const warnId = `${shelterId}-warn`;
+  const shelterHints = [hintId, changed ? changedId : '', emptyWarn ? warnId : '']
+    .filter(Boolean)
+    .join(' ');
   const describedBy = (id: string, hint: string, err: string | undefined) =>
     err ? { 'aria-describedby': `${hint} ${id}-err` } : { 'aria-describedby': hint };
 
@@ -89,7 +97,7 @@ export function FloorEditRow({ floor, colSpan, onSubmit, onCancel }: Props) {
                 maxLength={FLOOR_LIMITS.shelter}
                 onChange={(e) => f.set('shelter', e.target.value)}
                 {...fieldAria(shelterId, shelterErr)}
-                {...describedBy(shelterId, hintId, shelterErr)}
+                {...describedBy(shelterId, shelterHints, shelterErr)}
               />
               <span className={styles.shelterMeta}>
                 <span className={schedule.hint}>
@@ -101,6 +109,16 @@ export function FloorEditRow({ floor, colSpan, onSubmit, onCancel }: Props) {
                 <span id={hintId} className={schedule.hint}>
                   {t('floors.shelterHint')}
                 </span>
+                {changed ? (
+                  <span id={changedId} className={schedule.hint}>
+                    {changed}
+                  </span>
+                ) : null}
+                {emptyWarn ? (
+                  <span id={warnId} className={styles.missingEdit}>
+                    {tf('floors.shelterEmptyWarn', { n: floor.screens })}
+                  </span>
+                ) : null}
                 <span role="status" className="sr-only">
                   {f.form.shelter.length >= FLOOR_LIMITS.shelter
                     ? tf('floors.shelterLimit', { max: FLOOR_LIMITS.shelter })

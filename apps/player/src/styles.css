@@ -770,6 +770,32 @@ body {
 .alert-shelter[data-size='xs'] {
   font-size: 1.25cqw;
 }
+.alert-shelters {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.4cqw 2cqw;
+  font-size: 2.4cqw;
+  line-height: 1.25;
+}
+.alert-shelters[data-size='m'] {
+  font-size: 1.9cqw;
+}
+/* The floor of the list: never below 1.6cqw (30 px on 1080p); the rest goes to the next page. */
+.alert-shelters[data-size='s'] {
+  font-size: 1.6cqw;
+}
+.alert-shelterbox-list {
+  overflow: visible;
+}
+.alert-shelters li {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.alert-floor {
+  font-weight: 600;
+}
 .alert-since {
   font-size: 1.6cqw;
   font-weight: 600;
