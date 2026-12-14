@@ -1,4 +1,4 @@
-// The second address of a client (/admin/<slug>): one rule for the superadmin form and the
+// The second address of a client (/organization/<slug>): one rule for the superadmin form and the
 // create-organization command.
 import { z } from 'zod';
 

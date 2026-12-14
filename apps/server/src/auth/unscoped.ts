@@ -30,7 +30,7 @@ export function unscopedAuthRepo(db: PrismaClient) {
       return db.user.findUnique({ where: { login }, select: USER_FIELDS });
     },
     /**
-     * The organization behind `/admin/<uuid|slug>`; undefined for an unknown or deleted one. It is
+     * The organization behind `/organization/<uuid|slug>`; undefined for an unknown or deleted one. It is
      * here because the sign-in has no session and so no organizationId yet: the address is the only
      * thing that names the clinic, and `login` needs just its id to refuse a user of another one.
      * It selects the id only. Nothing else about an organization may be read from this file.

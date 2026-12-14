@@ -121,6 +121,52 @@ const cidrList = z
     }
   });
 
+/** First path segments the server and nginx own; a base path may not be one of them or sit below one. */
+export const RESERVED_PATH_SEGMENTS = [
+  'api',
+  'ws',
+  'assets',
+  'locales',
+  'sw.js',
+  'sw-kill.js',
+  'index.html',
+  'favicon.ico',
+  'robots.txt',
+  'manifest.webmanifest',
+] as const;
+const BASE_PATH_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
+
+/**
+ * A base path of one UI zone (ADR 0027): `/a` or `/a/b`, no trailing or double slash, no dot
+ * segment, characters of a plain URL path only (nothing that needs escaping), not reserved.
+ */
+const basePath = (name: string) =>
+  z
+    .string()
+    .trim()
+    .max(64, `${name} is too long`)
+    .superRefine((v, ctx) => {
+      const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
+      if (!v.startsWith('/') || v === '/') return fail('must start with "/" and name a folder');
+      if (v.endsWith('/')) return fail('must not end with "/"');
+      const segments = v.slice(1).split('/');
+      if (segments.some((s) => s === '')) return fail('must not contain "//"');
+      if (segments.some((s) => s === '.' || s === '..'))
+        return fail('must not contain "." or ".."');
+      if (!segments.every((s) => BASE_PATH_SEGMENT.test(s))) {
+        return fail('may contain only letters, digits and ". _ ~ -" between slashes');
+      }
+      if (
+        (RESERVED_PATH_SEGMENTS as readonly string[]).includes((segments[0] ?? '').toLowerCase())
+      ) {
+        return fail(`is reserved (${RESERVED_PATH_SEGMENTS.map((r) => `/${r}`).join(', ')})`);
+      }
+    })
+    .optional();
+
+const nestedOrEqual = (a: string, b: string): boolean =>
+  a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -136,6 +182,9 @@ const schema = z.object({
   // Address of the cabinet (admin UI) for the support ticket link made by the superadmin (ADR 0019).
   // Unset = a relative link (one origin through the dev proxy). Only ever read from here.
   CABINET_ORIGIN: origin.optional(),
+  // One origin, two zones (ADR 0027): browser base paths of the superadmin UI and of the clinic cabinet.
+  SUPERADMIN_BASE_PATH: basePath('SUPERADMIN_BASE_PATH'),
+  CABINET_BASE_PATH: basePath('CABINET_BASE_PATH'),
   // Comma-separated list of exact origins. Wildcards are rejected.
   CORS_ORIGINS: z
     .string()
@@ -265,6 +314,10 @@ export interface Config {
   publicUrl: string | undefined;
   /** Address of the cabinet for the support ticket link; unset = relative link (ADR 0019). */
   cabinetOrigin: string | undefined;
+  /** Browser path of the superadmin UI (default /admin); its API is always /api/platform. */
+  superadminBasePath: string;
+  /** Browser path of the clinic cabinet (default /organization); its API is /api/*. */
+  cabinetBasePath: string;
   /** True when the origin is behind Cloudflare and `CF-Connecting-IP` must be trusted. */
   cloudflareMode: boolean;
   /** CIDR override of the Cloudflare list; empty = the embedded default list. */
@@ -368,11 +421,31 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       'Invalid environment configuration:\nCABINET_ORIGIN: must be https in production',
     );
   }
-  // The superadmin must have its own address: a client UI there would share its origin.
-  const clientOrigins = new Set([e.PUBLIC_URL, ...e.CORS_ORIGINS]);
-  if (isProduction && e.PLATFORM_ORIGINS.some((o) => clientOrigins.has(o))) {
+  // One origin is allowed for both parts (ADR 0027): the isolation is by cookie names and paths,
+  // not by host. The superadmin may share the origin of PUBLIC_URL / CABINET_ORIGIN, but never one of
+  // the extra CORS origins (those belong to other front ends).
+  if (isProduction && e.PLATFORM_ORIGINS.some((o) => e.CORS_ORIGINS.includes(o))) {
     throw new Error(
-      'Invalid environment configuration:\nPLATFORM_ORIGINS: must differ from PUBLIC_URL and every CORS_ORIGINS entry',
+      'Invalid environment configuration:\nPLATFORM_ORIGINS: must not contain an entry of CORS_ORIGINS (it may equal PUBLIC_URL)',
+    );
+  }
+  if (isProduction && e.PUBLIC_URL && e.CABINET_ORIGIN && e.PUBLIC_URL !== e.CABINET_ORIGIN) {
+    throw new Error(
+      'Invalid environment configuration:\nCABINET_ORIGIN: must be the same origin as PUBLIC_URL (one origin, ADR 0027)',
+    );
+  }
+  // Forgotten NODE_ENV: the default is development, where cookies are not Secure and carry no
+  // __Secure- prefix. A real https address there means a misconfigured deployment.
+  if (e.NODE_ENV === 'development' && e.PUBLIC_URL?.startsWith('https://')) {
+    throw new Error(
+      'Invalid environment configuration:\nNODE_ENV: PUBLIC_URL is https but NODE_ENV is not "production" (cookies would not be Secure); set NODE_ENV=production',
+    );
+  }
+  const superadminBasePath = e.SUPERADMIN_BASE_PATH ?? '/admin';
+  const cabinetBasePath = e.CABINET_BASE_PATH ?? '/organization';
+  if (nestedOrEqual(superadminBasePath, cabinetBasePath)) {
+    throw new Error(
+      'Invalid environment configuration:\nSUPERADMIN_BASE_PATH / CABINET_BASE_PATH: must differ and must not be nested into each other',
     );
   }
   const rawToken = e.UKRAINEALARM_TOKEN?.trim();
@@ -410,6 +483,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     corsOrigins: e.CORS_ORIGINS,
     publicUrl: e.PUBLIC_URL,
     cabinetOrigin: e.CABINET_ORIGIN,
+    superadminBasePath,
+    cabinetBasePath,
     cloudflareMode: e.CLOUDFLARE_MODE ?? false,
     cloudflareCidrs: e.CLOUDFLARE_CIDRS,
     alertsToken: rawToken && TOKEN_SHAPE.test(rawToken) ? rawToken : undefined,

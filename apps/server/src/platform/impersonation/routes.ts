@@ -97,7 +97,9 @@ export const impersonationModule: PlatformModule = (scope, { config, db, clock, 
       // The origin comes from the configuration only (never from Host or the client); without it the
       // link is relative (development: one origin through the proxy). The ticket is in the fragment: a
       // browser never sends it to a server, so it stays out of access logs and Referer.
-      return { url: `${config.cabinetOrigin ?? ''}/admin/impersonate#ticket=${token}` };
+      return {
+        url: `${config.cabinetOrigin ?? ''}${config.cabinetBasePath}/impersonate#ticket=${token}`,
+      };
     },
   );
 

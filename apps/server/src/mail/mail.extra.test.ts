@@ -38,10 +38,21 @@ describe('devLinkAllowed', () => {
 
 describe('cabinetLink', () => {
   it('encodes the token and is relative without PUBLIC_URL', () => {
-    expect(cabinetLink(undefined, 'invite', 'a b/c')).toBe('/admin/invite#token=a%20b%2Fc');
-    expect(cabinetLink('https://x.org', 'reset-password', 'T')).toBe(
-      'https://x.org/admin/reset-password#token=T',
-    );
+    const rel = { publicUrl: undefined, cabinetBasePath: '/organization' };
+    expect(cabinetLink(rel, 'invite', 'a b/c')).toBe('/organization/invite#token=a%20b%2Fc');
+    expect(
+      cabinetLink(
+        { publicUrl: 'https://x.org', cabinetBasePath: '/organization' },
+        'reset-password',
+        'T',
+      ),
+    ).toBe('https://x.org/organization/reset-password#token=T');
+  });
+
+  it('follows CABINET_BASE_PATH, never a literal path', () => {
+    expect(
+      cabinetLink({ publicUrl: 'https://x.org', cabinetBasePath: '/clinic/app' }, 'invite', 'T'),
+    ).toBe('https://x.org/clinic/app/invite#token=T');
   });
 });
 

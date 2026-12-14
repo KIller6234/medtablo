@@ -39,7 +39,7 @@ A closed entitlement cannot be changed back by extension: grant a new one.
 
 ## Platform access
 
-- Routes only under `/api/platform/*`, own cookie `medtablo_platform_session`, own session table,
+- Routes only under `/api/platform/*`, own cookie `medtablo_platform_session` (since ADR 0027: `__Secure-medtablo_platform`, `Path=/api/platform`, `SameSite=Strict`), own session table,
   8 h absolute lifetime. A client session never opens them and vice versa.
 - TOTP (RFC 6238, node:crypto) is mandatory: the secret is created together with the user by the CLI
   `platform:create-user` and printed once. There is no password-only state and no enrolment page.

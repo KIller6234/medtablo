@@ -55,6 +55,7 @@ import { pathnameOf } from './request-path.js';
 import { AppError, errorBody, registerErrorHandling } from './http-errors.js';
 import { registerApiRateLimit, type ApiRateLimit } from './rate-limit.js';
 import { registerMonitoring, type MonitoringOptions } from './monitoring/index.js';
+import { registerZoneHeaders } from './security-headers.js';
 import { healthRoutes, type DbCheck } from './routes/health.js';
 
 declare module 'fastify' {
@@ -279,6 +280,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     },
     hsts: config.isProduction ? { maxAge: 15552000, includeSubDomains: true } : false,
   });
+
+  registerZoneHeaders(app, config);
 
   const corsDelegator: FastifyCorsOptionsDelegateCallback = (req, done) => {
     const { origin } = req.headers;

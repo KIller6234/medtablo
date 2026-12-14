@@ -21,8 +21,8 @@ try {
 }
 
 try {
-  const { publicUrl } = loadConfig(process.env);
-  if (!publicUrl) throw new Error('Set PUBLIC_URL first: there is no address for the link');
+  const config = loadConfig(process.env);
+  if (!config.publicUrl) throw new Error('Set PUBLIC_URL first: there is no address for the link');
   const db = createPrisma();
   try {
     const made = await createOrganization(db, args);
@@ -32,7 +32,7 @@ try {
         `Запрошення для ${args.adminEmail} (роль «власник») дійсне до ${made.expiresAt.toISOString()} і спрацює один раз.`,
         'Посилання показується лише тут: скопіюйте його й передайте власнику.',
         '',
-        `  ${cabinetLink(publicUrl, 'invite', made.token)}`,
+        `  ${cabinetLink(config, 'invite', made.token)}`,
       ].join('\n'),
     );
   } finally {

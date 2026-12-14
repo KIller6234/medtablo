@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoundedTtlCache, DEFAULT_API_RATE_LIMIT } from './rate-limit.js';
+import { BoundedTtlCache, DEFAULT_API_RATE_LIMIT, isExcluded } from './rate-limit.js';
 import { SESSION_COOKIE } from './auth/cookies.js';
 import { errCode, makeKit, ORIGIN, type Kit } from './screens/test-kit.js';
 
@@ -161,4 +161,21 @@ describe('production defaults', () => {
       await p.close();
     }
   }, 120_000);
+});
+
+describe('the platform API has its own limits (ADR 0027)', () => {
+  const req = (url: string, matched?: string) =>
+    ({ url, routeOptions: matched === undefined ? {} : { url: matched } }) as Parameters<
+      typeof isExcluded
+    >[0];
+  it('is excluded from the bucket of the cabinet API, matched or not', () => {
+    expect(isExcluded(req('/api/platform/clients', '/api/platform/clients'))).toBe(true);
+    expect(isExcluded(req('/api/platform/nope'))).toBe(true);
+    expect(isExcluded(req('/api/platform'))).toBe(true);
+  });
+  it('does not exclude the cabinet API or a look-alike prefix', () => {
+    expect(isExcluded(req('/api/floors', '/api/floors'))).toBe(false);
+    expect(isExcluded(req('/api/platformer', '/api/platformer'))).toBe(false);
+    expect(isExcluded(req('/api/platformer'))).toBe(false);
+  });
 });

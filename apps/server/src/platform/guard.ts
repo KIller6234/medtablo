@@ -2,7 +2,7 @@
 // body is read. Without roles = every MVP role; any other role of the data model is always 403.
 import type { FastifyRequest } from 'fastify';
 import { AppError } from '../http-errors.js';
-import { PLATFORM_COOKIE } from './cookies.js';
+import { platformCookieName } from './cookies.js';
 import { PLATFORM_MVP_ROLES, type PlatformMvpRole, type PlatformUserView } from './roles.js';
 import type { PlatformAuth } from './service.js';
 
@@ -25,7 +25,7 @@ export const platformGuardRoles = (hook: unknown): readonly PlatformMvpRole[] | 
 export function platformGuard(...roles: PlatformMvpRole[]) {
   const allowed = roles.length > 0 ? roles : PLATFORM_MVP_ROLES;
   const hook = async (req: FastifyRequest): Promise<void> => {
-    const token = req.cookies[PLATFORM_COOKIE];
+    const token = req.cookies[platformCookieName(req.server.authConfig)];
     const found = token
       ? await req.server.platformAuth.authenticate(token)
       : ({ status: 'none' } as const);

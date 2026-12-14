@@ -33,7 +33,7 @@ describe('issuing a ticket', () => {
     const res = await s.issue('owner', clinic.id, 'заявка 4711');
     expect(res.statusCode).toBe(200);
     const { url } = res.json() as { url: string };
-    expect(url).toMatch(/^\/admin\/impersonate#ticket=[\w-]{40,}$/);
+    expect(url).toMatch(/^\/organization\/impersonate#ticket=[\w-]{40,}$/);
     const token = s.ticketOf(res);
     const row = await k().db.impersonationTicket.findUniqueOrThrow({
       where: { tokenHash: sha256(token) },
@@ -55,7 +55,7 @@ describe('issuing a ticket', () => {
 
   it('without CABINET_ORIGIN the path is relative; with it the url is absolute on that origin only', async () => {
     const rel = (await s.issue('owner', clinic.id)).json() as { url: string };
-    expect(rel.url.startsWith('/admin/impersonate#ticket=')).toBe(true);
+    expect(rel.url.startsWith('/organization/impersonate#ticket=')).toBe(true);
     for (const origin of ['https://cabinet-a.example.org', 'https://cabinet-b.example.org']) {
       const ck = await makeClientsKit('cabo', undefined, { CABINET_ORIGIN: origin });
       try {
@@ -75,7 +75,9 @@ describe('issuing a ticket', () => {
         expect([res.statusCode, res.body]).toEqual([200, expect.any(String)]);
         const { url } = res.json() as { url: string };
         expect(url).toMatch(
-          new RegExp(`^${origin.replaceAll('.', '\\.')}/admin/impersonate#ticket=[\\w-]{40,}$`),
+          new RegExp(
+            `^${origin.replaceAll('.', '\\.')}/organization/impersonate#ticket=[\\w-]{40,}$`,
+          ),
         );
       } finally {
         await ck.close();
@@ -153,7 +155,7 @@ describe('issuing a ticket', () => {
 describe('exchanging a ticket', () => {
   it('opens a 30-minute session of the owner, journals it, and the platform session stays', async () => {
     const cookie = await s.enter(clinic.id);
-    expect(cookie).toMatch(/^medtablo_session=/);
+    expect(cookie).toMatch(/^medtablo_cabinet=/);
     const row = (await sessionsOf(clinic.owner.id)).find((x) => x.impersonatedBy !== null);
     expect(row).toMatchObject({ organizationId: clinic.id, impersonatedBy: s.staff.owner.id });
     expect(row!.expiresAt.getTime()).toBe(k().now() + 30 * MIN);
@@ -181,13 +183,13 @@ describe('exchanging a ticket', () => {
     await s.client(cookie, 'POST', '/api/auth/impersonation/end');
   });
 
-  it('sets the ordinary cabinet cookie (HttpOnly, Lax, 30 minutes)', async () => {
+  it('sets the ordinary cabinet cookie (HttpOnly, Strict, 30 minutes)', async () => {
     const res = await s.exchange(s.ticketOf(await s.issue('owner', clinic.id)));
     expect(res.json()).toEqual({ ok: true });
     const header = ([] as string[]).concat(res.headers['set-cookie'] ?? []).join(';');
-    expect(header).toMatch(/medtablo_session=/);
+    expect(header).toMatch(/medtablo_cabinet=/);
     expect(header).toMatch(/HttpOnly/i);
-    expect(header).toMatch(/SameSite=Lax/i);
+    expect(header).toMatch(/SameSite=Strict/i);
     expect(header).toMatch(/Max-Age=1800/i);
   });
 
@@ -329,7 +331,7 @@ describe('ending it', () => {
     const res = await s.client(cookie, 'POST', '/api/auth/impersonation/end');
     expect(res.statusCode).toBe(204);
     expect(([] as string[]).concat(res.headers['set-cookie'] ?? []).join(';')).toMatch(
-      /medtablo_session=;/,
+      /medtablo_cabinet=;/,
     );
     expect(await sessionsOf(c.owner.id)).toHaveLength(0);
     expect((await s.client(cookie, 'GET', '/api/auth/me')).statusCode).toBe(401);

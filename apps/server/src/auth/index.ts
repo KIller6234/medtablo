@@ -6,7 +6,7 @@ import { ipBucketKey, type ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
 import { forOrganization } from '../tenant.js';
-import { SESSION_COOKIE } from './cookies.js';
+import { sessionCookieName } from './cookies.js';
 import { csrfOriginGuard } from './csrf.js';
 import type { AuditWriter } from '../audit/index.js';
 import type { MailTransport } from '../mail/index.js';
@@ -84,8 +84,12 @@ export async function registerAuth(
   await app.register(cookie); // unsigned cookie: the value is a random token checked against the DB
 
   // CSRF: every unsafe request must come from an allowed Origin (see csrf.ts).
-  const allowed = new Set([...config.corsOrigins, ...(config.publicUrl ? [config.publicUrl] : [])]);
-  app.addHook('onRequest', csrfOriginGuard(allowed, SESSION_COOKIE));
+  const allowed = new Set([
+    ...config.corsOrigins,
+    ...(config.publicUrl ? [config.publicUrl] : []),
+    ...(config.cabinetOrigin ? [config.cabinetOrigin] : []),
+  ]);
+  app.addHook('onRequest', csrfOriginGuard(allowed, sessionCookieName(config)));
 
   // Expired sessions are also removed lazily on use; this sweeps abandoned ones.
   const sweep = () =>

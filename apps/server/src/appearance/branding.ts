@@ -27,7 +27,7 @@ export const BRANDING_SELECT = { displayName: true, brandColor: true } as const;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** The filter of `/admin/<uuid|slug>`; null when the text can be neither. Deleted ones never match. */
+/** The filter of `/organization/<uuid|slug>`; null when the text can be neither. Deleted ones never match. */
 export function clinicWhere(address: string) {
   const key = address.toLowerCase();
   if (UUID_RE.test(key)) return { uuid: key, deletedAt: null };

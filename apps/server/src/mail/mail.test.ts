@@ -57,7 +57,7 @@ describe('console transport', () => {
   const message = {
     to: 'olena@example.org',
     subject: 'Тема',
-    text: 'Посилання: https://x/admin/invite?token=SECRET',
+    text: 'Посилання: https://x/organization/invite?token=SECRET',
     kind: 'invitation' as const,
   };
 
@@ -90,7 +90,7 @@ describe('console transport', () => {
 describe('templates (uk)', () => {
   it('the invitation names the clinic, the role and the expiry, and carries the link once', () => {
     const m = invitationMail({
-      link: 'https://x/admin/invite?token=T',
+      link: 'https://x/organization/invite?token=T',
       clinic: 'Поліклініка №1',
       role: 'editor',
       days: 7,
@@ -106,7 +106,7 @@ describe('templates (uk)', () => {
 
   it('strips line breaks from the clinic, the inviter and the login (no header injection)', () => {
     const inv = invitationMail({
-      link: 'https://x/admin/invite#token=T',
+      link: 'https://x/organization/invite#token=T',
       clinic: 'Клініка\r\nBcc: evil@example.org',
       role: 'viewer',
       days: 7,
@@ -115,7 +115,7 @@ describe('templates (uk)', () => {
     expect(inv.subject).not.toMatch(/[\r\n]/);
     expect(inv.text.split('\n')).not.toContain('Bcc: evil@example.org');
     const reset = passwordResetMail({
-      link: 'https://x/admin/reset-password#token=T',
+      link: 'https://x/organization/reset-password#token=T',
       login: 'olena',
       clinic: 'A\r\nB',
     });
@@ -123,14 +123,18 @@ describe('templates (uk)', () => {
   });
 
   it('links carry the token in the fragment, never in the query', () => {
-    const link = cabinetLink('https://x.example', 'invite', 'T-1_a');
-    expect(link).toBe('https://x.example/admin/invite#token=T-1_a');
+    const link = cabinetLink(
+      { publicUrl: 'https://x.example', cabinetBasePath: '/organization' },
+      'invite',
+      'T-1_a',
+    );
+    expect(link).toBe('https://x.example/organization/invite#token=T-1_a');
     expect(new URL(link).search).toBe('');
   });
 
   it('the reset mail names the login and says how long the link lives', () => {
     const m = passwordResetMail({
-      link: 'https://x/admin/reset-password?token=T',
+      link: 'https://x/organization/reset-password?token=T',
       login: 'olena',
       clinic: 'Поліклініка №1',
     });

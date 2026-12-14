@@ -322,7 +322,7 @@ describe('auth events', () => {
     expect(list[1]).toMatchObject({ userId: ids.editor, actor: L.editor, entity: 'session' });
     expect(list[2]).toMatchObject({ userId: ids.editor });
     expect(JSON.stringify(list)).not.toContain(PASSWORD);
-    expect(JSON.stringify(list)).not.toContain('medtablo_session');
+    expect(JSON.stringify(list)).not.toContain('medtablo_cabinet');
   });
 
   it('does not write unknown-login failures to the database', async () => {

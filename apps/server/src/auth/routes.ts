@@ -8,7 +8,12 @@ import { AppError, validate } from '../http-errors.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { guard } from './guards.js';
 import { SUPPORT_SESSION_TTL_MS } from './impersonation-policy.js';
-import { clearSessionCookie, SESSION_COOKIE, setSessionCookie } from './cookies.js';
+import {
+  clearLegacySessionCookie,
+  clearSessionCookie,
+  sessionCookieName,
+  setSessionCookie,
+} from './cookies.js';
 
 /** Pre-auth by design: login and logout take a tiny body (login + password need well under 1 KiB). */
 export const AUTH_BODY_LIMIT = 4 * 1024;
@@ -63,15 +68,17 @@ export const authRoutes: FastifyPluginAsync<{
           throw err;
         });
       setSessionCookie(reply, config, token, service.maxAgeSec);
+      clearLegacySessionCookie(reply, config);
       reply.header('cache-control', 'no-store');
       return { user: publicUser(user) };
     },
   );
 
   app.post('/logout', { bodyLimit: AUTH_BODY_LIMIT }, async (req, reply) => {
-    const token = req.cookies[SESSION_COOKIE];
+    const token = req.cookies[sessionCookieName(config)];
     if (token) await service.logout(token, clientIp(req));
     clearSessionCookie(reply, config);
+    clearLegacySessionCookie(reply, config);
     return reply.status(204).send();
   });
 

@@ -57,16 +57,25 @@ describe('platform configuration (ADR 0017)', () => {
     expect(c.platformEnabled).toBe(true);
   });
 
-  it.each([
-    ['PUBLIC_URL', { PLATFORM_ORIGINS: 'https://s.example.org,https://app.example.org' }],
-    [
-      'a CORS_ORIGINS entry',
-      { PLATFORM_ORIGINS: 'https://s.example.org', CORS_ORIGINS: 'https://s.example.org' },
-    ],
-  ])('production refuses a platform origin equal to %s', (_n, env) => {
-    expect(() => loadConfig({ ...prod, PLATFORM_KEY_SECRET: KEY, ...env })).toThrow(
-      /PLATFORM_ORIGINS/,
-    );
+  it('production accepts a platform origin equal to PUBLIC_URL (one origin, ADR 0027)', () => {
+    expect(() =>
+      loadConfig({
+        ...prod,
+        PLATFORM_KEY_SECRET: KEY,
+        PLATFORM_ORIGINS: 'https://s.example.org,https://app.example.org',
+      }),
+    ).not.toThrow();
+  });
+
+  it('production refuses a platform origin equal to a CORS_ORIGINS entry', () => {
+    expect(() =>
+      loadConfig({
+        ...prod,
+        PLATFORM_KEY_SECRET: KEY,
+        PLATFORM_ORIGINS: 'https://s.example.org',
+        CORS_ORIGINS: 'https://s.example.org',
+      }),
+    ).toThrow(/PLATFORM_ORIGINS/);
   });
 
   it('outside production the origins may coincide (one dev host)', () => {

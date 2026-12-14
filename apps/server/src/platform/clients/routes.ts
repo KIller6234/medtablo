@@ -43,7 +43,7 @@ export const clientsModule: PlatformModule = (
 
   scope.get('/clients/:id', read, async (req) => {
     const { id } = validate(req).params(s.clientParams);
-    return clients.clientCard(db, id, config.publicUrl);
+    return clients.clientCard(db, id, config);
   });
 
   scope.get('/clients/:id/history', read, async (req) => {

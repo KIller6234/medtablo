@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import type { LightMyRequestResponse } from 'fastify';
 import { makeClientsKit, type ClientsKit } from '../platform/clients/test-support.js';
+import { sessionCookieName } from './cookies.js';
 import { cookieOf, CLIENT_ORIGIN, PLATFORM_ORIGIN, type TestUser } from '../platform/test-kit.js';
 import { hashToken } from './service.js';
 
@@ -148,7 +149,7 @@ export async function makeSupportKit(
           expiresAt: new Date(Date.now() + 3_600_000),
         },
       });
-      return `medtablo_session=${token}`;
+      return `${sessionCookieName({ isProduction: false })}=${token}`;
     },
     close: () => ck.close(),
   };

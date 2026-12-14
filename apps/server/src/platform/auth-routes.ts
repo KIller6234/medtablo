@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AppError, validate } from '../http-errors.js';
-import { clearPlatformCookie, PLATFORM_COOKIE, setPlatformCookie } from './cookies.js';
+import { clearPlatformCookie, platformCookieName, setPlatformCookie } from './cookies.js';
 import { platformGuard } from './guard.js';
 import type { PlatformModule } from './modules.js';
 
@@ -36,7 +36,7 @@ export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): P
         const { token, user } = await scope.platformAuth.login(
           body,
           clientIp(req),
-          req.cookies[PLATFORM_COOKIE],
+          req.cookies[platformCookieName(config)],
         );
         setPlatformCookie(reply, config, token);
         return { user };
@@ -44,7 +44,7 @@ export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): P
     );
 
     scope.post('/auth/logout', { bodyLimit: BODY_LIMIT }, async (req, reply) => {
-      const token = req.cookies[PLATFORM_COOKIE];
+      const token = req.cookies[platformCookieName(config)];
       if (token) await scope.platformAuth.logout(token, clientIp(req));
       clearPlatformCookie(reply, config);
       return reply.status(204).send();

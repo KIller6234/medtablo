@@ -134,7 +134,7 @@ describe('GET /api/platform/dashboard: access', () => {
     const res = await c.k.app.inject({
       method: 'GET',
       url: '/api/platform/dashboard',
-      headers: { cookie: 'medtablo_session=abc' },
+      headers: { cookie: 'medtablo_cabinet=abc' },
     });
     expect(res.statusCode).toBe(401);
   });

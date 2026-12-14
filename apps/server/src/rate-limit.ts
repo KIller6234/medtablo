@@ -1,6 +1,6 @@
 import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { SESSION_COOKIE } from './auth/cookies.js';
+import { sessionCookieName } from './auth/cookies.js';
 import { hashToken } from './auth/service.js';
 import { ipBucketKey, type ClientIpResolver } from './client-ip.js';
 import { AppError } from './http-errors.js';
@@ -23,6 +23,10 @@ export const DEFAULT_API_RATE_LIMIT: ApiRateLimit = { read: 300, write: 60, wind
  * An unmatched request (404) falls back to the parsed pathname and is limited unless it is outside
  * `/api/`, so 404s under `/api/auth/*` cost the caller a token of the global bucket too.
  */
+/** The superadmin API has its own limiter (platform/index.ts); it never spends the cabinet bucket. */
+const isPlatformPath = (p: string): boolean =>
+  p === '/api/platform' || p.startsWith('/api/platform/');
+
 export function isExcluded(req: Pick<FastifyRequest, 'url' | 'routeOptions'>): boolean {
   const matched = req.routeOptions?.url;
   if (matched !== undefined) {
@@ -30,11 +34,12 @@ export function isExcluded(req: Pick<FastifyRequest, 'url' | 'routeOptions'>): b
       !matched.startsWith('/api/') ||
       matched === '/api/health' ||
       matched.startsWith('/api/auth/') ||
+      isPlatformPath(matched) ||
       matched.startsWith('/api/player/')
     );
   }
   const path = pathnameOf(req.url);
-  return !path.startsWith('/api/') || path === '/api/health';
+  return !path.startsWith('/api/') || path === '/api/health' || isPlatformPath(path);
 }
 
 const isRead = (method: string) => method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
@@ -97,7 +102,7 @@ export async function registerApiRateLimit(
   const cache = new BoundedTtlCache<string | null>(SESSION_CACHE_CAP);
 
   async function userKey(req: FastifyRequest): Promise<string | undefined> {
-    const token = req.cookies?.[SESSION_COOKIE];
+    const token = req.cookies?.[sessionCookieName(req.server.authConfig)];
     if (!token || token.length > 256) return undefined;
     const id = hashToken(token);
     const hit = cache.get(id);

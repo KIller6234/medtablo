@@ -180,6 +180,7 @@ describe('the command', () => {
       env: {
         PATH: process.env.PATH,
         DATABASE_URL: process.env.DATABASE_URL,
+        NODE_ENV: 'test',
         PUBLIC_URL: 'https://boards.example.org',
         ...env,
       },
@@ -207,7 +208,14 @@ describe('the command', () => {
     const printed = /(\S+#token=([A-Za-z0-9_-]+))/.exec(first.stdout);
     expect(printed).not.toBeNull();
     const token = printed![2]!;
-    expect(printed![1]).toBe(cabinetLink('https://boards.example.org', 'invite', token));
+    expect(printed![1]).toBe(
+      cabinetLink(
+        { publicUrl: 'https://boards.example.org', cabinetBasePath: '/organization' },
+        'invite',
+        token,
+      ),
+    );
+    expect(printed![1]).toBe(`https://boards.example.org/organization/invite#token=${token}`);
     expect(first.stderr).not.toContain(token);
     const inv = await db.invitation.findFirstOrThrow({ where: { email: mail('j') } });
     expect(inv.tokenHash).toBe(hashToken(token));

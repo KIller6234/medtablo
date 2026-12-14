@@ -59,7 +59,7 @@ async function access(kit: ClientsKit, status: 'active' | 'closed' | null) {
   const res = await kit.k.app.inject({
     method: 'GET',
     url: '/api/access',
-    headers: { cookie: `medtablo_session=${token}` },
+    headers: { cookie: `medtablo_cabinet=${token}` },
   });
   expect(res.statusCode).toBe(200);
   return res.json() as { support: unknown; status: string };

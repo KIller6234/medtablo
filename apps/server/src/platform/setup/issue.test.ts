@@ -194,7 +194,7 @@ describe('the link', () => {
 
   it('is built from the configuration: PLATFORM_SETUP_URL or the first platform origin', () => {
     expect(setupPageUrl({ ...base, PLATFORM_ORIGINS: 'https://super.example.org' }).href).toBe(
-      'https://super.example.org/setup',
+      'https://super.example.org/admin/setup',
     );
     const page = setupPageUrl({
       ...base,
@@ -202,6 +202,16 @@ describe('the link', () => {
       PLATFORM_SETUP_URL: 'https://super.example.org/start',
     });
     expect(setupLink(page, 'abc')).toBe('https://super.example.org/start#token=abc');
+  });
+
+  it('the default page follows SUPERADMIN_BASE_PATH', () => {
+    expect(
+      setupPageUrl({
+        ...base,
+        PLATFORM_ORIGINS: 'https://display.example.org',
+        SUPERADMIN_BASE_PATH: '/ops',
+      }).href,
+    ).toBe('https://display.example.org/ops/setup');
   });
 
   it('refuses another origin, plain http, credentials, a query or no address at all', () => {
@@ -259,7 +269,7 @@ describe('the command', () => {
   it('prints the link once, exits 3 when a superadmin exists, 0 with --force', async () => {
     const first = run(['--email', mail('cli')]);
     expect(first.status).toBe(0);
-    const link = /https:\/\/super\.example\.org\/setup#token=[A-Za-z0-9_-]{43}/.exec(
+    const link = /https:\/\/super\.example\.org\/admin\/setup#token=[A-Za-z0-9_-]{43}/.exec(
       first.stdout,
     )?.[0];
     expect(link).toBeTruthy();

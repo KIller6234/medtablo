@@ -4,7 +4,7 @@ Status: accepted (task 2.1)
 
 ## Context
 
-`apps/admin` is a React 18 + Vite + TS SPA for staff (roles `admin | editor | viewer`). Today it is a stub (`src/main.tsx`). The server already has cookie session auth (`medtablo_session`, `HttpOnly`, `SameSite=Lax`), CSRF by exact `Origin` check (`CORS_ORIGINS` / `PUBLIC_URL`) on every unsafe request, `POST /api/auth/login|logout`, `GET /api/auth/me`, `GET /api/audit` (admin only), and a uniform error body `{ error: { code, message, details? } }` (Ukrainian messages). Constraints: one developer, 14 days, no heavy UI libraries, WCAG AA, Ukrainian only. The look follows `reference/prototype` (sidebar with tabs, cards, tables, CSS variables `--bg --card --ink --mute --line --acc --ok --warn --bad`, 3px focus outline).
+`apps/admin` is a React 18 + Vite + TS SPA for staff (roles `admin | editor | viewer`). Today it is a stub (`src/main.tsx`). The server already has cookie session auth (`medtablo_session`, `HttpOnly`, `SameSite=Lax` at the time; since ADR 0027 `__Secure-medtablo_cabinet`, `Path=/api`, `SameSite=Strict`), CSRF by exact `Origin` check (`CORS_ORIGINS` / `PUBLIC_URL`) on every unsafe request, `POST /api/auth/login|logout`, `GET /api/auth/me`, `GET /api/audit` (admin only), and a uniform error body `{ error: { code, message, details? } }` (Ukrainian messages). Constraints: one developer, 14 days, no heavy UI libraries, WCAG AA, Ukrainian only. The look follows `reference/prototype` (sidebar with tabs, cards, tables, CSS variables `--bg --card --ink --mute --line --acc --ok --warn --bad`, 3px focus outline).
 
 ## Decisions
 

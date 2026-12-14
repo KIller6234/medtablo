@@ -163,7 +163,11 @@ export function createClient(db: PrismaClient, change: Change, body: CreateBody)
   });
 }
 
-export async function clientCard(db: PrismaClient, id: string, publicUrl: string | undefined) {
+export async function clientCard(
+  db: PrismaClient,
+  id: string,
+  base: { publicUrl: string | undefined; cabinetBasePath: string },
+) {
   const org = await findClient(db, id);
   const organizationId = org.id;
   const [entitlements, branches, screens, users] = await Promise.all([
@@ -197,7 +201,7 @@ export async function clientCard(db: PrismaClient, id: string, publicUrl: string
     }),
   ]);
   const address = (segment: string | null) =>
-    publicUrl && segment ? `${publicUrl}/admin/${segment}` : null;
+    base.publicUrl && segment ? `${base.publicUrl}${base.cabinetBasePath}/${segment}` : null;
   return {
     client: {
       id: org.id,

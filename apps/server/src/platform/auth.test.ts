@@ -81,9 +81,9 @@ describe('sign-in', () => {
     });
     expect(res.headers['cache-control']).toBe('no-store');
     const header = String(([] as string[]).concat(res.headers['set-cookie'] ?? [])[0]);
-    expect(header).toMatch(/^medtablo_platform_session=/);
+    expect(header).toMatch(/^medtablo_platform=/);
     expect(header).toMatch(/HttpOnly/);
-    expect(header).toMatch(/SameSite=Lax/);
+    expect(header).toMatch(/SameSite=Strict/);
     expect(header).toMatch(/Max-Age=28800/);
     expect(header).not.toMatch(/Secure/); // not production
     const token = cookieOf(res).split('=')[1]!;
@@ -232,10 +232,10 @@ describe('sessions', () => {
 
   it('a client session opens no platform route and the other way round', async () => {
     expect((await me(clientCookie)).statusCode).toBe(401);
-    const renamed = clientCookie.replace('medtablo_session', 'medtablo_platform_session');
+    const renamed = clientCookie.replace('medtablo_cabinet', 'medtablo_platform');
     expect((await me(renamed)).statusCode).toBe(401);
     const cookie = await k.session(owner);
-    const swapped = cookie.replace('medtablo_platform_session', 'medtablo_session');
+    const swapped = cookie.replace('medtablo_platform', 'medtablo_cabinet');
     for (const c of [cookie, swapped]) {
       const res = await k.app.inject({
         method: 'GET',

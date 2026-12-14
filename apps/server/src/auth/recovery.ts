@@ -165,7 +165,7 @@ export function createRecoveryService(deps: RecoveryDeps) {
         await transport.send({
           to,
           ...passwordResetMail({
-            link: cabinetLink(config.publicUrl, 'reset-password', token),
+            link: cabinetLink(config, 'reset-password', token),
             login: user.login,
             clinic,
           }),

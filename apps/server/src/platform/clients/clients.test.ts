@@ -243,7 +243,7 @@ describe('card', () => {
     expect(Object.keys(body.users[0]).sort()).toEqual(['id', 'login', 'name', 'role']);
     expect(res.body).not.toMatch(/pairCode|tokenHash|passwordHash|987001|token-hash|argon/);
     expect(body.addresses).toEqual({
-      uuid: `${PUBLIC_URL}/admin/${body.client.uuid}`,
+      uuid: `${PUBLIC_URL}/organization/${body.client.uuid}`,
       slug: null,
     });
   });
@@ -272,7 +272,7 @@ describe('caps and slug', () => {
     expect(invalidateEntitlements).toHaveBeenCalledWith(id);
     const view = await card(id);
     expect(view.client).toMatchObject({ maxBranches: 2, maxScreens: 5, maxUsers: null, slug });
-    expect(view.addresses.slug).toBe(`${PUBLIC_URL}/admin/${slug}`);
+    expect(view.addresses.slug).toBe(`${PUBLIC_URL}/organization/${slug}`);
     const [row] = await journal(id, 'client.limits');
     expect(row).toMatchObject({
       reason: 'contract',

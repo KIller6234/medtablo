@@ -13,7 +13,7 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 export const CSRF_EXEMPT_ROUTES: ReadonlySet<string> = new Set();
 
 /**
- * CSRF defence (docs/SECURITY.md): SameSite=Lax cookie plus an Origin check on every unsafe
+ * CSRF defence (docs/SECURITY.md): SameSite=Strict cookie plus an Origin check on every unsafe
  * request (any path: no prefix filter).
  * - Origin present: must be exactly one of CORS_ORIGINS / PUBLIC_URL, otherwise 403.
  * - Origin absent: allowed only when the request carries no session cookie (non-browser clients

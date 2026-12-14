@@ -1,5 +1,6 @@
 // The address of the setup page that goes into the link. It comes from the server's own
-// configuration (PLATFORM_SETUP_URL or the first of PLATFORM_ORIGINS), never from a command argument.
+// configuration (PLATFORM_SETUP_URL, or the first of PLATFORM_ORIGINS + SUPERADMIN_BASE_PATH),
+// never from a command argument.
 import { loadConfig } from '../../config.js';
 
 const isLocal = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
@@ -7,7 +8,7 @@ const isLocal = (host: string) => host === 'localhost' || host === '127.0.0.1' |
 export function setupPageUrl(env: NodeJS.ProcessEnv = process.env): URL {
   const config = loadConfig(env);
   const configured = env.PLATFORM_SETUP_URL?.trim();
-  const raw = configured || `${config.platformOrigins[0] ?? ''}/setup`;
+  const raw = configured || `${config.platformOrigins[0] ?? ''}${config.superadminBasePath}/setup`;
   if (!raw.startsWith('http')) {
     throw new Error('Set PLATFORM_ORIGINS or PLATFORM_SETUP_URL: there is no address for the link');
   }

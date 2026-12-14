@@ -109,7 +109,7 @@ afterAll(async () => {
 });
 
 describe('POST /api/auth/login', () => {
-  it('signs in and sets a HttpOnly, SameSite=Lax, Path=/ cookie (no Secure outside production)', async () => {
+  it('signs in and sets a HttpOnly, SameSite=Strict, Path=/api cookie (no Secure outside production)', async () => {
     const a = await make();
     const res = await login(a, LOGINS.admin);
     expect(res.statusCode).toBe(200);
@@ -117,10 +117,10 @@ describe('POST /api/auth/login', () => {
       user: { id: ids.admin, login: LOGINS.admin, name: 'admin', role: 'admin' },
     });
     const sc = setCookieOf(res);
-    expect(sc).toMatch(/^medtablo_session=[A-Za-z0-9_-]{43};/);
+    expect(sc).toMatch(/^medtablo_cabinet=[A-Za-z0-9_-]{43};/);
     expect(sc).toContain('HttpOnly');
-    expect(sc).toContain('SameSite=Lax');
-    expect(sc).toContain('Path=/');
+    expect(sc).toContain('SameSite=Strict');
+    expect(sc).toContain('Path=/api;');
     expect(sc).toContain('Max-Age=43200');
     expect(sc).not.toContain('Secure');
     expect(events.map((e) => e.type)).toEqual(['login_success']);
@@ -337,7 +337,7 @@ describe('sessions', () => {
 
     const out = await post(a, '/api/auth/logout', undefined, { cookie });
     expect(out.statusCode).toBe(204);
-    expect(setCookieOf(out)).toMatch(/medtablo_session=;/);
+    expect(setCookieOf(out)).toMatch(/medtablo_cabinet=;/);
     expect(events.at(-1)?.type).toBe('logout');
 
     const again = await a.inject({ url: '/api/auth/me', headers: { cookie } });
@@ -348,8 +348,8 @@ describe('sessions', () => {
     const a = await make();
     const none = await post(a, '/api/auth/logout');
     expect(none.statusCode).toBe(204);
-    expect(setCookieOf(none)).toMatch(/medtablo_session=;/);
-    const bad = await post(a, '/api/auth/logout', undefined, { cookie: 'medtablo_session=zzz' });
+    expect(setCookieOf(none)).toMatch(/medtablo_cabinet=;/);
+    const bad = await post(a, '/api/auth/logout', undefined, { cookie: 'medtablo_cabinet=zzz' });
     expect(bad.statusCode).toBe(204);
     expect(events.length).toBe(0);
   });
@@ -360,7 +360,7 @@ describe('sessions', () => {
     const out = await post(a, '/api/auth/logout', undefined, { cookie });
     expect(out.statusCode).toBe(204);
     const sc = setCookieOf(out);
-    expect(sc).toMatch(/medtablo_session=;/);
+    expect(sc).toMatch(/medtablo_cabinet=;/);
     expect(sc).toContain('Secure');
     expect(sc).toContain('HttpOnly');
   });
@@ -384,7 +384,7 @@ describe('sessions', () => {
     expect((await a.inject('/api/auth/me')).statusCode).toBe(401);
     const bad = await a.inject({
       url: '/api/auth/me',
-      headers: { cookie: 'medtablo_session=zzz' },
+      headers: { cookie: 'medtablo_cabinet=zzz' },
     });
     expect(bad.statusCode).toBe(401);
   });

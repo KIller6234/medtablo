@@ -58,7 +58,7 @@ export async function deliverInvitation(
     inviter: string;
   },
 ): Promise<{ delivery: InvitationIssued['delivery']; link: string }> {
-  const link = cabinetLink(deps.config.publicUrl, 'invite', p.token);
+  const link = cabinetLink(deps.config, 'invite', p.token);
   try {
     await deps.transport.send({
       to: p.email,

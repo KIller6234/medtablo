@@ -68,7 +68,7 @@
   "item": [
     {
       "name": "auth — вхід і сесія",
-      "description": "Вхід створює сесію: сервер повертає cookie `medtablo_session` (HttpOnly, SameSite=Lax, у проді Secure, 12 годин із продовженням під час роботи). Postman зберігає її в cookie jar і надсилає сам. Почніть із запиту «Увійти».",
+      "description": "Вхід створює сесію: сервер повертає cookie `medtablo_cabinet` (у проді `__Secure-medtablo_cabinet`; HttpOnly, SameSite=Strict, Path=/api, у проді Secure, 12 годин із продовженням під час роботи). Postman зберігає її в cookie jar і надсилає сам. Почніть із запиту «Увійти».",
       "item": [
         {
           "name": "Увійти",
@@ -154,7 +154,7 @@
                 },
                 {
                   "key": "Set-Cookie",
-                  "value": "medtablo_session=<приклад>; Max-Age=43200; Path=/; HttpOnly; SameSite=Lax"
+                  "value": "medtablo_cabinet=<приклад>; Max-Age=43200; Path=/api; HttpOnly; SameSite=Strict"
                 }
               ],
               "cookie": [],

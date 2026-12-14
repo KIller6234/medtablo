@@ -10,9 +10,14 @@ export {
 export { invitationMail, oneLine, passwordResetMail, RESET_TTL_MS } from './templates.js';
 
 /**
- * Link of a one-time page of the cabinet: PUBLIC_URL + /admin (ADR 0018); relative without it. The
- * token is in the fragment: it is never sent to a server, a proxy log or a Referer.
+ * Link of a one-time page of the cabinet: PUBLIC_URL + CABINET_BASE_PATH (ADR 0018, 0027); relative
+ * without PUBLIC_URL. The token is in the fragment: it is never sent to a server, a proxy log or a
+ * Referer. With SameSite=Strict the first load from a letter carries no cookie; the page needs none.
  */
-export function cabinetLink(publicUrl: string | undefined, page: string, token: string): string {
-  return `${publicUrl ?? ''}/admin/${page}#token=${encodeURIComponent(token)}`;
+export function cabinetLink(
+  config: { publicUrl: string | undefined; cabinetBasePath: string },
+  page: string,
+  token: string,
+): string {
+  return `${config.publicUrl ?? ''}${config.cabinetBasePath}/${page}#token=${encodeURIComponent(token)}`;
 }

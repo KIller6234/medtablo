@@ -1,0 +1,48 @@
+// Per-zone security headers (ADR 0027): the superadmin and the cabinet get different policies.
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from './config.js';
+import { cspFor, DIRECTIVES, zoneOf } from './security-headers.js';
+
+const cfg = loadConfig({ SESSION_SECRET: 'session-secret-session-secret-session-123' });
+
+describe('zoneOf', () => {
+  it('maps paths to zones on a segment boundary', () => {
+    expect(zoneOf('/admin', cfg)).toBe('superadmin');
+    expect(zoneOf('/admin/', cfg)).toBe('superadmin');
+    expect(zoneOf('/admin/clients/1', cfg)).toBe('superadmin');
+    expect(zoneOf('/api/platform/auth/me', cfg)).toBe('superadmin');
+    expect(zoneOf('/organization/login', cfg)).toBe('cabinet');
+    expect(zoneOf('/organization', cfg)).toBe('cabinet');
+    expect(zoneOf('/administrator', cfg)).toBe('other');
+    expect(zoneOf('/organizations', cfg)).toBe('other');
+    expect(zoneOf('/api/doctors', cfg)).toBe('other');
+    expect(zoneOf('/', cfg)).toBe('other');
+  });
+});
+
+describe('cspFor', () => {
+  it.each(['superadmin', 'cabinet'] as const)('%s: strict, no inline script, no framing', (z) => {
+    const csp = cspFor(z);
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'self'");
+    expect(csp).toContain("form-action 'self'");
+    expect(csp).toContain("connect-src 'self'");
+    expect(csp).toContain("img-src 'self' data:");
+    expect(csp).not.toMatch(/unsafe-/);
+    expect(csp).not.toContain('frame-src');
+  });
+
+  it('the two policies come from separate lists: changing one leaves the other alone', () => {
+    const before = cspFor('cabinet');
+    DIRECTIVES.superadmin.push("frame-src 'self'");
+    try {
+      expect(cspFor('superadmin')).toContain("frame-src 'self'");
+      expect(cspFor('cabinet')).toBe(before);
+    } finally {
+      DIRECTIVES.superadmin.pop();
+    }
+    expect(DIRECTIVES.superadmin).not.toBe(DIRECTIVES.cabinet);
+  });
+});
