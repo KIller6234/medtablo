@@ -43,14 +43,34 @@
    `(starts_with(http.request.uri.path, "/api/")) or (http.request.uri.path eq "/ws")`.
    Виняток за задумом: `/api/player/logo/<адреса>` (логотип закладу, ADR 0016) віддається з `Cache-Control: public, max-age=31536000, immutable`
    (адреса змінюється разом із вмістом); його кешують лише браузер і service worker табло, а Cloudflare його не кешує (правило Bypass діє на весь `/api/`).
-2. Bypass cache, коли шлях дорівнює `/index.html`, `/sw.js`, `/admin/index.html`, або `/` чи `/admin/` (сторінка входу):
-   `(http.request.uri.path in {"/" "/index.html" "/sw.js" "/sw-kill.js" "/admin/" "/admin/index.html" "/manifest.webmanifest"})`.
-3. Eligible for cache, Edge TTL «Use cache-control header from origin» (`Respect origin`):
-   `(starts_with(http.request.uri.path, "/assets/")) or (starts_with(http.request.uri.path, "/admin/assets/"))`
-   (регулярні вирази `matches` на безкоштовному плані недоступні).
-   Файли з хешем у назві віддаються з `Cache-Control: public, max-age=31536000, immutable` (nginx), тож безпечно.
+2. Bypass cache для HTML і Service Worker усіх трьох частин одного origin (ADR 0027: табло `/`, суперадмінка `/admin/`, кабінет `/organization/`):
+   `(http.request.uri.path in {"/" "/index.html" "/sw.js" "/sw-kill.js" "/manifest.webmanifest"}) or (http.request.uri.path in {"/admin" "/admin/" "/admin/index.html" "/organization" "/organization/" "/organization/index.html"})`.
+   Це лише точні шляхи. Але HTML віддається і за іншими адресами: `/admin/<будь-який клієнтський маршрут>` і `/organization/login`, `/organization/<slug|uuid>`,
+   `/organization/impersonate` nginx повертає як `index.html` (запасний `try_files`). Cloudflare за замовчуванням кешує за розширенням файлу, а ці адреси без розширення,
+   тож HTML вони не кешують; однак НЕ вмикайте правило «Cache Everything» ні для якого шляху цього домену. Щоб не покладатися на замовчування, додайте правило
+   «Bypass cache» і для всього, що не є ассетом: `(starts_with(http.request.uri.path, "/admin/") and not starts_with(http.request.uri.path, "/admin/assets/")) or (starts_with(http.request.uri.path, "/organization/") and not starts_with(http.request.uri.path, "/organization/assets/"))`
+   (регулярні вирази `matches` на безкоштовному плані недоступні, тому такий запис). Для цих адрес nginx віддає `Cache-Control: no-store` (`index.html`) або `no-cache` (решта файлів зони).
+3. Eligible for cache, Edge TTL «Use cache-control header from origin» (`Respect origin`) лише для хешованих ассетів:
+   `(starts_with(http.request.uri.path, "/assets/")) or (starts_with(http.request.uri.path, "/admin/assets/")) or (starts_with(http.request.uri.path, "/organization/assets/"))`.
+   Файли з хешем у назві віддаються з `Cache-Control: public, max-age=31536000, immutable` (nginx), тож безпечно. Правила 1 і 2 стоять вище за 3 і мають пріоритет.
+   **Старі адреси:** до переїзду `/admin/assets/…` були ассетами кабінету. Cloudflare міг закешувати їх на рік. Після оновлення (ADR 0027) там інша збірка
+   з іншими хешами, тому старі файли не підміняються; але одразу після оновлення виконайте «Caching → Configuration → Purge Everything» (або Custom Purge за префіксами `/admin/` і `/organization/`),
+   щоб ніхто не отримав старий HTML кабінету за адресою суперадмінки.
 
-Походження цих значень: nginx (`nginx-site.conf`) віддає `no-cache` для `index.html`, `sw.js`; сервер Node.js віддає `Cache-Control: no-store`
+**Заголовки зон.** Cloudflare не змінює і не додає заголовки безпеки зон (CSP, `X-Robots-Tag`, `Cross-Origin-Opener-Policy`, HSTS): їх ставить nginx (`deploy/nginx-site.conf`) і сервер.
+Не вмикайте в Cloudflare правила Transform Rules (Modify Response Header), що додають свою CSP, і Managed Transforms «Add security headers»: двох CSP одночасно не повинно бути
+(діє перетин політик, помилки важко знайти).
+
+**Рекомендації без дій у коді (nonce і WAF):**
+
+- Nonce для CSP не потрібен: обидві SPA не мають вбудованих скриптів і стилів, політика `script-src 'self'; style-src 'self'` достатня, Cloudflare нічого не вставляє
+  (Rocket Loader, Web Analytics, Zaraz, Page Shield вимкнені, розділ 2). Якщо колись знадобиться вставка скрипта на краю, робіть це через nonce на сервері, а не через `unsafe-inline`.
+- WAF: правило Rate limiting для `POST /api/platform/auth/*` і `POST /api/auth/*` (наприклад, 20 запитів за хвилину з однієї IP, дія Block на 10 хв) поверх лімітів застосунку;
+  окреме правило для `POST /api/platform/apk/releases` (до 6 запитів на хвилину). Не додавайте виняток «Skip» для `/admin/*`.
+- Для `/admin/*` (суперадмінка) за бажанням: Cloudflare Access або WAF-правило «Challenge» для країн, звідки ніхто не працює. Це додатково, TOTP усе одно обов'язковий.
+- Не увімкнюйте «Always Online» і «Cache Everything» для цього домену (віддали б застарілу сторінку суперадмінки чи кабінету).
+
+Походження цих значень: nginx (`nginx-site.conf`) віддає `no-cache` для `index.html` і `sw.js` табло, `no-store` для `/admin/index.html` і `/organization/index.html`; сервер Node.js віддає `Cache-Control: no-store`
 для всіх `/api/*` (хук `onSend` у `app.ts`, тест у `app.test.ts`). Cloudflare за замовчуванням кешує за розширенням (`.js`, `.css`), а не `.html`,
 тому правило 2 для `sw.js` обов'язкове: застарілий Service Worker на екранах лікарні небезпечний.
 
@@ -104,6 +124,13 @@ D=https://your-domain.com
 # Адмінка/табло: HSTS, CSP, no-cache
 curl -sI $D/index.html | grep -iE "^(HTTP|content-security-policy|strict-transport-security|cache-control|cf-cache-status|expires)"
 curl -sI $D/sw.js      | grep -iE "^(HTTP|cache-control|cf-cache-status)"
+# Суперадмінка і кабінет: no-store, власна CSP без unsafe-inline, noindex, COOP, не HIT
+for P in /admin/ /organization/login; do
+  echo "== $P"
+  curl -sI $D$P | grep -iE "^(HTTP|cache-control|content-security-policy|x-robots-tag|cross-origin-opener-policy|cf-cache-status)"
+done
+# /api/platform: одна CSP (від сервера), no-store
+curl -sI $D/api/platform/auth/session | grep -iE "^(HTTP|content-security-policy|x-robots-tag|cache-control|cf-cache-status)"
 # API: no-store, CF не кешує (cf-cache-status: DYNAMIC або BYPASS)
 curl -sI $D/api/health | grep -iE "^(HTTP|content-security-policy|strict-transport-security|cache-control|cf-cache-status)"
 # Хешовані ассети: public, max-age=31536000, immutable (другий запит: cf-cache-status: HIT)

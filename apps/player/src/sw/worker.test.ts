@@ -5,6 +5,7 @@ import {
   LOGO_CACHE,
   installWorker,
   isStorable,
+  purgeForeignPaths,
   routeOf,
   wipeCaches,
   type SwConfig,
@@ -124,6 +125,24 @@ async function fetchEvent(h: (e: never) => void, request: Request) {
 const goodNet = async (r: Request) =>
   new URL(r.url).pathname.startsWith('/assets/') ? res('asset:' + new URL(r.url).pathname) : html();
 
+describe('routeOf: other apps of the origin', () => {
+  // The names equal assets of the board on purpose: only the path prefix may keep the worker out.
+  const clash = new Set(['/organization/assets/index-X.js', '/admin/assets/x.js']);
+  it.each([['/organization/assets/index-X.js'], ['/admin/assets/x.js']])(
+    'stays out of %s even when the manifest lists it',
+    (p) => {
+      expect(routeOf(reqOf(p), ORIGIN, clash)).toBeNull();
+      expect(routeOf(reqOf(p, { mode: 'navigate' }), ORIGIN, clash)).toBeNull();
+    },
+  );
+  it('stays out of /organization and /admin without the slash, but not of look-alike board paths', () => {
+    expect(routeOf(reqOf('/organization', { mode: 'navigate' }), ORIGIN, ASSETS)).toBeNull();
+    expect(routeOf(reqOf('/admin', { mode: 'navigate' }), ORIGIN, ASSETS)).toBeNull();
+    const like = new Set(['/administrator.js']);
+    expect(routeOf(reqOf('/administrator.js'), ORIGIN, like)).toBe('asset');
+  });
+});
+
 describe('routeOf', () => {
   const nav = (p: string) => routeOf(reqOf(p, { mode: 'navigate' }), ORIGIN, ASSETS);
   it('takes the shell navigations and the manifest assets', () => {
@@ -140,6 +159,10 @@ describe('routeOf', () => {
     ['/ws'],
     ['/admin/'],
     ['/admin/assets/index-AAA.js'],
+    ['/admin'],
+    ['/organization/'],
+    ['/organization/login'],
+    ['/organization/assets/index-AAA.js'],
     ['/sw.js'],
     ['/sw-kill.js'],
     ['/assets/unknown-ZZZ.js'],
@@ -240,6 +263,7 @@ describe('fetch', () => {
       reqOf('/api/player/state', { headers: { Authorization: 'Bearer secret' } }),
       reqOf('/ws/player'),
       reqOf('/admin/', { mode: 'navigate' }),
+      reqOf('/organization/login', { mode: 'navigate' }),
       reqOf('/api/x', { method: 'POST' }),
     ]) {
       expect((await fetchEvent(handlers.fetch!, r)).answered).toBe(false);
@@ -566,5 +590,43 @@ describe('the organization logo (A.1: the only /api path the worker caches)', ()
     expect(caches.all.has(LOGO_CACHE)).toBe(true);
     await wipeCaches(caches as unknown as CacheStorage);
     expect(caches.all.has(LOGO_CACHE)).toBe(false);
+  });
+});
+
+describe('legacy cabinet cache under /admin/ (ADR 0027)', () => {
+  it('activation deletes entries of /admin/ and /organization/ from every shell cache, keeps the board', async () => {
+    const ctx = makeScope(goodNet);
+    installWorker(ctx.scope, CFG);
+    const old = await ctx.caches.open('medtablo-shell-old');
+    await old.put('/admin/index.html', html());
+    await old.put('/admin/assets/index-OLD.js', res('x'));
+    await old.put('/organization/index.html', html());
+    await old.put('/assets/index-AAA.js', res('board'));
+    const cur = await ctx.caches.open('medtablo-shell-b2');
+    await cur.put('/admin/index.html', html());
+    await cur.put('/index.html', html());
+    const other = await ctx.caches.open('unrelated');
+    await other.put('/admin/index.html', html());
+
+    await lifecycle(ctx.handlers.activate!);
+
+    expect(ctx.caches.all.has('medtablo-shell-old')).toBe(false);
+    expect([...cur.store.keys()]).toEqual(['/index.html']);
+    expect([...other.store.keys()]).toEqual(['/admin/index.html']);
+  });
+
+  it('purgeForeignPaths removes only entries under the given prefixes', async () => {
+    const caches = new FakeCaches();
+    const c = await caches.open('medtablo-shell-b9');
+    await c.put('/admin/a.js', res('1'));
+    await c.put('/administrator.js', res('2'));
+    await c.put('/organization/x', res('3'));
+    await purgeForeignPaths(caches as unknown as CacheStorage, ['/admin', '/organization']);
+    expect([...c.store.keys()]).toEqual(['/administrator.js']);
+  });
+
+  it('never throws when the cache API fails', async () => {
+    const broken = { keys: async () => Promise.reject(new Error('no')) } as unknown as CacheStorage;
+    await expect(purgeForeignPaths(broken, ['/admin'])).resolves.toBeUndefined();
   });
 });

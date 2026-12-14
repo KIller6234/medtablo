@@ -42,7 +42,7 @@
 | № | Що | Чому |
 |---|---|---|
 | Б1 | Влити гілку `superadmin-mvp` у `main`, закомітити всі файли (зокрема міграцію `20261209140000_apk_release` і зміни `schema.prisma`, які на момент перевірки були **не закомічені**), поставити тег релізу (далі `<РЕВІЗІЯ>`, наприклад `v0.6`) | `deploy.sh` будує реліз із `git archive` коміту: усе, чого немає в коміті, на сервер не потрапить. Перевірено: у закоміченому `HEAD` міграції `apk_release` немає |
-| Б2 | **Частково закрито (R1.10):** `deploy.sh` тепер збирає й копіює `apps/superadmin/dist` у `www/superadmin/` поряд із табло й адмінкою (перевірка `index.html` для всіх трьох). Шляхи `/admin/` і `/organization/` та збірка кабінету під `/organization/` лишаються за R1.4c. Без R1.4c сторінка суперадмінки з `www/superadmin/` не запрацює: збірка має `base` `/`, тож її ресурси шукаються не за тим шляхом. Раніше: `deploy.sh` не копіює збірку `apps/superadmin/dist` у `www/`: інтерфейс суперадмінки сам не віддається (так само збірка кабінету під `/organization/`). Закриває задача R1.4c: `deploy.sh` збирає обидві збірки в каталоги `/admin/` і `/organization/` | Без цього `/admin/` і `/organization/` нічого не покажуть. Кореневий каталог із вихідного дерева релізу працює лише тому, що `npm prune` не виконується і права на читання типові; не перевірено |
+| Б2 | **Закрито (R1.10 + R1.4c):** `deploy.sh` збирає й копіює обидві збірки: `apps/superadmin/dist` у `www/admin/`, `apps/admin/dist` (збірка з `ADMIN_BASE=/organization/`) у `www/organization/`, табло в корінь `www/`; перевіряє `index.html` усіх трьох і що ассети посилаються на свій базовий шлях. Фрагмент `deploy/nginx-site.conf` має окремі `location /admin/` і `/organization/`. Не перевірено на сервері | Без цього `/admin/` і `/organization/` нічого не покажуть; перевірка після розгортання: розділ «Крок 7» |
 | Б3 | **Закрито (R1.10):** `deploy/medtablo.service` містить `ReadWritePaths=/var/lib/medtablo/apk`; після оновлення юніта drop-in кроку 3 не потрібен. Раніше: у `deploy/medtablo.service` не було `ReadWritePaths` для каталогу APK, а там `ProtectSystem=strict` (файлова система лише для читання). Без дозволу завантаження APK завершиться помилкою запису. Додати `ReadWritePaths=/var/lib/medtablo/apk` в юніт; доти діє тимчасовий drop-in із кроку 3 | Виявлено читанням `medtablo.service` і `apps/server/src/apk/store.ts` (запис через `createWriteStream`, `rename`); на сервері не перевірялось |
 | Б4 | **Закрито (R1.10):** зона оголошена у новому `deploy/nginx-zones.conf` (контекст `http`), який ставиться в `/etc/nginx/conf.d/medtablo-zones.conf` (крок 4, п. 1); `nginx-site.conf` самої зони не містить (директива в `server{}` заборонена). Раніше: оновлений `nginx-site.conf` посилався на зону `apk_upload`, якої в поточному nginx сервера немає: `nginx -t` впаде, доки зону не оголошено в блоці `http` (крок 4) | Зона має бути оголошена один раз; фрагмент сам її не створює |
 | Б5 | Код шляхів `SUPERADMIN_BASE_PATH`/`CABINET_BASE_PATH`, окремих cookie й збірок під `/admin/` та `/organization/` (R1.4a–c) | Без нього розділи про переїзд кабінету нижче не виконати. Також потрібна нова версія релізу, зібрана на Node 22 (R1.12) |
@@ -360,7 +360,7 @@ nginx -t
 )
 ```
 
-   `diff` має показати нові `location = /api/platform/apk/releases`, `location ^~ /api/android/apk/` і зміну `location /admin/` (тепер суперадмінка) та новий `location /organization/` (кабінет) (і, можливо, коментарі). Якщо
+   `diff` має показати нові `location = /api/platform/apk/releases`, `location ^~ /api/android/apk/` і зміну `location /admin/` (тепер суперадмінка, три `location` із власними заголовками) та нові три `location` для `/organization/` (кабінет), блок `location ^~ /api/platform/` (і, можливо, коментарі). Якщо
    `nginx -t` не `successful`, поверніть попередній файл: `install -m 644 /var/backups/medtablo/keep-before-platform/medtablo-site.conf.bak /etc/nginx/medtablo-site.conf` і не
    продовжуйте. **`systemctl reload nginx` на цьому кроці НЕ робіть:** нові `location` вказують на каталоги, які створить лише `deploy.sh` у кроці 6, і до того кабінет на `/admin/` перестане відкриватися. Перезавантаження nginx виконується відразу після кроку 6 (розділ «Переїзд кабінету…», порядок у вікні). Перевірте, що рядок `include /etc/nginx/medtablo-site.conf;` у конфігурації сайту FastPanel лишився.
 
@@ -445,12 +445,12 @@ diff /opt/medtablo/current/deploy/nginx-site.conf /etc/nginx/medtablo-site.conf 
 1. **nginx:** фрагмент із кроку 4 уже містить обидва `location`; після кроку 6 виконайте `nginx -t && systemctl reload nginx`. Перевірте читання статики користувачем nginx:
 
 ```bash
-sudo -u nobody test -r /opt/medtablo/current/apps/superadmin/dist/index.html && echo "суперадмінка: статика читається"
-sudo -u nobody test -r /opt/medtablo/current/apps/admin/dist/index.html && echo "кабінет: статика читається"
+sudo -u nobody test -r /opt/medtablo/current/www/admin/index.html && echo "суперадмінка: статика читається"
+sudo -u nobody test -r /opt/medtablo/current/www/organization/index.html && echo "кабінет: статика читається"
 ```
 
-   (Шлях каталогів сайту залежить від рішення R1.4c; якщо `deploy.sh` кладе збірки в `www/`, перевіряйте там.)
-2. **Cloudflare → Caching → Cache Rules:** наявні правила для `display.itbells.app` не змінюються. Переконайтеся (`curl -sI`), що `/admin/` і `/organization/` віддають `cf-cache-status` `DYNAMIC` або `BYPASS` (не `HIT`) для `index.html`; хешовані файли під `/admin/assets/` і `/organization/assets/` кешуються нормально. Перегляньте правила, що згадують шлях `/admin/` (challenge, rate limit, allowlist): тепер це суперадмінка, а кабінет закладу на `/organization/`.
+   (Каталог сайту: `/opt/medtablo/current/www/`; табло в корені, суперадмінка в `www/admin/`, кабінет у `www/organization/`.)
+2. **Cloudflare → Caching → Cache Rules:** наявні правила для `display.itbells.app` не змінюються. Переконайтеся (`curl -sI`), що `/admin/` і `/organization/` віддають `cf-cache-status` `DYNAMIC` або `BYPASS` (не `HIT`) для `index.html`; хешовані файли під `/admin/assets/` і `/organization/assets/` кешуються нормально. Перегляньте правила, що згадують шлях `/admin/` (challenge, rate limit, allowlist): тепер це суперадмінка, а кабінет закладу на `/organization/`. Правила кешу `/admin/*` і `/organization/*` (HTML без кешу, ассети кешуються) і «Purge Everything» після оновлення: `deploy/cloudflare.md`, розділ 3.
 3. **Cloudflare → Security:** Rocket Loader, Email Obfuscation, Web Analytics вимкнені (як було). Правило **Rate limiting** для `POST /api/platform/apk/releases` (≈6 запитів на хвилину) лишається: nginx за Cloudflare бачить лише адреси Cloudflare, його `limit_req` грубий. IP-allowlist/WAF «лише IP власника» не вмикаємо (рішення власника).
 4. Заголовок HSTS має `includeSubDomains`: питання про інші сайти в зоні відкрите для власника (`QUESTIONS.md`, п. 2).
 
@@ -512,12 +512,12 @@ cd / && sudo -u medtablo -H node --env-file=/etc/medtablo/medtablo.env /opt/medt
 | Закладки й збережені посилання на `…/admin/` | Відкриється сторінка входу суперадмінки (без назви клініки) | Попередити клініку заздалегідь; на сторінці входу суперадмінки є малопомітне посилання «Вхід для закладів» на `/organization/login`; нові закладки |
 | Раніше надіслані листи (запрошення діють 7 діб, скидання пароля 1 год) зі старою адресою | Посилання веде на суперадмінку, не працює | Перед оновленням перевірте відкриті запрошення й за потреби відкличте та надішліть після оновлення (запит нижче); листи ConsoleTransport і так не надсилались |
 | Сеанси користувачів закладу | Усі виходять з кабінету (cookie перейменовано, `SameSite=Strict`, інший `Path`) | Попередити: після оновлення увійти один раз знову; збережені в браузері паролі можуть не підставитись, бо адреса інша |
-| Service Worker і кеш табло на ПК, де реєстратура також відкриває кабінет | У браузері, де відкривали і табло, і кабінет, може показатись старе або табло замість кабінету | R1.4c: SW не перехоплює `/admin/` і `/organization/`. Якщо трапилось: Ctrl+F5; у F12 → Application → Service Workers → Unregister; очистити дані сайту |
+| Service Worker і кеш табло на ПК, де реєстратура також відкриває кабінет | У браузері, де відкривали і табло, і кабінет, може показатись старе або табло замість кабінету | Виконано в R1.4c: SW не перехоплює `/admin/` і `/organization/`, не кешує їхній `index.html`, а при активації нової версії видаляє зі свого кешу старі записи під цими шляхами (оновлення SW приходить саме, але не раніше ніж екран перезавантажиться; нічне перезавантаження табло ввімкнене). Якщо трапилось: Ctrl+F5; у F12 → Application → Service Workers → Unregister; очистити дані сайту |
 | nginx: `location /admin/` | Тепер віддає збірку суперадмінки, `/organization/` збірку кабінету | Фрагмент з тегу релізу (крок 4); перезавантаження nginx одразу після `deploy.sh` (див. порядок) |
 | Cloudflare: правила, що згадують `/admin/` | Можуть застосуватись до суперадмінки замість кабінету | Переглянути правила (крок 7, п. 2) |
-| Екран підключення ТВ і підказки в плеєрі/Android з адресою кабінету | Показують стару адресу | R1.4c; перевірити після оновлення на екрані з кодом |
+| Екран підключення ТВ і підказки в плеєрі/Android з адресою кабінету | Показували стару адресу | Виконано в R1.4c: екран із кодом показує `<origin>/organization/login` (збірка плеєра може змінити шлях змінною `VITE_CABINET_BASE_PATH`); в застосунку Android адреси кабінету в коді немає, змін не потрібно. Перевірити після оновлення на екрані з кодом |
 | `USER_GUIDE`, листи-шаблони, скріншоти | Посилання на `/admin/` застаріли | R1.9a; роздати оновлену інструкцію |
-| e2e-тести і скрипти, що ходять за `/admin/` | Падають | R1.4c |
+| e2e-тести і скрипти, що ходять за `/admin/` | Падають | R1.4b (e2e під нові шляхи) |
 
 Запит відкритих запрошень (до оновлення; нічого не змінює):
 
@@ -549,6 +549,7 @@ sudo -u postgres psql -d medtablo -Atc 'select count(*) from "PasswordResetToken
 - [ ] екран підключення ТВ показує нову адресу кабінету;
 - [ ] `curl -sI` обох шляхів: `X-Robots-Tag: noindex`, CSP, `index.html` не кешується;
 - [ ] кнопка «Увійти в кабінет» із суперадмінки відкриває `/organization/impersonate` (лист і посилання входу «від імені клієнта»);
+- [ ] у Cloudflare активне правило WAF (Rate limiting) для `POST /api/platform/auth/*` (`deploy/cloudflare.md`, розділ 3): Security → Events показує його спрацювання під час тесту або правило має статус Active;
 - [ ] відкриті табло на ПК працюють; після F5 розклад є.
 
 ### Відкат переїзду
@@ -741,7 +742,7 @@ systemctl restart medtablo && /opt/medtablo/current/deploy/healthcheck.sh --retr
 | `restore.sh` не відновлює каталог APK | Так задумано: розпаковка архіву вручну; **не перевірено** |
 | Каталог APK не потрапляє в `pg_dump`; копія поза сервер не налаштована | Офсайт-бекап: Hetzner Storage Box, скрипт R1.11, облікових даних ще немає (`QUESTIONS.md`, п. 3) |
 | Блокери Б1–Б4 (коміт міграції, збірка суперадмінки, `ReadWritePaths`, зона `apk_upload`) | Потребують рішення/правки розробки; у цьому документі дано обхідні кроки, вони теж **не перевірені на сервері** |
-| nginx-фрагмент у FastPanel із двома `location` (`/admin/`, `/organization/`), політика CSP для обох частин | **Не перевірено**; після відкриття суперадмінки перегляньте консоль браузера на помилки CSP |
+| nginx-фрагмент у FastPanel із `location` для `/admin/` і `/organization/`, політика CSP для обох частин (R1.4c, написано, `nginx -t` не запускався: nginx на машині розробки немає) | **Не перевірено**; після відкриття суперадмінки перегляньте консоль браузера на помилки CSP |
 | Cloudflare: Cache/Rate-limit правила для двох шляхів, обмеження 100 МБ на тіло запиту для APK | **Не перевірено** (доступу до Cloudflare немає); тариф потрібно підтвердити (`QUESTIONS.md`, п. 3) |
 | Файрвол (`ufw`) і закриття джерела для всіх, крім Cloudflare | **Не ввімкнено** на проді (`docs/ADMIN_GUIDE.md`); лишається окремим завданням. Вхід у суперадмінку захищають пароль і TOTP (+ `PLATFORM_IP_ALLOWLIST`) |
 | Збереження сеансів адміністраторів після оновлення | Таблиця `Session` лише отримала необов'язкову колонку, сеанси мають лишитись чинними; **не перевірено** (у гіршому разі треба увійти знову) |

@@ -3,7 +3,7 @@
 > **Продакшн уже працює** (версія `v0.5` із 2026-12-08). Цей файл описує **актуальний стан сервера** `display.itbells.app` і довідкові кроки його
 > створення (перше розгортання **вже виконано**, це не інструкція першого встановлення для поточного сервера; з нуля за ним можна відтворити
 > середовище). **Оновлення працюючого сервера до версії з платформою (суперадмінкою): `docs/UPGRADE_PLATFORM.md`.** Кроки 4–8 і 11 під час
-> оновлення не повторюють. Розділ 14 нижче описує шляхи суперадмінки (`/admin/`, після R1.4c; зараз `/admin/` ще кабінет закладу) і кабінету (`/organization/`) на тому ж домені. Перевірку заголовків (`curl -sI`) після оновлення робимо разом із замовником.
+> оновлення не повторюють. Розділ 14 нижче описує шляхи суперадмінки (`/admin/`) і кабінету закладу (`/organization/`) на тому ж домені (ADR 0027, R1.4c); старий кабінет із `/admin/` переїхав на `/organization/`. Перевірку заголовків (`curl -sI`) після оновлення робимо разом із замовником.
 >
 > Рішення власника: Node.js 22 LTS (крок 1 `UPGRADE_PLATFORM.md`); крок 3 нижче вже дає команди для Node 22 (на вже працюючому сервері Node міняють за `UPGRADE_PLATFORM.md`, не повторюючи цей крок). **`npm run db:seed` на продакшні не запускають** (крок 7 нижче був одноразовим при першому розгортанні).
 
@@ -45,8 +45,8 @@ echo "порт SSH: ${SSH_CONNECTION##* }"
    | Правило | Вираз | Дія |
    |---|---|---|
    | api-ws | `(http.host eq "display.itbells.app" and (starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/ws")))` | Bypass cache |
-   | pages | `(http.host eq "display.itbells.app" and http.request.uri.path in {"/" "/index.html" "/sw.js" "/sw-kill.js" "/admin/" "/admin/index.html" "/manifest.webmanifest"})` | Bypass cache |
-   | assets | `(http.host eq "display.itbells.app" and (starts_with(http.request.uri.path, "/assets/") or starts_with(http.request.uri.path, "/admin/assets/")))` | Eligible for cache, Edge TTL: use cache-control header |
+   | pages | `(http.host eq "display.itbells.app" and http.request.uri.path in {"/" "/index.html" "/sw.js" "/sw-kill.js" "/manifest.webmanifest" "/admin" "/admin/" "/admin/index.html" "/organization" "/organization/" "/organization/index.html"} or (starts_with(http.request.uri.path, "/admin/") and not starts_with(http.request.uri.path, "/admin/assets/")) or (starts_with(http.request.uri.path, "/organization/") and not starts_with(http.request.uri.path, "/organization/assets/")))` | Bypass cache |
+   | assets | `(http.host eq "display.itbells.app" and (starts_with(http.request.uri.path, "/assets/") or starts_with(http.request.uri.path, "/admin/assets/") or starts_with(http.request.uri.path, "/organization/assets/")))` | Eligible for cache, Edge TTL: use cache-control header |
 
 6. **SSL/TLS -> Origin Server -> Create Certificate:** hostname `display.itbells.app`, формат PEM. Сторінку з сертифікатом і ключем не закривайте до кроку 8
    (ключ показують один раз; нікуди, крім FastPanel, його не вставляйте).
@@ -239,7 +239,7 @@ systemctl is-active medtablo postgresql nginx
 D=https://display.itbells.app
 for p in / /sw.js /api/health; do echo "== $p"; curl -sI "$D$p" | grep -iE '^(HTTP|cache-control|cf-cache-status|content-security-policy|strict-transport)'; done
 A=$(curl -s "$D/" | grep -oE '/assets/[^"]+\.js' | head -1); echo "== $A"; curl -sI "$D$A" | grep -iE '^(HTTP|cache-control|cf-cache-status)'
-echo "== admin"; curl -s -o /dev/null -w '%{http_code}\n' "$D/admin/"
+for p in /admin/ /organization/login; do echo "== $p"; curl -sI "$D$p" | grep -iE '^(HTTP|cache-control|cf-cache-status|content-security-policy|x-robots-tag|cross-origin-opener-policy)'; done
 echo "== websocket"; curl -s -i --http1.1 --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$D/ws/player" | head -1
 ```
 
@@ -269,7 +269,7 @@ systemctl kill -s SIGKILL medtablo; sleep 45; systemctl is-active medtablo
 
 ## 10. Адмінка: пароль, область, екран
 
-`https://display.itbells.app/admin/`, логін `admin`:
+Кабінет закладу `https://display.itbells.app/organization/login`, логін `admin`:
 
 1. «Змінити пароль» угорі праворуч. Для персоналу окремі облікові записи на вкладці «Користувачі».
 2. Вкладка «Тривоги»: виберіть **свою область** (за потреби район чи громаду), «Зберегти». Сід ставить Київську. Перевірте, що стан зв'язку без помилки.

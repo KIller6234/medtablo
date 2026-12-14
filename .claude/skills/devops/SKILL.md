@@ -27,7 +27,7 @@ deploy/
 
 Схема на сервері: `/opt/medtablo/{src,releases/<id>,current,previous}`, змінні `/etc/medtablo/medtablo.env` (root:medtablo 640),
 бекапи `/var/backups/medtablo` (700). Користувач `medtablo` без входу (`/usr/sbin/nologin`) і без sudo, крім однієї команди `systemctl restart medtablo` (sudoers, перевіряється `visudo -cf`). Доступ до репозиторію — deploy key, не токен в URL.
-Статика: `current/www` (табло в корені, адмінка в `/admin/`, збірка адмінки з `ADMIN_BASE=/admin/`). Сервер статику сам не віддає.
+Статика: `current/www` (табло в корені, суперадмінка в `www/admin/`, кабінет закладу в `www/organization/`, збірка кабінету з `ADMIN_BASE=/organization/`; ADR 0027). Сервер статику сам не віддає.
 
 ## Правила
 

@@ -204,7 +204,7 @@ unset ADMIN_PW; set -o history
 
 ### Обовʼязково після сіду (до підключення екранів)
 
-1. **Область тривог.** Сід записує демо-значення (область № 10, Київська). Увійдіть в адмінку (`https://<домен>/admin/`),
+1. **Область тривог.** Сід записує демо-значення (область № 10, Київська). Увійдіть у кабінет (`https://<домен>/organization/login`),
    вкладка «Тривоги»: виберіть СВОЮ область (за потреби район або громаду) і натисніть «Зберегти». Інакше табло показуватиме
    тривоги чужої області й мовчатиме під час ваших.
 2. **Пароль адміністратора.** Замініть пароль, заданий під час сіду (його бачив той, хто розгортав): в адмінці кнопка
@@ -228,9 +228,12 @@ sudo -u medtablo node --env-file=/etc/medtablo/medtablo.env /opt/medtablo/curren
 
 ### Суперадмінка платформи (поки не потрібна для роботи табло)
 
-Інтерфейс суперадмінки (`apps/superadmin`) збирається разом із релізом і копіюється `deploy.sh` у `www/superadmin/` (остаточні шляхи `/admin/` і `/organization/` задає R1.4c), але **ще не віддається** вебсервером: окремий
-піддомен і обмеження за IP це завдання P1.15. Доки його не зроблено, обидві змінні нижче можна не задавати: тоді маршрутів
-`/api/platform/*` немає, а табло й адмінка працюють як завжди.
+Шляхи (ADR 0027, один origin, без піддомену): суперадмінка `/admin/`, кабінет закладу `/organization/` (вхід `/organization/login`, брендований `/organization/<slug|uuid>`), табло `/`.
+`deploy.sh` кладе збірки в `www/`: табло в корінь, `apps/superadmin/dist` у `www/admin/`, `apps/admin/dist` у `www/organization/`
+(кабінет збирається з `ADMIN_BASE=/organization/`, це типове значення скрипта). Скрипт перевіряє `index.html` усіх трьох і те, що ассети
+посилаються на свій базовий шлях. Старий кабінет із `/admin/` переїхав на `/organization/`; **переадресації немає**, бо `/admin/` тепер суперадмінка
+(порядок переїзду і попередження закладу: `docs/UPGRADE_PLATFORM.md`, розділ «Переїзд кабінету»). Вебсервер віддає обидві зони фрагментом `deploy/nginx-site.conf`.
+Доки змінні нижче не задано, маршрутів `/api/platform/*` немає, а табло й кабінет працюють як завжди.
 
 Коли суперадмінку вмикатимуть, у `/etc/medtablo/medtablo.env` додаються дві змінні:
 
@@ -302,28 +305,38 @@ $RUN $DIST/create-superadmin.js --email you@example.org
 Якщо FastPanel має режим «Reverse proxy на порт» лише для всього сайту, статику з `www/` він не віддасть; тоді потрібен
 сайт зі статичним коренем і додатковими `location` (як у фрагменті).
 
-### Брендована сторінка входу закладу `/admin/<uuid|slug>`
+### Зони `/admin/` і `/organization/`, брендована сторінка входу закладу
 
-Окремих змін у nginx вона не потребує: рядок `location /admin/ { try_files $uri $uri/ /admin/index.html; }` з
-`deploy/nginx-site.conf` вже віддає адмінку на будь-якій такій адресі. Умови:
+У `deploy/nginx-site.conf` для кожної зони є свої `location`: `= /<зона>/index.html` (`Cache-Control: no-store`), `^~ /<зона>/assets/` (рік, `immutable`, без запасного
+`index.html`) і `^~ /<зона>/` із власним `try_files … /<зона>/index.html`. Тому брендована адреса `/organization/<slug|uuid>` і `/organization/login` віддають збірку
+кабінету, а `/admin/…` збірку суперадмінки. Запити без кінцевого `/` переадресовуються на форму зі слешем. Умови:
 
-- адмінка зібрана з `ADMIN_BASE=/admin/` (типове значення `deploy.sh`);
+- кабінет зібрано з `ADMIN_BASE=/organization/` (типове значення `deploy.sh`), суперадмінку з базою `/admin/`; `SUPERADMIN_BASE_PATH` і `CABINET_BASE_PATH` у `/etc/medtablo/medtablo.env` мають збігатися з цими шляхами (інші значення потребують зміни і збірок, і фрагмента nginx);
+- `deploy.sh` приймає лише `ADMIN_BASE=/organization/`: фрагмент nginx прив'язаний до цього шляху (інакше скрипт зупиняється). Змінити шлях можна лише разом із фрагментом і `CABINET_DIR` у скрипті;
+- змінна збірки `VITE_CABINET_BASE_PATH` (без кінцевого `/`, типово `/organization`) виводиться `deploy.sh` з `ADMIN_BASE` і передається в `npm run build`: плеєр показує за нею адресу кабінету на екрані підключення, суперадмінка посилається на неї; це змінна збірки, не сервера (`.env.example`);
 - `PUBLIC_URL` задано: з нього суперадмінка складає адресу закладу;
 - Cloudflare не кешує `/api/*` (`deploy/cloudflare.md`, розділ 3): `/api/public/branding/*` віддається з `no-store`.
 - Cloudflare: додайте правило Rate Limiting для `/api/public/branding/*`, наприклад 60 запитів за хвилину з однієї IP-адреси
   (дія Block або Managed Challenge). Сервер сам обмежує 60 запитів/хв з адреси і 600/хв на весь процес (відповідь 429), але
   правило на краю відсікає сканування, доки трафік не дійшов до VPS.
 
-Індексацію пошуковиками забороняє `<meta name="robots" content="noindex, nofollow">` у самій сторінці. Якщо потрібен ще й
-HTTP-заголовок, додайте `add_header X-Robots-Tag "noindex, nofollow" always;` у `location /admin/` і `location = /admin/index.html`
-та повторіть у них усі заголовки безпеки з початку фрагмента (`add_header` у `location` скасовує успадковані).
+**Заголовки зон** (однакові в кожному `location` зони, бо `add_header` у `location` скасовує успадковані): CSP як `apps/server/src/security-headers.ts`
+(`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`:
+без `unsafe-inline`, без `https:`), `X-Robots-Tag: noindex, nofollow, noarchive`, `Cross-Origin-Opener-Policy: same-origin`, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`.
+Якщо змінюєте `security-headers.ts`, змініть обидві зони у фрагменті (тест `tests/deploy-nginx-zones.test.ts` порівнює їх із кодом сервера).
+Табло на `/` лишилось із попередньою CSP.
 
-Коротка адреса `assets` не працюватиме (це каталог збірки), не видавайте її закладам.
+**Чия CSP для `/api/platform` (рішення R1.4c).** Діє CSP бекенда (зона `superadmin` у `security-headers.ts`, разом із `X-Robots-Tag`): блок `location ^~ /api/platform/`
+НЕ приховує її (`proxy_hide_header Content-Security-Policy` там немає) і не додає другу CSP від nginx, лише решту заголовків безпеки. Те саме для `= /api/platform/apk/releases`.
+Для решти `/api/*` лишилось як було: CSP бекенда прихована, діє серверна CSP nginx. Причина: політика API суперадмінки має жити в одному місці (код сервера, тест `security-headers`),
+і двох одночасних CSP не повинно бути (діяв би їхній перетин).
 
 Перевірка після розгортання (на сервері не виконувалась):
 
 ```bash
-curl -sI https://<домен>/admin/<uuid>                     # 200, text/html
+curl -sI https://<домен>/organization/<uuid>              # 200, text/html, no-store, CSP без unsafe-inline, X-Robots-Tag, COOP
+curl -sI https://<домен>/admin/                           # 200, збірка суперадмінки, ті самі заголовки
+curl -sI https://<домен>/api/platform/auth/session        # рівно одна CSP (від сервера)
 curl -s  https://<домен>/api/public/branding/<uuid>       # {"name":"...","logoUrl":...,"color":...}
 ```
 

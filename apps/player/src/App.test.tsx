@@ -167,6 +167,19 @@ describe('board', () => {
     expect(code.getAttribute('aria-label')).toBe('1 2 3 4 5 6');
   });
 
+  it('the pairing screen shows the cabinet sign-in address, not the superadmin path', () => {
+    const { container } = render(
+      <App
+        session={
+          fakeSession({ phase: 'pairing', code: '123456', state: null, offline: false }).session
+        }
+      />,
+    );
+    const text = container.querySelector('.pair-address')!.textContent ?? '';
+    expect(text).toBe(`${window.location.origin}/organization/login`);
+    expect(text).not.toContain('/admin');
+  });
+
   it('a floor screen has no floor column; an all-floors screen has one', () => {
     const one = fakeSession(boardSnap(state(1)));
     const { unmount } = render(<App session={one.session} />);

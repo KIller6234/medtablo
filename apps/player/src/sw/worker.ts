@@ -6,7 +6,7 @@
  *
  * What it does: precache the shell (`/index.html` + every hashed asset of the build) into
  * `medtablo-shell-<buildId>`; assets cache-first; navigations network-first (3 s) falling back to the
- * cached shell. What it never does: touch `/api/*` (the one exception is the content-addressed logo image), `/ws*`, `/admin/*`, `/sw*.js`, non-GET, cross-origin,
+ * cached shell. What it never does: touch `/api/*` (the one exception is the content-addressed logo image), `/ws*`, `/admin/*` and `/organization/*` (the superadmin and the cabinet, ADR 0027), `/sw*.js`, non-GET, cross-origin,
  * Range, Authorization or query-string requests (a plain `return` from the fetch handler = the browser
  * does what it would do without a worker), nor store a response that is not a clean same-origin 200.
  */
@@ -37,6 +37,14 @@ const LOGO_PATH = /^\/api\/player\/logo\/([0-9a-f]{64})-[0-9a-f]{32}$/;
 /** The server never stores a logo above this; a bigger body is not one (and is not cached). */
 const LOGO_MAX_BYTES = 512 * 1024;
 
+/**
+ * Paths owned by other apps on this origin (ADR 0027): the worker never answers them and never keeps
+ * their pages. `/admin/` held the old cabinet before the move, so activation also wipes its old entries.
+ */
+export const FOREIGN_PREFIXES: readonly string[] = ['/admin', '/organization'];
+const isForeign = (p: string, prefixes: readonly string[]): boolean =>
+  prefixes.some((x) => p === x || p.startsWith(x + '/'));
+
 export type Route = 'shell' | 'asset' | 'logo' | null;
 
 /** The slice of a Request the router reads (a real `Request` fits). */
@@ -66,7 +74,7 @@ export function routeOf(req: RouteRequest, origin: string, assets: ReadonlySet<s
   if (url.search === '' && LOGO_PATH.test(p)) return 'logo';
   if (p === '/api' || p.startsWith('/api/')) return null;
   if (p === '/ws' || p.startsWith('/ws/')) return null;
-  if (p === '/admin' || p.startsWith('/admin/')) return null;
+  if (isForeign(p, FOREIGN_PREFIXES)) return null;
   if (p === '/sw.js' || p === '/sw-kill.js') return null;
   if (req.mode === 'navigate' && (p === '/' || p === SHELL_PATH)) return 'shell';
   if (url.search === '' && assets.has(p)) return 'asset';
@@ -132,6 +140,27 @@ export async function wipeCaches(caches: CacheStorage): Promise<void> {
   try {
     for (const key of await caches.keys()) {
       if (key.startsWith(CACHE_PREFIX) || key === LOGO_CACHE) await caches.delete(key);
+    }
+  } catch {
+    /* nothing more to do */
+  }
+}
+
+/**
+ * Delete cache entries under the given path prefixes from every cache of this worker family
+ * (old cabinet pages that lived under `/admin/`). Never throws.
+ */
+export async function purgeForeignPaths(
+  caches: CacheStorage,
+  prefixes: readonly string[],
+): Promise<void> {
+  try {
+    for (const key of await caches.keys()) {
+      if (!key.startsWith(CACHE_PREFIX)) continue;
+      const cache = await caches.open(key);
+      for (const req of await cache.keys()) {
+        if (isForeign(new URL(req.url).pathname, prefixes)) await cache.delete(req);
+      }
     }
   } catch {
     /* nothing more to do */
@@ -274,7 +303,11 @@ export function installWorker(scope: SwScope, cfg: SwConfig): void {
     e.waitUntil(precache().then(() => scope.skipWaiting())),
   );
   scope.addEventListener('activate', (e: ExtendableLike) =>
-    e.waitUntil(cleanup().then(() => scope.clients.claim())),
+    e.waitUntil(
+      cleanup()
+        .then(() => purgeForeignPaths(scope.caches, FOREIGN_PREFIXES))
+        .then(() => scope.clients.claim()),
+    ),
   );
   scope.addEventListener('fetch', (e: FetchEventLike) => {
     const kind = routeOf(e.request, scope.location.origin, assets);

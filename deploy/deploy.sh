@@ -7,7 +7,8 @@
 #
 # Layout (BASE=/opt/medtablo):
 #   src/                 git clone (created once by a human, see deploy/README.md)
-#   releases/<id>/       built releases: code + node_modules + www/ (static files of the board and admin)
+#   releases/<id>/       built releases: code + node_modules + www/ (static files: the board at the root,
+#                        the superadmin in www/admin/, the clinic cabinet in www/organization/; ADR 0027)
 #   current -> releases/<id>   symlink to the active release (switched atomically)
 #   previous             file with the id of the release that --rollback returns to
 #
@@ -40,10 +41,23 @@ RESTART_CMD="${RESTART_CMD:-sudo -n /usr/bin/systemctl restart medtablo}"
 # Stop command: used only when the FIRST deploy fails (nothing to roll back to). Same sudoers note.
 STOP_CMD="${STOP_CMD:-sudo -n /usr/bin/systemctl stop medtablo}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:3000/api/health}"
-# URL prefix the admin is served under (Vite base). The board is served at the root.
-ADMIN_BASE="${ADMIN_BASE:-/admin/}"
+# URL prefixes of the two SPAs (Vite base, ADR 0027). The board is served at the root. The clinic cabinet
+# (apps/admin) is built with ADMIN_BASE; the superadmin (apps/superadmin) has its own base /admin/ and is copied
+# to www/admin/. nginx (deploy/nginx-site.conf) has one location per zone.
+ADMIN_BASE="${ADMIN_BASE:-/organization/}"
+CABINET_DIR="organization"
+SUPERADMIN_DIR="admin"
+# The cabinet path without the trailing slash, for the player (address on the pairing screen) and the superadmin
+# (link "Вхід для закладів"): both read it at build time as VITE_CABINET_BASE_PATH.
+VITE_CABINET_BASE_PATH="${ADMIN_BASE%/}"
 
 current_id() { if [ -L "$CURRENT" ]; then basename "$(readlink "$CURRENT")"; fi; }
+
+# assert_base INDEX_HTML PREFIX: the built index.html must reference its assets under PREFIX (a build made with a
+# wrong Vite base would load nothing in the browser). Dies with a clear message otherwise.
+assert_base() {
+  grep -q "=\"$2assets/" "$1" || die "збірка $1 не під базовим шляхом $2 (перевірте base у vite.config.ts і ADMIN_BASE)"
+}
 
 # switch_to ID: atomically points current at the release and restarts the service.
 switch_to() {
@@ -84,6 +98,10 @@ main() {
     command -v node >/dev/null || die "node не знайдено (потрібен Node.js 22)"
     [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 22 ] || die "потрібен Node.js >= 22"
   fi
+  # deploy/nginx-site.conf is bound to /organization/ (location blocks, try_files): another cabinet base would build
+  # a site nginx does not serve. Change the fragment and CABINET_DIR together, never ADMIN_BASE alone.
+  [ "$mode" = "rollback" ] || [ "$ADMIN_BASE" = "/$CABINET_DIR/" ] \
+    || die "ADMIN_BASE має бути /$CABINET_DIR/: фрагмент nginx прив'язаний до цього шляху (див. deploy/README.md)"
   [ -r "$ENV_FILE" ] || die "немає $ENV_FILE (створіть за .env.example, див. deploy/README.md)"
 
   # Dry run changes nothing: no directories, no lock, no fetch, no checkout.
@@ -91,7 +109,7 @@ main() {
     if [ "$mode" = "rollback" ]; then
       log "dry-run: перемкнув би current на реліз з $BASE/previous і перезапустив; перевірив би health"
     else
-      log "dry-run: git fetch + checkout $ref у $SRC_DIR; збірка нового релізу (git archive, npm ci --ignore-scripts, rebuild, build з ADMIN_BASE=$ADMIN_BASE; копіювання player, admin і superadmin у www/);"
+      log "dry-run: git fetch + checkout $ref у $SRC_DIR; збірка нового релізу (git archive, npm ci --ignore-scripts, rebuild, build з ADMIN_BASE=$ADMIN_BASE; копіювання player у www/, суперадмінки у www/$SUPERADMIN_DIR/, кабінету у www/$CABINET_DIR/);"
       log "dry-run: backup.sh predeploy; prisma migrate deploy; перемикання current; перезапуск; healthcheck; автовідкат при невдачі"
     fi
     return 0
@@ -110,6 +128,11 @@ main() {
     prev=""; [ -f "$BASE/previous" ] && prev="$(cat "$BASE/previous")"
     [ -n "$prev" ] && [ -d "$REL_DIR/$prev" ] || die "немає попереднього релізу для відкату"
     log "відкат: ${cur:-<немає>} -> $prev"
+    # A release built before ADR 0027 has no www/organization/: its cabinet is under /admin/. The fragment of nginx
+    # for the new layout would then show it wrongly; the operator must restore the old fragment (deploy/README.md).
+    if [ ! -f "$REL_DIR/$prev/www/$CABINET_DIR/index.html" ]; then
+      log "УВАГА: у релізі $prev немає www/$CABINET_DIR/ (збірка до ADR 0027): поверніть і попередній фрагмент nginx та /etc/medtablo/medtablo.env, див. deploy/README.md"
+    fi
     switch_to "$prev"
     # The release we left becomes the new "previous": running --rollback twice flips back and forth.
     if [ -n "$cur" ]; then echo "$cur" > "$BASE/previous"; fi
@@ -172,7 +195,7 @@ main() {
     # from source, so build-essential and python3 are REQUIRED on the server (the smoke test below loads it).
     env -u NODE_ENV npm rebuild argon2 esbuild prisma @prisma/engines
     env -u NODE_ENV node scripts/prisma.mjs generate
-    env -u NODE_ENV ADMIN_BASE="$ADMIN_BASE" npm run build
+    env -u NODE_ENV ADMIN_BASE="$ADMIN_BASE" VITE_CABINET_BASE_PATH="$VITE_CABINET_BASE_PATH" npm run build
     # Smoke test of the built server (loads dist/index.js with a dummy env, no real DB, own port):
     # a broken bundle fails here, before migrations and before the switch.
     env -u NODE_ENV node scripts/check-server-bundle.mjs
@@ -181,14 +204,17 @@ main() {
   #    devDependencies are deliberately NOT pruned (no `npm prune --omit=dev`): step 5 runs
   #    `prisma migrate deploy` from this release and the Prisma CLI is a devDependency.
 
-  # 3. Static files: the board at the root of www/, the admin in www/admin/, the platform superadmin in
-  #    www/superadmin/ (the FastPanel site root points here). The final /admin and /organization layout is R1.4c.
-  mkdir -p "$building/www/admin" "$building/www/superadmin"
+  # 3. Static files (ADR 0027): the board at the root of www/, the SUPERADMIN (apps/superadmin) in www/admin/, the clinic
+  #    CABINET (apps/admin) in www/organization/ (the FastPanel site root points to www/). The old cabinet used to be in
+  #    www/admin/: nothing is copied from an earlier release, every release carries its own full set.
+  mkdir -p "$building/www/$SUPERADMIN_DIR" "$building/www/$CABINET_DIR"
   cp -R "$building/apps/player/dist/." "$building/www/"
-  cp -R "$building/apps/admin/dist/." "$building/www/admin/"
-  cp -R "$building/apps/superadmin/dist/." "$building/www/superadmin/"
-  [ -f "$building/www/index.html" ] && [ -f "$building/www/admin/index.html" ] \
-    && [ -f "$building/www/superadmin/index.html" ] || die "збірка не створила index.html"
+  cp -R "$building/apps/superadmin/dist/." "$building/www/$SUPERADMIN_DIR/"
+  cp -R "$building/apps/admin/dist/." "$building/www/$CABINET_DIR/"
+  [ -f "$building/www/index.html" ] && [ -f "$building/www/$SUPERADMIN_DIR/index.html" ] \
+    && [ -f "$building/www/$CABINET_DIR/index.html" ] || die "збірка не створила index.html (табло, суперадмінки чи кабінету)"
+  assert_base "$building/www/$SUPERADMIN_DIR/index.html" "/$SUPERADMIN_DIR/"
+  assert_base "$building/www/$CABINET_DIR/index.html" "$ADMIN_BASE"
   chmod -R go-w "$building/www"
   find "$building/www" -type d -exec chmod 755 {} +
   find "$building/www" -type f -exec chmod 644 {} +

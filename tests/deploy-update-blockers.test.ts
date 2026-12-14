@@ -41,14 +41,13 @@ describe('R1.12: Node 22', () => {
 });
 
 describe('R1.10: update blockers', () => {
-  it('B2: deploy.sh copies the superadmin build next to the player and admin', () => {
+  it('B2: deploy.sh copies the superadmin to www/admin/ and the cabinet to www/organization/ (ADR 0027)', () => {
     const sh = code(read('deploy/deploy.sh'));
-    expect(sh).toMatch(/apps\/superadmin\/dist/);
-    expect(sh).toMatch(/www\/superadmin\/index\.html/);
-    expect(sh).toMatch(/mkdir -p "\$building\/www\/admin" "\$building\/www\/superadmin"/);
-    expect(sh).toMatch(
-      /cp -R "\$building\/apps\/superadmin\/dist\/\." "\$building\/www\/superadmin\/"/,
-    );
+    expect(sh).toMatch(/apps\/superadmin\/dist\/\." "\$building\/www\/\$SUPERADMIN_DIR\/"/);
+    expect(sh).toMatch(/apps\/admin\/dist\/\." "\$building\/www\/\$CABINET_DIR\/"/);
+    expect(sh).toMatch(/^SUPERADMIN_DIR="admin"$/m);
+    expect(sh).toMatch(/^CABINET_DIR="organization"$/m);
+    expect(sh).toMatch(/^ADMIN_BASE="\$\{ADMIN_BASE:-\/organization\/\}"$/m);
   });
 
   it('B3: the unit may write the APK directory', () => {

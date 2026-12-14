@@ -275,7 +275,8 @@ grep -nE 'medtablo|root' /etc/nginx/fastpanel2-sites/*/display.itbells.app.conf
 ```bash
 D=https://display.itbells.app
 for p in / /sw.js /api/health; do echo "== $p"; curl -sI "$D$p" | grep -iE '^(HTTP|cache-control|cf-cache-status|content-security-policy|strict-transport)'; done
-curl -s -o /dev/null -w 'admin %{http_code}\n' "$D/admin/"
+curl -s -o /dev/null -w 'cabinet %{http_code}\n' "$D/organization/login"
+curl -s -o /dev/null -w 'superadmin %{http_code}\n' "$D/admin/"
 curl -s -i --http1.1 --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$D/ws/player" | head -1
 ```
 
