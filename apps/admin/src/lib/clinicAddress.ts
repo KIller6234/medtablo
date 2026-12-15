@@ -8,7 +8,14 @@ export const LOGIN_KEY = 'login';
 export const IMPERSONATE_KEY = 'impersonate';
 export const INVITE_KEY = 'invite';
 export const RESET_KEY = 'reset-password';
-const PAGE_KEYS: readonly string[] = [LOGIN_KEY, IMPERSONATE_KEY, INVITE_KEY, RESET_KEY];
+export const VERIFY_EMAIL_KEY = 'verify-email';
+const PAGE_KEYS: readonly string[] = [
+  LOGIN_KEY,
+  IMPERSONATE_KEY,
+  INVITE_KEY,
+  RESET_KEY,
+  VERIFY_EMAIL_KEY,
+];
 
 /** The part of the path after `base` without a trailing slash, or null when outside the base. */
 function keyOf(pathname: string, base: string): string | null {
@@ -30,5 +37,7 @@ export const isInvitePath = (pathname: string, base: string): boolean =>
   isPage(pathname, base, INVITE_KEY);
 export const isResetPath = (pathname: string, base: string): boolean =>
   isPage(pathname, base, RESET_KEY);
+export const isVerifyEmailPath = (pathname: string, base: string): boolean =>
+  isPage(pathname, base, VERIFY_EMAIL_KEY);
 export const isImpersonatePath = (pathname: string, base: string): boolean =>
   isPage(pathname, base, IMPERSONATE_KEY);

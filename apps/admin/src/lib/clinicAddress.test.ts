@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { clinicFromPath, isImpersonatePath, isInvitePath, isResetPath } from './clinicAddress.js';
+import {
+  clinicFromPath,
+  isImpersonatePath,
+  isInvitePath,
+  isResetPath,
+  isVerifyEmailPath,
+} from './clinicAddress.js';
 
 const UUID = '3f2b8c1a-9d4e-4f10-8a21-0c9b7e5d6a11';
 const B = '/organization/';
@@ -55,6 +61,10 @@ describe('the pages of mailed links', () => {
     expect(isResetPath('/organization/reset-password', B)).toBe(true);
     expect(isResetPath('/organization/reset-password-x', B)).toBe(false);
     expect(isResetPath('/organization/', B)).toBe(false);
+    expect(isVerifyEmailPath('/organization/verify-email', B)).toBe(true);
+    expect(isVerifyEmailPath('/organization/verify-email/', B)).toBe(true);
+    expect(isVerifyEmailPath('/organization/verify-emails', B)).toBe(false);
+    expect(clinicFromPath('/organization/verify-email', B)).toBeNull();
     expect(isInvitePath('/admin/invite', B)).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { apiErrorSchema } from '@medtablo/shared';
 import type { z } from 'zod';
 import { t } from '../i18n/uk.js';
+import { EMAIL_NOT_VERIFIED_CODE, EMAIL_NOT_VERIFIED_EVENT } from './emailVerificationEvent.js';
 import { ApiError } from './errors.js';
 
 /** Fired on `window` when the server refuses a call because of the access (view-only, option off). */
@@ -43,6 +44,11 @@ async function readError(res: Response): Promise<ApiError> {
     // A support session may not do this: say so plainly instead of the generic 403 text.
     if (code === 'impersonation_forbidden') {
       return new ApiError(res.status, code, t('impersonation.forbidden'), details);
+    }
+    // REQUIRE_VERIFIED_EMAIL: the notice with the "send again" button is shown (ADR 0028).
+    if (code === EMAIL_NOT_VERIFIED_CODE) {
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(EMAIL_NOT_VERIFIED_EVENT));
+      return new ApiError(res.status, code, t('emailVerification.refused'), details);
     }
     // A suspended, closed or not-started access: the cabinet is view-only (ADR 0021).
     if (code === 'option_disabled') {

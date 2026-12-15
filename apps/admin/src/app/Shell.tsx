@@ -1,3 +1,4 @@
+import { EmailNotVerifiedNotice } from '../features/auth/EmailNotVerifiedNotice.js';
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { PublicUser } from '@medtablo/shared';
 import { AccessBanner } from '../features/access/AccessBanner.js';
@@ -138,6 +139,7 @@ function ShellView({ user, focusTitleOnMount = false }: ShellProps) {
         </aside>
         <div className={styles.body}>
           <AccessBanner />
+          <EmailNotVerifiedNotice />
           <header className={styles.top}>
             <ProductSwitcher />
             <div className={styles.user}>

@@ -13,6 +13,7 @@ let calls: Call[];
 let fail: Record<string, () => Response>;
 /** Role of u1, the signed-in account of these tests. */
 let ownRole: string;
+let unconfirmed = false;
 
 const user = (id: string, login: string, role: string, over = {}) => ({
   id,
@@ -28,6 +29,7 @@ beforeEach(() => {
   calls = [];
   fail = {};
   ownRole = 'admin';
+  unconfirmed = false;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -37,7 +39,10 @@ beforeEach(() => {
         return json(200, {
           items: [
             user('u1', 'admin', ownRole),
-            user('u2', 'olena', 'editor', { name: 'Олена' }),
+            user('u2', 'olena', 'editor', {
+              name: 'Олена',
+              ...(unconfirmed ? { email: 'olena@example.org', emailVerified: false } : {}),
+            }),
             ...(ownRole === 'owner' ? [user('u4', 'ivan', 'admin')] : []),
             ...(ownRole === 'viewer' ? [user('u5', 'halyna', 'owner')] : []),
           ],
@@ -59,6 +64,13 @@ const row = async (login: string) =>
   (await screen.findByRole('rowheader', { name: new RegExp(login) })).closest('tr')!;
 
 describe('UsersPanel', () => {
+  it('says in words that an address is not confirmed, and only for an address', async () => {
+    unconfirmed = true;
+    render(<UsersPanel selfId="u1" />);
+    expect(within(await row('olena')).getByText('Пошта не підтверджена')).toBeTruthy();
+    expect(within(await row('admin')).queryByText('Пошта не підтверджена')).toBeNull();
+  });
+
   it('lists the users; the own account has no role change, reset or delete', async () => {
     render(<UsersPanel selfId="u1" />);
     const own = await row('admin');

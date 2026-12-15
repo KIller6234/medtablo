@@ -155,7 +155,12 @@ export function UsersPanel({
                     {user.locked ? <span className={styles.badge}>{t('users.locked')}</span> : null}
                   </th>
                   <td data-label={t('users.name')}>{user.name || t('common.dash')}</td>
-                  <td data-label={t('users.email')}>{user.email ?? t('common.dash')}</td>
+                  <td data-label={t('users.email')}>
+                    {user.email ?? t('common.dash')}
+                    {user.email && user.emailVerified === false ? (
+                      <span className={styles.badge}>{t('users.emailUnverified')}</span>
+                    ) : null}
+                  </td>
                   <td data-label={t('users.role')}>
                     {self || user.role === 'owner' ? (
                       t(`roles.${user.role}`)
