@@ -143,7 +143,15 @@ describe('shell', () => {
     mockApi(signedIn('owner'));
     render(<App />);
     await screen.findByRole('heading', { level: 1 });
-    expect(navNames()).toEqual(['Огляд', 'Клієнти', 'Продукти', 'Екрани', 'Android', 'Журнал']);
+    expect(navNames()).toEqual([
+      'Огляд',
+      'Клієнти',
+      'Продукти',
+      'Екрани',
+      'Android',
+      'Моніторинг',
+      'Журнал',
+    ]);
     expect(screen.getByText('Власник')).toBeTruthy();
     for (const name of ['Продукти', 'Екрани', 'Журнал', 'Клієнти', 'Огляд']) {
       await userEvent.click(screen.getByRole('link', { name }));
@@ -159,7 +167,7 @@ describe('shell', () => {
     mockApi(signedIn('manager'));
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'Огляд' });
-    expect(navNames()).toEqual(['Огляд', 'Клієнти', 'Продукти', 'Екрани', 'Android']);
+    expect(navNames()).toEqual(['Огляд', 'Клієнти', 'Продукти', 'Екрани', 'Android', 'Моніторинг']);
     await waitFor(() => expect(window.location.hash).toBe('#/dashboard'));
   });
 

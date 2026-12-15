@@ -9,6 +9,16 @@ export const screenList = {
   unpaired: 'Відв’язаний',
   empty: 'Екранів за цими умовами немає.',
   allFloors: 'Усі поверхи',
+  device: { browser: 'Браузер', android: 'Android' },
+  unpair: {
+    action: 'Відв’язати',
+    actionLabel: 'Відв’язати екран «{screen}»',
+    title: 'Відв’язати екран?',
+    body: 'Екран «{screen}» закладу «{client}» перестане показувати розклад і покаже код підключення. Щоб повернути його, екран треба підключити знову. Назва й місце екрана в закладі збережуться.',
+    reason: 'Причина (потрапить у журнал)',
+    done: 'Екран «{screen}» відв’язано.',
+    already: 'Екран «{screen}» вже був відв’язаний.',
+  },
   column: {
     name: 'Екран',
     client: 'Клієнт',
@@ -18,5 +28,6 @@ export const screenList = {
     apk: 'Версія APK',
     device: 'Тип пристрою',
     lastSeen: 'Останній зв’язок',
+    actions: 'Дії',
   },
 } as const;

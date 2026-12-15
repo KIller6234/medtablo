@@ -75,6 +75,7 @@ export function ActionDialog({
   submitLabel,
   reasonLabel,
   missingReason,
+  describedBy,
   onSubmit,
   onClose,
   children,
@@ -83,6 +84,8 @@ export function ActionDialog({
   submitLabel?: string;
   reasonLabel?: string;
   missingReason?: string;
+  /** Id of the paragraph that explains the consequences of the action. */
+  describedBy?: string;
   /** Returns false when the own fields are wrong (nothing is sent, the dialog stays). */
   onSubmit: (reason: string) => Promise<void> | false;
   onClose: () => void;
@@ -134,6 +137,7 @@ export function ActionDialog({
       ref={ref}
       className={styles.dialog}
       aria-labelledby={titleId}
+      {...(describedBy ? { 'aria-describedby': describedBy } : {})}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

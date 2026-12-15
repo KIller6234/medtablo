@@ -23,6 +23,8 @@ function show(key: string, value: unknown): string {
     if (value in uk.products.status) return t(`products.status.${value}` as MessageKey);
     if (value in uk.clients.status) return t(`clients.status.${value}` as MessageKey);
   }
+  if (typeof value === 'boolean')
+    return t(value ? 'journal.valueName.yes' : 'journal.valueName.no');
   if (Array.isArray(value)) {
     return value.map((v) => show('', v)).join(', ') || t('clients.field.notSet');
   }

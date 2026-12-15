@@ -2,6 +2,7 @@ import { apk } from './apk.js';
 import { clients } from './clients.js';
 import { dashboard } from './dashboard.js';
 import { journal } from './journal.js';
+import { monitoring } from './monitoring.js';
 import { products } from './products.js';
 import { screenList } from './screens.js';
 import { setup } from './setup.js';
@@ -12,6 +13,7 @@ export const uk = {
   clients,
   dashboard,
   journal,
+  monitoring,
   products,
   screenList,
   setup,
@@ -28,6 +30,7 @@ export const uk = {
     products: 'Продукти',
     screens: 'Екрани',
     apk: 'Android',
+    monitoring: 'Моніторинг',
     journal: 'Журнал',
   },
   roles: {

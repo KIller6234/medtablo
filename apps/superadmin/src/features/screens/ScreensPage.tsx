@@ -1,14 +1,15 @@
-// СА-5, read only: the screens of every client. The APK version and the device type are not stored
-// yet, so their columns show a dash.
-import { useState, type FormEvent } from 'react';
-import { listScreens, screenClients, type ScreenList } from '../../api/screens.js';
+// СА-5: the screens of every client. The device type comes from the last heartbeat the server saw;
+// the APK version is not reported by the player yet (P3.8), so its column shows a dash. The owner
+// can unpair a screen (with a reason); "reload the player" waits for a command channel (P3.8).
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { listScreens, screenClients, unpairScreen, type ScreenList } from '../../api/screens.js';
 import { t } from '../../i18n/uk.js';
 import { goTo, useFilters } from '../../ui/filters.js';
 import { Pager } from '../../ui/Pager.js';
 import styles from '../clients/clients.module.css';
 import { formatInstant } from '../clients/format.js';
 import { useLoad } from '../clients/hooks.js';
-import { LoadState, TableBox } from '../clients/parts.js';
+import { ActionDialog, LoadState, TableBox } from '../clients/parts.js';
 
 const FILTERS = ['search', 'client', 'status'] as const;
 type Values = Record<(typeof FILTERS)[number], string>;
@@ -29,7 +30,11 @@ export function ScreensPage() {
       {list.data ? (
         <>
           <Pager section="screens" params={params} list={list.data} />
-          <Results items={list.data.items} />
+          <Results
+            items={list.data.items}
+            canUnpair={list.data.canUnpair}
+            onChanged={list.reload}
+          />
         </>
       ) : (
         <LoadState error={list.error} retry={list.reload} />
@@ -98,7 +103,25 @@ const COLUMNS = [
   'lastSeen',
 ] as const;
 
-function Results({ items }: { items: ScreenList['items'] }) {
+type Item = ScreenList['items'][number];
+
+function Results({
+  items,
+  canUnpair,
+  onChanged,
+}: {
+  items: Item[];
+  canUnpair: boolean;
+  onChanged: () => void;
+}) {
+  const [target, setTarget] = useState<Item | null>(null);
+  const [notice, setNotice] = useState('');
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const bodyId = useId();
+  // The button of the unpaired row is gone after the reload: the focus goes to the result line.
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus();
+  }, [notice, items]);
   if (items.length === 0) return <p className={styles.empty}>{t('screenList.empty')}</p>;
   const dash = t('clients.field.notSet');
   const zone = (floor: ScreenList['items'][number]['floor']) => {
@@ -106,36 +129,90 @@ function Results({ items }: { items: ScreenList['items'] }) {
     return floor.name ? `${floor.number}: ${floor.name}` : String(floor.number);
   };
   return (
-    <TableBox label={t('screenList.title')}>
-      <thead>
-        <tr>
-          {COLUMNS.map((key) => (
-            <th key={key} scope="col">
-              {t(`screenList.column.${key}`)}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((s) => (
-          <tr key={s.id}>
-            <th scope="row">{s.name}</th>
-            <td className={styles.wide}>
-              <a href={`#/clients/${encodeURIComponent(s.client.id)}`}>{s.client.name}</a>
-            </td>
-            <td>{s.branch ?? dash}</td>
-            <td>{zone(s.floor)}</td>
-            <td>
-              <span className={styles.badge} data-status={s.status}>
-                {t(`screenList.${s.status}`)}
-              </span>
-            </td>
-            <td>{dash}</td>
-            <td>{dash}</td>
-            <td>{s.lastSeenAt ? formatInstant(s.lastSeenAt) : dash}</td>
+    <>
+      {notice ? (
+        <p ref={noticeRef} tabIndex={-1} role="status" className={styles.hint}>
+          {notice}
+        </p>
+      ) : null}
+      {target ? (
+        <ActionDialog
+          title={t('screenList.unpair.title')}
+          submitLabel={t('screenList.unpair.action')}
+          reasonLabel={t('screenList.unpair.reason')}
+          describedBy={bodyId}
+          onClose={() => setTarget(null)}
+          onSubmit={(reason) =>
+            unpairScreen(target.id, reason).then(({ changed }) => {
+              setNotice(
+                t(changed ? 'screenList.unpair.done' : 'screenList.unpair.already').replace(
+                  '{screen}',
+                  () => target.name,
+                ),
+              );
+              onChanged();
+            })
+          }
+        >
+          <p id={bodyId}>
+            {t('screenList.unpair.body')
+              .replace('{screen}', () => target.name)
+              .replace('{client}', () => target.client.name)}
+          </p>
+        </ActionDialog>
+      ) : null}
+      <TableBox label={t('screenList.title')}>
+        <thead>
+          <tr>
+            {COLUMNS.map((key) => (
+              <th key={key} scope="col">
+                {t(`screenList.column.${key}`)}
+              </th>
+            ))}
+            {canUnpair ? <th scope="col">{t('screenList.column.actions')}</th> : null}
           </tr>
-        ))}
-      </tbody>
-    </TableBox>
+        </thead>
+        <tbody>
+          {items.map((s) => (
+            <tr key={s.id}>
+              <th scope="row">{s.name}</th>
+              <td className={styles.wide}>
+                <a href={`#/clients/${encodeURIComponent(s.client.id)}`}>{s.client.name}</a>
+              </td>
+              <td>{s.branch ?? dash}</td>
+              <td>{zone(s.floor)}</td>
+              <td>
+                <span className={styles.badge} data-status={s.status}>
+                  {t(`screenList.${s.status}`)}
+                </span>
+              </td>
+              <td>{dash}</td>
+              <td>{s.device ? t(`screenList.device.${s.device}`) : dash}</td>
+              <td>{s.lastSeenAt ? formatInstant(s.lastSeenAt) : dash}</td>
+              {canUnpair ? (
+                <td>
+                  {s.status === 'unpaired' ? null : (
+                    <button
+                      type="button"
+                      className={styles.button}
+                      aria-label={t('screenList.unpair.actionLabel').replace(
+                        '{screen}',
+                        () => s.name,
+                      )}
+                      onClick={() => {
+                        setNotice('');
+                        setTarget(s);
+                      }}
+                    >
+                      {t('screenList.unpair.action')}
+                    </button>
+                  )}
+                </td>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </TableBox>
+    </>
   );
 }
