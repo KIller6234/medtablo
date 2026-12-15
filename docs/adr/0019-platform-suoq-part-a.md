@@ -64,3 +64,7 @@ not extended. `no_subscription` has no end, shows its own badge and is not exten
 PNG or JPEG (and the already supported WebP) up to 1 MiB, type decided by content; SVG is refused.
 The branded page `/admin/<uuid|slug>` follows ADR 0018 (rate limit, noindex, no list of clinics).
 Invitations and password reset stay in P1.17. Edited by the superadmin and the organization owner.
+
+## Update 2026-12-15 (ADR 0027)
+
+Cabinet addresses changed: the cabinet lives on `<CABINET_ORIGIN><CABINET_BASE_PATH>` (default `/organization`), the superadmin on `/admin/`, one origin. The impersonation link is `<CABINET_ORIGIN>/organization/impersonate#ticket=…`, the branded page is `/organization/<uuid|slug>`. The text above keeps the old `/admin/` paths as written at the time.

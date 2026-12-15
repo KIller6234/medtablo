@@ -7,7 +7,7 @@
 ```
 apps/server        + modules/platform (organizations, products, entitlements, billing, partners, superadmin, support, apk-releases)
 apps/admin         кабінет клієнта (була адмінка МедТабло) + перемикач продукт/філія, сторінка «Оплата», «Підтримка», майстер старту
-apps/superadmin    НОВИЙ: React SPA суперадмінки, окремий піддомен
+apps/superadmin    НОВИЙ: React SPA суперадмінки, той самий origin, шлях `/admin/` (ADR 0027)
 apps/player        без змін у логіці; рендерить шаблон продукту, який віддає сервер
 apps/android       без змін; + OTA-оновлення APK
 apps/landing       НОВИЙ (етап 2): статичний лендінг (Vite + React або Astro — через ADR)
@@ -64,6 +64,7 @@ Doctor з МедТабло переїжджає в `ScheduleItem` з `productCod
 | Що | Де |
 | --- | --- |
 | Лендінг | основний домен |
-| Кабінет клієнта + плеєр + API | my.<домен> |
-| Суперадмінка | окремий піддомен, IP allowlist |
-| Віджет для сайту | my.<домен>/widget.js |
+| Кабінет клієнта | `<домен>/organization/` (ADR 0027) |
+| Плеєр + API | `<домен>/`, `/api/*` |
+| Суперадмінка | `<домен>/admin/`, API `/api/platform/*`, без піддомену, TOTP; IP allowlist не використовується |
+| Віджет для сайту | `<домен>/widget.js` |

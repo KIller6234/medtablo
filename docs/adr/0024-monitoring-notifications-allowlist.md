@@ -70,3 +70,7 @@ Out of this ADR: serving the superadmin UI (static files, host, Nginx site). The
 - No schema change, no migration.
 - Locking yourself out: a wrong list blocks the superadmin entirely. The way back is editing the environment file and restarting
   (no API can change it). Documented in `deploy/README.md`.
+
+## Update 2026-12-15 (ADR 0027)
+
+There is no `super.` host any more: the superadmin runs on `/admin/` of the same origin as the cabinet and the board. The remark about the same ranges "on the `super.` host" now means a Cloudflare WAF or Nginx rule for the path `/admin/*` and `/api/platform/*`. The application check is unchanged.
