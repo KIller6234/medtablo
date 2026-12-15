@@ -153,15 +153,21 @@ model Floor {
   shelter        String   @default("")
   /// { [lang]: { name, shelter } }
   translations   Json     @default("{}")
+  /// The branch the floor belongs to (ADR 0030): a branch of the same organization only (composite
+  /// foreign key, Restrict). null = not assigned yet; such a row counts as the first branch of its
+  /// organization (the backfill migration assigns it).
+  branchId       String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   doctors      Doctor[]
   screens      Screen[]
 
   @@unique([organizationId, number])
   @@index([organizationId])
+  @@index([organizationId, branchId])
 }
 
 model Doctor {
@@ -182,13 +188,17 @@ model Doctor {
   /// { [lang]: { spec, name, note } }, validated by a Zod schema in packages/shared.
   translations   Json     @default("{}")
   sortOrder      Int      @default(0)
+  /// Same rule as Floor.branchId; follows the branch of the floor the doctor sits on.
+  branchId       String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
   floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: Restrict)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([organizationId])
+  @@index([organizationId, branchId])
   @@index([organizationId, floorId])
   @@index([organizationId, floorId, sortOrder])
 }
@@ -224,6 +234,8 @@ model Branch {
 
   organization Organization @relation(fields: [organizationId], references: [id])
   screens      Screen[]
+  floors       Floor[]
+  doctors      Doctor[]
 
   /// Target of the composite foreign key: a row can only point at a branch of its own organization.
   @@unique([id, organizationId])
