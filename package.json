@@ -23,6 +23,7 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
     "test:e2e": "playwright test",
+    "test:e2e:csp": "playwright test --project=csp-zones",
     "load:test": "npm run build -w @medtablo/server && node --import tsx scripts/load-test.ts",
     "db:start": "node scripts/db.mjs start",
     "db:stop": "node scripts/db.mjs stop",

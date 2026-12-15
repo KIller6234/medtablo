@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 const PROD = [/\.prod\.spec\.ts$/, /player-sw\.spec\.ts$/];
+const CSP = /csp-zones\.spec\.ts$/;
 
 // `globalSetup` starts a temporary Postgres + API server + admin/player dev servers on free ports
 // and removes them afterwards (e2e/support/stack.ts). Nothing from the developer's .env is used.
@@ -19,7 +20,9 @@ export default defineConfig({
   // player (the service worker registers only there) behind a small proxy; see e2e/support/prod-board.ts.
   // Run one project: `npx playwright test --project=player-prod` (LD_LIBRARY_PATH as for Chromium).
   projects: [
-    { name: 'chromium', use: { browserName: 'chromium' }, testIgnore: PROD },
+    { name: 'chromium', use: { browserName: 'chromium' }, testIgnore: [...PROD, CSP] },
     { name: 'player-prod', use: { browserName: 'chromium' }, testMatch: PROD },
+    // `csp-zones`: production builds of both SPAs behind one origin with the zone CSP (e2e/support/csp-proxy.ts).
+    { name: 'csp-zones', use: { browserName: 'chromium' }, testMatch: CSP },
   ],
 });
