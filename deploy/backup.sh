@@ -9,6 +9,8 @@
 # The uploaded Android APKs (APK_STORAGE_DIR, outside the database) are archived next to the dump as
 # apk-<kind>-<stamp>.tar (only `*.apk`, never the temp files), rotated like the dumps. pg_dump does not cover them.
 #
+# A successful daily backup also touches $BACKUP_DIR/.last-success (read by the server monitoring, R1.8a).
+#
 # Rotation is by file COUNT, not age: if backups ever stop, old copies do not vanish. Deleting
 # happens only after a new backup succeeded. DB access: DATABASE_URL from ENV_FILE; the password is
 # passed through environment variables, not arguments.
@@ -24,7 +26,7 @@ for arg in "$@"; do
   case "$arg" in
     daily|predeploy|prerestore) kind="$arg" ;;
     --dry-run) dry_run=1 ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -/{/^set -/!p}' "$0"; exit 0 ;;
     *) die "невідомий аргумент: $arg" ;;
   esac
 done
@@ -63,7 +65,7 @@ exec 8>"$BACKUP_DIR/.lock"
 flock -n 8 || die "інший бекап уже виконується"
 
 # Leftovers of a killed run (kill -9, power loss); safe to delete under the lock.
-rm -f "${BACKUP_DIR:?}"/*.part
+rm -f "${BACKUP_DIR:?}"/*.part "${BACKUP_DIR:?}"/.last-success.tmp
 
 tmp="$final.part"
 trap 'rm -f "$tmp"' EXIT
@@ -103,6 +105,15 @@ if [ -n "$apk_dir" ] && [ -d "$apk_dir" ]; then
   else
     log "APK: у $apk_dir немає файлів, архів не створюється"
   fi
+fi
+
+# Success marker for the application monitoring (R1.8a): its mtime is the time of the last successful
+# DAILY backup (a predeploy copy must not hide a broken timer). Written last, atomically, so a failed
+# run never refreshes it. Contains the UTC time for humans; the server reads only the mtime.
+if [ "$kind" = "daily" ]; then
+  date -u +%Y-%m-%dT%H:%M:%SZ > "$BACKUP_DIR/.last-success.tmp"
+  chmod 600 "$BACKUP_DIR/.last-success.tmp"
+  mv -f "$BACKUP_DIR/.last-success.tmp" "$BACKUP_DIR/.last-success"
 fi
 
 # Rotation: keep the newest $keep dumps of this kind (names contain a timestamp, so name order = time order).

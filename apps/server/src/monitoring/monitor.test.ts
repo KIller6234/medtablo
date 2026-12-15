@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AlertsHealth } from '../alerts/service.js';
 import type { JobHealth } from '../jobs/access-status.js';
 import { createNotificationCenter, type Notifier } from '../notify/index.js';
+import type { HostStatus } from './host-checks.js';
 import { createMonitoring, MASS_OFFLINE_MIN } from './monitor.js';
 
 const NOW = Date.UTC(2026, 11, 9, 12, 0, 0);
@@ -37,8 +38,10 @@ function setup(
     online?: number;
     send?: (t: string) => Promise<void>;
     screenError?: boolean;
+    host?: () => Promise<HostStatus>;
   } = {},
 ) {
+  const clock = { t: NOW };
   const sent: string[] = [];
   const notifier: Notifier = {
     kind: 'console',
@@ -58,11 +61,12 @@ function setup(
     dbTimeoutMs: 50,
     accessJob: () => o.job ?? job(),
     alerts: () => o.alerts ?? alerts(),
-    center: createNotificationCenter({ notifier, log, clock: () => NOW, dedupMs: 60_000 }),
-    clock: () => NOW,
+    center: createNotificationCenter({ notifier, log, clock: () => clock.t, dedupMs: 3_600_000 }),
+    clock: () => clock.t,
     log,
+    ...(o.host ? { host: { check: o.host } } : {}),
   });
-  return { monitoring, sent, notifier, log, count };
+  return { monitoring, sent, notifier, log, count, clock };
 }
 
 describe('snapshot', () => {
@@ -210,5 +214,100 @@ describe('evaluate', () => {
     await monitoring.evaluate();
     expect(sent[0]).toMatch(/час очікування вичерпано/);
     expect(sent[0]).not.toMatch(/timeout|upstream/);
+  });
+});
+
+const HOST_OK: HostStatus = {
+  disk: { status: 'ok', freePercent: 40, freeGb: 80 },
+  backup: { status: 'ok', ageHours: 3 },
+};
+const HOST_BAD: HostStatus = {
+  disk: { status: 'low', freePercent: 7.5, freeGb: 3.2 },
+  backup: { status: 'stale', ageHours: 40 },
+};
+
+describe('host checks in the snapshot (R1.8a)', () => {
+  it('without host checks configured the snapshot says unknown and raises nothing', async () => {
+    const s = await setup().monitoring.snapshot();
+    expect(s.disk.status).toBe('unknown');
+    expect(s.backup.status).toBe('unknown');
+    expect(s.problems).toEqual([]);
+  });
+
+  it('low disk and a stale backup are problems with Ukrainian messages without paths', async () => {
+    const { monitoring, sent } = setup({ host: async () => HOST_BAD });
+    const s = await monitoring.evaluate();
+    expect(s.problems).toEqual(expect.arrayContaining(['disk_low', 'backup_stale']));
+    expect(s.disk).toEqual(HOST_BAD.disk);
+    expect(s.backup).toEqual(HOST_BAD.backup);
+    const text = sent.join('\n');
+    expect(text).toMatch(/диск/i);
+    expect(text).toMatch(/7[.,]5 ?%/);
+    expect(text).toMatch(/бекап/i);
+    expect(text).toMatch(/40 год/);
+    expect(text).not.toMatch(/\/(var|opt|etc)/);
+  });
+
+  it('unknown statuses are not problems', async () => {
+    const unknown: HostStatus = {
+      disk: { status: 'unknown', freePercent: null, freeGb: null },
+      backup: { status: 'unknown', ageHours: null },
+    };
+    const { monitoring, sent } = setup({ host: async () => unknown });
+    expect((await monitoring.evaluate()).problems).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it('repeats nothing inside the dedup window and announces recovery once', async () => {
+    let host = HOST_BAD;
+    const { monitoring, sent, clock } = setup({ host: async () => host });
+    await monitoring.evaluate();
+    clock.t += 5 * 60_000;
+    await monitoring.evaluate();
+    expect(sent).toHaveLength(2);
+    host = HOST_OK;
+    clock.t += 5 * 60_000;
+    await monitoring.evaluate();
+    clock.t += 5 * 60_000;
+    await monitoring.evaluate();
+    expect(sent).toHaveLength(4);
+    expect(sent.slice(2).join('\n')).toMatch(/відновлен|норм/i);
+  });
+
+  it('the periodic pass reads the host at most every 5 minutes', async () => {
+    const host = vi.fn(async () => HOST_OK);
+    const { monitoring, clock } = setup({ host });
+    await monitoring.evaluate();
+    clock.t += 60_000;
+    await monitoring.evaluate();
+    expect(host).toHaveBeenCalledTimes(1);
+    clock.t += 5 * 60_000;
+    await monitoring.evaluate();
+    expect(host).toHaveBeenCalledTimes(2);
+  });
+
+  it('an unknown status after an alert is not announced as recovery', async () => {
+    let host: HostStatus = HOST_BAD;
+    const { monitoring, sent, clock } = setup({ host: async () => host });
+    await monitoring.evaluate();
+    const n = sent.length;
+    host = {
+      disk: { status: 'unknown', freePercent: null, freeGb: null },
+      backup: { status: 'unknown', ageHours: null },
+    };
+    clock.t += 5 * 60_000;
+    await monitoring.evaluate();
+    expect(sent).toHaveLength(n);
+  });
+
+  it('a throwing host check does not break the snapshot', async () => {
+    const { monitoring } = setup({
+      host: async () => {
+        throw new Error('/secret/path exploded');
+      },
+    });
+    const s = await monitoring.snapshot();
+    expect(s.disk.status).toBe('unknown');
+    expect(JSON.stringify(s)).not.toMatch(/secret/);
   });
 });

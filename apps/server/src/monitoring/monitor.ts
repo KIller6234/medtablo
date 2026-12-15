@@ -12,6 +12,14 @@ import type { JobHealth } from '../jobs/access-status.js';
 import type { NotificationCenter, NotifyLog, NotifyType } from '../notify/index.js';
 import { FLUSH_INTERVAL_MS } from '../screens/liveness.js';
 import { withTimeout, type DbCheck } from '../routes/health.js';
+import type { BackupStatus, DiskStatus, HostChecks } from './host-checks.js';
+
+const UNKNOWN_DISK: DiskStatus = { status: 'unknown', freePercent: null, freeGb: null };
+const UNKNOWN_BACKUP: BackupStatus = { status: 'unknown', ageHours: null };
+/** /api/health may be probed often; the file system is read at most this often. */
+const HOST_CACHE_MS = 30_000;
+/** The periodic pass (every minute) reads the host at most every 5 minutes. */
+export const HOST_EVALUATE_MS = 5 * 60_000;
 
 const LIVE: EntitlementStatus[] = ['trial', 'active', 'past_due'];
 const INACTIVE: EntitlementStatus[] = ['suspended', 'closed'];
@@ -48,6 +56,10 @@ export interface MonitoringSnapshot {
    * suspended and closed clients, and deleted ones, are not counted. Null when the database could not be read.
    */
   screens: { paired: number; online: number; offline: number } | null;
+  /** Free space as percent/GB and a status word; no path. */
+  disk: DiskStatus;
+  /** Age of the last successful backup in hours and a status word; no path. */
+  backup: BackupStatus;
   notifications: { channel: 'telegram' | 'console' | 'off' };
   problems: NotifyType[];
 }
@@ -61,6 +73,8 @@ export interface MonitoringDeps {
   center: NotificationCenter;
   clock: () => number;
   log: NotifyLog;
+  /** Absent = the host checks are not configured (statuses are `unknown`). */
+  host?: Pick<HostChecks, 'check'>;
 }
 
 const ERROR_WORDS: Record<string, string> = {
@@ -79,10 +93,43 @@ const MESSAGES: Record<NotifyType, (s: MonitoringSnapshot) => string> = {
     `МедТабло: масово офлайн екрани: ${s.screens?.offline ?? 0} з ${s.screens?.paired ?? 0}.`,
   alerts_poller: (s) =>
     `МедТабло: опитування повітряних тривог не працює (помилок поспіль: ${s.alerts.consecutiveErrors}, остання: ${ERROR_WORDS[s.alerts.lastErrorKind ?? ''] ?? 'невідомо'}).`,
+  disk_low: (s) =>
+    `МедТабло: мало вільного місця на диску: ${fmt(s.disk.freePercent)} % (${fmt(s.disk.freeGb)} ГБ). Звільніть місце, інакше база й бекапи зупиняться.`,
+  backup_stale: (s) =>
+    s.backup.ageHours === null
+      ? 'МедТабло: бекап бази ще жодного разу не завершився успішно.'
+      : `МедТабло: останній успішний бекап бази був ${s.backup.ageHours} год тому.`,
 };
+const RECOVERY: Record<'disk_low' | 'backup_stale', string> = {
+  disk_low: 'МедТабло: вільного місця на диску знову достатньо (відновлено).',
+  backup_stale: 'МедТабло: бекап бази знову виконується (відновлено).',
+};
+const fmt = (n: number | null) => (n === null ? '?' : String(n));
 
 export function createMonitoring(d: MonitoringDeps) {
-  async function snapshot(): Promise<MonitoringSnapshot> {
+  let hostCache: { at: number; value: { disk: DiskStatus; backup: BackupStatus } } | null = null;
+
+  /** Disk and backup status, cached briefly; never throws, never carries a path. */
+  async function host(
+    maxAgeMs = HOST_CACHE_MS,
+  ): Promise<{ disk: DiskStatus; backup: BackupStatus }> {
+    const now = d.clock();
+    if (hostCache && now - hostCache.at >= 0 && now - hostCache.at < maxAgeMs) {
+      return hostCache.value;
+    }
+    let value = { disk: UNKNOWN_DISK, backup: UNKNOWN_BACKUP };
+    if (d.host) {
+      try {
+        value = await d.host.check();
+      } catch {
+        d.log.warn({}, 'monitoring: host checks failed');
+      }
+    }
+    hostCache = { at: now, value };
+    return value;
+  }
+
+  async function snapshot(hostMaxAgeMs = HOST_CACHE_MS): Promise<MonitoringSnapshot> {
     const now = d.clock();
     let db: 'ok' | 'down' = 'ok';
     try {
@@ -117,6 +164,7 @@ export function createMonitoring(d: MonitoringDeps) {
         d.log.warn({ err: (err as Error).name }, 'monitoring: screens could not be counted');
       }
     }
+    const hostStatus = await host(hostMaxAgeMs);
     const job = d.accessJob();
     const a = d.alerts();
     const alertsProblem = ALERT_PROBLEM.has(a.status);
@@ -131,6 +179,8 @@ export function createMonitoring(d: MonitoringDeps) {
     ) {
       problems.push('screens_offline');
     }
+    if (hostStatus.disk.status === 'low') problems.push('disk_low');
+    if (hostStatus.backup.status === 'stale') problems.push('backup_stale');
     return {
       time: new Date(now).toISOString(),
       db,
@@ -145,6 +195,8 @@ export function createMonitoring(d: MonitoringDeps) {
         snapshotAgeSec: a.snapshotAgeSec,
       },
       screens,
+      disk: hostStatus.disk,
+      backup: hostStatus.backup,
       notifications: { channel: d.center.kind },
       problems,
     };
@@ -152,12 +204,16 @@ export function createMonitoring(d: MonitoringDeps) {
 
   /** One pass: snapshot, then one message per problem (the centre dedups). Never throws. */
   async function evaluate(): Promise<MonitoringSnapshot> {
-    const s = await snapshot();
+    const s = await snapshot(HOST_EVALUATE_MS);
     for (const type of s.problems) await d.center.raise(type, MESSAGES[type](s));
+    // A recovery message only for the host checks, and only when the status is known to be good
+    // (`unknown` is not a recovery).
+    if (s.disk.status === 'ok') await d.center.resolve('disk_low', RECOVERY.disk_low);
+    if (s.backup.status === 'ok') await d.center.resolve('backup_stale', RECOVERY.backup_stale);
     return s;
   }
 
-  return { snapshot, evaluate };
+  return { snapshot, evaluate, host };
 }
 export type Monitoring = ReturnType<typeof createMonitoring>;
 

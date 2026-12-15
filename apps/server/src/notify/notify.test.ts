@@ -200,3 +200,90 @@ describe('notification centre', () => {
     expect(printed(l)).not.toContain('AAHdqTcv');
   });
 });
+
+describe('notification centre: recovery (R1.8a)', () => {
+  function make(fail = false) {
+    let t = 1_000_000;
+    const sent: string[] = [];
+    const notifier = {
+      kind: 'console' as const,
+      send: vi.fn(async (x: string) => {
+        if (fail) throw new Error('boom');
+        sent.push(x);
+      }),
+    };
+    const center = createNotificationCenter({
+      notifier,
+      log: log(),
+      clock: () => t,
+      dedupMs: 60_000,
+    });
+    return { center, sent, tick: (ms: number) => (t += ms), notifier };
+  }
+
+  it('says nothing about recovery when no alert was delivered', async () => {
+    const { center, sent } = make();
+    expect(await center.resolve('disk_low', 'ok again')).toBe('none');
+    expect(sent).toEqual([]);
+  });
+
+  it('sends the recovery once, then lets a new problem through at once', async () => {
+    const { center, sent, tick } = make();
+    await center.raise('disk_low', 'low');
+    tick(1000);
+    expect(await center.raise('disk_low', 'low')).toBe('deduped');
+    expect(await center.resolve('disk_low', 'fine')).toBe('sent');
+    expect(await center.resolve('disk_low', 'fine')).toBe('none');
+    tick(1000);
+    expect(await center.raise('disk_low', 'low again')).toBe('sent');
+    expect(sent).toEqual(['low', 'fine', 'low again']);
+  });
+
+  it('a failed recovery is retried and never throws', async () => {
+    const { center, notifier } = make();
+    await center.raise('backup_stale', 'x');
+    notifier.send.mockRejectedValueOnce(new Error('down'));
+    expect(await center.resolve('backup_stale', 'y')).toBe('failed');
+    expect(await center.resolve('backup_stale', 'y')).toBe('sent');
+  });
+});
+
+describe('host monitoring configuration (R1.8a)', () => {
+  it('has defaults: 15 %, 5 GB, 26 h, no backup dir', () => {
+    const c = loadConfig({});
+    expect(c.hostMonitor).toMatchObject({
+      minFreePercent: 15,
+      minFreeGb: 5,
+      backupMaxAgeHours: 26,
+      backupDir: undefined,
+    });
+  });
+
+  it('reads the variables and validates ranges', () => {
+    const c = loadConfig({
+      MONITOR_DISK_MIN_PERCENT: '10',
+      MONITOR_DISK_MIN_GB: '2',
+      MONITOR_BACKUP_MAX_AGE_HOURS: '30',
+      BACKUP_DIR: '/var/backups/medtablo',
+      MONITOR_DISK_PATH: '/srv',
+    });
+    expect(c.hostMonitor).toMatchObject({
+      minFreePercent: 10,
+      minFreeGb: 2,
+      backupMaxAgeHours: 30,
+      backupDir: '/var/backups/medtablo',
+      diskPath: '/srv',
+    });
+    expect(() => loadConfig({ BACKUP_DIR: 'relative/dir' })).toThrow(/BACKUP_DIR/);
+    expect(() => loadConfig({ MONITOR_DISK_PATH: '../x' })).toThrow(/MONITOR_DISK_PATH/);
+    expect(loadConfig({ BACKUP_DIR: '' }).hostMonitor.backupDir).toBeUndefined();
+    expect(() => loadConfig({ MONITOR_DISK_MIN_PERCENT: '0' })).toThrow(/MONITOR_DISK_MIN_PERCENT/);
+    expect(() => loadConfig({ MONITOR_DISK_MIN_PERCENT: '95' })).toThrow(
+      /MONITOR_DISK_MIN_PERCENT/,
+    );
+    expect(() => loadConfig({ MONITOR_DISK_MIN_GB: '-1' })).toThrow(/MONITOR_DISK_MIN_GB/);
+    expect(() => loadConfig({ MONITOR_BACKUP_MAX_AGE_HOURS: '0' })).toThrow(
+      /MONITOR_BACKUP_MAX_AGE_HOURS/,
+    );
+  });
+});

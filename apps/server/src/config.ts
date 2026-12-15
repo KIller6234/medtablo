@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { compileCidrMatcher, parseAddress } from './cidr.js';
 
@@ -79,6 +79,13 @@ const strongSecret = (name: string) =>
  * Telegram bot token (BotFather): `<digits>:<35 URL-safe characters>`. A malformed one is refused
  * at start; the message never echoes the value. The token lives only in the environment.
  */
+/** An absolute directory path, or empty (= not set). The value is never echoed in an error. */
+const absolutePath = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => v === '' || isAbsolute(v), 'must be an absolute path');
+
 const telegramToken = z
   .string()
   .trim()
@@ -260,6 +267,14 @@ const schema = z.object({
   TELEGRAM_CHAT_ID: telegramChatId.optional(),
   /** Minutes between two messages of the same event type (1-1440, default 60). */
   NOTIFY_DEDUP_MIN: z.coerce.number().int().min(1).max(1440).default(60),
+  // Host monitoring (R1.8a): thresholds of the free-disk and last-backup alerts.
+  MONITOR_DISK_MIN_PERCENT: z.coerce.number().min(1).max(90).default(15),
+  MONITOR_DISK_MIN_GB: z.coerce.number().min(0).max(100_000).default(5),
+  MONITOR_BACKUP_MAX_AGE_HOURS: z.coerce.number().min(1).max(720).default(26),
+  /** Directory of backup.sh (holds the .last-success marker); empty = the backup check is "unknown". */
+  BACKUP_DIR: absolutePath.optional(),
+  /** Extra directory whose file system is checked for free space (the database/data disk). */
+  MONITOR_DISK_PATH: absolutePath.optional(),
   // Superadmin IP allowlist (ADR 0024): CIDR list; empty = off.
   PLATFORM_IP_ALLOWLIST: cidrList,
   // Directory of the uploaded Android APKs, outside the web root (ADR 0025). Empty = default in dev/test, off in production.
@@ -363,6 +378,14 @@ export interface Config {
   /** Exactly one of TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID is set: notifications stay off, warn once. */
   telegramIncomplete: boolean;
   notifyDedupMs: number;
+  /** Thresholds and directories of the host checks (R1.8a). Paths never leave the server. */
+  hostMonitor: {
+    minFreePercent: number;
+    minFreeGb: number;
+    backupMaxAgeHours: number;
+    backupDir: string | undefined;
+    diskPath: string | undefined;
+  };
   /** CIDR ranges allowed to reach /api/platform/*; empty = the check is off. */
   platformIpAllowlist: string[];
   /** Where uploaded APKs are kept; undefined = the APK upload and update routes are off. */
@@ -526,6 +549,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         : undefined,
     telegramIncomplete: Boolean(e.TELEGRAM_BOT_TOKEN) !== Boolean(e.TELEGRAM_CHAT_ID),
     notifyDedupMs: e.NOTIFY_DEDUP_MIN * 60_000,
+    hostMonitor: {
+      minFreePercent: e.MONITOR_DISK_MIN_PERCENT,
+      minFreeGb: e.MONITOR_DISK_MIN_GB,
+      backupMaxAgeHours: e.MONITOR_BACKUP_MAX_AGE_HOURS,
+      backupDir: e.BACKUP_DIR || undefined,
+      diskPath: e.MONITOR_DISK_PATH || undefined,
+    },
     platformIpAllowlist: e.PLATFORM_IP_ALLOWLIST,
     supportEmail: e.PLATFORM_SUPPORT_EMAIL,
     supportPhone: e.PLATFORM_SUPPORT_PHONE,

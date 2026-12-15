@@ -6,6 +6,7 @@ import type { PrismaClient } from '../db.js';
 import type { JobHealth } from '../jobs/access-status.js';
 import { createNotificationCenter, createNotifier, type Notifier } from '../notify/index.js';
 import type { DbCheck } from '../routes/health.js';
+import { createHostChecks, type HostChecksFs } from './host-checks.js';
 import { createMonitoring, createMonitoringLoop, type Monitoring } from './monitor.js';
 
 declare module 'fastify' {
@@ -24,6 +25,8 @@ export interface MonitoringOptions {
   /** Telegram transport seams (tests). */
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** File-system seam of the host checks (tests). */
+  hostFs?: HostChecksFs;
 }
 
 export function registerMonitoring(
@@ -40,6 +43,7 @@ export function registerMonitoring(
   },
 ): Monitoring {
   const { config } = deps;
+  const h = config.hostMonitor;
   const o = deps.options ?? {};
   if (config.telegramIncomplete) {
     // Names only, never a value.
@@ -68,6 +72,16 @@ export function registerMonitoring(
     center,
     clock: deps.clock,
     log: app.log,
+    host: createHostChecks({
+      diskPaths: [h.diskPath, config.apkStorageDir, h.backupDir].filter((p): p is string => !!p),
+      backupDir: h.backupDir,
+      minFreePercent: h.minFreePercent,
+      minFreeGb: h.minFreeGb,
+      backupMaxAgeHours: h.backupMaxAgeHours,
+      startedAt: deps.clock(),
+      clock: deps.clock,
+      ...(o.hostFs ? { fs: o.hostFs } : {}),
+    }),
   });
   app.decorate('monitoring', monitoring);
   if (o.autoStart ?? config.nodeEnv !== 'test') {

@@ -1249,3 +1249,5 @@ Verdict: APPROVE (no CRITICAL/HIGH/MEDIUM open for А1).
 - Board service worker: never answers or caches `/admin/*` and `/organization/*` (`routeOf`); on activation it deletes entries under those prefixes from its own caches (`purgeForeignPaths`), because `/admin/` used to hold the old cabinet.
 - Pairing screen shows `<origin>/organization/login` (`VITE_CABINET_BASE_PATH` at build time overrides the path); the superadmin address is never shown on a board.
 - Not verified: `nginx -t` (no nginx on the dev machine), the FastPanel acceptance of the fragment, the Cloudflare rules, browser console under the CSP (R1.4b Playwright). Operator checklist: `deploy/README.md` section 7 and `docs/UPGRADE_PLATFORM.md` step 7.
+
+- R1.8a decision: free disk and last-backup state are shown only in `GET /api/platform/monitoring` (owner/manager) and in the Telegram alerts; the public `/api/health` does not carry them (a full disk or an old backup is reconnaissance for outsiders).
