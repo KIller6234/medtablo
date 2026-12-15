@@ -36,7 +36,7 @@ afterAll(async () => {
   await client?.end().catch(() => {});
   await pg?.stop().catch(() => {});
   if (dir) rmSync(dir, { recursive: true, force: true });
-});
+}, 60_000);
 
 const alertsOf = async (org: string) =>
   (await client.query(`SELECT "alerts" FROM "Settings" WHERE "organizationId" = $1`, [org])).rows[0]

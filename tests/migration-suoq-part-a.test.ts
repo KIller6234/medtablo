@@ -92,4 +92,4 @@ describe('migrations of part А on a database with data', () => {
     );
     expect(await query(`SELECT "uuid" FROM "Organization" WHERE "uuid" IS NULL`)).toEqual([]);
   }, 120_000);
-});
+}, 60_000);

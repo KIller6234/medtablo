@@ -41,7 +41,7 @@ afterAll(async () => {
   await client?.end().catch(() => {});
   await pg?.stop().catch(() => {});
   if (dir) rmSync(dir, { recursive: true, force: true });
-});
+}, 60_000);
 
 describe(`migration ${LAST} on a database seeded before task 4.1`, () => {
   it('applies on top of the old seed rows (uk + en, builtin, enabled, old strings)', async () => {

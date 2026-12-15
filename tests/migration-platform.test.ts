@@ -37,7 +37,7 @@ afterAll(async () => {
   await client?.end().catch(() => {});
   await pg?.stop().catch(() => {});
   if (dir) rmSync(dir, { recursive: true, force: true });
-});
+}, 60_000);
 
 describe(`migration ${TARGET} on a database with МедТабло data`, () => {
   it('keeps the rows, classifies the journal and inserts the products', async () => {
