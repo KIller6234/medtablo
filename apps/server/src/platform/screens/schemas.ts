@@ -1,6 +1,7 @@
 // Filters of the global screens list (СА-5).
 import { UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from '@medtablo/shared';
 import { z } from 'zod';
+import { reasonSchema } from '../audit.js';
 
 export const listQuery = z
   .object({
@@ -22,3 +23,16 @@ export const listQuery = z
   })
   .strict();
 export type ScreensQuery = z.output<typeof listQuery>;
+
+export const screenParams = z
+  .object({
+    id: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[A-Za-z0-9_-]+$/),
+  })
+  .strict();
+
+/** The reason is mandatory for every change of the platform (ДП-11). */
+export const unpairBody = z.object({ reason: reasonSchema }).strict();

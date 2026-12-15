@@ -62,6 +62,7 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'HEAD /api/platform/screens': ['owner', 'manager'],
   'GET /api/platform/screens/clients': ['owner', 'manager'],
   'HEAD /api/platform/screens/clients': ['owner', 'manager'],
+  'POST /api/platform/screens/:id/unpair': ['owner'],
   // apk/ (СА-6, ADR 0025)
   'GET /api/platform/apk/releases': ['owner', 'manager'],
   'HEAD /api/platform/apk/releases': ['owner', 'manager'],

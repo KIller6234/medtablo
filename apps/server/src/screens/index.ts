@@ -1,6 +1,6 @@
 // Screens: pairing by code, device token, heartbeat (task 2.5, ADR 0005).
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
-import { SCREEN_LIMITS } from '@medtablo/shared';
+import { SCREEN_LIMITS, type ClientKind } from '@medtablo/shared';
 import type { ClientIpResolver } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
 import { createEntitlements } from '../platform/entitlements/index.js';
@@ -26,10 +26,22 @@ import { registerScreenAdminRoutes } from './routes.js';
 
 export type { ScreensOptions } from './limits.js';
 
+export interface ScreenControl {
+  /**
+   * After the token of a screen was cleared in the database: forget its hash, drop the live
+   * socket (`revoked` + 4401, the player asks for a new code) and the in-memory liveness.
+   */
+  revoked(screenId: string, tokenHash: string | null): void;
+  /** The device kind of the last heartbeat this process saw (browser or android), else null. */
+  deviceOf(screenId: string): ClientKind | null;
+}
+
 declare module 'fastify' {
   interface FastifyInstance {
     /** The player state cache (tests read its counters). */
     stateCache: StateCache;
+    /** What a token revocation must also do in memory (the platform unpair uses it, СА-5). */
+    screenControl: ScreenControl;
   }
 }
 
@@ -87,6 +99,14 @@ export async function registerScreens(
   app.decorate('stateCache', stateCache);
   const known = createKnownTokens();
   const unknown = createUnknownThrottle(limits, clock);
+  app.decorate('screenControl', {
+    revoked(screenId: string, tokenHash: string | null) {
+      if (tokenHash) known.delete(tokenHash);
+      app.realtime.closeScreen(screenId);
+      liveness.drop(screenId);
+    },
+    deviceOf: (screenId: string) => liveness.get(screenId)?.beat?.client ?? null,
+  } satisfies ScreenControl);
   if (deps.warmKnown !== false) {
     // After a restart every returning screen would count as an "unknown token" and an attacker
     // with random tokens could spend the shared budget they need. `known` never authenticates

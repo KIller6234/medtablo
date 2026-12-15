@@ -1,9 +1,12 @@
 // Screens of every client (СА-5). `db` is the unscoped client on purpose. The columns are named one
 // by one: the pairing code and the token hash never leave the database here.
-import { SCREEN_LIMITS } from '@medtablo/shared';
+import { SCREEN_LIMITS, type ClientKind } from '@medtablo/shared';
 import type { PrismaClient } from '../../db.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { AppError } from '../../http-errors.js';
 import { FLUSH_INTERVAL_MS } from '../../screens/liveness.js';
+import { writePlatformAudit } from '../audit.js';
+import type { PlatformActor } from '../roles.js';
 import type { ScreensQuery } from './schemas.js';
 
 /**
@@ -18,7 +21,12 @@ const contains = (value: string) => ({
   mode: 'insensitive' as const,
 });
 
-export async function listScreens(db: PrismaClient, now: number, q: ScreensQuery) {
+export async function listScreens(
+  db: PrismaClient,
+  now: number,
+  q: ScreensQuery,
+  deviceOf: (screenId: string) => ClientKind | null = () => null,
+) {
   const since = new Date(now - ONLINE_MS);
   const and: Prisma.ScreenWhereInput[] = [{ organization: { deletedAt: null } }];
   if (q.client) and.push({ organizationId: q.client });
@@ -77,6 +85,8 @@ export async function listScreens(db: PrismaClient, now: number, q: ScreensQuery
             : lastSeenAt >= since
               ? 'online'
               : 'offline',
+      // From the last heartbeat this process saw: null after a restart until the screen reports.
+      device: tokenHash === null ? null : deviceOf(id),
       lastSeenAt,
     })),
   };
@@ -88,3 +98,61 @@ export const clientsWithScreens = (db: PrismaClient) =>
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
     select: { id: true, name: true },
   });
+
+export interface UnpairResult {
+  id: string;
+  /** Present only when this call cleared the token: the caller forgets it in memory. */
+  oldHash: string | null;
+  organizationId: string;
+  changed: boolean;
+}
+
+/**
+ * Takes a screen off the wall: the token hash is cleared (the row, its name and place stay). One
+ * guarded write, so of parallel calls exactly one changes and journals; a repeat is a quiet
+ * success. A screen of a deleted client does not exist for the platform (it is not in the list).
+ * The journal row carries names and a yes/no only, never the hash.
+ */
+export async function unpairScreen(
+  db: PrismaClient,
+  change: { actor: PlatformActor; ip: string | null; reason: string },
+  id: string,
+): Promise<UnpairResult> {
+  return db.$transaction(async (tx) => {
+    const screen = await tx.screen.findFirst({
+      where: { id, organization: { deletedAt: null } },
+      select: {
+        name: true,
+        tokenHash: true,
+        organizationId: true,
+        organization: { select: { name: true } },
+      },
+    });
+    if (!screen) throw new AppError(404, 'not_found', 'Екран не знайдено');
+    // The hash is read by the same statement that clears it (the row is locked first), so a
+    // token written between the lookup above and this write cannot stay in memory.
+    const cleared = await tx.$queryRaw<{ oldHash: string }[]>`
+      UPDATE "Screen" AS s SET "tokenHash" = NULL
+      FROM (SELECT "tokenHash" FROM "Screen" WHERE id = ${id} FOR UPDATE) AS o
+      WHERE s.id = ${id} AND s."tokenHash" IS NOT NULL
+      RETURNING o."tokenHash" AS "oldHash"`;
+    if (cleared.length === 0) {
+      return { id, oldHash: null, organizationId: screen.organizationId, changed: false };
+    }
+    await writePlatformAudit(tx, {
+      ...change,
+      action: 'screen.unpair',
+      entity: 'screen',
+      entityId: id,
+      organizationId: screen.organizationId,
+      before: { paired: true, screen: screen.name, client: screen.organization.name },
+      after: { paired: false },
+    });
+    return {
+      id,
+      oldHash: cleared[0]!.oldHash,
+      organizationId: screen.organizationId,
+      changed: true,
+    };
+  });
+}

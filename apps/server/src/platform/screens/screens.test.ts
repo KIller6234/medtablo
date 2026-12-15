@@ -1,5 +1,5 @@
 // СА-5 (read only): the screens of every client, for the owner and the manager.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { makeClientsKit, type ClientsKit } from '../clients/test-support.js';
 
@@ -15,9 +15,11 @@ interface Item {
   branch: string | null;
   floor: { number: number; name: string } | null;
   status: string;
+  device: string | null;
   lastSeenAt: string | null;
 }
 interface List {
+  canUnpair: boolean;
   total: number;
   page: number;
   pageSize: number;
@@ -72,6 +74,7 @@ describe('global screens list', () => {
       branch: 'Амбулаторія 100%',
       floor: { number: 2, name: 'Педіатрія' },
       status: 'online',
+      device: null,
       lastSeenAt: expect.any(String),
     });
     expect(body.items.map((s) => s.status)).toEqual(['online', 'online', 'offline', 'never']);
@@ -112,6 +115,42 @@ describe('global screens list', () => {
     expect(names(await list(`client=${a}&search=педіатр`))).toEqual(['Хол']);
     expect(names(await list(`client=${a}&search=${encodeURIComponent('%')}`))).toEqual(['Хол']);
     expect(names(await list(`client=${a}&search=_`))).toEqual([]);
+  });
+
+  it('tells the owner from the manager whether they may unpair', async () => {
+    expect((await list('', 'owner')).canUnpair).toBe(true);
+    expect((await list('', 'manager')).canUnpair).toBe(false);
+  });
+
+  it('shows the device type a screen reported by its last heartbeat; unknown is null', async () => {
+    const token = `st_${randomBytes(32).toString('base64url')}`;
+    const row = await c.k.db.screen.create({
+      data: {
+        organizationId: a,
+        name: 'Андроїд',
+        tokenHash: createHash('sha256').update(token).digest('hex'),
+      },
+    });
+    try {
+      const beat = (client: string) =>
+        c.k.app.inject({
+          method: 'POST',
+          url: '/api/player/heartbeat',
+          headers: { authorization: `Bearer ${token}` },
+          payload: { v: '1.0.0', mode: 'schedule', client },
+        });
+      expect((await beat('android')).statusCode).toBe(200);
+      const items = (await list(`client=${a}`)).items;
+      expect(items.find((s) => s.name === 'Андроїд')?.device).toBe('android');
+      expect(items.find((s) => s.name === 'Хол')?.device).toBeNull();
+      expect((await beat('browser')).statusCode).toBe(200);
+      expect((await list(`client=${a}`)).items.find((s) => s.id === row.id)?.device).toBe(
+        'browser',
+      );
+      expect(JSON.stringify(await list(`client=${a}`))).not.toContain(token);
+    } finally {
+      await c.k.db.screen.delete({ where: { id: row.id } });
+    }
   });
 
   it('is paginated', async () => {
