@@ -12,7 +12,8 @@
     "platform:reset-user": "node --env-file-if-exists=../../.env --import tsx src/platform-recover-cli.ts reset",
     "platform:disable-user": "node --env-file-if-exists=../../.env --import tsx src/platform-recover-cli.ts disable",
     "create-superadmin": "node --env-file-if-exists=../../.env --import tsx src/platform-superadmin-cli.ts",
-    "create-organization": "node --env-file-if-exists=../../.env --import tsx src/create-organization.ts"
+    "create-organization": "node --env-file-if-exists=../../.env --import tsx src/create-organization.ts",
+    "migrate-existing-org": "node --env-file-if-exists=../../.env --import tsx src/migrate-existing-org.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

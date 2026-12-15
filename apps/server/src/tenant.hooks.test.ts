@@ -79,10 +79,13 @@ describe('model classification', () => {
     walk(join(import.meta.dirname));
     // app.ts: the health probe (`select 1`); languages/service.ts: the reviewed raw UPDATEs;
     // platform/clients/bulk-extend.ts: one parameterised `SELECT … FOR UPDATE` on the client's own
-    // Organization row (platform code, not tenant data) so equal bulk requests queue up.
+    // Organization row (platform code, not tenant data) so equal bulk requests queue up;
+    // migrate-existing-org-core.ts: the one-off operator CLI (R2.4), audited: parameterised UPDATEs
+    // scoped by `organizationId … AND branchId IS NULL`, table names for the fingerprint from a constant.
     expect(hits.map((p) => p.slice(import.meta.dirname.length + 1)).sort()).toEqual([
       'app.ts',
       join('languages', 'service.ts'),
+      'migrate-existing-org-core.ts',
       join('platform', 'clients', 'bulk-extend.ts'),
     ]);
   });

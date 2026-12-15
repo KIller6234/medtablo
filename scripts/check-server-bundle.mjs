@@ -22,6 +22,8 @@ for (const name of [
   'platform-create-user.js',
   'platform-recover.js',
   'create-superadmin.js',
+  'create-organization.js',
+  'migrate-existing-org.js',
 ]) {
   const tool = fileURLToPath(new URL(`../apps/server/dist/${name}`, import.meta.url));
   const usage = spawnSync(process.execPath, [tool], {
