@@ -282,7 +282,7 @@ describe('FloorsPanel: add', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     const ids = number.getAttribute('aria-describedby')!.split(' ');
     expect(ids.map((i) => document.getElementById(i)?.textContent).join(' ')).toContain(
-      'Поверх з таким номером уже є. Оберіть інший номер.',
+      'Номер поверху вже зайнятий у закладі (в іншій філії теж). Оберіть інший номер.',
     );
     expect(document.activeElement).toBe(number);
     expect(screen.getByRole('group', { name: 'Новий поверх' })).toBeTruthy();

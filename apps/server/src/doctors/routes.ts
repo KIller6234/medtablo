@@ -12,6 +12,7 @@ import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { assertFloor, floorGone } from '../floors/lookup.js';
+import { branchWhere, resolveActiveBranch } from '../switcher/active-branch.js';
 
 const idParam = z.object({ id: z.string().min(1).max(64) });
 
@@ -44,8 +45,10 @@ export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClien
   // case-insensitive match (uk locale) does not depend on the database collation for Cyrillic.
   app.get('/api/doctors', { onRequest: guard() }, async (req, reply) => {
     const q = validate(req).query(doctorListQuerySchema);
-    const rows = await tenantDb(req, db).doctor.findMany({
-      where: q.floorId ? { floorId: q.floorId } : {},
+    const scoped = tenantDb(req, db);
+    const active = await resolveActiveBranch(req, scoped);
+    const rows = await scoped.doctor.findMany({
+      where: { ...branchWhere(active), ...(q.floorId ? { floorId: q.floorId } : {}) },
       orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
       select: SELECT,
     });
@@ -62,7 +65,8 @@ export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClien
   app.post('/api/doctors', write, async (req, reply) => {
     const body = validate(req).body(doctorCreateSchema);
     const scoped = tenantDb(req, db);
-    await assertFloor(scoped, body.floorId);
+    const active = await resolveActiveBranch(req, scoped);
+    const floor = await assertFloor(scoped, body.floorId, active);
     // Known limit (docs/ARCHITECTURE.md): two concurrent creates can get the same sortOrder; the
     // list order stays deterministic because it falls back to `id`.
     const doctor = await scoped
@@ -73,12 +77,18 @@ export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClien
         const data: Prisma.DoctorUncheckedCreateInput = {
           ...body,
           organizationId: '', // overwritten by the tenant extension
+          // The doctor sits in the branch of the floor.
+          branchId: floor.branchId,
           sortOrder: await nextSortOrder(tx, body.floorId),
         };
         return tx.doctor.create({ data, select: SELECT });
       })
       .catch(floorGone);
-    req.audit = { entity: 'doctor', entityId: doctor.id, details: { floorId: body.floorId } };
+    req.audit = {
+      entity: 'doctor',
+      entityId: doctor.id,
+      details: { floorId: body.floorId, ...(floor.branchId ? { branchId: floor.branchId } : {}) },
+    };
     return reply.status(201).send(doctor);
   });
 
@@ -86,12 +96,14 @@ export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClien
     const { id } = validate(req).params(idParam);
     const body = validate(req).body(doctorPatchSchema);
     const scoped = tenantDb(req, db);
+    const active = await resolveActiveBranch(req, scoped);
+    const inActive = branchWhere(active);
     const doctor = await scoped
       .$transaction(async (tx) => {
         // Read the current floor and check the target inside the transaction: no gap in which
         // the floor can disappear between the check and the write.
         const current = await tx.doctor.findFirst({
-          where: { id },
+          where: { id, ...inActive },
           select: { id: true, floorId: true },
         });
         if (!current) throw notFound();
@@ -99,13 +111,14 @@ export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClien
         const movesFloor = body.floorId !== undefined && body.floorId !== current.floorId;
         if (body.floorId !== undefined && !movesFloor) delete data.floorId;
         if (movesFloor) {
-          await assertFloor(tx, body.floorId!);
+          const floor = await assertFloor(tx, body.floorId!, active);
+          data.branchId = floor.branchId;
           // A floor change appends to the end of the new floor, computed together with the write.
           data.sortOrder = await nextSortOrder(tx, body.floorId!);
         }
-        const result = await tx.doctor.updateMany({ where: { id }, data });
+        const result = await tx.doctor.updateMany({ where: { id, ...inActive }, data });
         if (result.count === 0) throw notFound();
-        return tx.doctor.findFirstOrThrow({ where: { id }, select: SELECT });
+        return tx.doctor.findFirstOrThrow({ where: { id, ...inActive }, select: SELECT });
       })
       .catch(floorGone);
     // Field names only: names, notes and hours are personal/free text and stay out of the journal.
@@ -115,7 +128,9 @@ export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClien
 
   app.delete('/api/doctors/:id', write, async (req, reply) => {
     const { id } = validate(req).params(idParam);
-    const result = await tenantDb(req, db).doctor.deleteMany({ where: { id } });
+    const scoped = tenantDb(req, db);
+    const inActive = branchWhere(await resolveActiveBranch(req, scoped));
+    const result = await scoped.doctor.deleteMany({ where: { id, ...inActive } });
     if (result.count === 0) throw notFound();
     req.audit = { entity: 'doctor', entityId: id };
     return reply.status(204).send();
@@ -125,7 +140,7 @@ export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClien
   app.post('/api/doctors/reorder', write, async (req, reply) => {
     const body = validate(req).body(doctorReorderSchema);
     const scoped = tenantDb(req, db);
-    await assertFloor(scoped, body.floorId);
+    await assertFloor(scoped, body.floorId, await resolveActiveBranch(req, scoped));
     await scoped.$transaction(
       async (tx) => {
         const found = await tx.doctor.findMany({

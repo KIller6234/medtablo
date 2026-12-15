@@ -72,8 +72,21 @@ export function registerSwitcher(app: FastifyInstance, deps: { db: PrismaClient 
     const visible = branches
       .slice(0, MAX_BRANCHES)
       .filter((b) => covered.length === 0 || covered.includes(b.id));
-    const branchId = visible.find((b) => b.id === hint.branch)?.id ?? null;
+    // The data of the cabinet is filtered by the branch (ADR 0030), so there is always one selected:
+    // the saved choice if it is valid, else the oldest branch the access covers (by creation date,
+    // exactly what the data routes default to, whatever the length of the list).
+    const oldest = await db.branch.findFirst({
+      where: { organizationId, ...(covered.length > 0 ? { id: { in: covered } } : {}) },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    const branchId = visible.find((b) => b.id === hint.branch)?.id ?? oldest?.id ?? null;
 
-    return { products, branches: visible, selected: { productCode, branchId }, truncated };
+    return {
+      products,
+      branches: visible,
+      selected: { productCode, branchId },
+      truncated,
+    };
   });
 }

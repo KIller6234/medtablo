@@ -16,6 +16,7 @@ import {
 import type { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../http-errors.js';
 import type { tenantDb } from '../auth/index.js';
+import { branchWhere, type ActiveBranch } from '../switcher/active-branch.js';
 
 type Db = ReturnType<typeof tenantDb>;
 /** What the planner needs: the scoped client or its interactive-transaction twin. */
@@ -36,7 +37,7 @@ interface Existing extends Fields {
   updatedAt: Date;
 }
 interface Add {
-  data: Fields & { floorId: string; isOff: boolean; sortOrder: number };
+  data: Fields & { floorId: string; branchId: string | null; isOff: boolean; sortOrder: number };
 }
 interface Update {
   id: string;
@@ -52,11 +53,13 @@ interface Item {
 }
 /** The current state of the organization the rows are planned against. */
 interface State {
-  floors: { id: string; number: number }[];
+  floors: { id: string; number: number; branchId: string | null }[];
+  /** Every doctor of the organization: the limit is per organization, not per branch. */
+  organizationDoctors: number;
   doctors: Existing[];
   token: string;
   floorByNumber: Map<number, string>;
-  defaultFloor: { id: string; number: number };
+  defaultFloor: { id: string; number: number; branchId: string | null };
 }
 export interface Plan {
   token: string;
@@ -85,10 +88,11 @@ const pushTo = <K, V>(m: Map<K, V[]>, k: K, v: V) => (m.get(k) ?? m.set(k, []).g
  * It is not bound to the uploaded rows on purpose: the commit re-plans the rows it receives, so a
  * stale or foreign token can only fail with 409 import_stale, never apply something else (ADR 0004).
  */
-function stateToken(doctors: Existing[], floors: State['floors']): string {
+function stateToken(doctors: Existing[], floors: State['floors'], active: ActiveBranch): string {
   return createHash('sha256')
     .update(
       [
+        `b:${active.id ?? ''}`,
         ...doctors.map((d) => `d:${d.id}:${d.updatedAt.getTime()}`).sort(),
         ...floors.map((f) => `f:${f.id}:${f.number}`).sort(),
       ].join('\n'),
@@ -96,15 +100,21 @@ function stateToken(doctors: Existing[], floors: State['floors']): string {
     .digest('hex');
 }
 
-async function loadState(db: ImportDb): Promise<State> {
+async function loadState(db: ImportDb, active: ActiveBranch): Promise<State> {
+  // Only the active branch is planned against: floors are resolved by number inside it, matching
+  // and "remove missing" never reach the doctors of another branch (R2.3).
+  const inActive = branchWhere(active);
   const floors = await db.floor.findMany({
-    select: { id: true, number: true },
+    where: inActive,
+    select: { id: true, number: true, branchId: true },
     orderBy: [{ number: 'asc' }, { id: 'asc' }],
   });
   if (floors.length === 0) {
     throw new AppError(409, 'no_floors', 'Спочатку додайте поверх у розділі «Поверхи»');
   }
+  const organizationDoctors = await db.doctor.count();
   const doctors = (await db.doctor.findMany({
+    where: inActive,
     select: {
       id: true,
       floorId: true,
@@ -122,7 +132,14 @@ async function loadState(db: ImportDb): Promise<State> {
   for (const d of doctors) d.hours = asHours(d.hours);
   const floorByNumber = new Map(floors.map((f) => [f.number, f.id]));
   const defaultFloor = floors.find((f) => f.number === 1) ?? floors[0]!;
-  return { floors, doctors, token: stateToken(doctors, floors), floorByNumber, defaultFloor };
+  return {
+    floors,
+    organizationDoctors,
+    doctors,
+    token: stateToken(doctors, floors, active),
+    floorByNumber,
+    defaultFloor,
+  };
 }
 
 /** Re-validates every row (hostile input), resolves floors, rejects duplicates inside the file. */
@@ -219,6 +236,8 @@ function buildChanges(
     nextSort.set(floorId, n + 1);
     return n;
   };
+  // A new doctor sits in the branch of its floor.
+  const floorBranch = new Map(state.floors.map((f) => [f.id, f.branchId]));
   const adds: Add[] = [];
   const updates: Update[] = [];
   let unchanged = 0;
@@ -244,7 +263,13 @@ function buildChanges(
       if (it.floorId === null) withoutFloor++;
       const floorId = it.floorId ?? state.defaultFloor.id;
       adds.push({
-        data: { ...f, floorId, isOff: it.row.isOff === true, sortOrder: takeSort(floorId) },
+        data: {
+          ...f,
+          floorId,
+          branchId: floorBranch.get(floorId) ?? null,
+          isOff: it.row.isOff === true,
+          sortOrder: takeSort(floorId),
+        },
       });
     }
   }
@@ -256,8 +281,9 @@ export async function planImport(
   db: ImportDb,
   rows: readonly ImportRow[],
   deleteMissing: boolean,
+  active: ActiveBranch,
 ): Promise<Plan> {
-  const state = await loadState(db);
+  const state = await loadState(db, active);
   const errors: ImportIssue[] = [];
   const warnings: ImportIssue[] = [];
   const items = collectItems(rows, state.floorByNumber, errors);
@@ -281,7 +307,8 @@ export async function planImport(
     errors,
     warnings,
     limitExceeded:
-      state.doctors.length + changes.adds.length - removes.length > DOCTOR_LIMITS.perOrganization,
+      state.organizationDoctors + changes.adds.length - removes.length >
+      DOCTOR_LIMITS.perOrganization,
     existingCount: state.doctors.length,
   };
 }

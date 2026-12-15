@@ -7,9 +7,17 @@ import {
 } from '@medtablo/shared';
 import { request } from './client.js';
 
-export async function listFloors(signal?: AbortSignal): Promise<Floor[]> {
+/**
+ * `{ branch: false }` lists the floors of the whole clinic (no active branch is sent): for what is
+ * a setting of the clinic, not of one branch (the ticker zones, the screens, ADR 0030).
+ */
+export async function listFloors(
+  signal?: AbortSignal,
+  options: { branch?: boolean } = {},
+): Promise<Floor[]> {
   const res = await request('GET', '/api/floors', {
     schema: floorListResponseSchema,
+    ...(options.branch === false ? { allBranches: true } : {}),
     ...(signal ? { signal } : {}),
   });
   return res.items;

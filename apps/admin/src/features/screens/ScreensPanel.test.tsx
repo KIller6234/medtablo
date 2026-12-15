@@ -2,6 +2,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setActiveBranch } from '../../api/client.js';
 import { errBody, json } from '../../test/helpers.js';
 import { ScreensPanel } from './ScreensPanel.js';
 import { NOW, floorOf, installApi, screenOf, type Api } from './testApi.js';
@@ -37,12 +38,28 @@ beforeEach(() => {
   };
 });
 afterEach(() => {
+  setActiveBranch(null);
   HTMLElement.prototype.focus = realFocus;
   vi.unstubAllGlobals();
 });
 
 const renderPanel = (canEdit = true) => render(<ScreensPanel canEdit={canEdit} />);
 const rowOf = (name: RegExp | string) => screen.getByRole('row', { name });
+
+describe('ScreensPanel: floors of the whole clinic', () => {
+  it('asks for the floors without the active branch (a screen may sit on any floor)', async () => {
+    setActiveBranch('branch-x');
+    renderPanel();
+    await screen.findByRole('table');
+    const floorCalls = vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) => String(url).startsWith('/api/floors'));
+    expect(floorCalls.length).toBeGreaterThan(0);
+    for (const [, init] of floorCalls) {
+      expect(new Headers(init?.headers).get('x-branch-id')).toBeNull();
+    }
+  });
+});
 
 describe('ScreensPanel: view', () => {
   it('shows the status as text with an icon, floor, mode and version; no h1', async () => {

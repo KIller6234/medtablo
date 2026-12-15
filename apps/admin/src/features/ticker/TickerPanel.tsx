@@ -56,7 +56,7 @@ export function TickerPanel({ canEdit }: { canEdit: boolean }) {
     const [ticker, rotation, floors] = await Promise.all([
       getTicker(signal),
       getLangRotation(signal),
-      listFloors(signal),
+      listFloors(signal, { branch: false }),
     ]);
     return { ticker, rotation, floors };
   }, []);

@@ -4,7 +4,7 @@ import type { PublicUser } from '@medtablo/shared';
 import { AccessBanner } from '../features/access/AccessBanner.js';
 import { AccessProvider, useAccess } from '../features/access/AccessProvider.js';
 import { ProductSwitcher } from '../features/switcher/ProductSwitcher.js';
-import { SwitcherProvider } from '../features/switcher/SwitcherProvider.js';
+import { SwitcherProvider, useSwitcher } from '../features/switcher/SwitcherProvider.js';
 import { SupportBanner } from '../features/impersonation/SupportBanner.js';
 import { ChangePasswordDialog } from '../features/users/ChangePasswordDialog.js';
 import { t } from '../i18n/uk.js';
@@ -35,6 +35,8 @@ function ShellView({ user, focusTitleOnMount = false }: ShellProps) {
   const { logout } = useAuth();
   const options = useAccess()?.options ?? null;
   const support = useImpersonation() !== null;
+  // A new branch is a new set of floors and doctors: the tab is mounted again and loads them.
+  const branchKey = useSwitcher()?.info.selected.branchId ?? '';
   const tabs = useMemo(() => tabsFor(user.role), [user.role]);
   const current = useRoute(tabs.map((tab) => tab.id));
   const active = tabs.find((tab) => tab.id === current) ?? tabs[0];
@@ -180,7 +182,7 @@ function ShellView({ user, focusTitleOnMount = false }: ShellProps) {
                   <p>{t('access.optionOff')}</p>
                 </section>
               ) : (
-                <Active />
+                <Active key={branchKey} />
               )}
             </Suspense>
           </main>

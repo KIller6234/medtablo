@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { ApiError } from './errors.js';
-import { ACCESS_REFUSED_EVENT, onUnauthorized, request } from './client.js';
+import { ACCESS_REFUSED_EVENT, onUnauthorized, request, setActiveBranch } from './client.js';
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -15,6 +15,33 @@ function stubFetch(impl: (url: string, init: RequestInit) => Promise<Response>) 
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('active branch header', () => {
+  afterEach(() => setActiveBranch(null));
+  const header = async (method: 'GET' | 'POST', path: string) => {
+    const fetchMock = stubFetch(async () => json(200, {}));
+    await request(method, path);
+    return new Headers(fetchMock.mock.calls[0]![1].headers).get('x-branch-id');
+  };
+
+  it('sends the chosen branch with floors and doctors only', async () => {
+    setActiveBranch('br1');
+    expect(await header('GET', '/api/floors')).toBe('br1');
+    expect(await header('GET', '/api/doctors?floorId=f1')).toBe('br1');
+    expect(await header('POST', '/api/doctors/import/preview')).toBe('br1');
+    expect(await header('PATCH' as 'POST', '/api/floors/abc')).toBe('br1');
+    for (const other of ['/api/screens', '/api/switcher', '/api/floorsx', '/api/settings']) {
+      expect(await header('GET', other), other).toBeNull();
+    }
+  });
+
+  it('sends nothing without a choice', async () => {
+    expect(await header('GET', '/api/floors')).toBeNull();
+    setActiveBranch('br1');
+    setActiveBranch(null);
+    expect(await header('GET', '/api/floors')).toBeNull();
+  });
+});
 
 describe('request', () => {
   it('sends credentials, relative URL and no Content-Type without a body', async () => {

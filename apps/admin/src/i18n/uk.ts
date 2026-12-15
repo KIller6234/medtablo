@@ -26,7 +26,6 @@ export const uk = {
     regionLabel: 'Продукт і філія',
     product: 'Продукт',
     branch: 'Філія',
-    allBranches: 'Усі філії',
   },
   shell: {
     skipLink: 'Перейти до вмісту',
@@ -339,7 +338,7 @@ export const uk = {
     screensFew: '{n} екрани',
     screensMany: '{n} екранів',
     and: 'і',
-    numberTaken: 'Поверх з таким номером уже є. Оберіть інший номер.',
+    numberTaken: 'Номер поверху вже зайнятий у закладі (в іншій філії теж). Оберіть інший номер.',
     limit: 'Досягнуто ліміт кількості поверхів закладу.',
     errors: {
       number: 'Номер поверху — ціле число від {min} до {max}',

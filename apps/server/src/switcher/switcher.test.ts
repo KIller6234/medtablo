@@ -63,7 +63,8 @@ describe('GET /api/switcher', () => {
     expect(body.products.map((p: { code: string }) => p.code)).toEqual(['medical']);
     expect(body.products[0].name).toBeTruthy();
     expect(body.branches.map((b: { name: string }) => b.name).sort()).toEqual(['Annex', 'Main']);
-    expect(body.selected).toEqual({ productCode: 'medical', branchId: null });
+    // The cabinet data is filtered by branch (ADR 0030): the oldest branch is selected by default.
+    expect(body.selected).toEqual({ productCode: 'medical', branchId: c.branches[0] });
   });
 
   it('keeps a suspended access (view only) in the list', async () => {
@@ -99,7 +100,8 @@ describe('GET /api/switcher', () => {
     const a = await clinicWith([{ product: 'medical', status: 'active' }], ['Alpha']);
     const b = await clinicWith([{ product: 'medical', status: 'active' }], ['Beta']);
     const foreign = (await get(a.cookie, `?branch=${b.branches[0]}`)).json();
-    expect(foreign.selected.branchId).toBeNull();
+    expect(foreign.selected.branchId).toBe(a.branches[0]);
+    expect(foreign.selected.branchId).not.toBe(b.branches[0]);
     const own = (await get(a.cookie, `?branch=${a.branches[0]}&product=medical`)).json();
     expect(own.selected).toEqual({ productCode: 'medical', branchId: a.branches[0] });
     const badProduct = (await get(a.cookie, '?product=education')).json();
@@ -155,7 +157,26 @@ describe('GET /api/switcher', () => {
       ['Covered', 'Other'],
     );
     const body = (await get(c.cookie, `?branch=${c.branches[1]}`)).json();
-    expect(body.selected.branchId).toBeNull();
+    expect(body.selected.branchId).toBe(c.branches[0]);
+  });
+
+  it('selects the oldest branch by default and an organization without branches none', async () => {
+    const c = await clinicWith([{ product: 'medical', status: 'active' }], ['Zeta', 'Alpha']);
+    // Listed by name, defaulted by age: Zeta was created first.
+    const body = (await get(c.cookie)).json();
+    expect(body.branches.map((b: { name: string }) => b.name)).toEqual(['Alpha', 'Zeta']);
+    expect(body.selected.branchId).toBe(c.branches[0]);
+    const none = await clinicWith([{ product: 'medical', status: 'active' }]);
+    expect((await get(none.cookie)).json().selected.branchId).toBeNull();
+  });
+
+  it('the default branch is the oldest one the access covers', async () => {
+    const c = await clinicWith(
+      [{ product: 'medical', status: 'active', branchIds: ['1'] }],
+      ['Old', 'Covered'],
+    );
+    const body = (await get(c.cookie)).json();
+    expect(body.selected.branchId).toBe(c.branches[1]);
   });
 
   it('works for an editor and a viewer', async () => {

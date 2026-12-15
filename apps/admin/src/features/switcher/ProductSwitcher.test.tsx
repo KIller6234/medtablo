@@ -49,7 +49,7 @@ function open(over: { products?: typeof products; branches?: typeof branches; fa
           return json(200, {
             products: ps,
             branches: bs,
-            selected: { productCode: code, branchId: u.includes('b2') ? 'b2' : null },
+            selected: { productCode: code, branchId: u.includes('b2') ? 'b2' : 'b1' },
             truncated: false,
           });
         },
@@ -77,7 +77,7 @@ describe('the product and branch switcher', () => {
     open({});
     const group = await screen.findByRole('group', { name: 'Продукт і філія' });
     const product = within(group).getByLabelText('Продукт');
-    expect(within(group).getByLabelText('Філія')).toHaveProperty('value', '');
+    expect(within(group).getByLabelText('Філія')).toHaveProperty('value', 'b1');
     await userEvent.selectOptions(product, 'education');
     await waitFor(() => expect(product).toHaveProperty('value', 'education'));
     const saved = JSON.parse(window.sessionStorage.getItem('medtablo.switcher.id-admin') ?? 'null');
@@ -93,6 +93,39 @@ describe('the product and branch switcher', () => {
     const group = await screen.findByRole('group', { name: 'Продукт і філія' });
     expect(calls).toContain('/api/switcher?product=medical&branch=b2');
     expect(within(group).getByLabelText('Філія')).toHaveProperty('value', 'b2');
+  });
+
+  it('has no "all branches" option: the data of the cabinet always belongs to one branch', async () => {
+    open({});
+    const group = await screen.findByRole('group', { name: 'Продукт і філія' });
+    const options = within(within(group).getByLabelText('Філія')).getAllByRole('option');
+    expect(options.map((o) => o.getAttribute('value'))).toEqual(['b1', 'b2']);
+  });
+
+  it('sends the selected branch with the floors and doctors calls', async () => {
+    window.sessionStorage.setItem(
+      'medtablo.switcher.id-admin',
+      JSON.stringify({ productCode: 'medical', branchId: 'b2' }),
+    );
+    open({});
+    await screen.findByRole('group', { name: 'Продукт і філія' });
+    await waitFor(() => {
+      const withBranch = vi
+        .mocked(fetch)
+        .mock.calls.filter(
+          ([url, init]) =>
+            String(url).startsWith('/api/doctors') &&
+            new Headers(init?.headers).get('x-branch-id') === 'b2',
+        );
+      expect(withBranch.length).toBeGreaterThan(0);
+    });
+    // the switcher itself is not branch scoped
+    const switcherCalls = vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) => String(url).startsWith('/api/switcher'));
+    for (const [, init] of switcherCalls) {
+      expect(new Headers(init?.headers).get('x-branch-id')).toBeNull();
+    }
   });
 
   it('ignores a broken saved value', async () => {

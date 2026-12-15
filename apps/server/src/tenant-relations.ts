@@ -22,10 +22,10 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
   PasswordResetToken: { organization: 'Organization', user: 'User' },
   PlatformSetupToken: { platformUser: 'PlatformUser' },
   ApkRelease: {},
-  Branch: { organization: 'Organization', screens: 'Screen' },
+  Branch: { organization: 'Organization', screens: 'Screen', floors: 'Floor', doctors: 'Doctor' },
   OrganizationLogo: { organization: 'Organization' },
-  Floor: { organization: 'Organization', doctors: 'Doctor', screens: 'Screen' },
-  Doctor: { organization: 'Organization', floor: 'Floor' },
+  Floor: { organization: 'Organization', branch: 'Branch', doctors: 'Doctor', screens: 'Screen' },
+  Doctor: { organization: 'Organization', floor: 'Floor', branch: 'Branch' },
   Language: { organization: 'Organization' },
   Screen: { organization: 'Organization', floor: 'Floor', branch: 'Branch' },
   User: {

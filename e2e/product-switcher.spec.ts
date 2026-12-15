@@ -103,7 +103,9 @@ test('shows products and branches, remembers the choice, works from the keyboard
         );
   });
   await page.reload();
-  await expect(group(page).getByLabel('Філія')).toHaveValue('');
+  // The data of the cabinet always belongs to a branch (ADR 0030): the oldest one is the fallback.
+  await expect(group(page).getByLabel('Філія')).not.toHaveValue('org_other_branch');
+  await expect(group(page).getByLabel('Філія').locator('option:checked')).toHaveText(LONG);
 
   // Nothing is cut off at 1024x600: the group fits the header and the page does not scroll sideways.
   const box = await group(page).boundingBox();

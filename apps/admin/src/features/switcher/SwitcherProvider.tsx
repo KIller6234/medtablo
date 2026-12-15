@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { setActiveBranch } from '../../api/client.js';
 import { switcherEnabled } from './flag.js';
 import { getSwitcher, type Selection, type SwitcherInfo } from './api.js';
 import { loadSelection, saveSelection } from './storage.js';
@@ -38,6 +39,8 @@ export function SwitcherProvider({ userId, children }: { userId: string; childre
       getSwitcher(hint, ctl.signal).then(
         (answer) => {
           if (latest.current !== ctl) return;
+          // Set before the state: the pages that re-load because of it must already send the branch.
+          setActiveBranch(answer.selected.branchId);
           setInfo(answer);
           if (answer.selected.productCode) saveSelection(userId, answer.selected);
         },
@@ -51,7 +54,10 @@ export function SwitcherProvider({ userId, children }: { userId: string; childre
   useEffect(() => {
     if (!switcherEnabled()) return;
     ask(loadSelection(userId));
-    return () => latest.current?.abort();
+    return () => {
+      latest.current?.abort();
+      setActiveBranch(null);
+    };
   }, [userId, ask]);
 
   // The server answers with the choice it accepts (a product change may change the branch list).

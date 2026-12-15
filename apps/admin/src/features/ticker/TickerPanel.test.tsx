@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Ticker } from '@medtablo/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setActiveBranch } from '../../api/client.js';
 import { errBody, json } from '../../test/helpers.js';
 import { TickerPanel } from './TickerPanel.js';
 
@@ -35,13 +36,16 @@ beforeEach(() => {
             { code: 'en', name: 'English' },
           ],
         });
-      if (url === '/api/floors')
-        return json(200, {
-          items: [
-            { id: 'f1', number: 1, name: 'Перший', shelter: '', doctors: 0, screens: 0 },
-            { id: 'f2', number: 2, name: '', shelter: '', doctors: 0, screens: 0 },
-          ],
-        });
+      if (url === '/api/floors') {
+        const all = [
+          { id: 'f1', number: 1, name: 'Перший', shelter: '', doctors: 0, screens: 0 },
+          { id: 'f2', number: 2, name: '', shelter: '', doctors: 0, screens: 0 },
+          { id: 'f3', number: 3, name: 'Філіал', shelter: '', doctors: 0, screens: 0 },
+        ];
+        // A branch header narrows the list, as the server does; f3 sits in another branch.
+        const branch = new Headers(init?.headers).get('x-branch-id');
+        return json(200, { items: branch ? all.slice(0, 2) : all });
+      }
       if (url === '/api/settings/ticker' && method === 'GET') return json(200, stored);
       if (url === '/api/settings/ticker' && method === 'PUT') {
         puts.push(JSON.parse(init!.body as string));
@@ -53,7 +57,10 @@ beforeEach(() => {
     }),
   );
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setActiveBranch(null);
+});
 
 describe('TickerPanel', () => {
   it('shows one text field per rotation language with a counter', async () => {
@@ -194,6 +201,18 @@ describe('TickerPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Зберегти рядок' }));
     await waitFor(() => expect(puts).toHaveLength(1));
     expect(puts[0]).toMatchObject({ floorIds: ['f1'] });
+  });
+
+  it('a zone on a floor of another branch survives a save (the ticker is a clinic setting)', async () => {
+    setActiveBranch('branch-a');
+    stored = { ...EMPTY, texts: { uk: 'x' }, floorIds: ['f1', 'f3'] };
+    const user = userEvent.setup();
+    render(<TickerPanel canEdit />);
+    await screen.findByLabelText('Показувати з');
+    await user.type(screen.getByLabelText(/Текст: Українська/), 'a');
+    await user.click(screen.getByRole('button', { name: 'Зберегти рядок' }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({ floorIds: ['f1', 'f3'] });
   });
 
   it('says that anyone in the room can read the line', async () => {

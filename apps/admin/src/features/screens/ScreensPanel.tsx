@@ -27,7 +27,7 @@ export function ScreensPanel({
   canUnpair?: boolean;
 }) {
   const list = useScreenList();
-  const floors = useAsync((signal) => listFloors(signal), []);
+  const floors = useAsync((signal) => listFloors(signal, { branch: false }), []);
   const rootRef = useRef<HTMLDivElement>(null);
   const { message, quiet, announce } = useAnnouncer();
   const focusAfter = useFocusAfterLoad(rootRef, list.settled, list.loading);

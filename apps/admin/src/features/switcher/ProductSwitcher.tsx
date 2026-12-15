@@ -45,9 +45,8 @@ export function ProductSwitcher() {
             id={branchId}
             value={info.selected.branchId ?? ''}
             title={info.branches.find((b) => b.id === info.selected.branchId)?.name}
-            onChange={(e) => select({ branchId: e.target.value || null })}
+            onChange={(e) => select({ branchId: e.target.value })}
           >
-            <option value="">{t('switcher.allBranches')}</option>
             {info.branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}

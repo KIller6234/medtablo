@@ -11,6 +11,7 @@ import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { AppError, validate } from '../http-errors.js';
+import { branchWhere, resolveActiveBranch } from '../switcher/active-branch.js';
 import { isForeignKeyViolation, isUniqueViolation } from '../tx-errors.js';
 
 const idParam = z.object({ id: z.string().min(1).max(64) });
@@ -105,7 +106,10 @@ export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient
   const write = { onRequest: guard('admin', 'editor') };
 
   app.get('/api/floors', { onRequest: guard() }, async (req, reply) => {
-    const rows = await tenantDb(req, db).floor.findMany({
+    const scoped = tenantDb(req, db);
+    const active = await resolveActiveBranch(req, scoped);
+    const rows = await scoped.floor.findMany({
+      where: branchWhere(active),
       orderBy: [{ number: 'asc' }, { id: 'asc' }],
       select: SELECT,
     });
@@ -125,13 +129,17 @@ export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient
   app.post('/api/floors', write, async (req, reply) => {
     const body = validate(req).body(floorCreateSchema);
     const scoped = tenantDb(req, db);
+    const active = await resolveActiveBranch(req, scoped);
     // The limit is soft: counted inside the transaction on READ COMMITTED (see ARCHITECTURE.md).
     const floor = await scoped
       .$transaction(async (tx) => {
         if ((await tx.floor.count()) >= FLOOR_LIMITS.perOrganization) {
           throw new AppError(409, 'floor_limit', 'Досягнуто ліміт кількості поверхів закладу');
         }
-        return tx.floor.create({ data: { ...body, organizationId: '' }, select: SELECT });
+        return tx.floor.create({
+          data: { ...body, organizationId: '', branchId: active.id },
+          select: SELECT,
+        });
       })
       .catch((e: unknown) => {
         if (isUniqueViolation(e)) throw numberTaken();
@@ -142,6 +150,7 @@ export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient
       entityId: floor.id,
       details: {
         number: floor.number,
+        ...(active.id ? { branchId: active.id } : {}),
         // The text itself stays out of the journal; its length marks "an address was set".
         ...(floor.shelter ? { shelterLen: { from: 0, to: floor.shelter.length } } : {}),
       },
@@ -153,15 +162,19 @@ export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient
     const { id } = validate(req).params(idParam);
     const body = validate(req).body(floorPatchSchema);
     const scoped = tenantDb(req, db);
+    const inActive = branchWhere(await resolveActiveBranch(req, scoped));
     const { floor, before } = await scoped
       .$transaction(async (tx) => {
         // The old shelter is read in the same transaction: the journal compares against it.
-        const old = await tx.floor.findFirst({ where: { id }, select: { shelter: true } });
+        const old = await tx.floor.findFirst({
+          where: { id, ...inActive },
+          select: { shelter: true },
+        });
         if (!old) throw notFound();
         // A DELETE that commits between the read and the write leaves nothing to update.
-        const result = await tx.floor.updateMany({ where: { id }, data: body });
+        const result = await tx.floor.updateMany({ where: { id, ...inActive }, data: body });
         if (result.count === 0) throw notFound();
-        const row = await tx.floor.findFirstOrThrow({ where: { id }, select: SELECT });
+        const row = await tx.floor.findFirstOrThrow({ where: { id, ...inActive }, select: SELECT });
         return { floor: row, before: old.shelter };
       })
       .catch((e: unknown) => {
@@ -179,19 +192,22 @@ export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient
   app.delete('/api/floors/:id', write, async (req, reply) => {
     const { id } = validate(req).params(idParam);
     const scoped = tenantDb(req, db);
+    const inActive = branchWhere(await resolveActiveBranch(req, scoped));
     const counts = async (c: Pick<typeof scoped, 'doctor' | 'screen'>) => ({
       doctors: await c.doctor.count({ where: { floorId: id } }),
       screens: await c.screen.count({ where: { floorId: id } }),
     });
     try {
       await scoped.$transaction(async (tx) => {
-        if (!(await tx.floor.findFirst({ where: { id }, select: { id: true } }))) throw notFound();
+        if (!(await tx.floor.findFirst({ where: { id, ...inActive }, select: { id: true } }))) {
+          throw notFound();
+        }
         const used = await counts(tx);
         if (used.doctors + used.screens > 0) throw inUse(used.doctors, used.screens);
         // Doctor/Screen -> Floor is ON DELETE RESTRICT: a row added after the check above makes
         // this fail with a foreign-key violation instead of being silently detached.
         // A concurrent DELETE that committed first leaves count 0: answer 404 and journal nothing.
-        const { count } = await tx.floor.deleteMany({ where: { id } });
+        const { count } = await tx.floor.deleteMany({ where: { id, ...inActive } });
         if (count === 0) throw notFound();
       });
     } catch (e) {

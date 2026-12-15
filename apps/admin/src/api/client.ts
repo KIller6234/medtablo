@@ -15,9 +15,22 @@ export interface RequestOptions<S extends z.ZodType | undefined = undefined> {
   file?: Blob;
   schema?: S;
   signal?: AbortSignal;
+  /** Do not send the active branch (a call about the whole clinic: ticker, screens). */
+  allBranches?: boolean;
   /** Startup probe (`auth/me`): 401 means "anonymous", not "session expired". */
   quiet401?: boolean;
 }
+
+/**
+ * The branch chosen in the header switcher (R2.3, ADR 0030). It is sent as a hint with the calls
+ * that list and write floors and doctors; the server checks it against the branches of the clinic.
+ * `null` (the switcher is off or has no answer yet) sends nothing, and the server uses the first branch.
+ */
+let activeBranchId: string | null = null;
+export function setActiveBranch(id: string | null): void {
+  activeBranchId = id;
+}
+const BRANCH_SCOPED = /^\/api\/(floors|doctors)(?:[/?]|$)/;
 
 type Listener = () => void;
 const unauthorizedListeners = new Set<Listener>();
@@ -87,6 +100,8 @@ export async function request<S extends z.ZodType | undefined = undefined>(
   const headers = new Headers({ Accept: 'application/json' });
   const init: RequestInit = { method, headers, credentials: 'include' };
   if (method === 'GET') init.cache = 'no-store';
+  if (activeBranchId && !options.allBranches && BRANCH_SCOPED.test(path))
+    headers.set('X-Branch-Id', activeBranchId);
   if (options.file !== undefined) {
     headers.set('Content-Type', options.file.type || 'application/octet-stream');
     init.body = options.file;

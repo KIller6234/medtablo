@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
+import { resolveActiveBranch } from '../switcher/active-branch.js';
 import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
 import { isForeignKeyViolation, isTransactionConflict } from '../tx-errors.js';
 import { applyPlan, planImport, summarize, toPreview } from './import-service.js';
@@ -44,7 +45,9 @@ export async function registerDoctorImportRoutes(
 
   app.post('/api/doctors/import/preview', route, async (req, reply) => {
     const body = validate(req).body(doctorImportRequestSchema);
-    const plan = await planImport(tenantDb(req, db), body.rows, body.deleteMissing);
+    const scoped = tenantDb(req, db);
+    const active = await resolveActiveBranch(req, scoped);
+    const plan = await planImport(scoped, body.rows, body.deleteMissing, active);
     const preview = toPreview(plan, body.rows.length);
     req.audit = {
       entity: 'doctor-import',
@@ -67,10 +70,12 @@ export async function registerDoctorImportRoutes(
       ]);
     }
     const expected = body.previewToken;
-    const summary = await tenantDb(req, db)
+    const scoped = tenantDb(req, db);
+    const active = await resolveActiveBranch(req, scoped);
+    const summary = await scoped
       .$transaction(
         async (tx) => {
-          const plan = await planImport(tx, body.rows, body.deleteMissing);
+          const plan = await planImport(tx, body.rows, body.deleteMissing, active);
           if (plan.token !== expected) {
             throw new AppError(409, 'import_stale', 'Розклад змінився, повторіть імпорт');
           }
