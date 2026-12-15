@@ -54,6 +54,36 @@ export const DIRECTIVES: Record<'superadmin' | 'cabinet', string[]> = {
   ],
 };
 
+/**
+ * The board (the site root and `/assets/`, `/sw.js`; R1.4e). Same strictness as the zones: the player
+ * bundle has no inline script and no inline `<style>`, its styles come from one hashed CSS file, and
+ * the few dynamic values (`style={...}` in React) are set through the CSSOM (`el.style.setProperty`),
+ * which `style-src` does not govern. So no `unsafe-inline`, and no `https:` (no web fonts or external CSS).
+ * `connect-src 'self'` covers `/api` and the same-origin WebSocket `/ws`; the worker falls back to
+ * `script-src`; the siren is WebAudio (no `media-src`). `upgrade-insecure-requests` is left out as in the zones (HSTS).
+ * Own list on purpose: the board must never inherit a later loosening of a zone, or the other way round.
+ */
+export const BOARD_DIRECTIVES: string[] = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "script-src-attr 'none'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+];
+
+/** The one lock-down a route may set itself (the user-uploaded logo): nothing in the file may run or load. */
+export const LOCKED_RESPONSE_CSP = "default-src 'none'; sandbox";
+
+export function boardCsp(): string {
+  return BOARD_DIRECTIVES.join('; ');
+}
+
 export function cspFor(zone: 'superadmin' | 'cabinet'): string {
   return DIRECTIVES[zone].join('; ');
 }
@@ -61,7 +91,14 @@ export function cspFor(zone: 'superadmin' | 'cabinet'): string {
 export function registerZoneHeaders(app: FastifyInstance, config: Config): void {
   app.addHook('onSend', async (req, reply) => {
     const zone = zoneOf(pathnameOf(req.url), config);
-    if (zone === 'other') return;
+    if (zone === 'other') {
+      // A route that locked its own response down (exactly `LOCKED_RESPONSE_CSP`, the user-uploaded
+      // logo) keeps that policy; every other response gets the board one instead of helmet's default
+      // (which allows `https:` and inline styles).
+      if (reply.getHeader('content-security-policy') === LOCKED_RESPONSE_CSP) return;
+      reply.header('content-security-policy', boardCsp());
+      return;
+    }
     reply.header('content-security-policy', cspFor(zone));
     reply.header('x-robots-tag', NOINDEX);
   });

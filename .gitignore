@@ -18,3 +18,6 @@ backups/
 
 # Prisma generated client (npm run db:generate / postinstall)
 apps/server/src/generated/
+
+# Windows download markers (WSL)
+*:Zone.Identifier

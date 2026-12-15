@@ -1,7 +1,7 @@
 // Per-zone security headers (ADR 0027): the superadmin and the cabinet get different policies.
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config.js';
-import { cspFor, DIRECTIVES, zoneOf } from './security-headers.js';
+import { boardCsp, BOARD_DIRECTIVES, cspFor, DIRECTIVES, zoneOf } from './security-headers.js';
 
 const cfg = loadConfig({ SESSION_SECRET: 'session-secret-session-secret-session-123' });
 
@@ -44,5 +44,38 @@ describe('cspFor', () => {
       DIRECTIVES.superadmin.pop();
     }
     expect(DIRECTIVES.superadmin).not.toBe(DIRECTIVES.cabinet);
+  });
+});
+
+describe('boardCsp (the board on the site root, R1.4e)', () => {
+  const csp = boardCsp();
+  const directive = (name: string) =>
+    csp
+      .split('; ')
+      .find((d) => d.startsWith(`${name} `))
+      ?.slice(name.length + 1);
+
+  it('has no unsafe-* keyword and no scheme source except data: for images', () => {
+    expect(csp).not.toMatch(/unsafe-/);
+    expect(csp).not.toContain('https:');
+    expect(csp).not.toContain('http:');
+    expect(directive('style-src')).toBe("'self'");
+    expect(directive('font-src')).toBe("'self'");
+    expect(directive('script-src')).toBe("'self'");
+    expect(directive('img-src')).toBe("'self' data:");
+  });
+
+  it('keeps the connections, the framing and the base locked to the origin', () => {
+    expect(directive('default-src')).toBe("'self'");
+    expect(directive('connect-src')).toBe("'self'");
+    expect(directive('frame-ancestors')).toBe("'none'");
+    expect(directive('object-src')).toBe("'none'");
+    expect(directive('base-uri')).toBe("'self'");
+    expect(directive('form-action')).toBe("'self'");
+    expect(directive('script-src-attr')).toBe("'none'");
+  });
+
+  it('is its own list (not the cabinet one)', () => {
+    expect(BOARD_DIRECTIVES).not.toBe(DIRECTIVES.cabinet);
   });
 });

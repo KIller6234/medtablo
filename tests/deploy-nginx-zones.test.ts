@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { cspFor } from '../apps/server/src/security-headers.js';
+import { boardCsp, cspFor } from '../apps/server/src/security-headers.js';
 
 const read = (rel: string) =>
   readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8');
@@ -101,7 +101,19 @@ describe('nginx-site.conf zones (ADR 0027)', () => {
 
   it('/ws and the board root are untouched', () => {
     expect(block('~ ^/ws(/|$)')).toContain('proxy_set_header Upgrade $http_upgrade;');
-    expect(nginx).toMatch(/^add_header Content-Security-Policy ".*'unsafe-inline'.*" always;$/m);
+  });
+
+  it('the board CSP (server level and ^~ /assets/) is boardCsp() of the server: no unsafe-inline, no https:', () => {
+    const line = `add_header Content-Security-Policy "${boardCsp()}" always;`;
+    // server level (outside any location) and the immutable assets of the board
+    expect(nginx.split('\n')).toContain(line);
+    expect(block('^~ /assets/')).toContain(line);
+    for (const m of nginx.matchAll(/add_header Content-Security-Policy "([^"]+)" always;/g)) {
+      const csp = m[1]!;
+      if (csp.startsWith("default-src 'none'")) continue; // the logo sandbox
+      expect(csp, csp).not.toContain('unsafe-inline');
+      expect(csp, csp).not.toContain('https:');
+    }
   });
 });
 

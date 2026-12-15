@@ -3,6 +3,7 @@
 //   public: GET /api/player/logo/:sha256                          (content addressed, see below)
 import { LOGO_ADDRESS_RE, LOGO_LIMITS } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { LOCKED_RESPONSE_CSP } from '../security-headers.js';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
@@ -141,7 +142,7 @@ export async function registerLogoRoutes(app: FastifyInstance, d: LogoRoutesDeps
       .header('x-content-type-options', 'nosniff')
       .header('content-disposition', 'inline')
       // Even if a browser were made to render the file as a document, nothing in it may run.
-      .header('content-security-policy', "default-src 'none'; sandbox");
+      .header('content-security-policy', LOCKED_RESPONSE_CSP);
     if (matches) return reply.status(304).send();
     // The type is the one validated at upload (a CHECK constraint keeps it to three values).
     reply.type(row.mime);

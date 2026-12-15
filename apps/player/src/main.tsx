@@ -1,6 +1,6 @@
+import './zod-config.js';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { z } from 'zod';
 import { App } from './App.js';
 import './styles.css';
 import { RenderGuard } from './shell/RenderGuard.js';
@@ -13,9 +13,6 @@ import { isNightReloadOn, isQuiet } from './sw/quiet.js';
 import { tokenTag } from './offline/store.js';
 import { createTokenStore } from './session/storage.js';
 import { browserRegisterEnv, registerServiceWorker } from './sw/register.js';
-
-// Avoid zod's `new Function` probe, which a strict CSP reports as a violation.
-z.config({ jitless: true });
 
 const root = document.getElementById('root');
 if (root)
