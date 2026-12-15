@@ -11,6 +11,11 @@ import { csrfOriginGuard } from './csrf.js';
 import type { AuditWriter } from '../audit/index.js';
 import type { MailTransport } from '../mail/index.js';
 import { createEntitlements } from '../platform/entitlements/index.js';
+import {
+  createEmailVerificationService,
+  type EmailVerificationService,
+} from './email-verification.js';
+import { emailResendRoute, emailVerificationRoutes } from './email-verification-routes.js';
 import { createRecoveryService, type RecoveryService } from './recovery.js';
 import { recoveryRoutes } from './recovery-routes.js';
 import { authRoutes } from './routes.js';
@@ -35,6 +40,8 @@ declare module 'fastify' {
     authConfig: Config;
     /** Public invitation accept and password reset (ADR 0022). */
     recovery: RecoveryService;
+    /** Confirmation of the e-mail of a user (ADR 0028). */
+    emailVerification: EmailVerificationService;
   }
   interface FastifyRequest {
     /** Set by guard(). */
@@ -79,6 +86,17 @@ export async function registerAuth(
     resetMinMs: deps.resetMinMs ?? 400,
   });
   app.decorate('recovery', recovery);
+  app.decorate(
+    'emailVerification',
+    createEmailVerificationService({
+      db,
+      config,
+      transport: deps.transport,
+      audit: deps.audit,
+      log: app.log,
+      clock: deps.clock,
+    }),
+  );
   app.decorateRequest('auth', null);
 
   await app.register(cookie); // unsigned cookie: the value is a random token checked against the DB
@@ -136,9 +154,15 @@ export async function registerAuth(
         resetRequest: options.resetRateLimit ?? { max: 5, timeWindowMs: MINUTE },
         resetConfirm: login,
       });
+      await scope.register(emailVerificationRoutes, {
+        verification: app.emailVerification,
+        clientIp,
+        confirm: login,
+      });
     },
     { prefix: '/api/auth' },
   );
+  await app.register(emailResendRoute, { verification: app.emailVerification, clientIp });
 }
 
 export { guard, isGuard } from './guards.js';

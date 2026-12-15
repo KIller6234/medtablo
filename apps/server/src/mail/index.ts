@@ -7,7 +7,14 @@ export {
   type MailMessage,
   type MailTransport,
 } from './transport.js';
-export { invitationMail, oneLine, passwordResetMail, RESET_TTL_MS } from './templates.js';
+export {
+  EMAIL_VERIFY_TTL_MS,
+  emailVerificationMail,
+  invitationMail,
+  oneLine,
+  passwordResetMail,
+  RESET_TTL_MS,
+} from './templates.js';
 
 /**
  * Link of a one-time page of the cabinet: PUBLIC_URL + CABINET_BASE_PATH (ADR 0018, 0027); relative

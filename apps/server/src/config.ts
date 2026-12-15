@@ -262,6 +262,8 @@ const schema = z.object({
   SMTP_USER: z.string().max(256).optional(),
   SMTP_PASS: z.string().max(512).optional(),
   SMTP_FROM: z.string().trim().min(3).max(254).optional(),
+  // ADR 0028: true = a user whose e-mail is not confirmed can only confirm it or sign out.
+  REQUIRE_VERIFIED_EMAIL: boolEnv,
   // Monitoring notifications (ADR 0024): both variables or none; the token is a secret.
   TELEGRAM_BOT_TOKEN: telegramToken.optional(),
   TELEGRAM_CHAT_ID: telegramChatId.optional(),
@@ -373,6 +375,8 @@ export interface Config {
   platformOrigins: string[];
   /** Outgoing mail; undefined = no SMTP (the console transport). */
   smtp: SmtpConfig | undefined;
+  /** ADR 0028: the cabinet refuses a user without a confirmed e-mail (403 `email_not_verified`). */
+  requireVerifiedEmail: boolean;
   /** Telegram notifications; undefined = off (one of the two variables missing, or both). */
   telegram: { botToken: string; chatId: string } | undefined;
   /** Exactly one of TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID is set: notifications stay off, warn once. */
@@ -557,6 +561,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       diskPath: e.MONITOR_DISK_PATH || undefined,
     },
     platformIpAllowlist: e.PLATFORM_IP_ALLOWLIST,
+    requireVerifiedEmail: e.REQUIRE_VERIFIED_EMAIL,
     supportEmail: e.PLATFORM_SUPPORT_EMAIL,
     supportPhone: e.PLATFORM_SUPPORT_PHONE,
     apkStorageDir: e.APK_STORAGE_DIR || (isProduction ? undefined : join(tmpdir(), 'medtablo-apk')),

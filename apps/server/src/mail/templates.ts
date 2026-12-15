@@ -3,6 +3,7 @@ import type { Role } from '@medtablo/shared';
 import type { MailMessage } from './transport.js';
 
 export const RESET_TTL_MS = 60 * 60_000;
+export const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60_000;
 
 const ROLE_LABEL: Record<Role, string> = {
   owner: 'власник закладу',
@@ -57,6 +58,26 @@ export function passwordResetMail(p: {
       p.link,
       '',
       'Якщо ви не просили скидання, проігноруйте цей лист: пароль не зміниться.',
+    ].join('\n'),
+  };
+}
+
+export function emailVerificationMail(p: {
+  link: string;
+  login: string;
+  clinic: string;
+}): Omit<MailMessage, 'to'> {
+  const clinic = oneLine(p.clinic);
+  return {
+    kind: 'email_verification',
+    subject: `МедТабло: підтвердіть пошту (${clinic})`,
+    text: [
+      `Цю адресу вказано для облікового запису «${oneLine(p.login)}» у закладі «${clinic}» у системі МедТабло.`,
+      '',
+      'Щоб підтвердити, що це ваша пошта, відкрийте посилання (діє 24 години, лише один раз):',
+      p.link,
+      '',
+      'Якщо ви не вказували цю адресу, проігноруйте цей лист: нічого не зміниться.',
     ].join('\n'),
   };
 }

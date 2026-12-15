@@ -90,7 +90,7 @@ export async function registerUserRoutes(
     const { id } = validate(req).params(idParams);
     const { email, currentPassword } = validate(req).body(userEmailUpdateSchema);
     const { user: actor } = req.auth!;
-    const user = await setEmail(tenantDb(req, db), id, email, actor, async () => {
+    const { user, changed } = await setEmail(tenantDb(req, db), id, email, actor, async () => {
       if (!currentPassword) throw new AppError(403, 'wrong_password', 'Невірний поточний пароль');
       await app.authService.confirmOwnPassword(actor, currentPassword, clientIp(req));
     });
@@ -100,7 +100,19 @@ export async function registerUserRoutes(
       action: 'email_change',
       details: { login: user.login, email: email ? maskEmail(email) : null },
     };
-    return user;
+    // The new address gets its confirmation link, within the mail budget of the user; a refused or
+    // failed mail does not undo the change, and the answer says what happened (ADR 0028).
+    const mail =
+      changed && email
+        ? (
+            await app.emailVerification.issue(
+              { id, organizationId: actor.organizationId, login: user.login },
+              email,
+              clientIp(req),
+            )
+          ).status
+        : 'none';
+    return { ...user, verificationMail: mail };
   });
 
   app.put('/api/users/:id/password', admin, async (req, reply) => {

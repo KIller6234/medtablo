@@ -27,6 +27,8 @@ const PUBLIC = new Set([
   'POST /api/auth/invitations/accept',
   'POST /api/auth/password-reset/request',
   'POST /api/auth/password-reset/confirm',
+  // The mailed link of the e-mail confirmation is the proof (ADR 0028).
+  'POST /api/auth/email-verification/confirm',
   // Superadmin sign-in and sign-out (Origin-checked); roles of the rest: platform/routes.test.ts.
   'POST /api/platform/auth/login',
   'POST /api/platform/auth/logout',
@@ -89,7 +91,11 @@ const ADMIN_ONLY = new Set([
   'POST /api/users/:id/transfer-ownership',
 ]);
 /** Mutating routes every role (the viewer too) may call: it only changes the caller's own account. */
-const ANY_ROLE = new Set(['POST /api/account/password', 'POST /api/auth/impersonation/end']);
+const ANY_ROLE = new Set([
+  'POST /api/account/password',
+  'POST /api/auth/impersonation/end',
+  'POST /api/account/email-verification/resend',
+]);
 /** Admin-only reads. */
 const ADMIN_ONLY_GET = new Set(['GET /api/audit', 'GET /api/users', 'GET /api/invitations']);
 const key = (r: { method: string; url: string }) => `${r.method} ${r.url}`;

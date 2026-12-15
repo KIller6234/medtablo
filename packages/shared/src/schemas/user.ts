@@ -63,6 +63,8 @@ export const userViewSchema = z.object({
   createdAt: z.string(),
   /** Temporarily locked after failed sign-ins. */
   locked: z.boolean(),
+  /** False until the address is confirmed by its mailed link (ADR 0028); the server always sends it. */
+  emailVerified: z.boolean().optional(),
 });
 export type UserView = z.infer<typeof userViewSchema>;
 export const userListSchema = z.object({ items: z.array(userViewSchema) });

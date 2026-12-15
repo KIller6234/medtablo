@@ -55,19 +55,25 @@ export async function makeSupportKit(
   opts: {
     defaultLimits?: boolean;
     apiRateLimit?: { read: number; write: number; windowMs: number };
+    /** Extra environment of the server (e.g. REQUIRE_VERIFIED_EMAIL). */
+    env?: Record<string, string>;
   } = {},
 ): Promise<SupportKit> {
-  const ck = await makeClientsKit(prefix, {
-    ...(opts.defaultLimits
-      ? {}
-      : {
-          auth: {
-            loginRateLimit: { max: 1000, timeWindowMs: 60_000 },
-            authRateLimit: { max: 1000, timeWindowMs: 60_000 },
-          },
-        }),
-    ...(opts.apiRateLimit ? { apiRateLimit: opts.apiRateLimit } : {}),
-  });
+  const ck = await makeClientsKit(
+    prefix,
+    {
+      ...(opts.defaultLimits
+        ? {}
+        : {
+            auth: {
+              loginRateLimit: { max: 1000, timeWindowMs: 60_000 },
+              authRateLimit: { max: 1000, timeWindowMs: 60_000 },
+            },
+          }),
+      ...(opts.apiRateLimit ? { apiRateLimit: opts.apiRateLimit } : {}),
+    },
+    opts.env,
+  );
   const { k } = ck;
   const owner = await k.user('staff-owner', 'owner');
   const manager = await k.user('staff-manager', 'manager');

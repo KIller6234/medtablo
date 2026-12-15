@@ -26,6 +26,8 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   'DELETE /api/users/:id',
   'POST /api/users/:id/transfer-ownership',
   'PUT /api/users/:id/email',
+  // A mail to the address of the owner whose session this is (ADR 0028).
+  'POST /api/account/email-verification/resend',
   // Invitations add accounts to a clinic (ADR 0022): the same danger as creating a user.
   'POST /api/invitations',
   'DELETE /api/invitations/:id',

@@ -25,6 +25,7 @@ const FIELDS = {
   role: true,
   createdAt: true,
   lockedUntil: true,
+  emailVerifiedAt: true,
 } as const;
 
 interface Row {
@@ -35,6 +36,7 @@ interface Row {
   role: Role;
   createdAt: Date;
   lockedUntil: Date | null;
+  emailVerifiedAt: Date | null;
 }
 
 const toView = (u: Row): UserView => ({
@@ -45,6 +47,7 @@ const toView = (u: Row): UserView => ({
   role: u.role,
   createdAt: u.createdAt.toISOString(),
   locked: u.lockedUntil !== null && u.lockedUntil.getTime() > Date.now(),
+  emailVerified: u.emailVerifiedAt !== null,
 });
 
 const notFound = () => new AppError(404, 'not_found', 'Користувача не знайдено');
@@ -225,7 +228,7 @@ export async function setPassword(
  * Sets or clears the address "forgot password" writes to. Who may: the person themself (with the
  * current password), or the owner for somebody else; an administrator cannot redirect a colleague's
  * reset. A changed address also drops the unused reset links of the account and ends its sessions,
- * so a link mailed to the old address is dead. The address is not confirmed by a mail yet (ADR 0022).
+ * so a link mailed to the old address is dead. A changed address is unconfirmed until its link is used (ADR 0028).
  */
 export async function setEmail(
   db: ScopedDb,
@@ -234,22 +237,37 @@ export async function setEmail(
   actor: { id: string; role: Role },
   /** Checks the own current password under the sign-in attempt counter (auth service). */
   confirmPassword: () => Promise<void>,
-): Promise<UserView> {
+): Promise<{ user: UserView; changed: boolean }> {
   const self = actor.id === id;
   if (!self && actor.role !== 'owner') throw notOwner();
   if (self) await confirmPassword();
   return db.$transaction(async (tx) => {
     const before = await tx.user.findFirst({ where: { id }, select: { email: true } });
     if (!before) throw notFound();
+    const changed = before.email !== email;
     const { count } = await tx.user.updateMany({
       where: { id, ...(self ? {} : { role: { not: 'owner' as const } }) },
-      data: { email },
+      // A new address is not confirmed yet, and the link mailed to the old one is dead (ADR 0028).
+      // The date of the last mail stays: changing the address back and forth is no way around the limit.
+      data: {
+        email,
+        ...(changed
+          ? {
+              emailVerifiedAt: null,
+              emailVerifyTokenHash: null,
+              emailVerifyExpiresAt: null,
+            }
+          : {}),
+      },
     });
     if (count === 0) throw ownerProtected();
-    if (before.email !== email) {
+    if (changed) {
       await tx.passwordResetToken.deleteMany({ where: { userId: id, usedAt: null } });
       if (!self) await tx.session.deleteMany({ where: { userId: id, impersonatedBy: null } });
     }
-    return toView(await tx.user.findFirstOrThrow({ where: { id }, select: FIELDS }));
+    return {
+      user: toView(await tx.user.findFirstOrThrow({ where: { id }, select: FIELDS })),
+      changed,
+    };
   });
 }

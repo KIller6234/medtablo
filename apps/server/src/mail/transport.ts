@@ -2,7 +2,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { Config, SmtpConfig } from '../config.js';
 
-export type MailKind = 'invitation' | 'password_reset';
+export type MailKind = 'invitation' | 'password_reset' | 'email_verification';
 
 export interface MailMessage {
   to: string;

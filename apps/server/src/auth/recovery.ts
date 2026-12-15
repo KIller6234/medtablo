@@ -265,6 +265,8 @@ export function createRecoveryService(deps: RecoveryDeps) {
                   login: input.login,
                   name: input.name,
                   email: row.email,
+                  // The invitation went to this address and the link was used (ADR 0028).
+                  emailVerifiedAt: now,
                   role: row.role,
                   passwordHash,
                 },
@@ -342,6 +344,11 @@ export function createRecoveryService(deps: RecoveryDeps) {
         await tx.user.updateMany({
           where: { id: userId },
           data: { passwordHash, failedAttempts: 0, lockedUntil: null },
+        });
+        // The link went to the address of the account: whoever used it reads that mailbox.
+        await tx.user.updateMany({
+          where: { id: userId, emailVerifiedAt: null },
+          data: { emailVerifiedAt: now, emailVerifyTokenHash: null, emailVerifyExpiresAt: null },
         });
         await tx.session.deleteMany({ where: { userId, impersonatedBy: null } });
         await tx.passwordResetToken.deleteMany({ where: { userId, usedAt: null } });

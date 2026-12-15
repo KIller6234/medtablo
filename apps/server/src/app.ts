@@ -29,6 +29,7 @@ import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/
 import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
 import type { SupportContact } from '@medtablo/shared';
 import { registerAccessMode } from './access-mode.js';
+import { registerEmailVerifiedGate } from './auth/email-gate.js';
 import { registerSwitcher } from './switcher/routes.js';
 import { DEFAULT_SCHEDULE } from './platform/status/transitions.js';
 import { registerAccessStatusJob, type AccessStatusJobOptions } from './jobs/access-status.js';
@@ -394,6 +395,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     schedule: accessSchedule,
     ...(supportContact ? { support: supportContact } : {}),
   });
+  registerEmailVerifiedGate(app, { config, db });
   registerSwitcher(app, { db });
   const accessJob = registerAccessStatusJob(app, {
     config,

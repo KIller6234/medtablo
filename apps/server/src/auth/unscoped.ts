@@ -151,6 +151,19 @@ export function unscopedAuthRepo(db: PrismaClient) {
         },
       });
     },
+    /** The account behind a confirmation link (ADR 0028); the caller decides what is valid. */
+    findUserByVerifyTokenHash(tokenHash: string) {
+      return db.user.findUnique({
+        where: { emailVerifyTokenHash: tokenHash },
+        select: {
+          id: true,
+          organizationId: true,
+          login: true,
+          emailVerifyExpiresAt: true,
+          organization: { select: { deletedAt: true } },
+        },
+      });
+    },
     /** Accounts that registered this address; a few at most are written to. */
     findUsersByEmail(email: string, take: number) {
       return db.user.findMany({
@@ -172,6 +185,10 @@ export function unscopedAuthRepo(db: PrismaClient) {
       const month = new Date(now.getTime() - 30 * 86_400_000);
       await db.passwordResetToken.deleteMany({
         where: { OR: [{ expiresAt: { lt: day } }, { usedAt: { lt: day } }] },
+      });
+      await db.user.updateMany({
+        where: { emailVerifyExpiresAt: { lt: day } },
+        data: { emailVerifyTokenHash: null, emailVerifyExpiresAt: null },
       });
       await db.invitation.deleteMany({
         where: {
