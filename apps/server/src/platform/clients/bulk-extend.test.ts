@@ -375,16 +375,20 @@ describe('bulk extension: notifications, repeats, races', () => {
     expect(summaries).toBe(1);
   });
 
-  it('two equal requests at once: one extends, the other is refused, the date moves once', async () => {
-    const a = await granted();
-    const requestId = randomUUID();
-    const [x, y] = await Promise.all([bulk([a.id], { requestId }), bulk([a.id], { requestId })]);
-    const codes = [x, y].map((r) => (r.json() as { results: Result[] }).results[0]!);
-    expect(codes.filter((r) => r.status === 'ok')).toHaveLength(1);
-    const other = codes.find((r) => r.status === 'skipped');
-    expect(['write_conflict', 'already_done']).toContain(other?.code);
-    expect(await log(a.id)).toHaveLength(1);
-    expect((await row(a.eid)).endsAt).toEqual(new Date('2027-02-28T21:59:59.999Z'));
+  it('equal requests at once: exactly one extends, the date moves once, one journal row', async () => {
+    for (let round = 0; round < 25; round++) {
+      const a = await granted();
+      const requestId = randomUUID();
+      const n = 3 + (round % 3);
+      const all = await Promise.all(Array.from({ length: n }, () => bulk([a.id], { requestId })));
+      const codes = all.map((r) => (r.json() as { results: Result[] }).results[0]!);
+      expect(codes.filter((r) => r.status === 'ok')).toHaveLength(1);
+      for (const other of codes.filter((r) => r.status === 'skipped')) {
+        expect(['write_conflict', 'already_done']).toContain(other.code);
+      }
+      expect(await log(a.id)).toHaveLength(1);
+      expect((await row(a.eid)).endsAt).toEqual(new Date('2027-02-28T21:59:59.999Z'));
+    }
   });
 
   it('months of an expired access count from today and make it active', async () => {

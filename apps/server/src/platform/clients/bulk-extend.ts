@@ -43,6 +43,9 @@ async function extendOne(
         select: { id: true },
       });
       if (!org) throw new Skip('not_found');
+      // Equal requests for one client queue here: the check below must see the commit of the one
+      // before it, otherwise both pass it and the date moves twice (read committed).
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organizationId} FOR UPDATE`;
       // The same attempt repeated: this client was already extended by it.
       const done = await tx.auditLog.count({
         where: {

@@ -77,10 +77,13 @@ describe('model classification', () => {
       }
     };
     walk(join(import.meta.dirname));
-    // app.ts: the health probe (`select 1`); languages/service.ts: the reviewed raw UPDATEs.
+    // app.ts: the health probe (`select 1`); languages/service.ts: the reviewed raw UPDATEs;
+    // platform/clients/bulk-extend.ts: one parameterised `SELECT … FOR UPDATE` on the client's own
+    // Organization row (platform code, not tenant data) so equal bulk requests queue up.
     expect(hits.map((p) => p.slice(import.meta.dirname.length + 1)).sort()).toEqual([
       'app.ts',
       join('languages', 'service.ts'),
+      join('platform', 'clients', 'bulk-extend.ts'),
     ]);
   });
 });
