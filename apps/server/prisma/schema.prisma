@@ -259,21 +259,29 @@ model Screen {
 }
 
 model User {
-  id             String    @id @default(cuid())
-  organizationId String
+  id                   String    @id @default(cuid())
+  organizationId       String
   /// Globally unique (sign-in has no organization field) and always lower case.
-  login          String    @unique
+  login                String    @unique
   /// argon2id hash.
-  passwordHash   String
-  name           String    @default("")
+  passwordHash         String
+  name                 String    @default("")
   /// Optional, lower case (CHECK): where an invitation was sent; used by "forgot password". Not unique:
   /// one person may work in two clinics. The login stays the identity.
-  email          String?
-  role           Role      @default(viewer)
-  failedAttempts Int       @default(0)
-  lockedUntil    DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  email                String?
+  role                 Role      @default(viewer)
+  failedAttempts       Int       @default(0)
+  lockedUntil          DateTime?
+  /// When the address was confirmed by a mailed link (ADR 0028); null = not confirmed. The migration
+  /// backfilled it for every user that existed.
+  emailVerifiedAt      DateTime?
+  /// SHA-256 hex (CHECK) of the pending confirmation token of the current address; one at a time.
+  emailVerifyTokenHash String?   @unique
+  emailVerifyExpiresAt DateTime?
+  /// When the last confirmation mail was sent (the resend cooldown).
+  emailVerifySentAt    DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   organization        Organization         @relation(fields: [organizationId], references: [id])
   sessions            Session[]
