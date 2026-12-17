@@ -244,7 +244,7 @@
 
 Раунд R2 (схема БД — по ОДНІЙ задачі за раз, лише адитивні міграції; порядок R2.1 → R2.2 → R2.3 → R2.4 → R2.5 → R2.6; після кожної репетиція за `UPGRADE_PLATFORM.md`, крок 5, і рядок у таблиці міграцій):
 - [x] R2.1 [database-engineer + developer] `User.emailVerifiedAt` + вимога за прапорцем. Файли: `apps/server/prisma/schema.prisma`, `migrations/`, `apps/server/src/auth/`, `apps/server/src/platform/`. Залежить: R1.4a.
-- [ ] R2.2 [database-engineer + integrations-engineer] Стан тривоги в БД; довіряти ≤ 30 хв після перезапуску; час початку — від провайдера, інакше перше виявлення з БД. Файли: `schema.prisma`, `migrations/`, `apps/server/src/alerts/`. Залежить: R2.1.
+- [x] R2.2 [database-engineer + integrations-engineer] Стан тривоги в БД; довіряти ≤ 30 хв після перезапуску; час початку — від провайдера, інакше перше виявлення з БД. Файли: `schema.prisma`, `migrations/`, `apps/server/src/alerts/`. Залежить: R2.1. Зроблено 2026-12-17: ADR 0039, міграція `20261217100000_alert_state`, таблиця `AlertState` по регіону провайдера (без `organizationId`), `alerts/state-keeper.ts` + `state-store.ts`, відновлення до першого опитування, довіра ≤ 30 хв, час початку від провайдера (`normalize` → `derive.startOf`); перевірено vitest (alerts, screens, tenant, migration), `prisma migrate diff` порожній, e2e `alert-real.prod`, `alert-outage.prod`, `alert-test-mode`, `alerts-by-status`.
 - [x] R2.3 [database-engineer + developer] `Floor.branchId`/`Doctor.branchId` nullable + backfill у першу філію окремим безпечним кроком; перемикач філії фільтрує. Файли: `schema.prisma`, `migrations/`, `apps/server/src/floors/`, `doctors/`, `tenant-relations.ts`, `apps/admin/`. Залежить: R2.2.
 - [ ] R2.3b [database-engineer + developer] Унікальність номера поверху в межах філії: `@@unique([organizationId, branchId, number])` замість `[organizationId, number]` (дві міграції: спершу новий індекс, потім зняття старого; NULL у `branchId` не унікалізується, тож спершу backfill закладів без філій не потрібен, але врахувати). Потрібне рішення власника, ДО ввімкнення `VITE_SWITCHER` у проді. У кабінеті на 409 `floor_number_taken` показується «Номер поверху вже зайнятий у закладі (в іншій філії теж)» (зроблено в R2.3, прибрати «в іншій філії теж» після цієї задачі). Файли: `schema.prisma`, `migrations/`, `apps/server/src/floors/`, `apps/admin/src/i18n/uk.ts`. Залежить: R2.3, рішення власника.
 - [x] R2.4 [database-engineer + developer] Скрипт міграції наявного закладу в модель платформи (Organization + Entitlement medical, no_subscription): ідемпотентний, `--dry-run`. Файли: `apps/server/src/` (новий CLI), `schema.prisma` лише якщо потрібно. Залежить: R2.3.
@@ -259,11 +259,18 @@
 Беклог: КК-6 права на філії (P1.16b), Частина Б плану платформи без модуля черги, етапи 3–5 за `docs/platform/PLAN-PLATFORM.md`.
 - [ ] R1.15b [developer + android-developer] Залишок P1.13 (разом із P3.8): «Перезавантажити плеєр» з суперадмінки (типове повідомлення WS до одного екрана + обробник у плеєрі), колонка «Версія APK» (плеєр передає версію APK у heartbeat), «призначити оновлення APK» на екран. Файли: `apps/server/src/realtime/`, `apps/server/src/screens/`, `apps/player/src/session/`, `apps/superadmin/src/features/screens/`, `packages/shared/src/schemas/`.
 
+## Прямі прохання власника 2026-12-17
+
+- [x] Колір бренду закладу в шапці табло (зроблено).
+- [x] Видалення клієнта в суперадмінці: м'яке, лише після закриття доступів (зроблено).
+- [x] Посилання на табло в картці клієнта (зроблено).
+
 ## Залишки етапу 1 (знахідки приймання 2026-12-15)
 
 Нове з приймання етапу 1 (code-review, product-owner, architect). Не блокують оновлення прода, якщо не сказано інакше; порядок і виконавців визначає тімлід.
 
-- [ ] R2.2 (див. вище) стан тривоги в БД: єдина нова міграція, яка лишається до оновлення за `docs/UPGRADE_PLATFORM.md`.
+- [x] R2.2 (див. вище) стан тривоги в БД: зроблено 2026-12-17 (`20261217100000_alert_state`, ADR 0039); міграцію треба закомітити до тегу релізу й виконати в оновленні за `docs/UPGRADE_PLATFORM.md` (рядок 10 таблиці міграцій).
+- [ ] СА-11 «Команда платформи» в суперадмінці: список співробітників платформи, додати (email, ім'я, роль `owner`/`manager`, одноразове посилання для пароля й TOTP), змінити роль, вимкнути, скинути вхід; право «Увійти в кабінет». Лише `owner` зі свіжим step-up, усі дії в журналі; не можна вимкнути останнього власника. Зараз тільки CLI (`platform:create-user`, ADR 0023). Побажання власника 2026-12-17.
 - [ ] R2.3b (див. вище) унікальність номера поверху в межах філії; потрібне рішення власника (`docs/QUESTIONS.md`, Q-I).
 - [ ] `Screen.branchId` ніде не заповнюється (екран не прив'язується до філії): ліміт екранів за філією й `Entitlement.branchIds` для екранів не діють. **Потрібне рішення** (`docs/QUESTIONS.md`, Q-J): заповнювати філію при підключенні екрана (за вибраною філією кабінету) чи вважати екрани закладу спільними.
 - [ ] Платформні типи (статуси доступу, опції, ролі) перенести в `packages/shared` до початку білінгу (етап 2), щоб кабінет, суперадмінка й сервер не дублювали їх.
