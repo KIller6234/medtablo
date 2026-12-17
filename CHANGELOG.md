@@ -6,6 +6,73 @@ The first release is `0.3-mvp`.
 
 ## [Unreleased]
 
+Changes since `v0.5`: the platform superadmin, access modes, branches, one domain with separate paths, and many board and operations improvements. Nothing of this has been deployed to the production server yet. The update is described step by step in `docs/UPGRADE_PLATFORM.md`.
+
+### Breaking changes
+
+- **ATTENTION for clinic staff (reception): the address of the cabinet changes.** The cabinet moves from `…/admin/` to `…/organization/login` (the clinic's own page is `…/organization/<clinic id>`). There is **no automatic redirect**, because `/admin/` now belongs to the superadmin. Bookmarks and old invitation or password-reset links stop working (ask the platform team to send new ones), and **everyone has to sign in again once** (same login and password). The boards on the screens are not affected. A ready text for the clinic is in `docs/UPGRADE_PLATFORM.md`.
+- Session cookies are now `SameSite=Strict`, with separate cookies for the cabinet and for the superadmin (ADR 0027).
+- Node.js 22 LTS is required on the server (`engines` is `>=22`); the server needs `build-essential` and `python3` to build `argon2`.
+- New environment variables for the superadmin and operations (`PLATFORM_KEY_SECRET`, `PLATFORM_ORIGINS`, `CABINET_ORIGIN`, `SUPERADMIN_BASE_PATH`, `CABINET_BASE_PATH`, `APK_STORAGE_DIR` and optional ones for support contacts, Telegram, disk and backup checks). The full table is in `docs/UPGRADE_PLATFORM.md`; see also `.env.example`. The server does not start with invalid values.
+- The nginx fragment (`deploy/nginx-site.conf`) and the new `deploy/nginx-zones.conf` must be updated; the systemd unit gets `ReadWritePaths` for the APK directory.
+
+### Added
+
+- **Superadmin** at `/admin/` (sign-in with password and a one-time code, TOTP is mandatory): dashboard, clients with owner invitation and branding, issuing, changing and extending access (also for several clients at once, trial clients are skipped unless chosen), signing in to a client's cabinet «as the client» (support session of 30 minutes, red bar, journal), list of screens with unpairing, Android OTA updates (APK releases with rollout percent and revoke), monitoring page, and the platform journal with CSV export. A fresh one-time code is asked again for the sensitive actions (closing access, bulk extend, support sign-in, owner change, APK releases, unpairing a screen); a platform session ends after 45 minutes of inactivity.
+- **Access modes** for a clinic: trial, active, past due, `suspended` (cabinet is view-only, real alerts still shown), `closed` (final: cabinet is view-only, the board shows «Доступ завершено» and no alerts, only the platform owner may close access, with the clinic name typed), and `not_started` (access begins later; the cabinet is view-only and a banner shows the start date). A daily job moves access between statuses. Banners and the «Доступ завершено» screen in the cabinet and on the board; support contacts for a closed clinic.
+- **One domain, separate paths:** superadmin on `/admin/`, cabinet on `/organization/`, board on `/`. Cookies, rate limits and security headers are separate for each part.
+- **Branches:** floors and doctors belong to a branch; the product and branch switcher in the cabinet filters floors, doctors and Excel import by the chosen branch. The switcher is hidden in the production build until the owner decides on the open points (rights per branch, floor numbers per branch).
+- **Board view settings** («Вигляд» tab): rows per page (3-15), page period (5-60 s) and an optional subtitle of the clinic; `editor` and `viewer` only read them.
+- **Shelters:** the all-floors alert screen lists the shelter of each floor; the cabinet shows who changed a shelter address last and warns about an empty address when screens exist.
+- **Moving line (ticker)** at the bottom of the board: text, languages, speed, floors and a period (Kyiv time); hidden during an alert (ADR 0026).
+- **Nightly reload of the board** once a day between 03:00 and 05:00 Kyiv time, never during an alert; on by default, can be turned off in «Вигляд» (admin only).
+- **Queue system SuoQ:** an adapter between the queue poller and the clinic's system (works on mock data for now); the board shows «Черга недоступна» when the queue cannot be reached, the schedule keeps working.
+- **E-mail verification:** a verification page and an «unverified» badge in the cabinet. The requirement to confirm the address for sign-in is behind the flag `REQUIRE_VERIFIED_EMAIL` and is off by default; existing users count as confirmed.
+- **Invitations and password reset by e-mail** (a one-time link; the mail transport is a stub until SMTP is configured), the `create-superadmin` command, `create-organization` (an empty clinic with an owner invitation) and `migrate-existing-org` (moves a clinic that existed before the platform into the platform model: first branch, access `medical` without a subscription; `--dry-run`, one transaction, not run on production yet). Commands are described in `docs/CLI.md`.
+- **Clinic branding:** logo, colour and display name on the sign-in page; uploaded logos are re-encoded (up to 512 px, 1 MiB limit).
+- **Operations:** monitoring of free disk space and the age of the last backup with optional Telegram alerts; an encrypted off-site backup script for a Hetzner Storage Box (not connected: no credentials yet); backups also keep the APK directory.
+- **Android:** OTA update of the TV app from the superadmin (the installation is never silent: a person confirms it on the TV), see `docs/ANDROID.md`.
+- Documentation: `docs/UPGRADE_PLATFORM.md` (updating the running server), `docs/CLI.md`, a section for a Windows mini PC in `docs/USER_GUIDE.md`, `docs/adr/README.md`.
+
+### Changed
+
+- The board clock follows the server time and always shows Europe/Kyiv.
+- The board's content security policy is as strict as the cabinet's (no inline styles or scripts); the board service worker never answers for `/admin/` or `/organization/`.
+- Tests: end-to-end tests for the new paths, the security headers of each zone and the isolation of cookies on one origin.
+- Board text is larger and easier to read from a distance (body of the schedule and the alert at least 1.6 % of the screen width).
+
+### Fixed
+
+- Two equal bulk-extend requests no longer run at the same time (a row lock).
+- The sign-in links «as the client» no longer put the ticket in the address sent to servers (it is in the URL fragment).
+- Keyboard focus, contrast of disabled controls and the mobile menu in the admin applications.
+
+### Migrations
+
+Nine new migrations (18 in total; 9 are already in production). All are additive: no column or table is dropped or renamed, the old code ignores the new columns, so rolling the application back is safe.
+
+1. `20261208120000_platform_data_model`
+2. `20261208130000_role_owner`
+3. `20261208130100_platform_suoq_part_a`
+4. `20261209100000_invitations_and_reset`
+5. `20261209140000_apk_release`
+6. `20261215100000_user_email_verified`
+7. `20261215120000_floor_doctor_branch`
+8. `20261215120100_floor_doctor_branch_backfill`
+9. `20261215150000_auditlog_impersonated_index`
+
+What each one does and how it was rehearsed: `docs/UPGRADE_PLATFORM.md`, chapter 5.
+
+### Not ready yet / waiting for the customer
+
+- SMTP settings (mail on the ukraine.com.ua hosting): without them invitation and password-reset links are not sent, the e-mail verification flag stays off, and the letters about the end of access are not written.
+- The date and the time window of the production update.
+- Credentials of the Hetzner Storage Box for off-site backups.
+- The SuoQ API collection (the adapter works on mock data; the real endpoints and fields are not added yet).
+- The signing key of the Android app for OTA updates; the update on a real TV is not tested.
+- The alert state is still kept in the server memory only (a restart during an alert can show the schedule until the first poll).
+- «Reload the player» and the APK version of a screen in the superadmin, the screen «Team» (platform users are managed by commands), rights per branch and billing are planned for later stages.
+
 ## [0.5] — 2026-12-08
 
 ### Fixed

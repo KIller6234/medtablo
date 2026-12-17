@@ -14,3 +14,7 @@ Days 4-6 add languages, `/ws`, Service Worker/IndexedDB and alerts. This fixes w
 
 ## Consequences
 No structural change is needed; the risks are the player bundle budget (ADR 0006) and the WS auth choice.
+
+## Update 2026-12-15 (Milestone "Етап 1")
+
+Status "proposed" is historical: the i18n extension points were implemented (ADR 0011) and the realtime part is ADR 0012. Read this file for context only.

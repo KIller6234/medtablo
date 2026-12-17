@@ -1,0 +1,46 @@
+# Журнал архітектурних рішень (ADR)
+
+Рішення записані англійською: одне рішення на файл. Нумерація наскрізна. Нове рішення отримує наступний вільний номер; номери не використовують повторно.
+
+**Зарезервовано, файлу ще немає:** `0029` для блоку iframe у вигляді табло (R3.1, СФ-8). Ні номер, ні сам блок не починають без окремого підтвердження власника (`docs/QUESTIONS.md`, питання про iframe). ADR 0028 і 0030 на це посилаються.
+
+| Файл | Тема |
+|---|---|
+| [0001](0001-monorepo-and-tooling.md) | Monorepo and tooling |
+| [0002](0002-local-database.md) | Local database for development and tests |
+| [0003](0003-admin-app.md) | Admin app (`apps/admin`) structure |
+| [0004](0004-excel-import-export.md) | Excel import and export of the doctors schedule (task 2.3) |
+| [0005](0005-screens-pairing.md) | Screens, pairing by code, screen token, heartbeat (task 2.5) |
+| [0006](0006-player-session-and-board.md) | Player session, board and bundle budget |
+| [0007](0007-appearance.md) | Board appearance (themes, large text) |
+| [0008](0008-cloudflare-and-deploy.md) | Cloudflare client IP trust and FastPanel deployment |
+| [0009](0009-e2e-harness.md) | E2E harness |
+| [0010](0010-realtime-and-i18n-extension-points.md) | Extension points for days 4-6 (languages, WebSocket, alerts) |
+| [0011](0011-languages-tab-and-translations.md) | "Languages" tab, translations and the folder format (task 4.3) |
+| [0012](0012-realtime-and-offline.md) | Realtime channel (5.1) and offline mode (5.2) |
+| [0013](0013-alerts-service.md) | Alerts service (task 6.1) |
+| [0014](0014-queue-integration.md) | Queue system integration (tasks 7.1-7.3) |
+| [0015](0015-ukrainealarm-source.md) | Alert source replaced by Ukraine Alarm (API v3) |
+| [0016](0016-organization-logo.md) | Organization logo (task A.1) |
+| [0017](0017-platform-mvp.md) | platform superadmin MVP |
+| [0018](0018-client-sign-in.md) | client sign-in, clinic address and the owner role |
+| [0019](0019-platform-suoq-part-a.md) | impersonation, limits, extension and branding (part А) |
+| [0020](0020-logo-normalization.md) | Logo normalisation: decode and re-encode with sharp |
+| [0021](0021-access-modes.md) | access modes of the cabinet and the daily status job |
+| [0022](0022-invitations-and-reset.md) | invitations, "forgot password" and the mail transport |
+| [0023](0023-create-superadmin-cli.md) | the first superadmin is created by a command on the server |
+| [0024](0024-monitoring-notifications-allowlist.md) | platform monitoring, Telegram notifications and the superadmin IP allowlist |
+| [0025](0025-android-ota-apk.md) | Android OTA updates (APK releases) |
+| [0026](0026-board-ticker.md) | moving line (ticker) at the bottom of the board |
+| [0027](0027-single-origin-paths.md) | one origin, separate paths for the superadmin and the clinic cabinet |
+| [0028](0028-email-verification.md) | confirming the e-mail of a user |
+| 0029 | зарезервовано: блок iframe (R3.1), файлу немає |
+| [0030](0030-branch-scoped-floors-doctors.md) | floors and doctors belong to a branch |
+| [0031](0031-data-model-floor-doctor-stay.md) | Floor and Doctor stay the model of the `medical` product; Zone and ScheduleItem are deferred |
+| [0032](0032-queue-provider-seam.md) | QueueProvider, the seam between the queue poller and a clinic's queue system (SuoQ adapter) |
+| [0033](0033-platform-screen-unpair.md) | unpairing a screen from the superadmin |
+| [0034](0034-migrate-existing-org-cli.md) | `migrate-existing-org`, moving a pre-platform clinic into the platform model |
+| [0035](0035-server-module-boundaries.md) | server module boundaries, tenant clients and raw SQL |
+| [0036](0036-board-settings-nightly-reload-clock.md) | board settings in `Settings.langRotation`, the nightly reload and the server clock offset |
+| [0037](0037-offsite-backup-and-host-checks.md) | off-site backup and host checks in the application |
+| [0038](0038-step-up-totp.md) | step-up TOTP for the sensitive actions of the platform, idle timeout, sign-in counters |

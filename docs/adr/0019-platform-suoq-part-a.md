@@ -68,3 +68,7 @@ Invitations and password reset stay in P1.17. Edited by the superadmin and the o
 ## Update 2026-12-15 (ADR 0027)
 
 Cabinet addresses changed: the cabinet lives on `<CABINET_ORIGIN><CABINET_BASE_PATH>` (default `/organization`), the superadmin on `/admin/`, one origin. The impersonation link is `<CABINET_ORIGIN>/organization/impersonate#ticket=…`, the branded page is `/organization/<uuid|slug>`. The text above keeps the old `/admin/` paths as written at the time.
+
+## Update 2026-12-15 (Milestone "Етап 1")
+
+"`Branch` minimal, no data is moved" was true for this ADR; floors and doctors now carry `branchId` (ADR 0030) and `migrate-existing-org` assigns the first branch (ADR 0034). `Screen.branchId` is still never set by pairing: the limit per branch and `Entitlement.branchIds` for screens are not enforced (see the review of the Milestone).

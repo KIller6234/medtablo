@@ -1,11 +1,13 @@
 # Архітектура платформи
 
+> **Стан на 2026-12-15 (етап 1, ADR 0031 і 0035).** Нижче лишається цільова модель, на яку орієнтуються етапи 2–5. Те, що відрізняється від коду: (1) `Zone` (був `Floor`) і `ScheduleItem` (був `Doctor`) **не створювались**: `Floor` і `Doctor` лишаються моделлю продукту `medical`, а `ScheduleItem` з'явиться поруч, коли другому продукту знадобиться розклад (ADR 0031); `Floor.branchId` і `Doctor.branchId` додано (ADR 0030); (2) серверний код платформи лежить у `apps/server/src/platform/`, а не в `modules/platform`; (3) з ролей `PlatformUser` працюють лише `owner` і `manager` (ADR 0017, 0023); екрана «Команда» немає, облікові записи керуються командами сервера (`docs/CLI.md`); (4) білінг, партнери, підтримка, лендінг і віджет ще не почато (етапи 2–5).
+
 Платформа росте з коду МедТабло, а не переписується. Стек, монорепо, плеєр, APK, тривоги, мови, черга — без змін. Додаються: рівень «платформа» над організаціями, каталог продуктів, доступи (entitlements), білінг, суперадмінка, партнери.
 
 ## Монорепо після переходу
 
 ```
-apps/server        + modules/platform (organizations, products, entitlements, billing, partners, superadmin, support, apk-releases)
+apps/server        + src/platform (clients, products, entitlements, screens, apk, journal, dashboard, impersonation, branding, status; billing, partners, support ще немає)
 apps/admin         кабінет клієнта (була адмінка МедТабло) + перемикач продукт/філія, сторінка «Оплата», «Підтримка», майстер старту
 apps/superadmin    НОВИЙ: React SPA суперадмінки, той самий origin, шлях `/admin/` (ADR 0027)
 apps/player        без змін у логіці; рендерить шаблон продукту, який віддає сервер
@@ -19,25 +21,25 @@ packages/shared    + products/<code>/schema.ts (схеми полів), entitlem
 ```
 Organization   id, name, edrpou, region, contacts, partnerId?, createdAt, deletedAt?
 Branch         id, organizationId, name, address, oblastIndex, hromadaUid?, logo, theme
-Zone           id, organizationId, branchId, name, shelter, translations      (був Floor)
+Zone           id, organizationId, branchId, name, shelter, translations      (цільова; у коді лишається Floor, ADR 0031)
 Screen         id, organizationId, branchId, zoneId?, productCode, pairCode?, token, apkVersion, lastSeenAt
 Product        code (PK: medical|education|culture|sport|transport), name, status, fieldSchema (JSONB), templates (JSONB)
 Plan           id, name, productCodes[], priceKind (per_screen|per_org), priceKop, period (month|year), limits (JSONB), defaultOptions[]
 Entitlement    id, organizationId, productCode, planId?, limits {screens, branches, users}, options[],
                startsAt, endsAt, status (trial|active|past_due|suspended|closed), priceKop, discountPct, partnerId?, note, createdBy
-ScheduleItem   id, organizationId, branchId, zoneId?, productCode, data (JSONB за fieldSchema), translations, order, isOff
+ScheduleItem   id, organizationId, branchId, zoneId?, productCode, data (JSONB за fieldSchema), translations, order, isOff   (цільова; для medical лишається Doctor, ADR 0031)
 Invoice        id, organizationId, entitlementId, number, amountKop, periodFrom, periodTo, status (draft|issued|paid|void), pdfPath
 Payment        id, invoiceId, provider, providerRef, amountKop, paidAt, raw (JSONB, без даних картки)
 Act            id, organizationId, invoiceId?, period, pdfPath
 Partner        id, name, edrpou, quota {screens|orgs}, discountPct?, commissionPct?
-PlatformUser   id, email, role (owner|manager|tech|support|accountant), totpSecret (encrypted), lockedUntil
+PlatformUser   id, email, role (owner|manager|tech|support|accountant; працюють owner і manager), totpSecret (encrypted), lockedUntil
 User           (клієнтські, як у МедТабло) + organizationId, role, branchIds[]
 SupportTicket  id, organizationId, authorId, status, messages (окрема таблиця), attachments
 ApkRelease     id, version, path, sha256, rolloutPct, createdAt
 AuditLog       id, actorType (platform|partner|client|system), actorId, organizationId?, action, before, after, reason, at
 ```
 
-Doctor з МедТабло переїжджає в `ScheduleItem` з `productCode='medical'` міграцією з перетворенням полів. Міграцію пише `database-engineer`, з тестом «до/після» на копії пілотної бази.
+~~Doctor з МедТабло переїжджає в `ScheduleItem` з `productCode='medical'` міграцією з перетворенням полів.~~ **Змінено ADR 0031 (2026-12-15):** `Doctor` і `Floor` не переїжджають і не перейменовуються. Міграція наявного закладу (R2.4, `migrate-existing-org`) лише створює першу філію, проставляє `branchId` поверхам і лікарям і видає доступ `medical`; тест «до/після» на базі зі станом v0.5 є. `ScheduleItem` додається поруч за потреби другого продукту (етап 3).
 
 ## Ключові механізми
 
@@ -57,7 +59,7 @@ Doctor з МедТабло переїжджає в `ScheduleItem` з `productCod
 
 **Перший запуск.** Після деплою на сервері: `node dist/create-superadmin.js --email <email>` (ADR 0023). Команда друкує одноразове посилання (30 хв) на `/setup`: там задаються пароль і TOTP. Створити суперадміна через API чи UI неможливо; без `--force` команда відмовляє, якщо owner уже є.
 
-**OTA APK.** Плеєр раз на 6 год питає `/api/player/apk?version=…`; сервер відповідає за `rolloutPct` (детерміновано за hash(screenId)). Застосунок завантажує, перевіряє sha256, ставить через PackageInstaller (потрібен дозвіл «Встановлення невідомих застосунків» — інструкція в ANDROID.md).
+**OTA APK (ADR 0025).** Застосунок Android раз на 6 год питає `GET /api/android/update?versionCode=N` (токен екрана, Bearer); якщо випуск підходить за `rolloutPercent` (стабільно за hash(screenId, versionCode)), завантажує `GET /api/android/apk/:id`, перевіряє sha256 і розмір, ставить через PackageInstaller. Встановлення не тихе: на телевізорі потрібне підтвердження людини, потрібен дозвіл «Встановлення невідомих застосунків» (`docs/ANDROID.md`). Випуски завантажує лише власник платформи (суперадмінка, розділ «Android»); менеджер бачить список.
 
 ## Адреси
 

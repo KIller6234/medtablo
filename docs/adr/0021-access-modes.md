@@ -182,3 +182,7 @@ dropped.
 closed access is always skipped (`entitlement_closed_final`); a trial is skipped with `trial_skipped`
 unless `includeTrial` is true. An included trial STAYS a trial (only `endsAt` moves; making it paid is a
 separate status change); `past_due` and `suspended` become `active` as before.
+
+## Update 2026-12-15 (Milestone "Етап 1")
+
+The exempt list is explicit (see "Known limits"), not the whole `/api/auth/` prefix as the first section says; the explicit list wins. `access-mode.ts` is the one hook and stays so (ADR 0035).

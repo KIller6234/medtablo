@@ -27,3 +27,7 @@ Known limitations:
 - The order of the upstream list is trusted (we do not know whether the newest call is first).
 - With 8 or more organizations whose queue servers hang, a healthy organization's poll can be delayed up to about 10 s (concurrency 4, 5 s deadline).
 - State is in memory in one process (same limit as alerts).
+
+## Update 2026-12-15 (Milestone "Етап 1")
+
+The upstream is read through the `QueueProvider` interface (SuoQ adapter), see ADR 0032; the transport and polling decisions above are unchanged.

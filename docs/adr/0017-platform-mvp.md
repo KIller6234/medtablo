@@ -64,3 +64,7 @@ A closed entitlement cannot be changed back by extension: grant a new one.
 | Platform audit journal (СА-13) | yes | no |
 
 IP allowlist and the separate subdomain are deployment tasks (P1.15) and are not done yet.
+
+## Update 2026-12-15 (Milestone "Етап 1")
+
+"IP allowlist and the separate subdomain are not done" is outdated: the allowlist exists (ADR 0024, `PLATFORM_IP_ALLOWLIST`, off by default; the owner decided not to use it) and there is no subdomain (ADR 0027). "Out: Branch, Zone, ScheduleItem": `Branch` came with ADR 0019/0030; Zone and ScheduleItem are deferred on purpose (ADR 0031). The platform roles are `owner` and `manager` in use; `tech`, `support`, `accountant` exist in the enum for later stages.
