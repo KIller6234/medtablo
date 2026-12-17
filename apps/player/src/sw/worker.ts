@@ -19,6 +19,11 @@ export interface SwConfig {
   kill?: boolean;
   /** How long a navigation waits for the network before the cached shell is served (ms). */
   navTimeoutMs?: number;
+  /**
+   * Path prefixes of the other apps on this origin (the superadmin and the cabinet base paths of the
+   * build, `VITE_*` variables read by `swPlugin`). Absent = `FOREIGN_PREFIXES`.
+   */
+  foreign?: string[];
 }
 
 export const CACHE_PREFIX = 'medtablo-shell-';
@@ -60,7 +65,12 @@ export interface RouteRequest {
  * The asset allow-list is exact (pathname in the build manifest, no query string), so a request
  * cannot make the worker create arbitrary cache entries.
  */
-export function routeOf(req: RouteRequest, origin: string, assets: ReadonlySet<string>): Route {
+export function routeOf(
+  req: RouteRequest,
+  origin: string,
+  assets: ReadonlySet<string>,
+  foreign: readonly string[] = FOREIGN_PREFIXES,
+): Route {
   if (req.method !== 'GET') return null;
   if (req.headers.has('authorization') || req.headers.has('range')) return null;
   let url: URL;
@@ -74,7 +84,7 @@ export function routeOf(req: RouteRequest, origin: string, assets: ReadonlySet<s
   if (url.search === '' && LOGO_PATH.test(p)) return 'logo';
   if (p === '/api' || p.startsWith('/api/')) return null;
   if (p === '/ws' || p.startsWith('/ws/')) return null;
-  if (isForeign(p, FOREIGN_PREFIXES)) return null;
+  if (isForeign(p, foreign)) return null;
   if (p === '/sw.js' || p === '/sw-kill.js') return null;
   if (req.mode === 'navigate' && (p === '/' || p === SHELL_PATH)) return 'shell';
   if (url.search === '' && assets.has(p)) return 'asset';
@@ -192,6 +202,7 @@ export function installWorker(scope: SwScope, cfg: SwConfig): void {
 
   const name = cacheName(cfg.buildId);
   const assets = new Set(cfg.precache.filter((p) => p !== SHELL_PATH));
+  const foreign = cfg.foreign ?? FOREIGN_PREFIXES;
   const navTimeout = cfg.navTimeoutMs ?? NAV_TIMEOUT_MS;
 
   async function precache(): Promise<void> {
@@ -305,12 +316,12 @@ export function installWorker(scope: SwScope, cfg: SwConfig): void {
   scope.addEventListener('activate', (e: ExtendableLike) =>
     e.waitUntil(
       cleanup()
-        .then(() => purgeForeignPaths(scope.caches, FOREIGN_PREFIXES))
+        .then(() => purgeForeignPaths(scope.caches, foreign))
         .then(() => scope.clients.claim()),
     ),
   );
   scope.addEventListener('fetch', (e: FetchEventLike) => {
-    const kind = routeOf(e.request, scope.location.origin, assets);
+    const kind = routeOf(e.request, scope.location.origin, assets, foreign);
     if (kind === 'shell') e.respondWith(shell(e.request, e));
     else if (kind === 'asset') e.respondWith(asset(e.request, new URL(e.request.url).pathname));
     else if (kind === 'logo') e.respondWith(logo(e.request, new URL(e.request.url).pathname));

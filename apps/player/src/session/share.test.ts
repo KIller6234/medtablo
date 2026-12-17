@@ -55,6 +55,25 @@ describe('shareState', () => {
     expect(shareState(prev, next).doctors).not.toBe(prev.doctors);
   });
 
+  it('shelters of an all-floors screen are shared too, and a change in one gives a new list', () => {
+    const shelters = [
+      { number: 1, shelter: 'А', tr: { en: { shelter: 'A' } } },
+      { number: 2, shelter: 'Б' },
+    ];
+    const prev = make({ shelters });
+    const same = shareState(prev, copy(prev));
+    expect(same.shelters).toBe(prev.shelters);
+    const next = copy(prev);
+    next.shelters![1] = { number: 2, shelter: 'В' };
+    expect(shareState(prev, next).shelters).not.toBe(prev.shelters);
+    expect(shareState(prev, next).shelters![1]!.shelter).toBe('В');
+  });
+
+  it('a state without shelters stays without the key', () => {
+    const prev = make();
+    expect('shelters' in shareState(prev, copy(prev))).toBe(false);
+  });
+
   it('the first state is taken as it is', () => {
     const next = make();
     expect(shareState(null, next)).toBe(next);

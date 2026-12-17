@@ -2,7 +2,7 @@ import type { PlayerDoctor } from '@medtablo/shared';
 import type { CSSProperties, Ref } from 'react';
 import { useI18n } from '../i18n.js';
 import { badgeText } from '../queue/view.js';
-import { longestWord, softHyphens } from './hyphen.js';
+import { softHyphens } from './hyphen.js';
 
 interface Props {
   rows: readonly PlayerDoctor[];
@@ -35,8 +35,6 @@ function Hours({ value, silent }: { value: string; silent?: boolean }) {
 
 /** Heading text length for the CSS that shrinks a long label to one line (see `.fit` in styles.css). */
 const fit = (label: string, extra = 0) => ({ '--n': label.length + extra }) as CSSProperties;
-/** The same for a body cell: its longest word decides how much the font may shrink. */
-const fitWords = (text: string) => ({ '--n': longestWord(text) }) as CSSProperties;
 
 export function ScheduleTable({ rows, today, showFloor, measureRef, tickets }: Props) {
   const { t, days, field } = useI18n();
@@ -95,10 +93,10 @@ export function ScheduleTable({ rows, today, showFloor, measureRef, tickets }: P
           const note = field(d.tr, 'note', d.note);
           return (
             <tr key={d.id} className={tickets?.has(d.id) ? 'called' : undefined}>
-              <th scope="row" className="c-spec" {...spec.attrs} style={fitWords(spec.text)}>
+              <th scope="row" className="c-spec" {...spec.attrs}>
                 {T(softHyphens(spec.text))}
               </th>
-              <td className="c-name" {...name.attrs} style={fitWords(name.text)}>
+              <td className="c-name" {...name.attrs}>
                 {T(softHyphens(name.text))}
                 {note.text && (
                   <div

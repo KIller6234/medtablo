@@ -16,6 +16,25 @@ export interface SwBuild {
   precache: string[];
 }
 
+const DEFAULT_FOREIGN = ['/admin', '/organization'];
+
+/**
+ * Path prefixes of the other apps on the board's origin: the built-in defaults (ADR 0027; `/admin`
+ * also held the old cabinet) plus the paths the server was configured with (`SUPERADMIN_BASE_PATH`,
+ * `CABINET_BASE_PATH`), passed to the build as `VITE_SUPERADMIN_BASE_PATH` / `VITE_CABINET_BASE_PATH`.
+ * A value with anything but path-safe characters is ignored.
+ */
+export function foreignPrefixes(env: Record<string, string | undefined>): string[] {
+  const out = [...DEFAULT_FOREIGN];
+  for (const raw of [env.VITE_CABINET_BASE_PATH, env.VITE_SUPERADMIN_BASE_PATH]) {
+    const trimmed = (raw ?? '').trim().replace(/^\/+|\/+$/g, '');
+    if (!/^[A-Za-z0-9._~-]+(\/[A-Za-z0-9._~-]+)*$/.test(trimmed)) continue;
+    const prefix = `/${trimmed}`;
+    if (!out.includes(prefix)) out.push(prefix);
+  }
+  return out;
+}
+
 /** The shell and every hashed file of the build, as same-origin paths; `buildId` follows the content. */
 export function manifestOf(
   files: { fileName: string; source?: string | Uint8Array }[],
@@ -69,7 +88,8 @@ export function swPlugin(): Plugin {
           fileName: c.fileName,
           source: c.type === 'asset' ? c.source : undefined,
         }));
-        const build = manifestOf(files, base, source);
+        const foreign = foreignPrefixes(process.env);
+        const build = { ...manifestOf(files, base, source + foreign.join()), foreign };
         const emit = (fileName: string, config: object) =>
           this.emitFile({
             type: 'asset',

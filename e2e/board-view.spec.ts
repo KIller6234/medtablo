@@ -4,7 +4,7 @@
 // Run: LD_LIBRARY_PATH=/home/yusig/pwlibs/root/usr/lib/x86_64-linux-gnu npx playwright test --project=chromium e2e/board-view.spec.ts
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { adminApi, pairingCode, type AdminApi } from './support/admin-api.js';
 import { loginGate } from './support/login-gate.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
@@ -22,6 +22,22 @@ test.afterAll(async () => {
   await api.ctx.put(URL, { data: { boardView: NOT_SET } }).catch(() => {});
   await api.dispose();
 });
+
+/**
+ * The cabinet API allows 60 writes a minute per user and the whole suite shares one admin, so a
+ * burst of writes (this spec makes about 16 in a row) can meet a 429 that is not a failure of the
+ * thing under test. A 429 is waited out for the time the server names (`Retry-After`), then the same
+ * request is sent again; every other answer, and every assertion after it, is untouched.
+ */
+async function sendAfterLimit(send: () => Promise<APIResponse>, timeoutMs = 70_000) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const res = await send();
+    if (res.status() !== 429 || Date.now() > until) return res;
+    const wait = Number(res.headers()['retry-after']);
+    await new Promise((r) => setTimeout(r, Math.min(Math.max(wait || 1, 1), 15) * 1000));
+  }
+}
 
 async function signIn(page: Page) {
   await page.goto(process.env.E2E_CABINET_URL!);
@@ -183,18 +199,39 @@ test('an all-floors alert with many long addresses is paged, never cut off (scre
   let screenId = '';
   try {
     for (const f of floors.items)
-      await api.ctx.patch(`/api/floors/${f.id}`, {
-        data: {
-          shelter: `Підвал ${f.number}: ${'дуже довга адреса укриття, '.repeat(18)}`.slice(0, 480),
-        },
-      });
+      expect(
+        (
+          await sendAfterLimit(() =>
+            api.ctx.patch(`/api/floors/${f.id}`, {
+              data: {
+                shelter: `Підвал ${f.number}: ${'дуже довга адреса укриття, '.repeat(18)}`.slice(
+                  0,
+                  480,
+                ),
+              },
+            }),
+          )
+        ).status(),
+      ).toBe(200);
     for (let n = 10; n < 22; n++) {
-      const r = await api.ctx.post('/api/floors', {
-        data: { number: n, shelter: `Паркінг ${n}: ${'довга адреса, '.repeat(30)}`.slice(0, 480) },
-      });
+      const r = await sendAfterLimit(() =>
+        api.ctx.post('/api/floors', {
+          data: {
+            number: n,
+            shelter: `Паркінг ${n}: ${'довга адреса, '.repeat(30)}`.slice(0, 480),
+          },
+        }),
+      );
       if (r.status() === 201) created.push(((await r.json()) as { id: string }).id);
     }
-    screenId = await api.pair(await pairingCode(board), 'E2E довгий список', null);
+    const code = await pairingCode(board);
+    const paired = await sendAfterLimit(() =>
+      api.ctx.post('/api/screens/pair', {
+        data: { code, name: 'E2E довгий список', floorId: null },
+      }),
+    );
+    expect(paired.status(), await paired.text()).toBe(201);
+    screenId = ((await paired.json()) as { id: string }).id;
     await expect(board.locator('.pair-code')).toBeHidden({ timeout: 20_000 });
     // A previous test's «Відбій» may still be inside its 60 s window, and test starts are limited
     // to one per 30 s per organization.

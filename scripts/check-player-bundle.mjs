@@ -43,9 +43,11 @@ const adminBad = scan('apps/admin/dist', 'admin bundle', [
     (text) => /new\s+Worker\s*\(/.test(text),
   ],
 ]);
-// ADR 0006, raised by the 7.2 amendment of ADR 0012: the whole player (js + css + html) stays
-// within 104 KB gzip (was 100 KB; alert screen + map + siren + shell + queue block).
-const PLAYER_BUDGET = 104 * 1024;
+// ADR 0006, raised by the 7.2 amendment of ADR 0012 and again by its stage-1 acceptance note: the
+// whole player (js + css + html) stays within 112 KB gzip (100 -> 104 KB for the alert screen, map,
+// siren, shell and queue block; 104 -> 112 KB for the ticker, shelter list, pairing and clock; measured
+// 106.9 KB on 2026-12-15, so about 5 KB of headroom).
+const PLAYER_BUDGET = 112 * 1024;
 const playerGzip = walk(root('apps/player/dist'))
   .filter((f) => /\.(js|html|css)$/.test(f))
   .reduce((sum, f) => sum + gzipSync(readFileSync(f), { level: 9 }).length, 0);
@@ -92,7 +94,7 @@ if (existsSync(join(adminDist, 'index.html'))) {
   }
 }
 if (playerBad + adminBad + overBudget + lazyBad > 0) process.exit(1);
-console.log(`player bundle: ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 104 KB)`);
+console.log(`player bundle: ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 112 KB)`);
 console.log(
   'bundles: no Excel libraries in the player, no Web Workers in the admin, zip code only in lazy admin chunks',
 );

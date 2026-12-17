@@ -185,9 +185,13 @@ test('real alert: red upstream -> every board of the organization shows it <= 5 
     await expect(a.locator('.alert-level')).toHaveText(T.red);
     await expect(a.locator('.alert-go')).toHaveText(T.go);
     await expect(a.getByTestId('alert-test')).toHaveCount(0); // a real alert has no ТЕСТ mark
-    if (address === null)
-      await expect(a.locator('.alert-shelter[data-fallback="true"]')).toBeVisible();
-    else await expect(a.locator('.alert-address')).toHaveText(address);
+    if (address === null) {
+      // A screen of all floors (R1.7): one line per floor, "Поверх N: address", not a single address.
+      const list = a.locator('.alert-shelters li');
+      await expect(a.locator('.alert-shelter')).toHaveCount(0);
+      await expect(list.filter({ hasText: 'Поверх 1:' })).toContainText(SHELTER_1);
+      await expect(list.filter({ hasText: 'Поверх 2:' })).toContainText(SHELTER_2);
+    } else await expect(a.locator('.alert-address')).toHaveText(address);
   }
   expect(Date.now() - polledAt, 'board reacted within 5 s of the poll').toBeLessThan(5_500);
   // The other organization (oblast 5 is quiet): schedule, no warning.

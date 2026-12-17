@@ -630,3 +630,24 @@ describe('legacy cabinet cache under /admin/ (ADR 0027)', () => {
     await expect(purgeForeignPaths(broken, ['/admin'])).resolves.toBeUndefined();
   });
 });
+
+describe('foreign prefixes from the build config', () => {
+  const custom = ['/admin', '/organization', '/clinic', '/ops'];
+  it('routeOf stays out of a configured prefix, and defaults still apply without a config', () => {
+    const nav = (p: string) => reqOf(p, { mode: 'navigate' });
+    expect(routeOf(nav('/clinic/login'), ORIGIN, ASSETS, custom)).toBeNull();
+    expect(routeOf(nav('/ops'), ORIGIN, ASSETS, custom)).toBeNull();
+    expect(routeOf(nav('/clinic/login'), ORIGIN, ASSETS)).toBeNull(); // not in defaults: the shell
+    expect(routeOf(nav('/'), ORIGIN, ASSETS, custom)).toBe('shell');
+  });
+
+  it('the fetch handler and the activation purge use cfg.foreign', async () => {
+    const ctx = makeScope(goodNet);
+    installWorker(ctx.scope, { ...CFG, foreign: custom });
+    const cur = await ctx.caches.open('medtablo-shell-b2');
+    await cur.put('/clinic/index.html', html());
+    await cur.put('/index.html', html());
+    await lifecycle(ctx.handlers.activate!);
+    expect([...cur.store.keys()]).toEqual(['/index.html']);
+  });
+});

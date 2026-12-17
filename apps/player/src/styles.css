@@ -212,31 +212,23 @@ body {
 
 .c-spec {
   width: 26%;
-  --bw: 22cqw;
 }
 .c-name {
   width: 31%;
-  --bw: 26cqw;
 }
-/* A long word first gets a slightly smaller font (--n = its length, --bw = the room, --ch = the
-   width of a letter); if that is not enough it breaks at a soft hyphen (board/hyphen.ts), and only
-   a word without any breaks anywhere. */
+/* The font of the doctor and speciality cells never shrinks (30 px at 1080p is the floor): a long
+   word breaks at a soft hyphen (board/hyphen.ts), and only a word without any break point anywhere
+   breaks at the cell edge. */
 .sched tbody .c-spec,
 .sched tbody .c-name {
-  font-size: clamp(1.45cqw, calc(var(--bw) / (var(--n, 1) * var(--ch, 0.65))), 1.6cqw);
+  font-size: 1.6cqw;
   overflow-wrap: break-word;
-}
-.sched tbody .c-spec {
-  --ch: 0.69; /* bold */
-}
-.stage.upper .sched tbody :is(.c-spec, .c-name) {
-  --ch: 0.76;
 }
 /* Column headings are one line in every language: a long label gets a smaller font, sized from
    its length (--n, set by the component) and the width of its column (--w); never broken inside a
    word, never a second line or a taller header row, so the table does not move when the language changes. */
 .sched thead th.fit {
-  font-size: clamp(1.1cqw, calc(var(--w, 7cqw) / (var(--n, 1) * 0.9)), 1.6cqw);
+  font-size: clamp(1.4cqw, calc(var(--w, 7cqw) / (var(--n, 1) * 0.9)), 1.6cqw);
   overflow-wrap: normal;
   /* One line, always: the header row keeps its height in every language. */
   white-space: nowrap;
@@ -283,11 +275,9 @@ body {
 }
 .has-floor .c-spec {
   width: 24%;
-  --bw: 21cqw;
 }
 .has-floor .c-name {
   width: 28%;
-  --bw: 25cqw;
 }
 .c-day {
   text-align: center !important;
@@ -305,7 +295,7 @@ body {
   border-left: 0.12cqw solid var(--th);
 }
 .free {
-  font-size: 1.4cqw;
+  font-size: 1.6cqw;
 }
 
 .sched td.c-day.today {
@@ -335,8 +325,8 @@ body {
 }
 
 .note {
-  margin-top: 0.4cqw;
-  font-size: 1.35cqw;
+  margin-top: 0.3cqw;
+  font-size: 1.6cqw;
   line-height: 1.2;
   color: var(--mute);
   display: -webkit-box;
@@ -602,11 +592,9 @@ body {
    narrow Каб./Пов.; the day columns stay wide enough for a time at full size. */
 .bmid.with-side .c-spec {
   width: 24%;
-  --bw: 17cqw;
 }
 .bmid.with-side .c-name {
   width: 25%;
-  --bw: 18cqw;
 }
 .bmid.with-side .c-cab {
   width: 6.5%;
@@ -614,16 +602,17 @@ body {
 .bmid.with-side .has-floor .c-spec {
   width: 23.5%;
 }
+/* Beside the map the day columns are the narrowest: the hours (font floor 1.6cqw) get the whole
+   cell, the side padding (7.7 px at 1080p) is the room that was missing for a 4 px spill. */
+.bmid.with-side .sched.has-floor td.c-day {
+  padding-inline: 0;
+}
 .bmid.with-side .has-floor .c-name {
   width: 23.5%;
-  --bw: 17cqw;
 }
 .bmid.with-side .has-floor .c-cab,
 .bmid.with-side .has-floor .c-floor {
   width: 6%;
-}
-.bmid.with-side .has-floor td.c-day {
-  font-size: 1.52cqw;
 }
 .bmid.with-side .sched thead th.c-spec {
   --w: 17cqw;
@@ -659,7 +648,7 @@ body {
   grid-template-rows: auto minmax(0, 1fr);
   column-gap: 3cqw;
   row-gap: 1.2cqw;
-  padding: 2.6cqw 4cqw 4.6cqw;
+  padding: 3.4cqw 4cqw 4.6cqw;
   background: var(--a-bg);
   color: var(--a-fg);
   overflow: hidden;
@@ -764,11 +753,11 @@ body {
 .alert-shelter[data-size='m'] {
   font-size: 1.9cqw;
 }
-.alert-shelter[data-size='s'] {
-  font-size: 1.5cqw;
-}
+/* The floor of a single address: never below 1.6cqw (30 px on 1080p). `xs` is still reached by a
+   very long address (ShelterBox steps down a tier while it does not fit); it keeps the floor. */
+.alert-shelter[data-size='s'],
 .alert-shelter[data-size='xs'] {
-  font-size: 1.25cqw;
+  font-size: 1.6cqw;
 }
 .alert-shelters {
   margin: 0;
@@ -813,16 +802,15 @@ body {
   padding: 1cqw;
 }
 .alert-test {
-  /* A tab hanging from the top edge, inside the screen's top padding: never over the map. */
+  /* A tab inside the screen's top padding, off the edge (a TV may overscan it), never over the map. */
   position: absolute;
-  top: 0;
+  top: 0.6cqw;
   right: 4cqw;
   z-index: 1;
   margin: 0;
   padding: 0 1.4cqw;
   border: 0.2cqw solid currentColor;
-  border-top: 0;
-  border-radius: 0 0 0.6cqw 0.6cqw;
+  border-radius: 0.6cqw;
   background: #111827;
   color: #fff;
   font-size: 1.9cqw;
@@ -1060,28 +1048,24 @@ body {
 }
 .sched.has-calls .c-name {
   width: 28%;
-  --bw: 25cqw;
 }
 .sched.has-calls.has-floor .c-cab {
   width: 11%;
 }
 .sched.has-calls.has-floor .c-name {
   width: 23%;
-  --bw: 20cqw;
 }
 .bmid.with-side .sched.has-calls .c-cab {
   width: 13%;
 }
 .bmid.with-side .sched.has-calls .c-name {
   width: 22%;
-  --bw: 15.5cqw;
 }
 .bmid.with-side .sched.has-calls.has-floor .c-cab {
   width: 13%;
 }
 .bmid.with-side .sched.has-calls.has-floor .c-name {
   width: 19%;
-  --bw: 13.4cqw;
 }
 
 /* Closed access (ДП-4). Head text on head, a pair the palette test checks in every theme. */
@@ -1132,12 +1116,12 @@ body {
   position: relative;
   overflow: hidden;
   margin: 0 0 3.2cqw;
-  height: 4.4cqw;
+  height: 3.6cqw;
   display: flex;
   align-items: center;
   background: var(--head);
   color: var(--head-text);
-  font-size: 2.6cqw;
+  font-size: 2.1cqw;
   font-weight: 600;
   line-height: 1.2;
   contain: layout paint;
@@ -1169,7 +1153,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .ticker {
     height: auto;
-    min-height: 4.4cqw;
+    min-height: 3.6cqw;
     padding: 0.5cqw 2cqw;
   }
   .ticker-run {

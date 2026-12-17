@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { manifestOf, stripExports } from '../../sw-plugin.js';
+import { foreignPrefixes, manifestOf, stripExports } from '../../sw-plugin.js';
+import { DEFAULT_CABINET_BASE_PATH } from '../pairing/cabinet-address.js';
+import { FOREIGN_PREFIXES } from './worker.js';
 
 const playerRoot = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -32,6 +34,36 @@ describe('manifestOf', () => {
       id(files.map((f) => (f.fileName === 'index.html' ? { ...f, source: 'b' } : f))),
     ).not.toBe(id(files));
     expect(id(files, 'w2')).not.toBe(id(files));
+  });
+});
+
+describe('foreignPrefixes', () => {
+  it('defaults to the two built-in base paths', () => {
+    expect(foreignPrefixes({})).toEqual(['/admin', '/organization']);
+  });
+  it('adds the configured paths, normalized, without duplicates', () => {
+    expect(
+      foreignPrefixes({ VITE_CABINET_BASE_PATH: 'clinic/', VITE_SUPERADMIN_BASE_PATH: '/ops' }),
+    ).toEqual(['/admin', '/organization', '/clinic', '/ops']);
+    expect(foreignPrefixes({ VITE_CABINET_BASE_PATH: '/organization' })).toEqual([
+      '/admin',
+      '/organization',
+    ]);
+  });
+  it('ignores empty values, the site root and values with odd characters', () => {
+    expect(
+      foreignPrefixes({ VITE_CABINET_BASE_PATH: '/', VITE_SUPERADMIN_BASE_PATH: '/a b?x' }),
+    ).toEqual(['/admin', '/organization']);
+  });
+  it('the defaults agree with the worker, the pairing screen and the server config', () => {
+    const server = readFileSync(
+      fileURLToPath(new URL('../../../server/src/config.ts', import.meta.url)),
+      'utf8',
+    );
+    expect(server).toContain("e.SUPERADMIN_BASE_PATH ?? '/admin'");
+    expect(server).toContain("e.CABINET_BASE_PATH ?? '/organization'");
+    expect(foreignPrefixes({})).toEqual([...FOREIGN_PREFIXES]);
+    expect(FOREIGN_PREFIXES).toContain(DEFAULT_CABINET_BASE_PATH);
   });
 });
 
@@ -74,10 +106,12 @@ describe('vite build', () => {
     const cfg = JSON.parse(/installWorker\(self, (\{.*\})\);\s*$/.exec(text)![1]!) as {
       buildId: string;
       precache: string[];
+      foreign: string[];
       kill?: boolean;
     };
     const assets = readdirSync(join(out, 'assets')).map((f) => `/assets/${f}`);
     expect(cfg.kill).toBeUndefined();
+    expect(cfg.foreign).toEqual(['/admin', '/organization']);
     expect(cfg.buildId).toMatch(/^[0-9a-f]{10}$/);
     expect(cfg.precache.sort()).toEqual(['/index.html', ...assets].sort());
     expect(cfg.precache.some((p) => /\/assets\/index-[\w-]+\.js$/.test(p))).toBe(true);

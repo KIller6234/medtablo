@@ -1,7 +1,7 @@
 /**
- * Long words in the narrow schedule columns ("Гастроентеролог", "Dermatovenerologist"). The cell
- * first shrinks its font a little (`--n` = the longest word, see styles.css); if the word still does
- * not fit, it may break only at a syllable, with a visible hyphen (a soft hyphen). Browsers have no
+ * Long words in the narrow schedule columns ("Гастроентеролог", "Dermatovenerologist"). The font
+ * never shrinks (the board floor is 1.6cqw); a word that does not fit breaks only at a syllable,
+ * with a visible hyphen (a soft hyphen). Browsers have no
  * dependable Ukrainian dictionary for `hyphens: auto`, and `overflow-wrap: anywhere` cut words mid-syllable.
  */
 // Letter classes of the algorithm, not board text, so written as code points (player sources hold no
