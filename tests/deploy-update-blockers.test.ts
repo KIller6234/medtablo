@@ -66,3 +66,39 @@ describe('R1.10: update blockers', () => {
     expect(site).not.toMatch(/^\s*limit_req_zone/m); // not allowed inside server{}
   });
 });
+
+describe('stage 1 acceptance findings (deploy)', () => {
+  it('deploy.sh passes both zone prefixes to the build for the player service worker', () => {
+    const sh = code(read('deploy/deploy.sh'));
+    expect(sh).toMatch(/^SUPERADMIN_BASE_PATH="\/admin"$/m);
+    expect(sh).toMatch(/^VITE_SUPERADMIN_BASE_PATH="\$SUPERADMIN_BASE_PATH"$/m);
+    const build = /env -u NODE_ENV ADMIN_BASE=[^\n]*\\\n[^\n]*npm run build/.exec(sh)?.[0] ?? '';
+    expect(build).toContain('VITE_SUPERADMIN_BASE_PATH="$VITE_SUPERADMIN_BASE_PATH"');
+    expect(build).toContain('VITE_CABINET_BASE_PATH="$VITE_CABINET_BASE_PATH"');
+  });
+
+  it('README and cloudflare.md do not send the operator to a super. subdomain or a missing route', () => {
+    for (const f of ['deploy/README.md', 'deploy/cloudflare.md', 'deploy/nginx-site.conf']) {
+      const text = read(f);
+      expect(text, f).not.toMatch(/super\.</);
+      expect(text, f).not.toContain('/api/platform/auth/session');
+    }
+    expect(read('deploy/README.md')).toContain('/api/platform/auth/me');
+  });
+
+  it('the server unit hides the offsite key and config but keeps BACKUP_DIR readable', () => {
+    const unit = code(read('deploy/medtablo.service'));
+    const line = /^InaccessiblePaths=(.*)$/m.exec(unit);
+    expect(line, 'InaccessiblePaths').not.toBeNull();
+    const paths = (line?.[1] ?? '').split(/\s+/);
+    expect(paths).toContain('/etc/medtablo/offsite');
+    expect(paths).toContain('/etc/medtablo/offsite.env');
+    expect(unit).not.toMatch(/InaccessiblePaths=.*(backups|BACKUP_DIR)/);
+  });
+
+  it('the backup unit is separate and does not hide the offsite paths', () => {
+    const unit = code(read('deploy/medtablo-backup.service'));
+    expect(unit).not.toMatch(/InaccessiblePaths/);
+    expect(unit).toMatch(/^ReadWritePaths=\/var\/backups\/medtablo$/m);
+  });
+});

@@ -76,6 +76,8 @@
 
 ## 4. Закрити джерело від прямого доступу (ОБОВ'ЯЗКОВО, усе нижче разом)
 
+> Статус: цей чекліст НЕ перевірено на реальному VPS (на `display.itbells.app` кроки закриття origin ще не виконано). Не вважайте джерело захищеним, доки не пройдено всі пункти й перевірки з розділу 6.
+
 Адреса з діапазону Cloudflare не є автентифікацією: будь-який інший клієнт Cloudflare (власна зона чи Worker) може звернутися до вашого IP
 з адреси Cloudflare й надіслати довільний `CF-Connecting-IP`. Тому потрібні всі чотири пункти:
 
@@ -130,7 +132,7 @@ for P in /admin/ /organization/login; do
   curl -sI $D$P | grep -iE "^(HTTP|cache-control|content-security-policy|x-robots-tag|cross-origin-opener-policy|cf-cache-status)"
 done
 # /api/platform: одна CSP (від сервера), no-store
-curl -sI $D/api/platform/auth/session | grep -iE "^(HTTP|content-security-policy|x-robots-tag|cache-control|cf-cache-status)"
+curl -sI $D/api/platform/auth/me | grep -iE "^(HTTP|content-security-policy|x-robots-tag|cache-control|cf-cache-status)"
 # API: no-store, CF не кешує (cf-cache-status: DYNAMIC або BYPASS)
 curl -sI $D/api/health | grep -iE "^(HTTP|content-security-policy|strict-transport-security|cache-control|cf-cache-status)"
 # Хешовані ассети: public, max-age=31536000, immutable (другий запит: cf-cache-status: HIT)

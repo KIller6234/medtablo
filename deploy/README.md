@@ -4,7 +4,7 @@
 Цей файл містить пояснення й загальний випадок.
 
 > **Продакшн `display.itbells.app` уже працює** (v0.5, перше розгортання виконано 2026-12-08). Оновлення працюючого сервера до версії з
-> платформою й суперадмінкою (нові змінні, міграції БД, Node 22, піддомен `super.<домен>`, бекап і відкат) описано в `docs/UPGRADE_PLATFORM.md`.
+> платформою й суперадмінкою (нові змінні, міграції БД, Node 22, шляхи `/admin/` і `/organization/` на одному домені, бекап і відкат) описано в `docs/UPGRADE_PLATFORM.md`.
 > Твердження про «ще не запускалось на сервері» нижче стосуються деталей, перелічених у розділі «Що поки не перевірено на сервері».
 
 > Статус: скрипти написані й перевірені лише локально (`bash -n`, shellcheck, `systemd-analyze verify`, сценарії deploy/відкату
@@ -240,12 +240,13 @@ sudo -u medtablo node --env-file=/etc/medtablo/medtablo.env /opt/medtablo/curren
 - `PLATFORM_KEY_SECRET`: окремий результат `openssl rand -hex 32`. Шифрує секрети одноразових кодів (TOTP) персоналу
   платформи. Зробіть копію, як для `QUEUE_KEY_SECRET`: після зміни чи втрати значення ніхто з персоналу не ввійде, доки
   кожному не виконають `reset`.
-- `PLATFORM_ORIGINS`: адреса суперадмінки, наприклад `https://super.<ваш-домен>`. Вона має відрізнятися від `PUBLIC_URL` і
-  `CORS_ORIGINS`, інакше сервер не стартує.
-- `CABINET_ORIGIN`: адреса кабінету закладів (адмінки), наприклад `https://app.<ваш-домен>`, лише схема й хост (без шляху).
-  У продакшені тільки `https`. З неї сервер складає одноразове посилання «Увійти в кабінет клієнта» для суперадмінки; без
-  неї посилання відносне й працює лише коли суперадмінка й кабінет на одному origin (розробка через проксі). Береться
-  тільки з конфігурації, ніколи із заголовка Host.
+- `PLATFORM_ORIGINS`: адреса суперадмінки. За ADR 0027 це той самий домен, що й `PUBLIC_URL` (наприклад `https://display.itbells.app`,
+  без шляху): суперадмінка працює на `/admin/`, кабінет закладів на `/organization/`, окремого піддомену, DNS-запису чи
+  server-блоку nginx не потрібно. Адреса не повинна збігатися з жодним записом `CORS_ORIGINS`, інакше сервер не стартує.
+- `CABINET_ORIGIN`: адреса кабінету закладів, у цьому розгортанні така сама, як `PUBLIC_URL` (наприклад `https://display.itbells.app`),
+  лише схема й хост (без шляху). У продакшені тільки `https`. З неї сервер складає одноразове посилання «Увійти в кабінет клієнта»
+  для суперадмінки; без неї посилання відносне й працює лише коли суперадмінка й кабінет на одному origin (розробка через
+  проксі). Береться тільки з конфігурації, ніколи із заголовка Host.
 
 **Моніторинг, Telegram і allowlist (необов'язково, ADR 0024; не перевірено на VPS).** Змінні в `/etc/medtablo/medtablo.env`:
 
@@ -336,7 +337,7 @@ $RUN $DIST/create-superadmin.js --email you@example.org
 ```bash
 curl -sI https://<домен>/organization/<uuid>              # 200, text/html, no-store, CSP без unsafe-inline, X-Robots-Tag, COOP
 curl -sI https://<домен>/admin/                           # 200, збірка суперадмінки, ті самі заголовки
-curl -sI https://<домен>/api/platform/auth/session        # рівно одна CSP (від сервера)
+curl -sI https://<домен>/api/platform/auth/me        # рівно одна CSP (від сервера)
 curl -s  https://<домен>/api/public/branding/<uuid>       # {"name":"...","logoUrl":...,"color":...}
 ```
 
@@ -476,6 +477,18 @@ ls -l --time-style=full-iso /var/backups/medtablo/.offsite-last-success        #
 
 **Моніторинг:** R1.8a поки стежить лише за `.last-success`; маркер `.offsite-last-success` у моніторинг НЕ додано (подальший крок:
 така сама перевірка віку, напр. тривога за 50 годин). До того контролюйте код виходу cron/логу.
+
+**Ізоляція від процесу Node.** Юніт `medtablo.service` має `InaccessiblePaths=/etc/medtablo/offsite /etc/medtablo/offsite.env`: приватний
+SSH-ключ Storage Box і конфіг офсайту процесу Node (він розбирає ZIP/PNG/APK) недоступні. `BACKUP_DIR` навмисно НЕ закрито:
+моніторинг читає маркери `.last-success` і `.offsite-last-success` (вік бекапу). `offsite-backup.sh` запускається з cron/окремого
+юніта, а `medtablo-backup.service` є окремим юнітом без цього обмеження, тож вони ключ бачать. Перевірка на сервері (після
+`systemctl daemon-reload && systemctl restart medtablo`): `sudo nsenter -t $(systemctl show -p MainPID --value medtablo) -m ls /etc/medtablo/offsite`
+має дати «No such file or directory» (не перевірено на реальному VPS). Якщо вашого користувача `medtablo` використовують і cron, і Node,
+обмеження діє лише на юніт Node, а не на інші процеси цього користувача.
+
+**Подальший крок (не вимагається зараз).** Тримайте бекапи під ОКРЕМИМ OS-користувачем (наприклад `medtablo-backup`: власник
+`/etc/medtablo/offsite*` і `BACKUP_DIR`, для Node лише читання маркерів) і дайте йому піддоступ Storage Box без права видалення
+(або вмикайте знімки Hetzner Storage Box), щоб зламаний сервер не міг стерти зовнішні копії.
 
 **Чесно про перевірку.** Скрипт перевірено лише локально: `bash -n`, тести на підставних `ssh`/`rsync`/`age`/`gpg`
 (`tests/deploy-offsite-backup.test.ts`: dry-run, успіх, збій rsync/ssh/шифрування, розбіжність sha256, права env, паралельний запуск,
@@ -633,3 +646,8 @@ sudo -u medtablo -H env RESTART_CMD="pm2 restart medtablo" STOP_CMD="pm2 stop me
 Установка пакетів, SQL створення БД, `deploy.sh` від початку до кінця (`npm ci`, `prisma migrate deploy`, збірка), `systemd`-юніти
 в роботі, реальний `pg_dump`/`pg_restore`, налаштування сайту й nginx-фрагмента у FastPanel, Let's Encrypt, перший вхід в адмінку.
 Перший прогін робіть у присутності розробника, фіксуйте розбіжності.
+
+Також не перевірено на реальному VPS: чекліст закриття доступу до origin (Origin lock-down: ufw лише для діапазонів Cloudflare,
+Authenticated Origin Pulls або секретний заголовок, default server з 444, SSL Full strict) з `deploy/cloudflare.md`, фрагмент nginx
+(`nginx -t`) і ефект `InaccessiblePaths` у `medtablo.service`. Без lock-down `CF-Connecting-IP` можна підробити через чужий акаунт
+Cloudflare, тож лімітам за IP довіряти не можна: пройдіть чекліст до публічного розгортання.

@@ -50,6 +50,10 @@ SUPERADMIN_DIR="admin"
 # The cabinet path without the trailing slash, for the player (address on the pairing screen) and the superadmin
 # (link "Вхід для закладів"): both read it at build time as VITE_CABINET_BASE_PATH.
 VITE_CABINET_BASE_PATH="${ADMIN_BASE%/}"
+# The superadmin path without the trailing slash. The player's Service Worker reads both prefixes at build time
+# (apps/player/sw-plugin.ts foreignPrefixes()) and never serves its shell for them. Fixed, like SUPERADMIN_DIR.
+SUPERADMIN_BASE_PATH="/admin"
+VITE_SUPERADMIN_BASE_PATH="$SUPERADMIN_BASE_PATH"
 
 current_id() { if [ -L "$CURRENT" ]; then basename "$(readlink "$CURRENT")"; fi; }
 
@@ -195,7 +199,8 @@ main() {
     # from source, so build-essential and python3 are REQUIRED on the server (the smoke test below loads it).
     env -u NODE_ENV npm rebuild argon2 esbuild prisma @prisma/engines
     env -u NODE_ENV node scripts/prisma.mjs generate
-    env -u NODE_ENV ADMIN_BASE="$ADMIN_BASE" VITE_CABINET_BASE_PATH="$VITE_CABINET_BASE_PATH" npm run build
+    env -u NODE_ENV ADMIN_BASE="$ADMIN_BASE" VITE_SUPERADMIN_BASE_PATH="$VITE_SUPERADMIN_BASE_PATH" \
+      VITE_CABINET_BASE_PATH="$VITE_CABINET_BASE_PATH" npm run build
     # Smoke test of the built server (loads dist/index.js with a dummy env, no real DB, own port):
     # a broken bundle fails here, before migrations and before the switch.
     env -u NODE_ENV node scripts/check-server-bundle.mjs

@@ -40,6 +40,11 @@ LimitNOFILE=8192
 NoNewPrivileges=true
 ProtectSystem=strict
 ReadWritePaths=/var/lib/medtablo/apk
+# The off-site backup key and config are used only by offsite-backup.sh (cron or its own unit as the same OS user),
+# never by Node, which parses uploaded ZIP/PNG/APK. BACKUP_DIR is NOT hidden: monitoring reads the markers
+# .last-success and .offsite-last-success there (backup age). Check on the VPS: `sudo systemd-run` is not needed,
+# `sudo nsenter -t $(systemctl show -p MainPID --value medtablo) -m ls /etc/medtablo/offsite` must fail.
+InaccessiblePaths=/etc/medtablo/offsite /etc/medtablo/offsite.env
 ProtectHome=true
 ProtectProc=invisible
 ProcSubset=pid
