@@ -148,10 +148,30 @@
   cursor: default;
 }
 
+/* Pager buttons at the ends: still focusable (aria-disabled), look and act as unavailable. */
+.button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.button[aria-disabled='true']:hover {
+  background: var(--card);
+  border-color: var(--line-strong);
+}
+
 /* A running request (aria-disabled) keeps full contrast: the label already says "Збереження…". */
 .primary[aria-disabled='true'] {
   cursor: progress;
   background: var(--acc-dark);
+}
+
+/* Not available yet (nothing chosen): muted and not-allowed, never mistaken for "request running". */
+.primary[data-unavailable='true'],
+.primary[data-unavailable='true']:hover {
+  border-color: var(--line-strong);
+  background: var(--neutral-bg);
+  color: var(--mute);
+  cursor: not-allowed;
 }
 
 .button:focus-visible,
@@ -272,6 +292,14 @@
   align-items: center;
   gap: var(--space-2);
   min-height: 28px;
+  cursor: pointer;
+}
+
+.check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  accent-color: var(--acc);
 }
 
 .indent {
@@ -348,8 +376,8 @@
 
 /* Summary cards above a list: figures from the data already on the page. */
 .stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -357,6 +385,7 @@
 }
 
 .stat {
+  flex: 1 1 130px;
   display: flex;
   flex-direction: column-reverse;
   gap: var(--space-1);
@@ -403,6 +432,8 @@
 .scroll {
   max-height: 72vh;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) var(--head-bg);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--card);
@@ -483,9 +514,78 @@
 }
 
 .clickable button,
-.clickable a:not(.rowLink) {
+.clickable a:not(.rowLink),
+.clickable label,
+.clickable input {
   position: relative;
   z-index: 1;
+}
+
+/* A long name is cut to two lines; the full text is in the title and in the page for readers. */
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* A choice box: the label around it is the tap area. */
+.tickLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.tickText {
+  display: none;
+}
+
+.statusCell {
+  min-width: 11rem;
+}
+
+/* Two actions of a row: the same width, one under the other. */
+.actionsColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  min-width: 9rem;
+}
+
+/* The file field of the APK form: the native control stays (keyboard, readers), its label is the button. */
+.fileRow {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.fileInput:focus-visible + .fileButton {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.fileButton {
+  cursor: pointer;
+}
+
+.fileName {
+  overflow-wrap: anywhere;
 }
 
 .muted {
@@ -677,4 +777,148 @@
 .tick {
   width: 1.25rem;
   height: 1.25rem;
+  accent-color: var(--acc);
+}
+
+@media (max-width: 760px) {
+  .check {
+    min-height: 44px;
+  }
+
+  .tickLabel {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .details summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .scroll {
+    max-height: none;
+  }
+
+  /* Each row becomes a card: the column title is printed before the value (data-label). The table
+     keeps its elements, so the header stays in the page (visually hidden) for readers. */
+  .cardsBox {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .cardsTable,
+  .cardsTable thead,
+  .cardsTable tbody,
+  .cardsTable tr {
+    display: block;
+  }
+
+  .cardsTable thead th:not([data-tick]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .cardsTable thead th[data-tick] {
+    display: block;
+    position: static;
+    padding: 0 0 var(--space-2);
+    border: 0;
+    background: transparent;
+    text-transform: none;
+  }
+
+  .cardsTable thead .tickLabel {
+    justify-content: flex-start;
+    gap: var(--space-2);
+  }
+
+  .cardsTable .tickText {
+    display: inline;
+    color: var(--ink);
+    font-size: var(--fs-base);
+    letter-spacing: 0;
+  }
+
+  .cardsTable tbody tr {
+    position: relative;
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    box-shadow: var(--shadow-1);
+  }
+
+  .cardsTable tbody tr:hover {
+    background: var(--row-hover);
+  }
+
+  .cardsTable tbody tr:hover > * {
+    background: transparent;
+  }
+
+  .cardsTable tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  .cardsTable tbody th,
+  .cardsTable td {
+    display: block;
+    min-width: 0;
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+
+  .cardsTable tbody th {
+    padding-bottom: var(--space-2);
+    padding-right: 48px;
+    font-size: var(--fs-md);
+  }
+
+  .cardsTable td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 34%) minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: start;
+  }
+
+  .cardsTable td[data-label]::before {
+    content: attr(data-label);
+    padding-top: 2px;
+    color: var(--mute);
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-bold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .cardsTable .tickCell {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 0;
+  }
+
+  .cardsTable .wide,
+  .cardsTable .note,
+  .cardsTable .statusCell {
+    min-width: 0;
+  }
+
+  .cardsTable .nowrap {
+    white-space: normal;
+  }
+
+  .actionsColumn {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
 }

@@ -1,8 +1,13 @@
 export const monitoring = {
   title: 'Моніторинг',
   refresh: 'Оновити',
+  updatedAt: 'Оновлено о {time}',
   checkedAt: 'Остання перевірка',
   auto: 'Оновлюється щоразу через 30 секунд.',
+  autoOff: 'Автооновлення вимкнено: дані змінюються лише кнопкою «Оновити».',
+  autoRefresh: 'Автооновлення',
+  diskUnknown: 'не налаштовано: задайте MONITOR_DISK_PATH на сервері',
+  backupUnknown: 'не налаштовано: задайте BACKUP_DIR на сервері',
   refreshFailed: 'Не вдалося оновити дані. Показано останні отримані.',
   services: 'Стан сервісів',
   problems: 'Проблеми',

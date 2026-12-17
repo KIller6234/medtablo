@@ -65,8 +65,8 @@ export const clients = {
     maxBranches: 'Ліміт філій',
     maxScreens: 'Ліміт екранів',
     maxUsers: 'Ліміт користувачів',
-    unlimited: 'без обмеження',
-    emptyUnlimited: 'Порожньо — без обмеження',
+    unlimited: 'без обмежень',
+    emptyUnlimited: 'Порожньо — без обмежень',
     slug: 'Коротка адреса (латиницею)',
     slugHint: 'Малі латинські літери, цифри й дефіс, 3–63 символи',
     editLimits: 'Змінити ліміти',
@@ -232,6 +232,11 @@ export const clients = {
     expiredHint:
       'Строк доступу вже минув: щоб повернути статус «Активний» чи «Тріал», спершу продовжте строк.',
     closedWarning: 'Закритий доступ не можна відновити — лише видати новий.',
+    closedAlarm:
+      'Увага: після закриття табло закладу перестануть показувати повітряну тривогу. Це може бути небезпечно.',
+    confirmName: 'Щоб підтвердити, введіть назву клієнта точно так, як у картці',
+    confirmNameWrong: 'Назва не збігається з назвою клієнта',
+    confirmNameServer: 'Назву введено неточно. Скопіюйте її з картки.',
     submit: 'Змінити статус',
   },
   dialog: {
@@ -248,6 +253,7 @@ export const clients = {
     before: 'Було',
     after: 'Стало',
     more: 'Показати давніші',
+    shown: 'Показано {shown} із {total}',
   },
   /** Journal actions, with `.` written as `_` (a dot separates dictionary keys). */
   action: {

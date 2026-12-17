@@ -8,6 +8,13 @@ const dateTime = new Intl.DateTimeFormat('uk-UA', {
   dateStyle: 'short',
   timeStyle: 'short',
 });
+const clock = new Intl.DateTimeFormat('uk-UA', {
+  timeZone: 'Europe/Kyiv',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+/** HH:MM in Kyiv time. */
+export const formatClock = (iso: string): string => clock.format(new Date(iso));
 export const formatInstant = (iso: string): string => dateTime.format(new Date(iso));
 
 const money = new Intl.NumberFormat('uk-UA', {

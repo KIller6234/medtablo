@@ -2,7 +2,9 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noteStepUp } from '../../api/stepUp.js';
 import { AuthProvider } from '../../app/AuthProvider.js';
+import { StepUpProvider } from '../stepup/StepUpProvider.js';
 import { errBody, json, makeUser, mockApi } from '../../test/helpers.js';
 import { ClientsPage } from './ClientsPage.js';
 import { card, list, options } from './fixtures.js';
@@ -11,9 +13,15 @@ const IMPERSONATE = 'POST /api/platform/clients/c1/impersonate';
 const URL_OK = '/organization/impersonate#ticket=tk_123';
 
 type Routes = Parameters<typeof mockApi>[0];
+/** What the server says about the step-up of the session (ADR 0038). */
+let fresh = true;
 function routes(me: unknown, extra: Routes = {}): Routes {
   return {
-    'GET /api/platform/auth/me': () => json(200, { user: me }),
+    'GET /api/platform/auth/me': () =>
+      json(200, {
+        user: me,
+        stepUpUntil: fresh ? new Date(Date.now() + 300_000).toISOString() : null,
+      }),
     'GET /api/platform/clients/options': () => json(200, options),
     'GET /api/platform/clients?': () => json(200, list),
     'GET /api/platform/clients/c1': () => json(200, card),
@@ -44,8 +52,13 @@ beforeEach(() => {
   tab = { opener: 'window', location: { href: 'about:blank' }, close: vi.fn() };
   open = vi.fn(() => tab);
   vi.stubGlobal('open', open);
+  // A fresh step-up (ADR 0038): the tab can be opened on the click, before the answer.
+  fresh = true;
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  noteStepUp(null);
+  vi.unstubAllGlobals();
+});
 
 const listButton = () => screen.findByRole('button', { name: 'Увійти в кабінет: Поліклініка № 1' });
 
@@ -65,7 +78,7 @@ describe('visibility of the button', () => {
     expect(screen.queryByRole('button', { name: /Увійти в кабінет/ })).toBeNull();
     window.location.hash = '#/clients/c1';
     await screen.findByRole('heading', { name: 'Поліклініка № 1' });
-    await screen.findByText('Доступи');
+    await screen.findByRole('heading', { name: 'Доступи' });
     expect(screen.queryByRole('button', { name: /Увійти в кабінет/ })).toBeNull();
   });
 
@@ -250,5 +263,48 @@ describe('the dialog', () => {
     );
     expect(await screen.findByText(/Кабінет відкрито в новій вкладці/)).toBeTruthy();
     expect(tab.location.href).toBe(URL_OK);
+  });
+});
+
+describe('without a fresh step-up', () => {
+  it('asks for the code first, then opens the tab and sends the same reason again', async () => {
+    fresh = false;
+    let asked = 0;
+    const fetchMock = mockApi(
+      routes(may, {
+        [IMPERSONATE]: () => {
+          asked += 1;
+          return asked === 1
+            ? json(403, errBody('step_up_required', 'raw'))
+            : json(200, { url: URL_OK });
+        },
+        'POST /api/platform/auth/step-up': () =>
+          json(200, { until: new Date(Date.now() + 300_000).toISOString() }),
+      }),
+    );
+    render(
+      <AuthProvider>
+        <StepUpProvider>
+          <ClientsPage />
+        </StepUpProvider>
+      </AuthProvider>,
+    );
+    await userEvent.click(await listButton());
+    await userEvent.type(screen.getByLabelText(/Причина/), 'розбір звернення №42');
+    await userEvent.click(screen.getByRole('button', { name: 'Увійти в кабінет' }));
+    // No blank tab while the code is asked for: it would take the focus from the dialog.
+    const code = await screen.findByLabelText('Код із застосунку');
+    expect(open).not.toHaveBeenCalled();
+    await userEvent.type(code, '123456{Enter}');
+    expect(await screen.findByText(/Кабінет відкрито в новій вкладці/)).toBeTruthy();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(tab.location.href).toBe(URL_OK);
+    const posts = fetchMock.mock.calls.filter(
+      ([url, init]) => init?.method === 'POST' && String(url).endsWith('/impersonate'),
+    );
+    expect(posts.map(([, init]) => JSON.parse(String(init!.body)))).toEqual([
+      { reason: 'розбір звернення №42' },
+      { reason: 'розбір звернення №42' },
+    ]);
   });
 });

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { t } from '../i18n/uk.js';
 import { request } from './client.js';
 import { ApiError } from './errors.js';
+import { withStepUp } from './stepUp.js';
 
 const releaseSchema = z.object({
   id: z.string(),
@@ -62,7 +63,10 @@ const metaHeader = (meta: UploadMeta): string => {
 };
 
 /** The file goes as the raw body (the server has no multipart parser), the metadata in a header. */
-export async function uploadRelease(file: File, meta: UploadMeta): Promise<Release> {
+export const uploadRelease = (file: File, meta: UploadMeta): Promise<Release> =>
+  withStepUp(() => uploadOnce(file, meta));
+
+async function uploadOnce(file: File, meta: UploadMeta): Promise<Release> {
   let res: Response;
   try {
     res = await fetch('/api/platform/apk/releases', {
@@ -82,7 +86,8 @@ export async function uploadRelease(file: File, meta: UploadMeta): Promise<Relea
     const parsed = errorSchema.safeParse(await res.json().catch(() => null));
     if (!parsed.success) throw new ApiError(res.status, 'unknown', t('common.error'));
     const { code, message } = parsed.data.error;
-    throw new ApiError(res.status, code, res.status === 403 ? t('common.forbidden') : message);
+    const forbidden = res.status === 403 && code !== 'step_up_required';
+    throw new ApiError(res.status, code, forbidden ? t('common.forbidden') : message);
   }
   return releaseSchema.parse(await res.json());
 }

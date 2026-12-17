@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import {
   BULK_EXTEND_MAX,
   formOptions,
@@ -15,6 +15,7 @@ import { ImpersonateDialog } from './dialogs.js';
 import { LoadState, TableBox } from './parts.js';
 import { useCanImpersonate, useIsOwner } from '../../app/AuthProvider.js';
 import { BulkExtendDialog } from './BulkExtend.js';
+import { PageButtons } from '../../ui/Pager.js';
 
 const FILTERS = ['search', 'product', 'status', 'region'] as const;
 type Filters = Record<(typeof FILTERS)[number], string>;
@@ -36,6 +37,12 @@ export function ClientListPage({ query, focus }: { query: string; focus: boolean
   const filterKey = FILTERS.map((k) => params.get(k) ?? '').join('\u0000');
   const options = useLoad('options', formOptions);
   const list = useLoad(params.toString(), (signal) => listClients(params, signal));
+  // Turning a page keeps the old rows (and the focus on the pager) until the new ones come; a new
+  // filter starts clean.
+  const last = useRef<{ filterKey: string; data: ClientList } | null>(null);
+  if (list.data) last.current = { filterKey, data: list.data };
+  const shown =
+    list.data ?? (last.current?.filterKey === filterKey ? last.current.data : undefined);
   const heading = useHeadingFocus(focus);
   usePageTitle(t('sections.clients'));
 
@@ -54,10 +61,11 @@ export function ClientListPage({ query, focus }: { query: string; focus: boolean
       ) : (
         <LoadState error={options.error} retry={options.reload} />
       )}
-      {list.data && options.data ? (
+      {shown && list.error ? <LoadState error={list.error} retry={list.reload} /> : null}
+      {shown && options.data ? (
         <Results
           key={filterKey}
-          list={list.data}
+          list={shown}
           options={options.data}
           params={params}
           reload={list.reload}
@@ -203,6 +211,7 @@ function Results({
             type="button"
             className={styles.primary}
             aria-disabled={picked.size === 0}
+            data-unavailable={picked.size === 0 || undefined}
             onClick={() => {
               if (picked.size > 0) setBulk(true);
             }}
@@ -217,26 +226,31 @@ function Results({
           ) : null}
           <span role="status">
             {t('clients.bulk.count')}: {picked.size}
-            {picked.size >= BULK_EXTEND_MAX ? `. ${t('clients.bulk.limit')}` : ''}.{' '}
-            {t('clients.bulk.filterHint')}
+            {picked.size >= BULK_EXTEND_MAX ? `. ${t('clients.bulk.limit')}` : ''}
           </span>
+          <span className={styles.hint}>{t('clients.bulk.filterHint')}</span>
         </div>
       ) : null}
       {list.items.length === 0 ? (
         <p className={styles.empty}>{t('clients.list.empty')}</p>
       ) : (
-        <TableBox label={t('clients.list.title')}>
+        <TableBox label={t('clients.list.title')} cards>
           <thead>
             <tr>
               {isOwner ? (
-                <th scope="col">
-                  <input
-                    type="checkbox"
-                    className={styles.tick}
-                    aria-label={t('clients.bulk.selectAll')}
-                    checked={allOnPage}
-                    onChange={(e) => toggleAll(e.target.checked)}
-                  />
+                <th scope="col" data-tick>
+                  <label className={styles.tickLabel}>
+                    <input
+                      type="checkbox"
+                      className={styles.tick}
+                      aria-label={t('clients.bulk.selectAll')}
+                      checked={allOnPage}
+                      onChange={(e) => toggleAll(e.target.checked)}
+                    />
+                    <span className={styles.tickText} aria-hidden="true">
+                      {t('clients.bulk.selectAll')}
+                    </span>
+                  </label>
                 </th>
               ) : null}
               {(['name', 'edrpou', 'region', 'screens', 'accesses'] as const).map((key) => (
@@ -251,19 +265,25 @@ function Results({
             {list.items.map((c) => (
               <tr key={c.id} className={styles.clickable}>
                 {isOwner ? (
-                  <td>
-                    <input
-                      type="checkbox"
-                      className={styles.tick}
-                      aria-label={`${t('clients.bulk.selectOne')}: ${c.name}`}
-                      checked={picked.has(c.id)}
-                      disabled={!picked.has(c.id) && picked.size >= BULK_EXTEND_MAX}
-                      onChange={(e) => toggle(c.id, c.name, e.target.checked)}
-                    />
+                  <td className={styles.tickCell}>
+                    <label className={styles.tickLabel}>
+                      <input
+                        type="checkbox"
+                        className={styles.tick}
+                        aria-label={`${t('clients.bulk.selectOne')}: ${c.name}`}
+                        checked={picked.has(c.id)}
+                        disabled={!picked.has(c.id) && picked.size >= BULK_EXTEND_MAX}
+                        onChange={(e) => toggle(c.id, c.name, e.target.checked)}
+                      />
+                    </label>
                   </td>
                 ) : null}
                 <th scope="row">
-                  <a className={styles.rowLink} href={`#/clients/${encodeURIComponent(c.id)}`}>
+                  <a
+                    className={`${styles.rowLink} ${styles.clamp}`}
+                    href={`#/clients/${encodeURIComponent(c.id)}`}
+                    title={c.name}
+                  >
                     {c.name}
                   </a>
                 </th>
@@ -334,25 +354,7 @@ function Results({
       ) : null}
       {pages > 1 || list.page > 1 ? (
         <div className={styles.row}>
-          <button
-            type="button"
-            className={styles.button}
-            disabled={list.page <= 1}
-            onClick={() => go(list.page - 1)}
-          >
-            {t('clients.list.prev')}
-          </button>
-          <span>
-            {t('clients.list.page')} {list.page} / {pages}
-          </span>
-          <button
-            type="button"
-            className={styles.button}
-            disabled={list.page >= pages}
-            onClick={() => go(list.page + 1)}
-          >
-            {t('clients.list.next')}
-          </button>
+          <PageButtons page={list.page} pages={pages} onGo={go} />
         </div>
       ) : null}
     </>

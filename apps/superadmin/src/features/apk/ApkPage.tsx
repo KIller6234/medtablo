@@ -266,12 +266,22 @@ function PublishForm({
       <h3>{apk.publish.title}</h3>
       <Field label={apk.publish.file} hint={apk.publish.fileHint} error={errors.file}>
         {(attrs) => (
-          <input
-            {...attrs}
-            type="file"
-            accept=".apk,application/vnd.android.package-archive"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
+          <div className={styles.fileRow}>
+            {/* The native control stays for the keyboard and screen readers; the label is its button. */}
+            <input
+              {...attrs}
+              type="file"
+              className={styles.fileInput}
+              accept=".apk,application/vnd.android.package-archive"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+            <label htmlFor={attrs.id} className={`${styles.button} ${styles.fileButton}`}>
+              {apk.publish.choose}
+            </label>
+            <span role="status" className={file ? styles.fileName : styles.muted}>
+              {file ? `${file.name} (${sizeText(file.size)})` : apk.publish.noneChosen}
+            </span>
+          </div>
         )}
       </Field>
       <div className={styles.columns}>
@@ -355,7 +365,10 @@ function PublishForm({
           {failure}
         </p>
       ) : null}
-      {done ? <p role="status">{apk.publish.done}</p> : null}
+      {/* Always in the page, so that the first publication is announced too. */}
+      <p role="status" className={done ? styles.notice : styles.visuallyHidden}>
+        {done ? apk.publish.done : ''}
+      </p>
       <div className={styles.row}>
         <button type="submit" className={styles.primary} aria-disabled={pending}>
           {pending ? apk.publish.pending : apk.publish.submit}

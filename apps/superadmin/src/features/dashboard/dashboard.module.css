@@ -5,8 +5,8 @@
 }
 
 .figures {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -14,6 +14,7 @@
 }
 
 .figure {
+  flex: 1 1 160px;
   border: 1px solid var(--line);
   border-left: 4px solid var(--fig, var(--line-strong));
   border-radius: var(--radius-lg);
@@ -81,6 +82,23 @@ a.figureBody:focus-visible {
 .services dt {
   color: var(--mute);
   font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
+/* A status badge keeps its shape; the text after it wraps instead. */
+.services dd > :first-child {
+  flex: none;
+}
+
+@media (max-width: 600px) {
+  .services {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .services dd {
+    margin-bottom: var(--space-2);
+  }
 }
 
 .services dd {

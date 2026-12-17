@@ -227,6 +227,14 @@ const access = (id: string, entitlementId: string) =>
 export const changeStatus = (id: string, entitlementId: string, status: Status, reason: string) =>
   request('POST', `${access(id, entitlementId)}/status`, { body: { status, reason } });
 
+/** Final and owner-only (ADR 0038): the exact name of the client is typed, a fresh code is asked. */
+export const closeAccess = (
+  id: string,
+  entitlementId: string,
+  confirmName: string,
+  reason: string,
+) => request('POST', `${access(id, entitlementId)}/close`, { body: { confirmName, reason } });
+
 export type Extension = ({ months: 1 | 3 | 6 | 12 } | { until: string }) & {
   currentEndsAt: string;
   reason: string;

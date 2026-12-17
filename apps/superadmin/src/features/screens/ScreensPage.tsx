@@ -161,7 +161,7 @@ function Results({
           </p>
         </ActionDialog>
       ) : null}
-      <TableBox label={t('screenList.title')}>
+      <TableBox label={t('screenList.title')} cards>
         <thead>
           <tr>
             {COLUMNS.map((key) => (
@@ -177,7 +177,13 @@ function Results({
             <tr key={s.id}>
               <th scope="row">{s.name}</th>
               <td className={styles.wide}>
-                <a href={`#/clients/${encodeURIComponent(s.client.id)}`}>{s.client.name}</a>
+                <a
+                  className={styles.clamp}
+                  href={`#/clients/${encodeURIComponent(s.client.id)}`}
+                  title={s.client.name}
+                >
+                  {s.client.name}
+                </a>
               </td>
               <td>{s.branch ?? dash}</td>
               <td>{zone(s.floor)}</td>

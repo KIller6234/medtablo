@@ -15,7 +15,7 @@ export function Shell({
   /** After a sign-in the focused form field is gone: put the focus on the <h1>. */
   focusTitleOnMount: boolean;
 }) {
-  const { logout } = useAuth();
+  const { logout, logoutAll } = useAuth();
   const sections = useMemo(() => sectionsFor(user.role), [user.role]);
   const current = useRoute(sections.map((s) => s.id) as [Section['id'], ...Section['id'][]]);
   const active = sections.find((s) => s.id === current)!;
@@ -86,10 +86,10 @@ export function Shell({
     document.title = `${title} — ${t('app.documentTitle')}`;
   }, [title]);
 
-  async function onLogout() {
+  async function onLogout(everywhere = false) {
     setLogoutFailed(false);
     try {
-      await logout();
+      await (everywhere ? logoutAll() : logout());
     } catch {
       setLogoutFailed(true);
     }
@@ -154,6 +154,9 @@ export function Shell({
           </span>
           <button type="button" className={styles.button} onClick={() => void onLogout()}>
             {t('shell.logout')}
+          </button>
+          <button type="button" className={styles.button} onClick={() => void onLogout(true)}>
+            {t('shell.logoutAll')}
           </button>
         </header>
         {logoutFailed ? (

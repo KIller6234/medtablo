@@ -1,6 +1,14 @@
 // Small building blocks of the client screens: labelled fields, the load state and the dialog every
 // change goes through (it asks for the reason).
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
 import { errorText } from './hooks.js';
@@ -95,6 +103,7 @@ export function ActionDialog({
   const form = useRef<HTMLFormElement>(null);
   const opener = useRef(document.activeElement);
   const titleId = useId();
+  const errorId = useId();
   const [reason, setReason] = useState('');
   const [noReason, setNoReason] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -151,6 +160,7 @@ export function ActionDialog({
             <textarea
               {...attrs}
               aria-invalid={noReason || undefined}
+              {...(noReason || failure ? { 'aria-describedby': errorId } : {})}
               rows={2}
               maxLength={500}
               required
@@ -160,7 +170,7 @@ export function ActionDialog({
           )}
         </Field>
         {noReason || failure ? (
-          <p role="alert" className={styles.error}>
+          <p id={errorId} role="alert" className={styles.error}>
             {noReason ? (missingReason ?? t('clients.error.reason')) : failure}
           </p>
         ) : null}
@@ -177,11 +187,45 @@ export function ActionDialog({
   );
 }
 
-/** A table that may scroll sideways on a narrow window, reachable by keyboard. */
-export function TableBox({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * A table that may scroll sideways on a narrow window, reachable by keyboard. The name comes from a
+ * caption (one source for the table and the scrolling region). With `cards` a narrow window shows each
+ * row as a small card: the column titles are copied into `data-label` of the cells and printed before
+ * the value by the stylesheet.
+ */
+export function TableBox({
+  label,
+  cards = false,
+  children,
+}: {
+  label: string;
+  cards?: boolean;
+  children: ReactNode;
+}) {
+  const captionId = useId();
+  const table = useRef<HTMLTableElement>(null);
+  useLayoutEffect(() => {
+    if (!cards || !table.current) return;
+    const titles = [...table.current.querySelectorAll('thead th')].map((th) =>
+      th.hasAttribute('data-tick') ? '' : (th.textContent?.trim() ?? ''),
+    );
+    for (const row of table.current.querySelectorAll('tbody tr')) {
+      [...row.children].forEach((cell, i) => {
+        if (cell.tagName === 'TD' && titles[i]) cell.setAttribute('data-label', titles[i]!);
+      });
+    }
+  });
   return (
-    <div className={styles.scroll} role="region" aria-label={label} tabIndex={0}>
-      <table className={styles.table} aria-label={label}>
+    <div
+      className={`${styles.scroll} ${cards ? styles.cardsBox : ''}`}
+      role="region"
+      aria-labelledby={captionId}
+      tabIndex={0}
+    >
+      <table ref={table} className={`${styles.table} ${cards ? styles.cardsTable : ''}`}>
+        <caption id={captionId} className={styles.visuallyHidden}>
+          {label}
+        </caption>
         {children}
       </table>
     </div>

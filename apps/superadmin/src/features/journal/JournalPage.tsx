@@ -139,7 +139,7 @@ function Results({ items }: { items: JournalRow[] }) {
   if (items.length === 0) return <p className={styles.empty}>{t('journal.empty')}</p>;
   const dash = t('clients.field.notSet');
   return (
-    <TableBox label={t('journal.title')}>
+    <TableBox label={t('journal.title')} cards>
       <thead>
         <tr>
           {(['when', 'who', 'action', 'client', 'reason', 'changes'] as const).map((key) => (
@@ -167,7 +167,13 @@ function Results({ items }: { items: JournalRow[] }) {
             <th scope="row">{actionName(r.action, r.impersonatedBy !== null)}</th>
             <td className={styles.wide}>
               {r.client ? (
-                <a href={`#/clients/${encodeURIComponent(r.client.id)}`}>{r.client.name}</a>
+                <a
+                  className={styles.clamp}
+                  href={`#/clients/${encodeURIComponent(r.client.id)}`}
+                  title={r.client.name}
+                >
+                  {r.client.name}
+                </a>
               ) : (
                 dash
               )}

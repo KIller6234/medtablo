@@ -205,4 +205,25 @@ describe('dashboard', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Оновити' }));
     await vi.waitFor(() => expect(fn).toHaveBeenCalledTimes(2));
   });
+
+  it('announces a manual refresh with its time', async () => {
+    mockApi({ [URL]: () => json(200, full) });
+    render(<DashboardPage />);
+    await screen.findByRole('list', { name: 'Клієнти за статусом доступу' });
+    const live = () =>
+      screen
+        .getAllByRole('status')
+        .map((el) => el.textContent)
+        .join('|');
+    expect(live()).not.toMatch(/Оновлено о/);
+    await userEvent.click(screen.getByRole('button', { name: 'Оновити' }));
+    await vi.waitFor(() => expect(live()).toMatch(/Оновлено о \d{2}:\d{2}/));
+  });
+
+  it('gives the full name of a long client in the title of its link', async () => {
+    mockApi({ [URL]: () => json(200, full) });
+    render(<DashboardPage />);
+    const table = await screen.findByRole('table', { name: 'Найближчі завершення доступів' });
+    expect(within(table).getAllByRole('link')[0]!.getAttribute('title')).toBe(LONG);
+  });
 });

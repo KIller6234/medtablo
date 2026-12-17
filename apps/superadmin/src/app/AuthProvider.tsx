@@ -24,6 +24,8 @@ interface AuthState {
   login: (credentials: authApi.Credentials) => Promise<void>;
   /** Rejects when the server did not confirm: the session cookie is then still valid. */
   logout: () => Promise<void>;
+  /** Ends the sessions on every device; rejects when the server did not confirm. */
+  logoutAll: () => Promise<void>;
   retry: () => void;
 }
 
@@ -67,9 +69,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession({ status: 'anonymous', notice: null });
   }, []);
 
+  const logoutAll = useCallback(async () => {
+    await authApi.logoutAll();
+    setSession({ status: 'anonymous', notice: null });
+  }, []);
+
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  const value = useMemo(() => ({ session, login, logout, retry }), [session, login, logout, retry]);
+  const value = useMemo(
+    () => ({ session, login, logout, logoutAll, retry }),
+    [session, login, logout, logoutAll, retry],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

@@ -91,6 +91,30 @@ describe('apk releases', () => {
     expect(await screen.findByText('Оберіть файл APK.')).toBeTruthy();
   });
 
+  it('has its own button for the file and shows the chosen name', async () => {
+    mockApi(list(true, []));
+    render(<ApkPage />);
+    const form = await screen.findByRole('form', { name: 'Новий реліз' });
+    expect(within(form).getByText('Файл не обрано')).toBeTruthy();
+    const input = within(form).getByLabelText('Файл APK');
+    const button = within(form).getByText('Обрати файл');
+    expect(button.tagName).toBe('LABEL');
+    expect(button.getAttribute('for')).toBe(input.id);
+    await userEvent.upload(input, new File([new Uint8Array(2048)], 'medtablo-1.3.0.apk'));
+    expect(within(form).getByText(/medtablo-1\.3\.0\.apk/)).toBeTruthy();
+    expect(within(form).queryByText('Файл не обрано')).toBeNull();
+  });
+
+  it('keeps the live region for the result in the form before the first publication', async () => {
+    mockApi(list(true, []));
+    render(<ApkPage />);
+    const form = await screen.findByRole('form', { name: 'Новий реліз' });
+    const live = within(form)
+      .getAllByRole('status')
+      .find((el) => el.textContent === '');
+    expect(live).toBeTruthy();
+  });
+
   it('sends the metadata in a header, not in the address', async () => {
     const seen: { url: string; meta: string | null }[] = [];
     mockApi({

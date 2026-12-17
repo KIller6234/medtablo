@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatClock } from './format.js';
 import { ApiError } from '../../api/errors.js';
 import { t } from '../../i18n/uk.js';
 
@@ -59,4 +60,34 @@ export function useHeadingFocus(active: boolean) {
     if (wanted.current) ref.current?.focus();
   }, []);
   return ref;
+}
+
+/**
+ * A manual refresh says "Updated at HH:MM" to a screen reader; a refresh by itself says nothing.
+ * `load` is the object the page got (a new one on each read), `time` its instant.
+ */
+export function useRefreshNotice(
+  load: unknown,
+  time: string | undefined,
+  error: string | undefined,
+  message: string,
+) {
+  const manual = useRef(false);
+  const [text, setText] = useState('');
+  useEffect(() => {
+    if (!load || !time || !manual.current) return;
+    manual.current = false;
+    setText(message.replace('{time}', formatClock(time)));
+  }, [load]);
+  useEffect(() => {
+    if (error) manual.current = false;
+  }, [error]);
+  return {
+    text,
+    /** Call when the button is pressed. */
+    start: () => {
+      manual.current = true;
+      setText('');
+    },
+  };
 }

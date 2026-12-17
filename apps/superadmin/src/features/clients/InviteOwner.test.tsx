@@ -49,7 +49,7 @@ describe('inviting the first owner', () => {
         <ClientsPage />
       </AuthProvider>,
     );
-    await screen.findByText('Користувачі');
+    await screen.findByRole('heading', { name: 'Користувачі' });
     expect(screen.queryByRole('button', { name: 'Запросити власника' })).toBeNull();
   });
 

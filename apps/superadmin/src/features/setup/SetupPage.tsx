@@ -264,7 +264,7 @@ export function SetupPage() {
           <QrCode text={phase.started.uri} label={t('setup.qrLabel')} />
         </div>
         <p>{t('setup.secretIntro')}</p>
-        <p className={styles.secret} aria-label={t('setup.secretLabel')}>
+        <p className={styles.secret} role="group" aria-label={t('setup.secretLabel')}>
           <code>{groups(phase.started.secret)}</code>
         </p>
         <div className={login.field}>

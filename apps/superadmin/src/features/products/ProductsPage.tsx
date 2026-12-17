@@ -22,7 +22,7 @@ export function ProductsPage() {
   return (
     <section className={styles.stack}>
       <p className={styles.hint}>{t('products.retiredHint')}</p>
-      <TableBox label={t('products.title')}>
+      <TableBox label={t('products.title')} cards>
         <thead>
           <tr>
             <th scope="col">{t('products.name')}</th>

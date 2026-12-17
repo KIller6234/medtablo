@@ -1,24 +1,34 @@
 // СА-7: the state of the platform for the operator. One read of `GET /api/platform/monitoring` every
 // 30 seconds (and on the button), the old figures stay on the page while it loads or fails, so the
 // page does not blink. Only counts, states and times are shown: no path, no error text, no token.
-import { useEffect, useId, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { loadMonitoring, type Monitoring } from '../../api/monitoring.js';
 import { t, type MessageKey } from '../../i18n/uk.js';
 import styles from '../clients/clients.module.css';
 import { formatInstant } from '../clients/format.js';
-import { useLoad } from '../clients/hooks.js';
+import { useLoad, useRefreshNotice } from '../clients/hooks.js';
 import { LoadState } from '../clients/parts.js';
 import own from '../dashboard/dashboard.module.css';
 
 export const REFRESH_MS = 30_000;
+const AUTO_KEY = 'monitoring.autoRefresh';
 
 const fill = (text: string, values: Record<string, string | number>): string =>
   Object.entries(values).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), text);
 
 export function MonitoringPage() {
   const { data, error, reload } = useLoad('monitoring', loadMonitoring);
+  // Only the button announces itself: the 30 second refresh must not talk to a screen reader.
+  const notice = useRefreshNotice(data, data?.time, error, t('monitoring.updatedAt'));
+  // WCAG 2.2.2: the operator can stop the moving content; the choice lives for the session.
+  const [auto, setAuto] = useState(() => sessionStorage.getItem(AUTO_KEY) !== 'off');
+  const toggleAuto = (on: boolean) => {
+    setAuto(on);
+    sessionStorage.setItem(AUTO_KEY, on ? 'on' : 'off');
+  };
 
   useEffect(() => {
+    if (!auto) return;
     const timer = setInterval(() => {
       if (!document.hidden) reload();
     }, REFRESH_MS);
@@ -31,18 +41,38 @@ export function MonitoringPage() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [reload]);
+  }, [reload, auto]);
 
   if (!data) return <LoadState error={error} retry={reload} />;
   return (
     <div className={`${styles.stack} ${own.page}`}>
       <div className={`${styles.head} ${styles.headEnd}`}>
         <p className={styles.muted}>
-          {t('monitoring.checkedAt')}: {formatInstant(data.time)}. {t('monitoring.auto')}
+          {t('monitoring.checkedAt')}: {formatInstant(data.time)}.{' '}
+          {auto ? t('monitoring.auto') : t('monitoring.autoOff')}
         </p>
-        <button type="button" className={styles.button} onClick={reload}>
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            className={styles.tick}
+            checked={auto}
+            onChange={(e) => toggleAuto(e.target.checked)}
+          />
+          {t('monitoring.autoRefresh')}
+        </label>
+        <button
+          type="button"
+          className={styles.button}
+          onClick={() => {
+            notice.start();
+            reload();
+          }}
+        >
           {t('monitoring.refresh')}
         </button>
+        <p role="status" className={styles.visuallyHidden}>
+          {notice.text}
+        </p>
       </div>
       {error ? (
         <div className={styles.failure}>
@@ -60,7 +90,7 @@ export function MonitoringPage() {
 function Block({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section className={styles.panel} role="region" aria-labelledby={id}>
+    <section className={styles.panel} aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
       {children}
     </section>
@@ -109,22 +139,23 @@ const ERROR_WORDS = {
 type ErrorKind = keyof typeof ERROR_WORDS;
 
 function Problems({ data }: { data: Monitoring }) {
-  // A status region: the same text on the next refresh is not announced again.
+  // A permanent status region around the content (a list with its own role would lose its
+  // items for assistive technology): the same text on the next refresh is not announced again.
   return (
     <Block title={t('monitoring.problems')}>
-      {data.problems.length === 0 ? (
-        <p role="status" className={styles.hint}>
-          {t('monitoring.noProblems')}
-        </p>
-      ) : (
-        <ul role="status" className={styles.plain}>
-          {data.problems.map((code) => (
-            <li key={code} className={styles.error}>
-              {problemText(code, data)}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div role="status">
+        {data.problems.length === 0 ? (
+          <p className={styles.hint}>{t('monitoring.noProblems')}</p>
+        ) : (
+          <ul className={styles.plain}>
+            {data.problems.map((code) => (
+              <li key={code} className={styles.error}>
+                {problemText(code, data)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </Block>
   );
 }
@@ -232,6 +263,9 @@ function Services({ data }: { data: Monitoring }) {
                 ? t('monitoring.status.diskLow')
                 : t('monitoring.status.unknown')}
           </Badge>
+          {data.disk.status === 'unknown' ? (
+            <span className={styles.muted}>{t('monitoring.diskUnknown')}</span>
+          ) : null}
           {data.disk.freePercent !== null ? (
             <span className={styles.muted}>
               {fill(t('monitoring.freeSpace'), {
@@ -259,6 +293,9 @@ function Services({ data }: { data: Monitoring }) {
                 ? t('monitoring.status.backupStale')
                 : t('monitoring.status.unknown')}
           </Badge>
+          {data.backup.status === 'unknown' ? (
+            <span className={styles.muted}>{t('monitoring.backupUnknown')}</span>
+          ) : null}
           {data.backup.ageHours !== null ? (
             <span className={styles.muted}>
               {fill(t('monitoring.hoursAgo'), { h: data.backup.ageHours })}

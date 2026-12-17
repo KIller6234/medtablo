@@ -6,13 +6,14 @@ import { ACCESS_STATUSES, loadDashboard, type Dashboard } from '../../api/dashbo
 import { t, type MessageKey } from '../../i18n/uk.js';
 import styles from '../clients/clients.module.css';
 import { formatDay, formatInstant } from '../clients/format.js';
-import { useLoad } from '../clients/hooks.js';
+import { useLoad, useRefreshNotice } from '../clients/hooks.js';
 import { LoadState, TableBox } from '../clients/parts.js';
 import { actionName } from '../journal/values.js';
 import own from './dashboard.module.css';
 
 export function DashboardPage() {
   const { data, error, reload } = useLoad('dashboard', loadDashboard);
+  const notice = useRefreshNotice(data, data?.generatedAt, error, t('dashboard.updatedAtTime'));
   if (!data) return <LoadState error={error} retry={reload} />;
   return (
     <div className={`${styles.stack} ${own.page}`}>
@@ -20,9 +21,19 @@ export function DashboardPage() {
         <p className={styles.muted}>
           {t('dashboard.updatedAt')}: {formatInstant(data.generatedAt)}
         </p>
-        <button type="button" className={styles.button} onClick={reload}>
+        <button
+          type="button"
+          className={styles.button}
+          onClick={() => {
+            notice.start();
+            reload();
+          }}
+        >
           {t('dashboard.refresh')}
         </button>
+        <p role="status" className={styles.visuallyHidden}>
+          {notice.text}
+        </p>
       </div>
       {error ? (
         <p role="alert" className={styles.error}>
@@ -45,7 +56,7 @@ export function DashboardPage() {
 function Block({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section className={styles.panel} role="region" aria-labelledby={id}>
+    <section className={styles.panel} aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
       {children}
     </section>
@@ -143,7 +154,7 @@ function ExpiringBlock({ data }: { data: Dashboard['expiring'] }) {
         <p className={styles.empty}>{t('dashboard.expiring.empty')}</p>
       ) : (
         <>
-          <TableBox label={t('dashboard.expiring.listLabel')}>
+          <TableBox label={t('dashboard.expiring.listLabel')} cards>
             <thead>
               <tr>
                 {(['client', 'product', 'status', 'endsOn', 'left'] as const).map((k) => (
@@ -157,7 +168,13 @@ function ExpiringBlock({ data }: { data: Dashboard['expiring'] }) {
               {data.items.map((i, n) => (
                 <tr key={`${n}-${i.clientId}-${i.product}`}>
                   <th scope="row" className={styles.wide}>
-                    <a href={`#/clients/${encodeURIComponent(i.clientId)}`}>{i.client}</a>
+                    <a
+                      className={styles.clamp}
+                      href={`#/clients/${encodeURIComponent(i.clientId)}`}
+                      title={i.client}
+                    >
+                      {i.client}
+                    </a>
                   </th>
                   <td>{i.product}</td>
                   <td>
@@ -296,7 +313,7 @@ function EventsBlock({ data }: { data: NonNullable<Dashboard['events']> | null }
       {data.items.length === 0 ? (
         <p className={styles.empty}>{t('dashboard.events.empty')}</p>
       ) : (
-        <TableBox label={t('dashboard.events.listLabel')}>
+        <TableBox label={t('dashboard.events.listLabel')} cards>
           <thead>
             <tr>
               {(['at', 'actor', 'action', 'client', 'reason'] as const).map((k) => (
@@ -314,7 +331,13 @@ function EventsBlock({ data }: { data: NonNullable<Dashboard['events']> | null }
                 <th scope="row">{actionName(e.action)}</th>
                 <td className={styles.wide}>
                   {e.client ? (
-                    <a href={`#/clients/${encodeURIComponent(e.client.id)}`}>{e.client.name}</a>
+                    <a
+                      className={styles.clamp}
+                      href={`#/clients/${encodeURIComponent(e.client.id)}`}
+                      title={e.client.name}
+                    >
+                      {e.client.name}
+                    </a>
                   ) : (
                     dash
                   )}

@@ -49,7 +49,7 @@
 }
 
 .field input {
-  min-height: 42px;
+  min-height: max(42px, var(--control));
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -97,7 +97,7 @@
 }
 
 .submit {
-  min-height: 42px;
+  min-height: max(42px, var(--control));
   border: 1px solid var(--acc);
   border-radius: var(--radius);
   background: var(--acc);

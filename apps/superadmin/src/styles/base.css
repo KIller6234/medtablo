@@ -47,6 +47,12 @@ html {
   scroll-padding-top: 80px;
 }
 
+/* Headings and regions that get the focus by code (tabindex=-1) show no ring unless the keyboard moved
+   there: a mouse click on a menu link must not draw a frame around the page title. */
+[tabindex='-1']:focus:not(:focus-visible) {
+  outline: none;
+}
+
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;

@@ -1,5 +1,5 @@
 // The grant form (ДП-2, СА-15, СА-16): product, plan, term, limits, options, branches, price.
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import {
   clientCard,
   formOptions,
@@ -126,6 +126,8 @@ function GrantForm({ card, options }: { card: ClientCard; options: FormOptions }
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  const confirmErrorId = useId();
+  const branchesErrorId = useId();
   const back = `#/clients/${encodeURIComponent(card.client.id)}`;
   const current: Record<Limit, number> = {
     screens: card.screens.filter((s) => s.paired).length,
@@ -320,13 +322,14 @@ function GrantForm({ card, options }: { card: ClientCard; options: FormOptions }
               type="checkbox"
               checked={confirmed}
               aria-invalid={confirmError ? true : undefined}
+              aria-describedby={confirmError ? confirmErrorId : undefined}
               onChange={(e) => set('confirmed', e.target.checked ? limitsKey(values) : '')}
             />
             {t('clients.grant.confirmBelow')}
           </label>
         ) : null}
         {confirmError ? (
-          <p role="alert" className={styles.error}>
+          <p id={confirmErrorId} role="alert" className={styles.error}>
             {confirmError}
           </p>
         ) : null}
@@ -364,6 +367,7 @@ function GrantForm({ card, options }: { card: ClientCard; options: FormOptions }
             checked={!values.allBranches}
             disabled={card.branches.length === 0}
             aria-invalid={errors.branchIds ? true : undefined}
+            aria-describedby={errors.branchIds ? branchesErrorId : undefined}
             onChange={() => set('allBranches', false)}
           />
           {t('clients.grant.someBranches')}
@@ -388,7 +392,7 @@ function GrantForm({ card, options }: { card: ClientCard; options: FormOptions }
           </div>
         )}
         {errors.branchIds ? (
-          <p role="alert" className={styles.error}>
+          <p id={branchesErrorId} role="alert" className={styles.error}>
             {errors.branchIds}
           </p>
         ) : null}

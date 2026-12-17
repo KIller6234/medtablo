@@ -243,6 +243,12 @@
 
   .menu {
     display: inline-flex;
+    width: 44px;
+    height: 44px;
+  }
+
+  .link {
+    min-height: 44px;
   }
 
   .top {
@@ -255,7 +261,17 @@
 }
 
 @media (max-width: 480px) {
+  .top {
+    flex-wrap: wrap;
+  }
+
+  /* The name and the role take their own line: nothing is cut, the buttons keep their labels. */
+  .user {
+    order: 3;
+    flex-basis: 100%;
+  }
+
   .name {
-    max-width: 14ch;
+    max-width: none;
   }
 }

@@ -129,9 +129,9 @@ describe('the setup page', () => {
     });
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
     expect(screen.getByRole('img', { name: 'QR-код для застосунку-автентифікатора' })).toBeTruthy();
-    expect(screen.getByLabelText('Ключ для ручного введення').textContent).toBe(
-      secret.replace(/(.{4})(?=.)/g, '$1 '),
-    );
+    // A named text needs a role: the key is a group, not a bare paragraph with a label.
+    const key = screen.getByRole('group', { name: 'Ключ для ручного введення' });
+    expect(key.textContent).toBe(secret.replace(/(.{4})(?=.)/g, '$1 '));
     // The password is gone from the page once the next step is shown.
     expect(document.body.innerHTML).not.toContain(PASSWORD);
 

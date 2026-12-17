@@ -6,6 +6,7 @@ import { monitoring } from './monitoring.js';
 import { products } from './products.js';
 import { screenList } from './screens.js';
 import { setup } from './setup.js';
+import { stepUp } from './stepUp.js';
 
 /** The only dictionary of the superadmin UI. No string literals in JSX. */
 export const uk = {
@@ -17,6 +18,7 @@ export const uk = {
   products,
   screenList,
   setup,
+  stepUp,
   app: {
     title: 'МедТабло',
     subtitle: 'Суперадмінка',
@@ -41,6 +43,7 @@ export const uk = {
     skipLink: 'Перейти до вмісту',
     navLabel: 'Розділи',
     logout: 'Вийти',
+    logoutAll: 'Завершити всі сеанси',
     menu: 'Меню',
     logoutFailed: 'Не вдалося вийти: сеанс ще діє. Спробуйте ще раз.',
   },

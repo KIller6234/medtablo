@@ -1,5 +1,6 @@
 import { t } from '../i18n/uk.js';
 import { LoginPage } from '../features/login/LoginPage.js';
+import { StepUpProvider } from '../features/stepup/StepUpProvider.js';
 import { SETUP_PATH, SetupPage } from '../features/setup/SetupPage.js';
 import { AuthProvider, useAuth } from './AuthProvider.js';
 import { Shell } from './Shell.js';
@@ -35,7 +36,9 @@ export function App() {
   if (window.location.pathname.replace(/\/+$/, '') === SETUP_PATH) return <SetupPage />;
   return (
     <AuthProvider>
-      <Gate />
+      <StepUpProvider>
+        <Gate />
+      </StepUpProvider>
     </AuthProvider>
   );
 }

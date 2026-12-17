@@ -52,6 +52,7 @@ beforeEach(() => {
   window.location.hash = '#/monitoring';
 });
 afterEach(() => {
+  sessionStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -165,6 +166,35 @@ describe('monitoring page', () => {
     await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
+  it('announces a manual refresh with its time, and a refresh by itself says nothing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mockApi({ 'GET /api/platform/monitoring': () => json(200, healthy) });
+    render(<MonitoringPage />);
+    await screen.findByRole('region', { name: 'Стан сервісів' });
+    const live = () =>
+      screen
+        .getAllByRole('status')
+        .map((el) => el.textContent)
+        .join('|');
+    expect(live()).not.toMatch(/Оновлено о/);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(live()).not.toMatch(/Оновлено о/);
+    await userEvent.click(screen.getByRole('button', { name: 'Оновити' }));
+    await vi.waitFor(() => expect(live()).toMatch(/Оновлено о \d{2}:\d{2}/));
+  });
+
+  it('keeps the list of problems as a list inside one permanent status region', async () => {
+    mockApi({ 'GET /api/platform/monitoring': () => json(200, sick) });
+    render(<MonitoringPage />);
+    const problems = await screen.findByRole('region', { name: 'Проблеми' });
+    const status = within(problems).getByRole('status');
+    expect(status.tagName).toBe('DIV');
+    expect(within(status).getByRole('list').getAttribute('role')).toBeNull();
+    expect(within(status).getAllByRole('listitem').length).toBeGreaterThan(0);
+  });
+
   it('refreshes by itself every 30 seconds without removing the content, and stops when unmounted', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const fn = mockApi({ 'GET /api/platform/monitoring': () => json(200, healthy) });
@@ -203,5 +233,50 @@ describe('monitoring page', () => {
     });
     expect(fn).toHaveBeenCalledTimes(1);
     hidden.mockRestore();
+  });
+
+  it('has an auto-refresh switch (on by default); off stops the timer and the tab-return read', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fn = mockApi({ 'GET /api/platform/monitoring': () => json(200, healthy) });
+    render(<MonitoringPage />);
+    await screen.findByRole('region', { name: 'Стан сервісів' });
+    const toggle = screen.getByRole('checkbox', { name: 'Автооновлення' });
+    expect((toggle as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(toggle);
+    expect((toggle as HTMLInputElement).checked).toBe(false);
+    expect(sessionStorage.getItem('monitoring.autoRefresh')).toBe('off');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(90_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(fn).toHaveBeenCalledTimes(1);
+    // The button still works.
+    await userEvent.click(screen.getByRole('button', { name: 'Оновити' }));
+    await vi.waitFor(() => expect(fn).toHaveBeenCalledTimes(2));
+  });
+
+  it('remembers the switch for the session', async () => {
+    sessionStorage.setItem('monitoring.autoRefresh', 'off');
+    mockApi({ 'GET /api/platform/monitoring': () => json(200, healthy) });
+    render(<MonitoringPage />);
+    await screen.findByRole('region', { name: 'Стан сервісів' });
+    expect(
+      (screen.getByRole('checkbox', { name: 'Автооновлення' }) as HTMLInputElement).checked,
+    ).toBe(false);
+  });
+
+  it('says why the disk and the backup are unknown', async () => {
+    mockApi({
+      'GET /api/platform/monitoring': () =>
+        json(200, {
+          ...healthy,
+          disk: { status: 'unknown', freePercent: null, freeGb: null },
+          backup: { status: 'unknown', ageHours: null },
+        }),
+    });
+    render(<MonitoringPage />);
+    const services = await screen.findByRole('region', { name: 'Стан сервісів' });
+    expect(services.textContent).toContain('MONITOR_DISK_PATH');
+    expect(services.textContent).toContain('BACKUP_DIR');
   });
 });

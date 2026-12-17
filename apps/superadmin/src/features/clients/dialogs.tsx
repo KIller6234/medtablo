@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   appointOwner,
   changeStatus,
+  closeAccess,
   createBranch,
   extendAccess,
   impersonate,
@@ -17,6 +18,8 @@ import {
   type Status,
 } from '../../api/clients.js';
 import { ApiError } from '../../api/errors.js';
+import { isStepUpFresh } from '../../api/stepUp.js';
+import { useIsOwner } from '../../app/AuthProvider.js';
 import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
 import { formatDay, parseCount } from './format.js';
@@ -99,15 +102,21 @@ export function ExtendDialog({
 
 export function StatusDialog({
   clientId,
+  clientName,
   access,
   onDone,
   onClose,
-}: DialogProps & { clientId: string; access: Access }) {
+}: DialogProps & { clientId: string; clientName: string; access: Access }) {
   const [status, setStatus] = useState<Status | ''>('');
   const [missing, setMissing] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [wrongName, setWrongName] = useState(false);
+  // Closing is the platform owner's alone; the server checks it again (ADR 0038).
+  const mayClose = useIsOwner();
   const allowed = STATUSES.filter(
     (s) =>
       s !== access.status &&
+      (s !== 'closed' || mayClose) &&
       !(access.kind === 'no_subscription' && (s === 'trial' || s === 'past_due')),
   );
 
@@ -119,6 +128,19 @@ export function StatusDialog({
       onSubmit={(reason) => {
         setMissing(!status);
         if (!status) return false;
+        if (status === 'closed') {
+          const same = typed.normalize('NFC').trim() === clientName.normalize('NFC').trim();
+          setWrongName(!same);
+          if (!same) return false;
+          return closeAccess(clientId, access.id, typed, reason)
+            .catch((e: unknown) => {
+              if (e instanceof ApiError && e.code === 'confirm_name_mismatch') {
+                throw new ApiError(e.status, e.code, t('clients.statusChange.confirmNameServer'));
+              }
+              throw e;
+            })
+            .then(() => onDone());
+        }
         return changeStatus(clientId, access.id, status, reason).then(() => onDone());
       }}
     >
@@ -144,7 +166,28 @@ export function StatusDialog({
         )}
       </Field>
       {status === 'closed' ? (
-        <p className={styles.error}>{t('clients.statusChange.closedWarning')}</p>
+        <>
+          <p className={styles.error}>{t('clients.statusChange.closedWarning')}</p>
+          <p className={styles.error}>{t('clients.statusChange.closedAlarm')}</p>
+          <p>
+            <strong>{clientName}</strong>
+          </p>
+          <Field
+            label={t('clients.statusChange.confirmName')}
+            error={wrongName ? t('clients.statusChange.confirmNameWrong') : undefined}
+          >
+            {(a) => (
+              <input
+                {...a}
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={200}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+              />
+            )}
+          </Field>
+        </>
       ) : null}
     </ActionDialog>
   );
@@ -291,14 +334,19 @@ export function ImpersonateDialog({
       submitLabel={t('clients.impersonate.submit')}
       onClose={onClose}
       onSubmit={(reason) => {
-        const tab = window.open('', '_blank');
+        // While a code is still to be asked, a blank tab would pull the focus away from the dialog:
+        // then the tab is opened after the answer, still inside the click's activation window.
+        const early = isStepUpFresh();
+        let tab = early ? window.open('', '_blank') : null;
         if (tab) tab.opener = null;
         return impersonate(client.id, reason).then(
           ({ url }) => {
+            tab ??= early ? null : window.open('', '_blank');
             if (!tab) {
               setBlockedUrl(url);
               throw new ApiError(0, 'popup_blocked', t('clients.impersonate.blocked'));
             }
+            tab.opener = null;
             tab.location.href = url;
             onDone(t('clients.impersonate.done'));
           },

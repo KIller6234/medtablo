@@ -178,7 +178,7 @@ function Card({
         {card.branches.length === 0 ? (
           <p className={styles.empty}>{t('clients.card.noBranches')}</p>
         ) : (
-          <TableBox label={t('clients.card.branches')}>
+          <TableBox label={t('clients.card.branches')} cards>
             <thead>
               <tr>
                 <th scope="col">{t('clients.field.name')}</th>
@@ -217,7 +217,7 @@ function Card({
         {card.screens.length === 0 ? (
           <p className={styles.empty}>{t('clients.card.noScreens')}</p>
         ) : (
-          <TableBox label={t('clients.card.screens')}>
+          <TableBox label={t('clients.card.screens')} cards>
             <thead>
               <tr>
                 {(['name', 'branch', 'floor', 'lastSeen'] as const).map((key) => (
@@ -273,7 +273,7 @@ function Card({
         {card.users.length === 0 ? (
           <p className={styles.empty}>{t('clients.card.noUsers')}</p>
         ) : (
-          <TableBox label={t('clients.card.users')}>
+          <TableBox label={t('clients.card.users')} cards>
             <thead>
               <tr>
                 {(['login', 'name', 'role', 'actions'] as const).map((key) => (
@@ -322,7 +322,13 @@ function Card({
         />
       ) : null}
       {open?.kind === 'status' ? (
-        <StatusDialog clientId={client.id} access={open.access} onDone={done} onClose={close} />
+        <StatusDialog
+          clientId={client.id}
+          clientName={client.name}
+          access={open.access}
+          onDone={done}
+          onClose={close}
+        />
       ) : null}
       {open?.kind === 'impersonate' ? (
         <ImpersonateDialog client={client} onDone={done} onClose={close} />
@@ -402,7 +408,7 @@ function Accesses({
       ? t('clients.access.allBranches')
       : ids.map((id) => card.branches.find((b) => b.id === id)?.name ?? id).join(', ');
   return (
-    <TableBox label={t('clients.access.title')}>
+    <TableBox label={t('clients.access.title')} cards>
       <thead>
         <tr>
           {(
@@ -432,7 +438,7 @@ function Accesses({
               <br />
               <span className={styles.hint}>{a.planName ?? t('clients.access.noPlan')}</span>
             </th>
-            <td>
+            <td className={styles.statusCell}>
               <span className={styles.badge} data-status={a.status}>
                 {t(`clients.status.${a.status}`)}
               </span>
@@ -471,7 +477,7 @@ function Accesses({
               {a.status === 'closed' ? (
                 <span className={styles.hint}>{t('clients.schedule.closedFinal')}</span>
               ) : (
-                <div className={styles.actions}>
+                <div className={styles.actionsColumn}>
                   {a.kind === 'subscription' ? (
                     <button
                       type="button"

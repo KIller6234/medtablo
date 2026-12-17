@@ -2,6 +2,7 @@ export const dashboard = {
   title: 'Огляд платформи',
   refresh: 'Оновити',
   updatedAt: 'Оновлено',
+  updatedAtTime: 'Оновлено о {time}',
   blockFailed: 'Цей блок зараз недоступний.',
   retry: 'Спробувати ще раз',
   clients: {

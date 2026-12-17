@@ -77,3 +77,10 @@
   --control: 34px;
   --focus-ring: 0 0 0 2px var(--card), 0 0 0 4px var(--focus);
 }
+
+/* Touch: every control and tap target is at least 44 px (WCAG 2.5.5 level AAA, a common mobile rule). */
+@media (max-width: 760px) {
+  :root {
+    --control: 44px;
+  }
+}

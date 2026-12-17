@@ -20,6 +20,8 @@ export const apk = {
   publish: {
     title: 'Новий реліз',
     file: 'Файл APK',
+    choose: 'Обрати файл',
+    noneChosen: 'Файл не обрано',
     fileHint: 'До 90 МБ. Версію й підпис сервер перевіряє сам.',
     versionName: 'Назва версії',
     versionCode: 'Код версії (число, більший за попередній)',
