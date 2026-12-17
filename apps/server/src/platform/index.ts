@@ -7,11 +7,18 @@ import { AppError } from '../http-errors.js';
 import { broadEntries, createPlatformIpGuard } from './allowlist.js';
 import { authRoutes, PLATFORM_PUBLIC_ROUTES } from './auth-routes.js';
 import { PLATFORM_PREFIX, platformOriginGuard } from './csrf.js';
-import { platformGuardRoles } from './guard.js';
+import { isStepUpHook, platformGuardRoles } from './guard.js';
 import { SETUP_PUBLIC_ROUTES, setupRoutes } from './setup/routes.js';
 import { PLATFORM_MODULES, type PlatformDeps, type PlatformModule } from './modules.js';
 import { createPlatformAuth } from './service.js';
 import { createTotpVault } from './vault.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** Every platform route with whether it needs a step-up (the route-table test of ADR 0038). */
+    platformRouteSteps: { method: string; url: string; stepUp: boolean }[];
+  }
+}
 
 export interface PlatformOptions {
   /** Sign-in attempts per IP (default 10 per minute). */
@@ -45,10 +52,13 @@ export async function registerPlatform(
     clock,
     log: app.log,
     vault: createTotpVault(config.platformKeySecret),
+    idleMs: config.platformSessionIdleMs,
     ...(options.minFailureMs === undefined ? {} : { minFailureMs: options.minFailureMs }),
   });
   app.decorate('platformAuth', auth);
   app.decorateRequest('platform', null);
+  const routeSteps: { method: string; url: string; stepUp: boolean }[] = [];
+  app.decorate('platformRouteSteps', routeSteps);
   // First: a refused address must not reach the Origin check, the limits or any route.
   if (config.platformIpAllowlist.length > 0) {
     if (config.isProduction && !config.cloudflareMode) {
@@ -90,7 +100,9 @@ export async function registerPlatform(
         const guarded = ([] as unknown[])
           .concat(route.onRequest ?? [])
           .some((hook) => platformGuardRoles(hook) !== undefined);
+        const stepUp = ([] as unknown[]).concat(route.onRequest ?? []).some(isStepUpHook);
         for (const method of ([] as string[]).concat(route.method)) {
+          routeSteps.push({ method, url: route.url, stepUp });
           if (
             !guarded &&
             !PLATFORM_PUBLIC_ROUTES.has(`${method} ${route.url}`) &&

@@ -11,6 +11,8 @@ import { addMonths, endOfKyivDay, kyivDay, startOfKyivDay } from './dates.js';
 import { dueStatus } from '../status/transitions.js';
 import type { ExtendBody, GrantBody, STATUSES } from './schemas.js';
 
+const sameName = (a: string, b: string) => a.normalize('NFC').trim() === b.normalize('NFC').trim();
+
 /** An access as the card and the journal show it: the dates also as Kyiv days. */
 export const accessView = (e: Entitlement) => ({
   productCode: e.productCode,
@@ -109,9 +111,14 @@ export async function changeStatus(
   entitlementId: string,
   status: (typeof STATUSES)[number],
   clock: () => number = Date.now,
+  /** Required for `closed` (ADR 0038): the exact name of the client. */
+  confirmName?: string,
 ) {
   await db.$transaction(async (tx) => {
-    await findClient(tx, organizationId);
+    const client = await findClient(tx, organizationId);
+    if (status === 'closed' && (confirmName === undefined || !sameName(confirmName, client.name))) {
+      throw new AppError(400, 'confirm_name_mismatch', 'Назва клієнта введена неточно');
+    }
     const where = { id: entitlementId, organizationId };
     const row = await tx.entitlement.findFirst({ where });
     if (!row) throw notFound('Доступ не знайдено');

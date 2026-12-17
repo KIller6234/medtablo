@@ -11,6 +11,7 @@ import { pairingCode } from './support/admin-api.js';
 import { loginGate } from './support/login-gate.js';
 import { createSecondOrg, ORG2_LOGIN, ORG2_PASSWORD } from './support/second-org.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { nextCode, STEP_UP_TITLE } from './support/step-up.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const RUN = Date.now().toString(36);
@@ -137,8 +138,22 @@ test('suspended keeps the alert on its board, closed loses it', async ({
       .click();
     const dialog = platform.getByRole('dialog', { name: 'Змінити статус' });
     await dialog.getByLabel('Новий статус').selectOption(target);
+    // Closing is guarded: the operator types the client's name exactly as on the card.
+    if (target === 'closed')
+      await dialog.getByLabel('Щоб підтвердити, введіть назву клієнта').fill(clinics[target].name);
     await dialog.getByLabel('Причина').fill('Перевірка тривог за статусом');
     await dialog.getByRole('button', { name: 'Змінити статус' }).click();
+    // ADR 0038: a fresh authenticator code is asked for once; the filled form stays as it is.
+    const stepUp = platform.getByRole('dialog', { name: STEP_UP_TITLE });
+    if (
+      await stepUp.waitFor({ state: 'visible', timeout: 3_000 }).then(
+        () => true,
+        () => false,
+      )
+    ) {
+      await stepUp.getByLabel('Код із застосунку').fill(nextCode(secret));
+      await platform.keyboard.press('Enter');
+    }
     await expect(dialog).toBeHidden();
   }
 

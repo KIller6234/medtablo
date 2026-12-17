@@ -407,8 +407,11 @@ describe('branches', () => {
 });
 
 describe('clinic owner', () => {
-  const appoint = (id: string, userId: string, reason: string | undefined = 'letter 5') =>
-    owner()('POST', `/clients/${id}/owner`, { userId, ...(reason ? { reason } : {}) });
+  // ADR 0038: appointing an owner of a clinic needs a fresh authenticator code.
+  const appoint = async (id: string, userId: string, reason: string | undefined = 'letter 5') => {
+    await kit.stepUp('owner');
+    return owner()('POST', `/clients/${id}/owner`, { userId, ...(reason ? { reason } : {}) });
+  };
   const roles = async (organizationId: string) =>
     Object.fromEntries(
       (await kit.k.db.user.findMany({ where: { organizationId } })).map((u) => [u.id, u.role]),
@@ -586,6 +589,7 @@ describe('unsafe characters', () => {
 
   it('400 for ids with such characters in an address or a body', async () => {
     const id = await kit.client();
+    await kit.stepUp('owner');
     const branch = { name: 'n', address: '', reason: 'r' };
     const status = { status: 'suspended', reason: 'r' };
     const grant = {

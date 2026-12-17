@@ -45,6 +45,9 @@ const probe: PlatformModule = (scope, { db, clientIp }) => {
 const ACCESS: Record<string, 'public' | string[]> = {
   'POST /api/platform/auth/login': 'public',
   'POST /api/platform/auth/logout': 'public',
+  // ADR 0038: "sign out everywhere" and the step-up code for the sensitive actions
+  'POST /api/platform/auth/logout-all': ['owner', 'manager'],
+  'POST /api/platform/auth/step-up': ['owner', 'manager'],
   // Setup link of the first superadmin (ADR 0023): valid link only, no session.
   'GET /api/platform/auth/setup': 'public',
   'POST /api/platform/auth/setup/start': 'public',
@@ -107,6 +110,8 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'POST /api/platform/clients/:id/entitlements': ['owner', 'manager'],
   'POST /api/platform/clients/:id/entitlements/:entitlementId/status': ['owner', 'manager'],
   'POST /api/platform/clients/:id/entitlements/:entitlementId/extend': ['owner', 'manager'],
+  // `closed` is final: the owner only, with the typed name and a fresh code (ADR 0038)
+  'POST /api/platform/clients/:id/entitlements/:entitlementId/close': ['owner'],
   'POST /api/platform/entitlements/bulk-extend': ['owner'],
 };
 
@@ -172,9 +177,13 @@ describe('platform route table', () => {
       for (const who of ['owner', 'manager', 'tech', 'support', 'accountant']) {
         // A manager passes the role check and is refused by the permission (impersonation.test.ts).
         if (who === 'manager' && url.endsWith('/impersonate')) continue;
-        const res = await call(method, url, who, body, OWN_CLIENT[url]);
         const allowed = roles.includes(who);
-        expect([route, who, res.statusCode === 403]).toEqual([route, who, !allowed]);
+        // Signing out everywhere would end the sessions of this very test (step-up.test.ts).
+        if (allowed && url.endsWith('/auth/logout-all')) continue;
+        const res = await call(method, url, who, body, OWN_CLIENT[url]);
+        // The sensitive routes answer an allowed role with 403 step_up_required (ADR 0038): not a role refusal.
+        const refusedByRole = res.statusCode === 403 && !res.body.includes('step_up_required');
+        expect([route, who, refusedByRole]).toEqual([route, who, !allowed]);
         expect(res.statusCode).not.toBe(401);
       }
     }

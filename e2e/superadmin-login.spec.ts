@@ -73,6 +73,7 @@ test('sign in with a code, see the sections, sign out, keyboard only', async ({ 
     'Продукти',
     'Екрани',
     'Android',
+    'Моніторинг',
     'Журнал',
   ]);
   await nav.getByRole('link', { name: 'Журнал' }).focus();

@@ -300,6 +300,10 @@ const schema = z.object({
         .optional(),
     )
     .optional(),
+  // Idle timeout of a superadmin session, in minutes (ADR 0038); the 8 hour absolute limit stays.
+  PLATFORM_SESSION_IDLE_MIN: z.coerce.number().int().min(30).max(60).default(45),
+  // Size of the database connection pool of this process (R1.4d).
+  DB_POOL_MAX: z.coerce.number().int().min(2).max(50).default(10),
   PLATFORM_KEY_SECRET: strongSecret('PLATFORM_KEY_SECRET'),
   PLATFORM_ORIGINS: z
     .string()
@@ -392,6 +396,10 @@ export interface Config {
   };
   /** CIDR ranges allowed to reach /api/platform/*; empty = the check is off. */
   platformIpAllowlist: string[];
+  /** Idle timeout of a superadmin session (30-60 minutes, default 45), in ms. */
+  platformSessionIdleMs: number;
+  /** Size of the database connection pool (2-50, default 10). */
+  dbPoolMax: number;
   /** Where uploaded APKs are kept; undefined = the APK upload and update routes are off. */
   apkStorageDir: string | undefined;
   /** Support contact shown to a closed client (R1.2); undefined = "the platform administrator". */
@@ -561,9 +569,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       diskPath: e.MONITOR_DISK_PATH || undefined,
     },
     platformIpAllowlist: e.PLATFORM_IP_ALLOWLIST,
+    platformSessionIdleMs: e.PLATFORM_SESSION_IDLE_MIN * 60_000,
+    dbPoolMax: e.DB_POOL_MAX,
     requireVerifiedEmail: e.REQUIRE_VERIFIED_EMAIL,
     supportEmail: e.PLATFORM_SUPPORT_EMAIL,
     supportPhone: e.PLATFORM_SUPPORT_PHONE,
     apkStorageDir: e.APK_STORAGE_DIR || (isProduction ? undefined : join(tmpdir(), 'medtablo-apk')),
   };
+}
+
+/** The pool size alone, for code that opens the database before (or without) the whole configuration. */
+export function dbPoolMaxFromEnv(env: NodeJS.ProcessEnv = process.env): number {
+  const parsed = z.coerce
+    .number()
+    .int()
+    .min(2)
+    .max(50)
+    .default(10)
+    .safeParse(env.DB_POOL_MAX === '' ? undefined : env.DB_POOL_MAX);
+  if (!parsed.success)
+    throw new Error('Invalid environment configuration:\nDB_POOL_MAX: must be an integer 2-50');
+  return parsed.data;
 }

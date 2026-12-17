@@ -9,6 +9,7 @@ import { fakeApk } from '../apps/server/src/apk/fixture.js';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
 import { loginGate } from './support/login-gate.js';
+import { nextCode, STEP_UP_TITLE } from './support/step-up.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const PASSWORD = 'e2e-platform-password';
@@ -92,6 +93,11 @@ test('owner publishes, changes and revokes a release; manager only reads', async
   await expect(page.getByText(/набагато більший за попередній/)).toBeVisible();
   await page.getByRole('checkbox', { name: 'Так, цей код версії правильний' }).check();
   await page.getByRole('button', { name: 'Опублікувати' }).click();
+  // ADR 0038: publishing needs a fresh code; the file and the form stay as they are.
+  const stepUp = page.getByRole('dialog', { name: STEP_UP_TITLE });
+  await expect(stepUp.getByLabel('Код із застосунку')).toBeFocused();
+  await stepUp.getByLabel('Код із застосунку').fill(nextCode(ownerSecret));
+  await page.keyboard.press('Enter');
   await expect(page.getByText('Реліз опубліковано')).toBeVisible();
 
   const row = page.getByRole('row').filter({ hasText: VERSION });

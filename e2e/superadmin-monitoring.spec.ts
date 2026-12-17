@@ -90,6 +90,10 @@ test('owner: the page from the menu, a keyboard refresh, no secrets, accessible'
   await page.keyboard.press('Enter');
   expect((await refreshed).status()).toBe(200);
   await expect(services).toBeVisible();
+  // The manual refresh is announced to a screen reader (the 30 second one is not).
+  await expect(page.getByRole('status').filter({ hasText: /Оновлено о \d{2}:\d{2}/ })).toHaveCount(
+    1,
+  );
 
   expect(await violations(page)).toEqual([]);
   expect(await noSidewaysScroll(page)).toBe(true);

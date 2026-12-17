@@ -44,6 +44,10 @@ export interface PlatformKit {
   ): Promise<Res>;
   /** Signs the user in with a fresh code (moves the clock one step first). */
   session(user: TestUser): Promise<string>;
+  /** Posts a step-up code of the next time step (moves the clock one step first). */
+  stepUpRaw(cookie: string, code: string): Promise<Res>;
+  /** The step-up of ADR 0038 with a good code: the session may do sensitive actions for 5 minutes. */
+  stepUp(user: TestUser, cookie: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -133,6 +137,18 @@ export async function makePlatformKit(o: PlatformKitOptions): Promise<PlatformKi
       });
       expect(res.statusCode).toBe(200);
       return cookieOf(res);
+    },
+    stepUpRaw: (cookie, code) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/platform/auth/step-up',
+        payload: { code },
+        headers: { origin: PLATFORM_ORIGIN, cookie },
+      }),
+    async stepUp(user, cookie) {
+      now += 30_000;
+      const res = await kit.stepUpRaw(cookie, kit.code(user));
+      expect(res.statusCode).toBe(200);
     },
     async close() {
       await app.close();

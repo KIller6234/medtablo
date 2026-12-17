@@ -11,6 +11,7 @@ import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/to
 import { createSecondOrg, type SecondOrg } from './support/second-org.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
 import { loginGate } from './support/login-gate.js';
+import { nextCode, STEP_UP_TITLE, stepUpViaApi } from './support/step-up.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const PASSWORD = 'e2e-platform-password';
@@ -133,11 +134,17 @@ test('owner signs in as the client: bar, restrictions, exit, one-time ticket, jo
 
   await dialog.getByLabel('Причина').fill(REASON);
   const issued = page.waitForResponse(
-    (r) => r.url().endsWith('/impersonate') && r.request().method() === 'POST',
+    (r) =>
+      r.url().endsWith('/impersonate') && r.request().method() === 'POST' && r.status() === 200,
   );
   const popupEvent = page.waitForEvent('popup');
   await dialog.getByLabel('Причина').press('Tab'); // to the cancel/submit buttons, by keyboard
   await dialog.getByRole('button', { name: 'Увійти в кабінет' }).focus();
+  await page.keyboard.press('Enter');
+  // ADR 0038: a ticket for a cabinet needs a fresh code; the reason typed above is kept.
+  const stepUp = page.getByRole('dialog', { name: STEP_UP_TITLE });
+  await expect(stepUp.getByLabel('Код із застосунку')).toBeFocused();
+  await stepUp.getByLabel('Код із застосунку').fill(nextCode(ownerSecret));
   await page.keyboard.press('Enter');
   const issuedUrl = ((await (await issued).json()) as { url: string }).url;
   const cabinetOrigin = new URL(adminUrl()).origin;
@@ -320,6 +327,9 @@ test('a manager without the right sees no button; a client without an owner is r
   const dialog = page.getByRole('dialog', { name: 'Увійти в кабінет клієнта' });
   await dialog.getByLabel('Причина').fill('Перевірка без власника');
   await dialog.getByRole('button', { name: 'Увійти в кабінет' }).click();
+  const stepUp = page.getByRole('dialog', { name: STEP_UP_TITLE });
+  await stepUp.getByLabel('Код із застосунку').fill(nextCode(owner2Secret));
+  await page.keyboard.press('Enter');
   await expect(dialog.getByRole('alert')).toContainText(
     'У клієнта немає власника кабінету. Призначте власника в картці клієнта й повторіть.',
   );
@@ -333,6 +343,7 @@ test('an expired ticket and an expired support session both end at the sign-in',
   context,
 }) => {
   await signIn(page, OWNER3_EMAIL, owner3Secret);
+  await stepUpViaApi(page, owner3Secret);
   const issue = () =>
     page.evaluate(async (id) => {
       const res = await fetch(`/api/platform/clients/${id}/impersonate`, {

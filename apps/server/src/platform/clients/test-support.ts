@@ -17,6 +17,8 @@ export interface ClientsKit {
   /** Organization ids to remove at the end. */
   created: string[];
   as(who: 'owner' | 'manager' | null): Caller;
+  /** A fresh authenticator code for the session of this role (ADR 0038). */
+  stepUp(who: 'owner' | 'manager'): Promise<void>;
   /** A client made through the API; returns its id. */
   client(over?: Record<string, unknown>): Promise<string>;
   close(): Promise<void>;
@@ -42,6 +44,7 @@ export async function makeClientsKit(
   const owner = await k.user('owner', 'owner');
   const manager = await k.user('manager', 'manager');
   const cookies = { owner: await k.session(owner), manager: await k.session(manager) };
+  const users = { owner, manager };
   const created: string[] = [];
   const as: ClientsKit['as'] = (who) => (method, url, payload) =>
     k.app.inject({
@@ -55,6 +58,7 @@ export async function makeClientsKit(
     k,
     created,
     as,
+    stepUp: (who) => k.stepUp(users[who], cookies[who]),
     async client(over = {}) {
       const res = await as('owner')('POST', '/clients', {
         name: `${prefix} ${randomUUID().slice(0, 8)}`,

@@ -181,12 +181,29 @@ describe('grant', () => {
   });
 });
 
+const nameOf = async (id: string) =>
+  (await kit.k.db.organization.findUniqueOrThrow({ where: { id } })).name;
+
 describe('status change', () => {
-  const change = (id: string, eid: string, status: string, reason: string | null = 'debt') =>
-    kit.as('manager')('POST', `/clients/${id}/entitlements/${eid}/status`, {
+  /** `closed` has its own route (ADR 0038): the owner, the typed name and a fresh code. */
+  const change = async (
+    id: string,
+    eid: string,
+    status: string,
+    reason: string | null = 'debt',
+  ) => {
+    if (status === 'closed') {
+      await kit.stepUp('owner');
+      return kit.as('owner')('POST', `/clients/${id}/entitlements/${eid}/close`, {
+        confirmName: await nameOf(id),
+        ...(reason === null ? {} : { reason }),
+      });
+    }
+    return kit.as('manager')('POST', `/clients/${id}/entitlements/${eid}/status`, {
       status,
       ...(reason === null ? {} : { reason }),
     });
+  };
 
   it('changes it with before and after; closed is final', async () => {
     const { id, eid } = await granted();
@@ -283,6 +300,126 @@ describe('status change', () => {
     const theirs = await granted();
     expect((await change(mine.id, theirs.eid, 'closed')).statusCode).toBe(404);
     expect((await row(theirs.eid)).status).toBe('active');
+  });
+});
+
+describe('closing an access (ADR 0038)', () => {
+  const close = (id: string, eid: string, body: object, who: 'owner' | 'manager' = 'owner') =>
+    kit.as(who)('POST', `/clients/${id}/entitlements/${eid}/close`, body);
+  const closedRows = (id: string) => journal(id, 'entitlement.status');
+
+  it('closes with the exact name, a reason and a fresh code; journals before and after', async () => {
+    const { id, eid } = await granted();
+    await kit.stepUp('owner');
+    const res = await close(id, eid, {
+      confirmName: `  ${await nameOf(id)} `,
+      reason: ' contract ended ',
+    });
+    expect([res.statusCode, res.json()]).toEqual([200, { ok: true }]);
+    expect((await row(eid)).status).toBe('closed');
+    expect(invalidateEntitlements).toHaveBeenCalledWith(id);
+    const [entry] = await closedRows(id);
+    expect(entry).toMatchObject({
+      actor: kit.k.email('owner'),
+      reason: 'contract ended',
+      before: { status: 'active' },
+      after: { status: 'closed' },
+    });
+    // The typed name is a check, not data: it is not stored.
+    expect(JSON.stringify(entry)).not.toContain(await nameOf(id));
+  });
+
+  it('a manager gets 403 even with a fresh code: nothing changes, nothing is journalled', async () => {
+    const { id, eid } = await granted();
+    await kit.stepUp('manager');
+    const res = await close(id, eid, { confirmName: await nameOf(id), reason: 'r' }, 'manager');
+    expect([res.statusCode, errCode(res)]).toEqual([403, 'forbidden']);
+    expect((await row(eid)).status).toBe('active');
+    expect(await closedRows(id)).toEqual([]);
+  });
+
+  it('refuses without a fresh code before it looks at the body', async () => {
+    const { id, eid } = await granted();
+    await kit.stepUp('owner');
+    kit.k.advance(5 * 60_000 + 1000);
+    const res = await close(id, eid, { confirmName: await nameOf(id), reason: 'r' });
+    expect([res.statusCode, errCode(res)]).toEqual([403, 'step_up_required']);
+    expect((await close(id, eid, {})).statusCode).toBe(403);
+    expect((await row(eid)).status).toBe('active');
+  });
+
+  it.each([
+    ['no name', () => ({ reason: 'r' }), 400, 'validation_error'],
+    ['an empty name', () => ({ confirmName: '', reason: 'r' }), 400, 'validation_error'],
+    [
+      'another name',
+      () => ({ confirmName: 'Інша лікарня', reason: 'r' }),
+      400,
+      'confirm_name_mismatch',
+    ],
+    [
+      'a part of the name',
+      (n: string) => ({ confirmName: n.slice(0, -1), reason: 'r' }),
+      400,
+      'confirm_name_mismatch',
+    ],
+    [
+      'the name in another case',
+      (n: string) => ({ confirmName: n.toUpperCase(), reason: 'r' }),
+      400,
+      'confirm_name_mismatch',
+    ],
+    ['no reason', (n: string) => ({ confirmName: n }), 400, 'validation_error'],
+    ['a blank reason', (n: string) => ({ confirmName: n, reason: '   ' }), 400, 'validation_error'],
+    [
+      'an unknown key',
+      (n: string) => ({ confirmName: n, reason: 'r', status: 'closed' }),
+      400,
+      'validation_error',
+    ],
+  ])('400 for %s: the access stays open, no journal row', async (_n, body, status, code) => {
+    const { id, eid } = await granted();
+    await kit.stepUp('owner');
+    const res = await close(id, eid, body(await nameOf(id)));
+    expect([res.statusCode, errCode(res)]).toEqual([status, code]);
+    expect((await row(eid)).status).toBe('active');
+    expect(await closedRows(id)).toEqual([]);
+  });
+
+  it('the name of ANOTHER client does not close this one, and an unknown access is 404', async () => {
+    const mine = await granted();
+    const theirs = await granted();
+    await kit.stepUp('owner');
+    const wrong = await close(mine.id, mine.eid, {
+      confirmName: await nameOf(theirs.id),
+      reason: 'r',
+    });
+    expect(errCode(wrong)).toBe('confirm_name_mismatch');
+    const lost = await close(mine.id, theirs.eid, {
+      confirmName: await nameOf(mine.id),
+      reason: 'r',
+    });
+    expect(lost.statusCode).toBe(404);
+    expect((await row(theirs.eid)).status).toBe('active');
+  });
+
+  it('is final: a second closing is a conflict', async () => {
+    const { id, eid } = await granted();
+    await kit.stepUp('owner');
+    const body = { confirmName: await nameOf(id), reason: 'r' };
+    expect((await close(id, eid, body)).statusCode).toBe(200);
+    const again = await close(id, eid, body);
+    expect([again.statusCode, errCode(again)]).toEqual([409, 'entitlement_closed_final']);
+  });
+
+  it('the ordinary status route no longer closes', async () => {
+    const { id, eid } = await granted();
+    const res = await kit.as('manager')('POST', `/clients/${id}/entitlements/${eid}/status`, {
+      status: 'closed',
+      reason: 'debt',
+    });
+    expect(res.statusCode).toBe(400);
+    expect((await row(eid)).status).toBe('active');
   });
 });
 
@@ -402,8 +539,9 @@ it('a change without its journal row does not happen', async () => {
     'CREATE TRIGGER paccess_fail BEFORE INSERT ON "AuditLog" FOR EACH ROW EXECUTE FUNCTION paccess_fail()',
   );
   try {
-    const res = await owner()('POST', `/clients/${id}/entitlements/${eid}/status`, {
-      status: 'closed',
+    await kit.stepUp('owner');
+    const res = await owner()('POST', `/clients/${id}/entitlements/${eid}/close`, {
+      confirmName: await nameOf(id),
       reason: 'paccess-fail',
     });
     expect(res.statusCode).toBe(500);

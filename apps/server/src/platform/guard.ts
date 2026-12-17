@@ -38,3 +38,22 @@ export function platformGuard(...roles: PlatformMvpRole[]) {
   GUARDS.set(hook, allowed);
   return hook;
 }
+
+/**
+ * For the sensitive actions (ADR 0038), AFTER platformGuard(): the session must carry a fresh
+ * step-up, made by POST /auth/step-up with a new authenticator code. Without it: 403 step_up_required
+ * and the body is never read. The stand-by is per session, so a stolen cookie of another session
+ * does not inherit it.
+ */
+export const isStepUpHook = (hook: unknown): boolean => hook === requireStepUp;
+
+export const requireStepUp = async (req: FastifyRequest): Promise<void> => {
+  if (!req.platform) throw new AppError(401, 'unauthorized', 'Потрібна авторизація');
+  if (!req.server.platformAuth.hasStepUp(req.platform.sessionId)) {
+    throw new AppError(
+      403,
+      'step_up_required',
+      'Підтвердіть дію кодом із застосунку-автентифікатора',
+    );
+  }
+};

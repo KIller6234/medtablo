@@ -21,7 +21,7 @@ import {
 } from '../../apk/service.js';
 import { AppError, PublicAppError, parseWith, validate } from '../../http-errors.js';
 import { reasonSchema } from '../audit.js';
-import { platformGuard } from '../guard.js';
+import { platformGuard, requireStepUp } from '../guard.js';
 import type { PlatformModule } from '../modules.js';
 
 /** The metadata of an upload: a JSON object, base64url encoded, in the `X-Apk-Meta` header. */
@@ -84,7 +84,7 @@ export const apkModule: PlatformModule = async (scope, { config, db, clock, clie
   const quotaError = () =>
     new AppError(409, 'apk_quota', 'Досягнуто ліміт сховища APK: приберіть непотрібні релізи');
   const read = { onRequest: platformGuard('owner', 'manager') };
-  const write = { onRequest: platformGuard('owner'), bodyLimit: 16 * 1024 };
+  const write = { onRequest: [platformGuard('owner'), requireStepUp], bodyLimit: 16 * 1024 };
   const changeOf = (req: FastifyRequest): Change => ({
     actor: req.platform!.user,
     ip: clientIp(req),
@@ -115,7 +115,7 @@ export const apkModule: PlatformModule = async (scope, { config, db, clock, clie
     );
     child.post(
       '/apk/releases',
-      { onRequest: platformGuard('owner'), bodyLimit: APK_MAX_BYTES },
+      { onRequest: [platformGuard('owner'), requireStepUp], bodyLimit: APK_MAX_BYTES },
       async (req, reply) => {
         if (!store) {
           throw new PublicAppError(

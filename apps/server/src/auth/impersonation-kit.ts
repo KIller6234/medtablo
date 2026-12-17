@@ -81,13 +81,29 @@ export async function makeSupportKit(
   const staff = { owner, manager };
   let seq = 0;
 
-  const platform: SupportKit['platform'] = (who, method, url, payload) =>
-    k.app.inject({
+  // ADR 0038: a ticket and a change of the right need a fresh authenticator code. One is given
+  // when the 5 minute mark of that session has run out, so most calls move the test clock not at all.
+  const markedUntil = { owner: 0, manager: 0 };
+  // Tests move the clock far (a 30 minute support session): a platform session idle for 40 minutes
+  // would be gone (ADR 0038), so it is signed in again, as the person at the console would.
+  const lastUse = { owner: k.now(), manager: k.now() };
+  const platform: SupportKit['platform'] = async (who, method, url, payload) => {
+    if (k.now() - lastUse[who] > 40 * 60_000) {
+      cookies[who] = await k.session(staff[who]);
+      markedUntil[who] = 0;
+    }
+    lastUse[who] = k.now();
+    if (method !== 'GET' && markedUntil[who] - 1000 < k.now()) {
+      await k.stepUp(staff[who], cookies[who]);
+      markedUntil[who] = k.now() + 300_000;
+    }
+    return k.app.inject({
       method,
       url: `/api/platform${url}`,
       headers: { origin: PLATFORM_ORIGIN, cookie: cookies[who] },
       ...(payload ? { payload } : {}),
     });
+  };
   const issue: SupportKit['issue'] = (who, clinicId, reason = 'ticket 4711') =>
     platform(who, 'POST', `/clients/${clinicId}/impersonate`, { reason });
   const ticketOf = (res: LightMyRequestResponse) => {

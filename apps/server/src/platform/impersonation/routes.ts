@@ -10,7 +10,7 @@ import type { PrismaClient } from '../../db.js';
 import { AppError, validate } from '../../http-errors.js';
 import { writePlatformAudit, reasonSchema } from '../audit.js';
 import { clientParams } from '../clients/schemas.js';
-import { platformGuard } from '../guard.js';
+import { platformGuard, requireStepUp } from '../guard.js';
 import type { PlatformModule } from '../modules.js';
 import { mayImpersonate } from '../roles.js';
 
@@ -48,7 +48,7 @@ export const impersonationModule: PlatformModule = (scope, { config, db, clock, 
   scope.post(
     '/clients/:id/impersonate',
     {
-      onRequest: [platformGuard('owner', 'manager'), requirePermission(db)],
+      onRequest: [platformGuard('owner', 'manager'), requirePermission(db), requireStepUp],
       bodyLimit: BODY_LIMIT,
     },
     async (req) => {
@@ -105,7 +105,7 @@ export const impersonationModule: PlatformModule = (scope, { config, db, clock, 
 
   scope.patch(
     '/users/:id/impersonation',
-    { onRequest: platformGuard('owner'), bodyLimit: BODY_LIMIT },
+    { onRequest: [platformGuard('owner'), requireStepUp], bodyLimit: BODY_LIMIT },
     async (req) => {
       const { id } = validate(req).params(userParams);
       const { canImpersonate, reason } = validate(req).body(permissionBody);

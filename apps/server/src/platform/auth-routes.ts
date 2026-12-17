@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AppError, validate } from '../http-errors.js';
 import { clearPlatformCookie, platformCookieName, setPlatformCookie } from './cookies.js';
 import { platformGuard } from './guard.js';
+import { PLATFORM_STEP_UP_TTL_MS } from './service.js';
 import type { PlatformModule } from './modules.js';
 
 /** The only platform routes reachable without a session (exact METHOD + path under the prefix). */
@@ -22,6 +23,8 @@ const loginBody = z.object({
   password: z.string().min(1).max(256),
   code: z.string().regex(/^\d{6}$/),
 });
+
+const stepUpBody = z.object({ code: z.string().regex(/^\d{6}$/) }).strict();
 
 export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): PlatformModule {
   return (scope, { config, clientIp, db }) => {
@@ -50,13 +53,48 @@ export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): P
       return reply.status(204).send();
     });
 
+    // "Sign out everywhere": every session of this user, the current one included.
+    scope.post(
+      '/auth/logout-all',
+      { onRequest: platformGuard(), bodyLimit: BODY_LIMIT },
+      async (req, reply) => {
+        await scope.platformAuth.logoutAll(req.platform!.user, clientIp(req));
+        clearPlatformCookie(reply, config);
+        return reply.status(204).send();
+      },
+    );
+
+    // Step-up (ADR 0038): a fresh code opens the sensitive actions of this session for 5 minutes.
+    scope.post(
+      '/auth/step-up',
+      {
+        onRequest: platformGuard(),
+        bodyLimit: BODY_LIMIT,
+        config: { rateLimit: { max: loginLimit.max, timeWindow: loginLimit.timeWindowMs } },
+      },
+      async (req) => {
+        const { code } = validate(req).body(stepUpBody);
+        const { until } = await scope.platformAuth.stepUp(
+          req.platform!.user,
+          req.platform!.sessionId,
+          code,
+          clientIp(req),
+        );
+        return { until: new Date(until).toISOString(), ttlSeconds: PLATFORM_STEP_UP_TTL_MS / 1000 };
+      },
+    );
+
     scope.get('/auth/me', { onRequest: platformGuard() }, async (req) => {
       if (!req.platform) throw new AppError(401, 'unauthorized', 'Потрібна авторизація');
       const row = await db.platformUser.findUnique({
         where: { id: req.platform.user.id },
         select: { canImpersonate: true },
       });
-      return { user: { ...req.platform.user, canImpersonate: row?.canImpersonate ?? false } };
+      const until = scope.platformAuth.stepUpUntil(req.platform.sessionId);
+      return {
+        user: { ...req.platform.user, canImpersonate: row?.canImpersonate ?? false },
+        stepUpUntil: until === null ? null : new Date(until).toISOString(),
+      };
     });
   };
 }

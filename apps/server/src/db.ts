@@ -1,4 +1,5 @@
 import { PrismaPg } from '@prisma/adapter-pg';
+import { dbPoolMaxFromEnv } from './config.js';
 import { resolveDatabaseUrl } from './database-url.js';
 import { PrismaClient } from './generated/prisma/client.js';
 
@@ -24,7 +25,7 @@ export type { PrismaClient };
 let shared: PrismaClient | undefined;
 /** Lazily created process-wide client. Application code must reach it only via repo/. */
 export function prisma(): PrismaClient {
-  return (shared ??= createPrisma());
+  return (shared ??= createPrisma(undefined, { poolMax: dbPoolMaxFromEnv() }));
 }
 
 /** Disconnects the shared client if it was ever created (shutdown). */

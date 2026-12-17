@@ -4,17 +4,24 @@ import { tmpdir } from 'node:os';
 import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import Fastify from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { purgeAuditLog } from '../../../../../tests/support/purge-platform-audit.js';
 import { fakeApk } from '../../apk/fixture.js';
 import { APK_MAX_RELEASES, createApkStore } from '../../apk/store.js';
 import { parseRange, registerAndroidRoutes } from '../../apk/android-routes.js';
 import { inRollout } from '../../apk/service.js';
-import { PLATFORM_ORIGIN, errCode, makePlatformKit, type PlatformKit } from '../test-kit.js';
+import {
+  PLATFORM_ORIGIN,
+  errCode,
+  makePlatformKit,
+  type PlatformKit,
+  type TestUser,
+} from '../test-kit.js';
 
 let kit: PlatformKit;
 let dir: string;
 let owner = '';
+let ownerUser: TestUser;
 let manager = '';
 let orgId = '';
 const token = `st_${randomBytes(32).toString('base64url')}`;
@@ -26,7 +33,8 @@ const CLEAN = {
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'apk-routes-'));
   kit = await makePlatformKit({ prefix: 'apk', env: { APK_STORAGE_DIR: dir } });
-  owner = await kit.session(await kit.user('owner', 'owner'));
+  ownerUser = await kit.user('owner', 'owner');
+  owner = await kit.session(ownerUser);
   manager = await kit.session(await kit.user('manager', 'manager'));
   orgId = (await kit.db.organization.create({ data: { name: 'apk test clinic' } })).id;
   await kit.db.screen.create({
@@ -38,6 +46,9 @@ beforeAll(async () => {
   });
   await kit.db.apkRelease.deleteMany({ where: CLEAN });
 });
+
+// ADR 0038: publishing, changing and revoking need a fresh authenticator code.
+beforeEach(() => kit.stepUp(ownerUser, owner));
 
 afterAll(async () => {
   await kit.db.apkRelease.deleteMany({ where: CLEAN });

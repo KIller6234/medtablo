@@ -52,7 +52,7 @@ afterAll(async () => {
 
 // Every test starts with a new time step and an unlocked account.
 beforeEach(async () => {
-  k.advance(60_000);
+  k.advance(6 * 60_000); // past the 5 minute windows of the in-memory counters
   await k.db.platformUser.update({
     where: { id: owner.id },
     data: { failedAttempts: 0, lockedUntil: null, disabledAt: null },
@@ -84,7 +84,7 @@ describe('sign-in', () => {
     expect(header).toMatch(/^medtablo_platform=/);
     expect(header).toMatch(/HttpOnly/);
     expect(header).toMatch(/SameSite=Strict/);
-    expect(header).toMatch(/Max-Age=28800/);
+    expect(header).toMatch(/Max-Age=28800/); // the cookie lives as long as the absolute limit
     expect(header).not.toMatch(/Secure/); // not production
     const token = cookieOf(res).split('=')[1]!;
     const session = await k.db.platformSession.findFirstOrThrow({
@@ -92,7 +92,8 @@ describe('sign-in', () => {
       orderBy: { createdAt: 'desc' },
     });
     expect(session.tokenHash).toBe(createHash('sha256').update(token).digest('hex'));
-    expect(session.expiresAt.getTime()).toBe(k.now() + 8 * 3_600_000);
+    expect(session.expiresAt.getTime()).toBe(k.now() + 45 * 60_000); // the idle deadline
+    expect(session.createdAt.getTime()).toBe(k.now());
   });
 
   it('writes platform journal rows without a client for sign-in and sign-out', async () => {
@@ -171,15 +172,64 @@ describe('sign-in', () => {
 });
 
 describe('lockout', () => {
-  it('locks for 5 minutes after 5 failures, even for the right credentials', async () => {
+  const ADDRESS = '203.0.113.50';
+  const other = '203.0.113.51';
+
+  it('wrong passwords lock the address of the guesser, never the account of its owner', async () => {
     for (let i = 0; i < 4; i += 1) {
-      expect((await k.login(good({ password: 'bad' }))).statusCode).toBe(401);
+      expect((await k.login(good({ password: 'bad' }), { ip: ADDRESS })).statusCode).toBe(401);
     }
-    const fifth = await k.login(good({ code: wrongCode() }));
+    const fifth = await k.login(good({ password: 'bad' }), { ip: ADDRESS });
     expect(fifth.statusCode).toBe(423);
-    expect((await k.login(good())).statusCode).toBe(423);
+    // Even the right credentials from that address wait, ...
+    expect((await k.login(good(), { ip: ADDRESS })).statusCode).toBe(423);
+    // ... the owner from another address signs in at once, and nothing was counted on the account.
+    const row = await k.db.platformUser.findUniqueOrThrow({ where: { id: owner.id } });
+    expect([row.failedAttempts, row.lockedUntil]).toEqual([0, null]);
+    expect((await k.login(good(), { ip: other })).statusCode).toBe(200);
     k.advance(5 * 60_000 + 1000);
-    expect((await k.login(good())).statusCode).toBe(200);
+    expect((await k.login(good({ code: k.code(owner) }), { ip: ADDRESS })).statusCode).toBe(200);
+  });
+
+  it('a slow guesser is not locked: the failures count within a 5 minute window', async () => {
+    for (let i = 0; i < 6; i += 1) {
+      expect((await k.login(good({ password: 'bad' }), { ip: other })).statusCode).toBe(401);
+      k.advance(2 * 60_000);
+    }
+  });
+
+  it('a right password with wrong codes locks the account for 5 minutes, for every address', async () => {
+    for (let i = 0; i < 4; i += 1) {
+      const res = await k.login(good({ code: wrongCode() }), { ip: ADDRESS });
+      expect(res.statusCode).toBe(401);
+    }
+    const fifth = await k.login(good({ code: wrongCode() }), { ip: ADDRESS });
+    expect(fifth.statusCode).toBe(423);
+    for (const ip of [ADDRESS, other]) {
+      expect((await k.login(good(), { ip })).statusCode).toBe(423);
+      expect((await k.login(good({ password: 'bad' }), { ip })).statusCode).toBe(423);
+    }
+    const journal = await k.db.auditLog.findMany({
+      where: { actor: owner.email, action: 'login_locked' },
+    });
+    expect(journal.length).toBeGreaterThan(0);
+    k.advance(5 * 60_000 + 1000);
+    expect((await k.login(good(), { ip: ADDRESS })).statusCode).toBe(200);
+  });
+
+  it('wrong passwords and wrong codes are counted apart', async () => {
+    for (let i = 0; i < 3; i += 1) {
+      await k.login(good({ password: 'bad' }), { ip: ADDRESS });
+      await k.login(good({ code: wrongCode() }), { ip: ADDRESS });
+    }
+    // 3 + 3 failures, no limit reached: the right credentials pass.
+    expect((await k.login(good(), { ip: ADDRESS })).statusCode).toBe(200);
+  });
+
+  it('the right password on the last slot of the address does not lock the address', async () => {
+    for (let i = 0; i < 4; i += 1) await k.login(good({ password: 'bad' }), { ip: ADDRESS });
+    expect((await k.login(good(), { ip: ADDRESS })).statusCode).toBe(200);
+    expect((await k.login(good({ code: k.code(owner, 1) }), { ip: ADDRESS })).statusCode).toBe(200);
   });
 
   it('an unknown email locks exactly the same way', async () => {
@@ -200,10 +250,14 @@ describe('lockout', () => {
 describe('sessions', () => {
   it('end after 8 hours even when used all the time', async () => {
     const cookie = await k.session(owner);
-    k.advance(8 * 3_600_000 - 1000);
+    for (let i = 0; i < 15; i += 1) {
+      k.advance(30 * 60_000);
+      expect((await me(cookie)).statusCode).toBe(200);
+    }
+    k.advance(30 * 60_000 - 1000);
     const res = await me(cookie);
     expect(res.statusCode).toBe(200);
-    expect(res.headers['set-cookie']).toBeUndefined(); // no sliding renewal
+    expect(res.headers['set-cookie']).toBeUndefined(); // the cookie is not renewed
     k.advance(1000);
     expect((await me(cookie)).statusCode).toBe(401);
     const tokenHash = createHash('sha256').update(cookie.split('=')[1]!).digest('hex');

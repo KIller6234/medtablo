@@ -79,7 +79,14 @@ export async function writePlatformAudit(
   });
 }
 
-export type SessionAction = 'login' | 'logout' | 'login_failed' | 'login_locked';
+export type SessionAction =
+  | 'login'
+  | 'logout'
+  | 'login_failed'
+  | 'login_locked'
+  | 'step_up'
+  | 'step_up_failed'
+  | 'logout_all';
 
 /** Sign-in events: journalled too, but they change no data, so there is no reason to ask for. */
 export async function writeSessionEvent(
@@ -88,7 +95,8 @@ export async function writeSessionEvent(
   action: SessionAction,
   ip: string,
 ): Promise<void> {
-  const signedIn = action === 'login' || action === 'logout';
+  const signedIn =
+    action !== 'login_failed' && action !== 'login_locked' && action !== 'step_up_failed';
   await db.auditLog.create({
     data: {
       actorType: 'platform',

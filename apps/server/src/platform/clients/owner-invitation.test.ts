@@ -10,12 +10,15 @@ let seq = 0;
 const outbox = () => (kit.k.app.mailTransport as ConsoleTransport).outbox;
 const tokenOf = (text: string) => /token=([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? '';
 const owner = () => kit.as('owner');
-const invite = (id: string, over: object = {}, who: 'owner' | 'manager' | null = 'owner') =>
-  kit.as(who)('POST', `/clients/${id}/owner-invitation`, {
+// ADR 0038: the invitation of an owner needs a fresh authenticator code.
+const invite = async (id: string, over: object = {}, who: 'owner' | 'manager' | null = 'owner') => {
+  if (who) await kit.stepUp(who);
+  return kit.as(who)('POST', `/clients/${id}/owner-invitation`, {
     email: `boss-${++seq}@example.org`,
     reason: 'new contract',
     ...over,
   });
+};
 const accept = (token: string, login = `pinv-boss-${++seq}`) =>
   kit.k.app.inject({
     method: 'POST',

@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { adminApi, pairingCode } from './support/admin-api.js';
 import { loginGate } from './support/login-gate.js';
+import { nextCode, STEP_UP_TITLE } from './support/step-up.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -99,10 +100,34 @@ test('owner unpairs a screen: the TV asks for a new code; the manager has no but
     await button.click();
     await page.getByRole('dialog').getByRole('textbox').fill('Екран переїхав до іншого кабінету');
     const done = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && r.url().endsWith(`/screens/${screenId}/unpair`),
+      (r) =>
+        r.request().method() === 'POST' &&
+        r.url().endsWith(`/screens/${screenId}/unpair`) &&
+        r.status() === 200,
     );
     await page.getByRole('dialog').getByRole('button', { name: 'Відв’язати', exact: true }).click();
+
+    // ADR 0038: the session has no fresh code yet, so the one dialog asks for it, on top of the form.
+    const stepUp = page.getByRole('dialog', { name: STEP_UP_TITLE });
+    await expect(stepUp).toBeVisible();
+    const codeField = stepUp.getByLabel('Код із застосунку');
+    await expect(codeField).toBeFocused();
+    await expect(codeField).toHaveAttribute('autocomplete', 'one-time-code');
+    await expect(codeField).toHaveAttribute('inputmode', 'numeric');
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
+    await page.screenshot({ path: path.join(root, 'docs/screenshots/superadmin-step-up.png') });
+    // A wrong code: the error is linked to the field, the field is empty and focused again.
+    await codeField.fill('000000');
+    await page.keyboard.press('Enter');
+    await expect(stepUp.getByRole('alert')).toContainText('Невірний код');
+    await expect(codeField).toHaveValue('');
+    await expect(codeField).toBeFocused();
+    await expect(codeField).toHaveAttribute('aria-describedby', /.+/);
+    await expect(board.locator('.pair-code')).toBeHidden();
+    await codeField.fill(nextCode(ownerSecret));
+    await page.keyboard.press('Enter');
     expect((await done).status()).toBe(200);
+    await expect(stepUp).toBeHidden();
     await expect(page.getByText(`Екран «${name}» відв’язано.`)).toBeVisible();
     await expect(row.getByText('Відв’язаний')).toBeVisible();
     await expect(row.getByRole('button')).toHaveCount(0);

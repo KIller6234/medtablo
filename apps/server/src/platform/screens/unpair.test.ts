@@ -1,7 +1,7 @@
 // СА-5 (action): the platform owner takes a screen off a client's wall. The token is revoked, the
 // player asks for a pairing code again, and the journal gets one row without any secret.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errCode, PLATFORM_ORIGIN } from '../test-kit.js';
 import { makeClientsKit, type ClientsKit } from '../clients/test-support.js';
 
@@ -42,6 +42,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await c.close();
 });
+// ADR 0038: the unpairing needs a fresh authenticator code.
+beforeEach(() => c.stepUp('owner'));
 
 describe('POST /screens/:id/unpair', () => {
   it('revokes the token: the player is refused at once; the row stays; one journal row, no secret', async () => {
@@ -232,7 +234,9 @@ describe('rate limit', () => {
       platform: { bulkRateLimit: { max: 2, timeWindowMs: 60_000 } },
     });
     try {
-      const cookie = await limited.k.session(await limited.k.user('pu-owner', 'owner'));
+      const user = await limited.k.user('pu-owner', 'owner');
+      const cookie = await limited.k.session(user);
+      await limited.k.stepUp(user, cookie);
       const call = (ip: string) =>
         limited.k.app.inject({
           method: 'POST',
@@ -255,6 +259,7 @@ describe('rate limit', () => {
     });
     try {
       const org = await limited.client();
+      await limited.stepUp('owner');
       const call = (id: string) => limited.as('owner')('POST', `/screens/${id}/unpair`, ok());
       const codes = [];
       for (let i = 0; i < 4; i++) codes.push((await call('missing')).statusCode);

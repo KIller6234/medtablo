@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
 import { loginGate } from './support/login-gate.js';
+import { stepUpViaApi } from './support/step-up.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const RUN = Date.now().toString(36);
@@ -85,6 +86,9 @@ test('bulk extension: partial success, reasons, keyboard, manager has no button'
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page, EMAIL, secret);
 
+  // ADR 0038: closing an access and the bulk change need a fresh code; one step-up covers both.
+  await stepUpViaApi(page, secret);
+
   const made: Record<string, string> = {};
   for (const key of ['alpha', 'beta', 'closed', 'bare', 'trial']) {
     const res = await api(page, 'POST', '/api/platform/clients', {
@@ -112,8 +116,8 @@ test('bulk extension: partial success, reasons, keyboard, manager has no button'
       const closed = await api(
         page,
         'POST',
-        `/api/platform/clients/${made.closed}/entitlements/${res.body.id}/status`,
-        { status: 'closed', reason: 'e2e setup' },
+        `/api/platform/clients/${made.closed}/entitlements/${res.body.id}/close`,
+        { confirmName: `${PREFIX} closed`, reason: 'e2e setup' },
       );
       expect(closed.status).toBe(200);
     }
@@ -123,6 +127,18 @@ test('bulk extension: partial success, reasons, keyboard, manager has no button'
   await expect(page.getByRole('link', { name: `${PREFIX} alpha` })).toBeVisible();
   const bulkButton = page.getByRole('button', { name: /Продовжити вибраним/ });
   await expect(bulkButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(bulkButton).toHaveAttribute('data-unavailable', 'true');
+
+  // A mouse click on the checkbox chooses the row: the stretched link of the row must not take it.
+  const alphaBox = page.getByRole('checkbox', { name: `Вибрати клієнта: ${PREFIX} alpha` });
+  await alphaBox.click();
+  await expect(page).toHaveURL(/#\/clients\?search=/);
+  await expect(page.getByText('Вибрано: 1', { exact: true })).toBeVisible();
+  await expect(bulkButton).not.toHaveAttribute('data-unavailable', 'true');
+  // The same through the tap area around the box (the label), and the second click clears it.
+  await alphaBox.locator('xpath=ancestor::label').click({ position: { x: 1, y: 1 } });
+  await expect(page).toHaveURL(/#\/clients\?search=/);
+  await expect(page.getByText('Вибрано: 0', { exact: true })).toBeVisible();
 
   // Select all five by keyboard (the header checkbox), open the dialog.
   const all = page.getByRole('checkbox', { name: 'Вибрати всіх на сторінці' });

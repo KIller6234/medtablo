@@ -10,6 +10,7 @@ import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/to
 import { loginGate } from './support/login-gate.js';
 import { createSecondOrg, type SecondOrg } from './support/second-org.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { nextCode, STEP_UP_TITLE } from './support/step-up.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const shot = (name: string) => path.join(root, 'docs/screenshots', name);
@@ -110,6 +111,10 @@ test('platform invites the owner, the owner invites an editor, links work once',
   await page.screenshot({ path: shot('superadmin-invite-owner.png') });
   expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
   await dialog.getByRole('button', { name: 'Надіслати запрошення' }).click();
+  // ADR 0038: an owner change asks for a fresh authenticator code (the code of the next time step).
+  const stepUp = page.getByRole('dialog', { name: STEP_UP_TITLE });
+  await stepUp.getByLabel('Код із застосунку').fill(nextCode(secret));
+  await page.keyboard.press('Enter');
   const notice = page.getByRole('status').filter({ hasText: 'Тестовий режим' });
   await expect(notice).toBeVisible();
   const ownerLink = linkIn((await notice.textContent()) ?? '');

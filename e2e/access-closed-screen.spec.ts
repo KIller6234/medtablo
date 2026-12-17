@@ -12,6 +12,7 @@ import { pairingCode } from './support/admin-api.js';
 import { loginGate } from './support/login-gate.js';
 import { createSecondOrg, ORG2_LOGIN, ORG2_PASSWORD } from './support/second-org.js';
 import { PLATFORM_KEY_SECRET } from './support/stack.js';
+import { nextCode, STEP_UP_TITLE } from './support/step-up.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 const shots = path.join(root, 'docs', 'screenshots');
@@ -126,8 +127,14 @@ test('a closed client: board says "Доступ завершено", cabinet is 
       .click();
     const status = platform.getByRole('dialog', { name: 'Змінити статус' });
     await status.getByLabel('Новий статус').selectOption('closed');
+    // Closing is guarded: the operator types the client's name exactly as on the card.
+    await status.getByLabel('Щоб підтвердити, введіть назву клієнта').fill(NAME);
     await status.getByLabel('Причина').fill('Перевірка екрана «Доступ завершено»');
     await status.getByRole('button', { name: 'Змінити статус' }).click();
+    // ADR 0038: closing needs a fresh code; the filled form stays as it is.
+    const stepUp = platform.getByRole('dialog', { name: STEP_UP_TITLE });
+    await stepUp.getByLabel('Код із застосунку').fill(nextCode(secret));
+    await platform.keyboard.press('Enter');
     await expect(status).toBeHidden();
 
     // Board: the closed screen replaces the alert, and the all-clear never shows.

@@ -20,7 +20,10 @@ beforeAll(async () => {
 afterAll(async () => {
   await kit.close();
 });
-beforeEach(() => vi.mocked(invalidateEntitlements).mockClear());
+beforeEach(async () => {
+  vi.mocked(invalidateEntitlements).mockClear();
+  await kit.stepUp('owner'); // ADR 0038: the bulk change needs a fresh authenticator code
+});
 
 interface Result {
   clientId: string;
@@ -485,6 +488,7 @@ describe('bulk extension: rate limit', () => {
   it('answers 429 after the limit of the route', async () => {
     const limited = await limitedKit();
     try {
+      await limited.stepUp('owner');
       const statuses: number[] = [];
       for (let i = 0; i < 3; i += 1) {
         statuses.push(
@@ -523,7 +527,9 @@ describe('bulk extension: rate limit', () => {
   it('limits the owner by user as well, whatever the address', async () => {
     const limited = await limitedKit();
     try {
-      const cookie = await limited.k.session(await limited.k.user('owner3', 'owner'));
+      const user = await limited.k.user('owner3', 'owner');
+      const cookie = await limited.k.session(user);
+      await limited.k.stepUp(user, cookie);
       const statuses: number[] = [];
       for (let i = 0; i < 4; i += 1) {
         const res = await limited.k.app.inject({

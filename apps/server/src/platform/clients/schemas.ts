@@ -150,7 +150,16 @@ export const grantBody = z
   });
 export type GrantBody = z.output<typeof grantBody>;
 
-export const statusBody = z.object({ status: z.enum(STATUSES), reason: reasonSchema }).strict();
+/** `closed` is final and has its own route (owner, name typed, fresh code): never through this one. */
+export const OPEN_STATUSES = ['trial', 'active', 'past_due', 'suspended'] as const;
+export const statusBody = z
+  .object({ status: z.enum(OPEN_STATUSES), reason: reasonSchema })
+  .strict();
+
+/** The name of the client as the operator typed it: the same as the card, or nothing happens. */
+export const closeBody = z
+  .object({ confirmName: z.string().min(1).max(200), reason: reasonSchema })
+  .strict();
 
 export const extendBody = z
   .object({

@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify';
 import { accessChanged } from '../../access-mode-options.js';
 import { ipBucketKey } from '../../client-ip.js';
 import { AppError, validate } from '../../http-errors.js';
-import { platformGuard } from '../guard.js';
+import { platformGuard, requireStepUp } from '../guard.js';
 import type { PlatformModule } from '../modules.js';
 import { bulkExtend } from './bulk-extend.js';
 import { changeStatus, extendAccess, grantAccess } from './access.js';
@@ -24,6 +24,11 @@ export const clientsModule: PlatformModule = (
   const bulk = bulkRateLimit ?? BULK_DEFAULT;
   const read = { onRequest: platformGuard('owner', 'manager') };
   const write = { onRequest: platformGuard('owner', 'manager'), bodyLimit: BODY_LIMIT };
+  /** Owner changes need a fresh authenticator code (ADR 0038). */
+  const stepped = (o: typeof write) => ({
+    ...o,
+    onRequest: [o.onRequest, requireStepUp],
+  });
   const by = (req: FastifyRequest, reason: string): Change => ({
     actor: req.platform!.user,
     ip: clientIp(req),
@@ -72,14 +77,14 @@ export const clientsModule: PlatformModule = (
     return { ok: true };
   });
 
-  scope.post('/clients/:id/owner', write, async (req) => {
+  scope.post('/clients/:id/owner', stepped(write), async (req) => {
     const { id } = validate(req).params(s.clientParams);
     const { userId, reason } = validate(req).body(s.ownerBody);
     await clients.appointOwner(db, by(req, reason), id, userId);
     return { ok: true };
   });
 
-  scope.post('/clients/:id/owner-invitation', write, async (req, reply) => {
+  scope.post('/clients/:id/owner-invitation', stepped(write), async (req, reply) => {
     const { id } = validate(req).params(s.clientParams);
     const { email, reason } = validate(req).body(s.ownerInvitationBody);
     const issued = await inviteOwner(
@@ -121,6 +126,21 @@ export const clientsModule: PlatformModule = (
     return { ok: true };
   });
 
+  // `closed` is final and switches the air-raid warning off on every board of the clinic (ДП-5):
+  // owner only, the exact name of the client in the body, a fresh authenticator code. The guard runs
+  // first, so a manager is refused before anything is read.
+  scope.post(
+    '/clients/:id/entitlements/:entitlementId/close',
+    { onRequest: [platformGuard('owner'), requireStepUp], bodyLimit: BODY_LIMIT },
+    async (req) => {
+      const { id, entitlementId } = validate(req).params(s.accessParams);
+      const { confirmName, reason } = validate(req).body(s.closeBody);
+      await changeStatus(db, by(req, reason), id, entitlementId, 'closed', clock, confirmName);
+      await accessChanged(scope, id);
+      return { ok: true };
+    },
+  );
+
   scope.post('/clients/:id/entitlements/:entitlementId/extend', write, async (req) => {
     const { id, entitlementId } = validate(req).params(s.accessParams);
     const body = validate(req).body(s.extendBody);
@@ -148,7 +168,7 @@ export const clientsModule: PlatformModule = (
   scope.post(
     '/entitlements/bulk-extend',
     {
-      onRequest: [limit(perIp), platformGuard('owner'), limit(perUser)],
+      onRequest: [limit(perIp), platformGuard('owner'), limit(perUser), requireStepUp],
       bodyLimit: BULK_BODY_LIMIT,
     },
     async (req) => {

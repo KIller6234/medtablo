@@ -6,7 +6,7 @@
 import type { FastifyRequest } from 'fastify';
 import { ipBucketKey } from '../../client-ip.js';
 import { AppError, validate } from '../../http-errors.js';
-import { platformGuard } from '../guard.js';
+import { platformGuard, requireStepUp } from '../guard.js';
 import type { PlatformModule } from '../modules.js';
 import { listQuery, screenParams, unpairBody } from './schemas.js';
 import { clientsWithScreens, listScreens, unpairScreen } from './service.js';
@@ -46,7 +46,7 @@ export const screensModule: PlatformModule = (scope, { db, clock, clientIp, bulk
   scope.post(
     '/screens/:id/unpair',
     {
-      onRequest: [limit(perIp), platformGuard('owner'), limit(perUser)],
+      onRequest: [limit(perIp), platformGuard('owner'), limit(perUser), requireStepUp],
       bodyLimit: BODY_LIMIT,
     },
     async (req) => {

@@ -10,12 +10,14 @@ let kit: ClientsKit;
 let seq = 0;
 const outbox = () => (kit.k.app.mailTransport as ConsoleTransport).outbox;
 const tokenOf = (text: string) => /token=([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? '';
-const invite = (id: string, over: object = {}) =>
-  kit.as('owner')('POST', `/clients/${id}/owner-invitation`, {
+const invite = async (id: string, over: object = {}) => {
+  await kit.stepUp('owner'); // ADR 0038
+  return kit.as('owner')('POST', `/clients/${id}/owner-invitation`, {
     email: `pinx-boss-${++seq}@example.org`,
     reason: 'new contract',
     ...over,
   });
+};
 const accept = (token: string, login = `pinx-boss-${++seq}`) =>
   kit.k.app.inject({
     method: 'POST',

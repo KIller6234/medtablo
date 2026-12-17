@@ -69,6 +69,7 @@ describe('issuing a ticket', () => {
             passwordHash: 'argon-hash-never-returned',
           },
         });
+        await ck.stepUp('owner');
         const res = await ck.as('owner')('POST', `/clients/${id}/impersonate`, {
           reason: 'origin',
         });
