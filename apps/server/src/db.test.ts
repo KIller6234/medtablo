@@ -58,12 +58,14 @@ describe('seed', () => {
   it('is idempotent and does not need a password on re-run', async () => {
     await seedDatabase(db);
     await seedDatabase(db);
-    expect(await db.doctor.count()).toBe(13);
-    expect(await db.floor.count()).toBe(3);
-    expect(await db.language.count()).toBe(2);
-    expect(await db.user.count()).toBe(1);
-    expect(await db.organization.count()).toBe(1);
-    expect(await db.entitlement.count()).toBe(1);
+    // Only the seeded organization: a parallel test file may create others in the shared database.
+    const where = { organizationId: DEMO_ORG_ID };
+    expect(await db.doctor.count({ where })).toBe(13);
+    expect(await db.floor.count({ where })).toBe(3);
+    expect(await db.language.count({ where })).toBe(2);
+    expect(await db.user.count({ where })).toBe(1);
+    expect(await db.organization.count({ where: { id: DEMO_ORG_ID } })).toBe(1);
+    expect(await db.entitlement.count({ where })).toBe(1);
   });
 });
 
