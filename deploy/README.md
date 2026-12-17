@@ -18,7 +18,53 @@ Node.js працює під systemd (`deploy/medtablo.service`), сам підн
 
 Файли: `deploy.sh` (розгортання/оновлення/відкат), `backup.sh`, `restore.sh`, `healthcheck.sh`, `lib.sh` (спільне),
 `medtablo.service`, `medtablo-backup.{service,timer}`, `ecosystem.config.cjs` (PM2, альтернатива), `nginx-site.conf`
-(фрагмент для сайту у FastPanel), `cloudflare.md` (Cloudflare). Усі команди нижче виконуються на сервері; `sudo` потрібен там, де вказано.
+(фрагмент для сайту у FastPanel), `cloudflare.md` (Cloudflare), `preflight.sh` (попередня перевірка сервера, лише читання). Усі команди нижче виконуються на сервері; `sudo` потрібен там, де вказано.
+
+## Попередня перевірка сервера (`preflight.sh`)
+
+Перед оновленням (і перед першим розгортанням) запустіть `deploy/preflight.sh`: він **нічого не змінює** (не пише файлів, не
+перезапускає, не встановлює, не видаляє, не міняє базу) і не друкує жодних секретів: зі змінних `/etc/medtablo/*.env` показує
+лише ІМЕНА й те, чи задані вони. Для кожного пункту виводить `[OK]`, `[WARN]`, `[FAIL]` або `[SKIP]` (з причиною), потім рядок
+`PREFLIGHT: N OK, N WARN, N FAIL, N SKIP` і блок «Що зробити» з посиланням на крок `docs/UPGRADE_PLATFORM.md`. Код виходу 0, якщо немає `FAIL`.
+`WARN` не блокує, але читайте його; `FAIL` виправте до оновлення; `SKIP` означає «не перевірялось» (причина в рядку).
+
+Що перевіряється: ОС (Ubuntu 24.04), вільне місце (`/`, каталог PostgreSQL, `BACKUP_DIR`: ≥ 15% і ≥ 5 ГБ; менше 2 ГБ це `FAIL`),
+пам'ять, swap, SSE4.2; Node (22 `OK`, 20 `WARN` «крок 1»), джерело Node (NodeSource чи nvm), той самий `node` у systemd-юніті,
+`gcc`/`make`/`python3`; PostgreSQL (версія 16, слухає лише `127.0.0.1`, `pg_isready`); служби `medtablo`, `postgresql`, `nginx` і юніт
+(`User=medtablo`, `EnvironmentFile`, `ReadWritePaths`, `InaccessiblePaths`); nginx (`server_name`, `/admin/`, `/organization/`, `/ws`,
+зона `apk_upload`); env-файл (права, ІМЕНА обов'язкових змінних і ЩО БРАКУЄ); бекапи (`.last-success` ≤ 26 год, останній дамп, розмір, права
+каталогу, таймер або cron), офсайт (`/etc/medtablo/offsite.env`: права й імена, `.offsite-last-success`); `ufw` (22/80/443 відкриті, 5432 закритий);
+каталог APK; порти 3000 і 3100; версія застосунку.
+
+```bash
+# Від root (рекомендовано: тоді перевіряються ufw, nginx -t, права на каталоги і env-файл):
+sudo bash /opt/medtablo/src/deploy/preflight.sh 2>&1 | tee /root/preflight-$(date +%F).txt
+# Вивід безпечно надсилати розробнику: у ньому немає значень секретів, паролів, URL бази.
+
+# Від користувача medtablo (без root частина пунктів дає SKIP):
+sudo -u medtablo -H bash /opt/medtablo/src/deploy/preflight.sh
+
+# Додаткові перевірки (кожна за окремим прапорцем):
+sudo bash /opt/medtablo/src/deploy/preflight.sh --check-dump      # sha256 і pg_restore --list найновішого дампа (читає весь файл)
+sudo bash /opt/medtablo/src/deploy/preflight.sh --online          # DNS і https://<домен>/api/health через Cloudflare (потрібна мережа)
+sudo -u medtablo -H bash /opt/medtablo/src/deploy/preflight.sh --try-native   # argon2 і sharp під встановлений Node, у каталозі mktemp -d
+```
+
+Перегляд виводу: `... | less -R` або збережений файл `/root/preflight-<дата>.txt`; лише проблеми: `grep -E '^\[(WARN|FAIL)\]' /root/preflight-<дата>.txt`.
+Файл у `/root` створює `tee` у вашій команді, сам скрипт нічого не пише.
+
+**База (кількість міграцій, розмір).** Скрипт сам URL бази з файлу не читає. Передайте його ЗМІННОЮ СЕРЕДОВИЩА процесу (значення не потрапляє
+ні в аргументи, ні у вивід; сесія psql лише для читання). Ніколи не робіть `cat`/`echo` цієї змінної:
+
+```bash
+sudo bash -c 'PF_DB_URL="$(sed -n "s/^DATABASE_URL=//p" /etc/medtablo/medtablo.env | tail -n 1)" bash /opt/medtablo/src/deploy/preflight.sh --db-url-env PF_DB_URL'
+```
+
+Очікується `застосовано 9` (прод `v0.5`); більше значить, що оновлення вже виконувалось. `--try-native` не запускається від root (скрипт
+відмовляється: `npm install` під root небезпечний) і потребує доступу до npm-реєстру та `build-essential`; це єдина дія, що пише,
+і тільки у власний каталог `mktemp -d`, який прибирається при виході. Що скрипт НЕ перевіряє: Cloudflare-правила (лише заголовки
+відповіді з `--online`), роботу FastPanel, реальні табло, наявність активної повітряної тривоги (перевірте в адмінці вручну). Скрипт
+перевірено лише на машині розробки (підставні програми й одна справжня машина без сервера); на VPS замовника його ще не запускали.
 
 ## 0. Що знадобиться
 

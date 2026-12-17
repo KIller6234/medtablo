@@ -183,7 +183,7 @@ describe('the runbook for display.itbells.app (Ubuntu 24.04)', () => {
   });
 
   it('includes nginx configuration only from a root-owned path', () => {
-    expect(md).toContain('include /etc/nginx/medtablo-site.conf;');
+    expect(md).toContain('include /etc/nginx/medtablo-prod.conf;');
     expect(md).not.toMatch(/include \/opt\//);
   });
 });

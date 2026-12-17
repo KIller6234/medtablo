@@ -203,33 +203,90 @@ printf '%s\n' "$pw" | sudo -u medtablo -H sh -c 'cd /opt/medtablo/current && IFS
 1. FastPanel (`https://185.185.82.41:8888`): створіть сайт `display.itbells.app` (якщо вже є, використайте його). PHP і база не потрібні.
 2. Сертифікати сайту -> додати **наявний** (власний) сертифікат: вставте certificate і private key з Cloudflare (крок 2.6). Увімкніть HTTPS і редирект з HTTP.
    Let's Encrypt не випускайте.
-3. Поставте наш фрагмент nginx у файл, який належить root:
+3. Зробіть копію того, що зараз є (потрібна для відкату). Шлях до файлів сайту: каталог користувача сайту в `fastpanel2-sites` (на прод-сервері `display_itbe_usr`), тому беремо через шаблон:
 
 ```bash
-install -m 644 -o root -g root /opt/medtablo/current/deploy/nginx-site.conf /etc/nginx/medtablo-site.conf
+(
+set -euo pipefail
+cd /
+B=/root/backup-nginx-$(date +%Y%m%d-%H%M)
+mkdir -p "$B"
+for f in /etc/nginx/fastpanel2-sites/*/display.itbells.app.includes /etc/nginx/fastpanel2-sites/*/display.itbells.app.conf; do
+  [ -f "$f" ] || continue
+  cp -a "$f" "$B/"
+done
+ls -l "$B"
+echo "копія: $B"
+)
+```
+
+Очікується два файли в копії (`.includes` і `.conf`). Запишіть назву каталогу копії: вона потрібна для відкату.
+
+4. Зону `apk_upload` оголосіть один раз у блоці `http` (інакше `nginx -t` падає з «zero size shared memory zone»); якщо файл уже є, команда його просто перезапише тим самим вмістом:
+
+```bash
+install -m 644 -o root -g root /opt/medtablo/current/deploy/nginx-zones.conf /etc/nginx/conf.d/medtablo-zones.conf
+```
+
+5. Поставте наш фрагмент для FastPanel (**`deploy/nginx-fastpanel.conf`**, не `nginx-site.conf`: той файл для чистого nginx без панелі і в панелі дає `nginx: [emerg] "gzip" directive is duplicate`) у файл, який належить root. Нічого не змінюйте всередині `/opt/medtablo`: nginx читає конфіг від root, а те дерево доступне для запису користувачу `medtablo`:
+
+```bash
+install -m 644 -o root -g root /opt/medtablo/current/deploy/nginx-fastpanel.conf /etc/nginx/medtablo-prod.conf
 sudo -u nobody test -r /opt/medtablo/current/www/index.html && echo "статика читається"
-grep -rl "display.itbells.app" /etc/nginx/
 ```
 
-4. Покажіть мені поточну конфігурацію сайту **до** змін (файл зі списку вище, ключів у ній немає):
+6. Підключіть його через файл `.includes` сайту. **Основний конфіг сайту (`display.itbells.app.conf`) не редагуйте**: панель перегенерує його (13.12.2026 так зникла вставка, і сайт чотири доби віддавав 403), а `.includes` панель не чіпає. Панельні `location` теж не видаляйте: фрагмент написаний так, щоб працювати поряд із ними (`^~`/`=` перебивають панельний regex для статики, немає `gzip`, `location /` і `root`).
 
 ```bash
-cat /etc/nginx/fastpanel2-sites/*/display.itbells.app.conf
-nginx -T 2>/dev/null | grep -nE '^\s*(listen|server_name)|default_server'
+(
+set -euo pipefail
+cd /
+shopt -s nullglob
+files=(/etc/nginx/fastpanel2-sites/*/display.itbells.app.includes)
+[ "${#files[@]}" -eq 1 ] || { echo "очікувався один файл .includes, знайдено: ${#files[@]}"; exit 1; }
+INC="${files[0]}"
+if grep -qF 'include /etc/nginx/medtablo-prod.conf;' "$INC"; then
+  echo "рядок include уже є"
+else
+  # the leading newline protects a file that does not end with one
+  printf '\ninclude /etc/nginx/medtablo-prod.conf;\n' >> "$INC"
+fi
+echo "--- $INC"; cat "$INC"
+echo "--- порядок set/include у зведеній конфігурації"
+nginx -T 2>/dev/null | grep -nE 'root_path|medtablo-prod' || true
+nginx -t
+)
 ```
 
-**Надішліть мені:** вивід пунктів 3 і 4. Я скажу, які саме рядки замінити. Загальне правило для редактора конфігурації сайту, у блоці `server` з `443`:
+   Очікується `syntax is ok` і `test is successful`; у виводі `nginx -T` рядок `set $root_path` панелі стоїть **раніше** за `include /etc/nginx/medtablo-prod.conf` (інакше панельний `set` перекриє наш; тоді надішліть мені вивід). Якщо `nginx -t` пише `directive is duplicate`: не видаляйте нічого в конфігурації панелі, а надішліть мені повний текст помилки.
 
-- кореневий каталог (`root` або `set $root_path`) -> `/opt/medtablo/current/www`;
-- видалити всі наявні блоки `location` (PHP, статика, `location /`): вони заважають `/api/` і `/ws`;
-- додати рядок `include /etc/nginx/medtablo-site.conf;`
-- якщо `nginx -t` пише `directive is duplicate`, видаліть названий рядок із конфігурації FastPanel (не з нашого файлу).
+7. Застосуйте:
 
 ```bash
 nginx -t && systemctl reload nginx
+curl -sI https://display.itbells.app/api/health | head -3
+curl -sI https://display.itbells.app/ | head -3
 ```
 
-Очікується `syntax is ok`, `test is successful`. Після будь-яких змін сайту в панелі перевіряйте, що рядок `include` не зник.
+   Очікується `HTTP/2 200` (`/api/health` і `/`).
+
+**Відкат** (якщо після reload щось не так; підставте назву каталогу копії з пункту 3):
+
+```bash
+cp -a /root/backup-nginx-РРРРММДД-ГГХХ/display.itbells.app.includes /etc/nginx/fastpanel2-sites/*/display.itbells.app.includes
+nginx -t && systemctl reload nginx
+```
+
+**Після будь-якої дії в панелі** (зміна налаштувань сайту, перевипуск сертифіката, оновлення панелі) перевірте, що підключення вціліло. Це та перевірка, якої не було 13.12:
+
+```bash
+grep -c 'medtablo-prod.conf' /etc/nginx/fastpanel2-sites/*/display.itbells.app.includes
+curl -sI https://display.itbells.app/api/health | head -1
+```
+
+Очікується `1` і `HTTP/2 200`. Якщо рядка немає, додайте його командою пункту 6 і зробіть `nginx -t && systemctl reload nginx`. Чи переживає `.includes` перегенерацію панеллю, **не перевірено** (див. `docs/PROD_SURVEY_2026-12-17.md`); зовнішній моніторинг `/api/health` через публічну адресу потрібен незалежно від цього.
+
+**Надішліть мені:** вивід пунктів 6 і 7.
 
 ## 9. Перевірка
 
@@ -372,7 +429,7 @@ ufw status
 ```bash
 cd / && sudo -u medtablo -H /opt/medtablo/src/deploy/deploy.sh --ref origin/main
 for f in medtablo.service medtablo-backup.service medtablo-backup.timer; do diff "/opt/medtablo/current/deploy/$f" "/etc/systemd/system/$f"; done
-diff /opt/medtablo/current/deploy/nginx-site.conf /etc/nginx/medtablo-site.conf
+diff /opt/medtablo/current/deploy/nginx-fastpanel.conf /etc/nginx/medtablo-prod.conf
 ```
 
 Порожні `diff`: нічого більше не треба. Є різниця: надішліть її мені. Після оновлення перезавантажте відкриті табло (F5).
@@ -401,11 +458,11 @@ systemctl start medtablo && /opt/medtablo/current/deploy/healthcheck.sh --retrie
 кабінет закладу `/organization/login` і `/organization/<slug|uuid>`. Шляхи задають `SUPERADMIN_BASE_PATH=/admin` і `CABINET_BASE_PATH=/organization` у
 `/etc/medtablo/medtablo.env`; `PLATFORM_ORIGINS` = `CABINET_ORIGIN` = `https://display.itbells.app`. Повний порядок, переїзд кабінету зі старого `/admin/` і відкат: `docs/UPGRADE_PLATFORM.md`.
 
-- **Новий сайт у FastPanel, DNS і сертифікат не потрібні:** діє наявний сайт `display.itbells.app`. Наш фрагмент `/etc/nginx/medtablo-site.conf` отримує два `location`
+- **Новий сайт у FastPanel, DNS і сертифікат не потрібні:** діє наявний сайт `display.itbells.app`. Наш фрагмент для FastPanel `/etc/nginx/medtablo-prod.conf` (з `deploy/nginx-fastpanel.conf`, підключений через `.includes` сайту, крок 8) отримує два `location`
   (`/admin/` для збірки суперадмінки, `/organization/` для збірки кабінету, кожен зі своїм `try_files` на власний `index.html`) і проксіює `/api/` на Node (`127.0.0.1:3000`);
   окремі `location` для APK (`POST /api/platform/apk/releases`: тіло до 95 МБ без буферизації; `/api/android/apk/`: без буферизації) лишаються.
 - **CSP** береться з фрагмента (R1.4e: `default-src 'self'`, лише свої скрипти й стилі, без `unsafe-inline` і без `https:`, `frame-ancestors 'none'`; той самий рядок, що `boardCsp()` у `apps/server/src/security-headers.ts`). Не додавайте веб-шрифти чи зовнішні стилі з інших доменів: політика їх заблокує. Після відкриття перегляньте консоль браузера на порушення CSP; у Chromium перевірено тестом `e2e/csp-board.spec.ts`, на сервері не перевірено. `curl -sI https://<домен>/ | grep -i content-security` має показати один рядок політики.
 - **Cloudflare:** правила для `display.itbells.app` діють для обох шляхів; перевірте `curl -sI` для `/admin/` і `/organization/` (`cf-cache-status` не `HIT` для `index.html`); Rocket Loader, Email Obfuscation, Web Analytics вимкнені; rate limiting для `POST /api/platform/apk/releases`. Усі правила, що згадують шлях `/admin/`, переглянути: тепер це суперадмінка.
 - **Перед зміною nginx:** зону `apk_upload` оголосіть у блоці `http` файлом `deploy/nginx-zones.conf` (`/etc/nginx/conf.d/medtablo-zones.conf`, див. `deploy/README.md`, розд. 7), інакше `nginx -t` падає.
 
-Не перевірено на сервері: прийняття фрагмента FastPanel, заголовки, `try_files` для двох застосунків.
+Перевірено локально: `nginx -t` і живі запити до тимчасового nginx із конфігом, що відтворює панельний блок сайту (`tests/deploy-nginx-fastpanel.test.ts`). Не перевірено на сервері: що `.includes` переживає перегенерацію панеллю, заголовки за Cloudflare, `try_files` для двох застосунків.
