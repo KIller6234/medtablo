@@ -7,6 +7,7 @@ import {
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError, PublicAppError } from '../http-errors.js';
+import { lockLiveClient } from '../platform/clients/context.js';
 import { assertCanCreate, type Entitlements } from '../platform/entitlements/index.js';
 import { forOrganization, type WriteHooks } from '../tenant.js';
 import { withConflictRetry } from '../tx-errors.js';
@@ -121,6 +122,9 @@ export function createPairService(deps: PairDeps) {
         const screen = await withConflictRetry(() =>
           scoped.$transaction(
             async (tx) => {
+              if (!(await lockLiveClient(tx, organizationId))) {
+                throw new AppError(404, 'not_found', 'Заклад не знайдено');
+              }
               if (input.floorId) await assertFloor(tx, input.floorId);
               // Unpaired rows (no token) hold no device: they do not use the limits.
               const paired = () => tx.screen.count({ where: { tokenHash: { not: null } } });

@@ -33,6 +33,13 @@ const conflicts: [string, unknown][] = [
   ['raw pg 40P01', Object.assign(new Error('x'), { code: '40P01' })],
   ['wrapped in cause', new Error('outer', { cause: adapterError('40001') })],
   ['kind only', { kind: 'TransactionWriteConflict' }],
+  [
+    'raw query (P2010) with the driver error in meta',
+    Object.assign(new Error('Raw query failed'), {
+      code: 'P2010',
+      meta: { driverAdapterError: adapterError('40001') },
+    }),
+  ],
 ];
 
 describe('transaction conflict classification', () => {

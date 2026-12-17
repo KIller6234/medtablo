@@ -1,0 +1,78 @@
+// Deleting a client is soft only (Organization.deletedAt): the rows and the address stay, and only a
+// developer can bring it back. Everything that lets the client in or keeps it on a wall is revoked
+// in the same transaction.
+import { endSupportSessionsWhere } from '../../auth/impersonation.js';
+import type { PrismaClient } from '../../db.js';
+import { AppError } from '../../http-errors.js';
+import { writePlatformAudit } from '../audit.js';
+import { conflict, findClient, notFound, sameName, type Change } from './context.js';
+
+export interface DeletedScreen {
+  id: string;
+  /** Null for a screen that was not paired; the caller forgets the others in memory. */
+  oldHash: string | null;
+}
+
+export async function deleteClient(
+  db: PrismaClient,
+  clock: () => number,
+  change: Change,
+  organizationId: string,
+  confirmName: string,
+): Promise<DeletedScreen[]> {
+  const now = new Date(clock());
+  return db.$transaction(async (tx) => {
+    const client = await findClient(tx, organizationId);
+    if (!sameName(confirmName, client.name)) {
+      throw new AppError(400, 'confirm_name_mismatch', 'Назва клієнта введена неточно');
+    }
+    // The row lock comes first: it waits for (and holds off) whatever is being added to the client,
+    // an access among them. Then of parallel calls one wins, the other finds nothing.
+    await tx.$queryRaw`SELECT id FROM "Organization" WHERE id = ${organizationId} FOR UPDATE`;
+    const { count } = await tx.organization.updateMany({
+      where: { id: organizationId, deletedAt: null },
+      data: { deletedAt: now },
+    });
+    if (count !== 1) throw notFound();
+    // Only `closed` may switch the boards, and their air-raid warnings, off (ADR 0021).
+    const open = await tx.entitlement.count({
+      where: { organizationId, status: { not: 'closed' } },
+    });
+    if (open > 0) throw conflict('access_open', 'Спершу закрийте доступ клієнта');
+
+    const where = { organizationId };
+    await endSupportSessionsWhere(tx, where, change.ip);
+    await tx.session.deleteMany({ where });
+    await tx.impersonationTicket.deleteMany({ where });
+    await tx.passwordResetToken.deleteMany({ where });
+    await tx.invitation.updateMany({
+      where: { ...where, usedAt: null, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    const users = await tx.user.updateMany({
+      where,
+      data: { emailVerifyTokenHash: null, emailVerifyExpiresAt: null },
+    });
+    // The hash is read by the same statement that clears it (rows are locked first).
+    const screens = await tx.$queryRaw<DeletedScreen[]>`
+      UPDATE "Screen" AS s SET "tokenHash" = NULL
+      FROM (SELECT id, "tokenHash" FROM "Screen"
+            WHERE "organizationId" = ${organizationId} FOR UPDATE) AS o
+      WHERE s.id = o.id
+      RETURNING s.id, o."tokenHash" AS "oldHash"`;
+    await writePlatformAudit(tx, {
+      ...change,
+      action: 'client.delete',
+      entity: 'organization',
+      entityId: organizationId,
+      organizationId,
+      before: {
+        name: client.name,
+        users: users.count,
+        screens: screens.filter((s) => s.oldHash !== null).length,
+      },
+      after: { deleted: true },
+    });
+    return screens;
+  });
+}

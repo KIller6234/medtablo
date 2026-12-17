@@ -12,9 +12,10 @@ import {
 } from '../../api/clients.js';
 import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
-import { useCanImpersonate } from '../../app/AuthProvider.js';
+import { useCanImpersonate, useIsOwner } from '../../app/AuthProvider.js';
 import {
   BranchDialog,
+  DeleteClientDialog,
   ExtendDialog,
   ImpersonateDialog,
   InviteOwnerDialog,
@@ -33,6 +34,7 @@ type Open =
   | { kind: 'extend' | 'status'; access: Access }
   | { kind: 'limits' }
   | { kind: 'impersonate' }
+  | { kind: 'delete' }
   | { kind: 'inviteOwner' }
   | { kind: 'revokeInvite' }
   | { kind: 'branch'; branch: Branch | null }
@@ -80,6 +82,8 @@ function Card({
 }) {
   const { client } = card;
   const canImpersonate = useCanImpersonate();
+  const isOwner = useIsOwner();
+  const openAccess = card.accesses.some((a) => a.status !== 'closed');
   const [open, setOpen] = useState<Open | null>(null);
   const [notice, setNotice] = useState('');
   /** Counts the changes made here: the history reloads with each. */
@@ -312,6 +316,29 @@ function Card({
         <HistorySection key={revision} card={card} options={options} />
       </div>
 
+      {isOwner ? (
+        <div className={styles.panel}>
+          <h3>{t('clients.delete.section')}</h3>
+          <p className={styles.hint}>{t('clients.delete.hint')}</p>
+          {openAccess ? (
+            <p id="delete-blocked" className={styles.hint}>
+              {t('clients.delete.openAccess')}
+            </p>
+          ) : null}
+          <div className={styles.row}>
+            <button
+              type="button"
+              className={styles.danger}
+              disabled={openAccess}
+              aria-describedby={openAccess ? 'delete-blocked' : undefined}
+              onClick={() => show({ kind: 'delete' })}
+            >
+              {t('clients.delete.button')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {open?.kind === 'extend' ? (
         <ExtendDialog
           clientId={client.id}
@@ -330,6 +357,7 @@ function Card({
           onClose={close}
         />
       ) : null}
+      {open?.kind === 'delete' ? <DeleteClientDialog client={client} onClose={close} /> : null}
       {open?.kind === 'impersonate' ? (
         <ImpersonateDialog client={client} onDone={done} onClose={close} />
       ) : null}
@@ -352,12 +380,16 @@ function Card({
   );
 }
 
+/** The board is one page for every clinic (a screen is bound by its code), at the root of the site. */
+const boardAddress = (cabinet: string): string =>
+  import.meta.env.VITE_BOARD_URL?.trim() || new URL('/', cabinet).href;
+
 function Addresses({ addresses }: { addresses: ClientCard['addresses'] }) {
   const [message, setMessage] = useState('');
   if (!addresses.uuid) return <p className={styles.empty}>{t('clients.card.addressOff')}</p>;
   const rows = [
     [t('clients.card.addressUuid'), addresses.uuid],
-    ...(addresses.slug ? [[t('clients.card.addressSlug'), addresses.slug]] : []),
+    [t('clients.card.addressBoard'), boardAddress(addresses.uuid)],
   ] as [string, string][];
 
   async function copy(value: string) {

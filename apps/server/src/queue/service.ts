@@ -213,9 +213,8 @@ export function createQueueService(o: QueueServiceOptions) {
   /** After a settings save (inside the same request): re-read this organization now. */
   async function reload(organizationId: string): Promise<void> {
     epochs.set(organizationId, (epochs.get(organizationId) ?? 0) + 1);
-    const row = await forOrganization(o.db, organizationId, NOOP_HOOKS).settings.findFirst({
-      select: { queue: true },
-    });
+    // The same read as the full load: a deleted organization has no row, so it is not polled again.
+    const [row] = await listQueueConfigs(o.db, [organizationId]);
     apply(
       organizationId,
       (await permitted({ organizationId, queue: row?.queue ?? null }))

@@ -11,6 +11,8 @@ interface Shape {
   kind?: unknown;
   originalCode?: unknown;
   cause?: unknown;
+  /** A raw query (P2010) keeps the driver error here instead of in `cause`. */
+  meta?: { driverAdapterError?: unknown };
 }
 
 const CONFLICT_PRISMA_CODES = new Set(['P2034']);
@@ -20,7 +22,7 @@ function* chain(e: unknown): Generator<Shape> {
   let cur: unknown = e;
   for (let depth = 0; depth < 5 && cur && typeof cur === 'object'; depth++) {
     yield cur as Shape;
-    cur = (cur as Shape).cause;
+    cur = (cur as Shape).cause ?? (cur as Shape).meta?.driverAdapterError;
   }
 }
 

@@ -84,10 +84,13 @@ export function ActionDialog({
   reasonLabel,
   missingReason,
   describedBy,
+  danger = false,
   onSubmit,
   onClose,
   children,
 }: {
+  /** An action that cannot be undone from the screen. */
+  danger?: boolean;
   title: string;
   submitLabel?: string;
   reasonLabel?: string;
@@ -175,7 +178,11 @@ export function ActionDialog({
           </p>
         ) : null}
         <div className={styles.row}>
-          <button type="submit" className={styles.primary} aria-disabled={pending}>
+          <button
+            type="submit"
+            className={danger ? styles.danger : styles.primary}
+            aria-disabled={pending}
+          >
             {pending ? t('clients.dialog.pending') : (submitLabel ?? t('clients.dialog.save'))}
           </button>
           <button type="button" className={styles.button} onClick={onClose}>

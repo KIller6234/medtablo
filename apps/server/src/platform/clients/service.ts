@@ -139,28 +139,42 @@ export async function initOrganization(
   });
 }
 
+const slugTaken = () => conflict('slug_taken', 'Така адреса вже зайнята іншим клієнтом');
+
 /**
  * A new organization gets what the cabinet and the boards expect of every one: its settings row
  * (alerts of the client's region from the first screen) and the built-in languages. The uuid is the
- * database's default. Floors, users and screens are added by the clinic.
+ * database's default. A short address exists only when the operator typed one. Floors, users and
+ * screens are added by the clinic.
  */
-export function createClient(db: PrismaClient, change: Change, body: CreateBody) {
+export async function createClient(db: PrismaClient, change: Change, body: CreateBody) {
   const contacts = Object.fromEntries(Object.entries(body.contacts).filter(([, v]) => v));
-  const data = { name: body.name, edrpou: body.edrpou, region: body.region, contacts };
-  return db.$transaction(async (tx) => {
-    const { id } = await tx.organization.create({ data, select: { id: true } });
-    await initOrganization(tx, id, body.region);
-    await writePlatformAudit(tx, {
-      ...change,
-      action: 'client.create',
-      entity: 'organization',
-      entityId: id,
-      organizationId: id,
-      // The journal cannot be erased: which contacts were set, never their values.
-      after: { ...data, contacts: Object.keys(contacts) },
+  const data = {
+    name: body.name,
+    edrpou: body.edrpou,
+    region: body.region,
+    contacts,
+    ...(body.slug ? { slug: body.slug } : {}),
+  };
+  try {
+    return await db.$transaction(async (tx) => {
+      const { id } = await tx.organization.create({ data, select: { id: true } });
+      await initOrganization(tx, id, body.region);
+      await writePlatformAudit(tx, {
+        ...change,
+        action: 'client.create',
+        entity: 'organization',
+        entityId: id,
+        organizationId: id,
+        // The journal cannot be erased: which contacts were set, never their values.
+        after: { ...data, contacts: Object.keys(contacts) },
+      });
+      return { id };
     });
-    return { id };
-  });
+  } catch (err) {
+    if (isUniqueViolation(err)) throw slugTaken();
+    throw err;
+  }
 }
 
 export async function clientCard(
@@ -309,9 +323,7 @@ export async function setLimits(db: PrismaClient, change: Change, id: string, bo
       return true;
     });
   } catch (err) {
-    if (isUniqueViolation(err)) {
-      throw conflict('slug_taken', 'Така адреса вже зайнята іншим клієнтом');
-    }
+    if (isUniqueViolation(err)) throw slugTaken();
     throw err;
   }
   if (changed) invalidateEntitlements(id);

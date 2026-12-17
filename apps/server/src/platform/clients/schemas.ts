@@ -72,6 +72,8 @@ export const createClientBody = z
       .nullable()
       .default(null),
     region,
+    /** Absent = the client has only the permanent address. */
+    slug: slugSchema.optional(),
     contacts: z
       .object({
         person: text(100).optional(),

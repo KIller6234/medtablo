@@ -71,6 +71,7 @@ export async function runAccessStatusJob(o: AccessStatusRunOptions): Promise<Acc
         kind: 'subscription',
         status: { in: statuses },
         endsAt: { lt: new Date(now) },
+        organization: { deletedAt: null },
         ...(o.organizationIds ? { organizationId: { in: [...o.organizationIds] } } : {}),
       },
       orderBy: { id: 'asc' },

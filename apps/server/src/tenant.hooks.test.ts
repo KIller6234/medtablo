@@ -82,11 +82,15 @@ describe('model classification', () => {
     // Organization row (platform code, not tenant data) so equal bulk requests queue up;
     // migrate-existing-org-core.ts: the one-off operator CLI (R2.4), audited: parameterised UPDATEs
     // scoped by `organizationId … AND branchId IS NULL`, table names for the fingerprint from a constant.
+    // platform/clients/delete.ts: FOR UPDATE of the client's own row and one UPDATE of its screens
+    // that returns the old token hashes, both parameterised by the id. The matching FOR SHARE is
+    // lockLiveClient (context.ts).
     expect(hits.map((p) => p.slice(import.meta.dirname.length + 1)).sort()).toEqual([
       'app.ts',
       join('languages', 'service.ts'),
       'migrate-existing-org-core.ts',
       join('platform', 'clients', 'bulk-extend.ts'),
+      join('platform', 'clients', 'delete.ts'),
     ]);
   });
 });

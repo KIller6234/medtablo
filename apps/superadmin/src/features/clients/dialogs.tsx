@@ -1,10 +1,11 @@
 // The changes made from the client card. Each asks for a reason (ДП-11).
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   appointOwner,
   changeStatus,
   closeAccess,
   createBranch,
+  deleteClient,
   extendAccess,
   impersonate,
   inviteOwner,
@@ -22,7 +23,8 @@ import { isStepUpFresh } from '../../api/stepUp.js';
 import { useIsOwner } from '../../app/AuthProvider.js';
 import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
-import { formatDay, parseCount } from './format.js';
+import { setFlash } from './flash.js';
+import { formatDay, parseCount, SLUG_RE } from './format.js';
 import { ActionDialog, Field } from './parts.js';
 
 interface DialogProps {
@@ -221,7 +223,7 @@ export function LimitsDialog({
       onSubmit={(reason) => {
         const slug = values.slug.trim();
         const wrong: string[] = CAPS.filter((k) => values[k].trim() && cap(values[k]) === null);
-        if (slug && !/^(?=.{3,63}$)[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) wrong.push('slug');
+        if (slug && !SLUG_RE.test(slug)) wrong.push('slug');
         setBad(wrong);
         if (wrong.length > 0) return false;
         return setLimits(client.id, {
@@ -442,6 +444,69 @@ export function RevokeOwnerInvitationDialog({
       }
     >
       <p>{t('clients.inviteOwner.revokeIntro')}</p>
+    </ActionDialog>
+  );
+}
+
+/** Soft delete of a client: the consequences, its exact name, a reason (and a code, asked by the API). */
+export function DeleteClientDialog({
+  client,
+  onClose,
+}: {
+  client: { id: string; name: string };
+  onClose: () => void;
+}) {
+  const [typed, setTyped] = useState('');
+  const [wrongName, setWrongName] = useState(false);
+  const consequences = useId();
+  return (
+    <ActionDialog
+      title={t('clients.delete.title')}
+      submitLabel={t('clients.delete.submit')}
+      describedBy={consequences}
+      danger
+      onClose={onClose}
+      onSubmit={(reason) => {
+        const same = typed.normalize('NFC').trim() === client.name.normalize('NFC').trim();
+        setWrongName(!same);
+        if (!same) return false;
+        return deleteClient(client.id, typed, reason)
+          .catch((e: unknown) => {
+            if (e instanceof ApiError && e.code === 'access_open') {
+              throw new ApiError(e.status, e.code, t('clients.delete.openAccess'));
+            }
+            if (e instanceof ApiError && e.code === 'confirm_name_mismatch') {
+              throw new ApiError(e.status, e.code, t('clients.statusChange.confirmNameServer'));
+            }
+            throw e;
+          })
+          .then(() => {
+            setFlash(t('clients.delete.done').replace('{name}', () => client.name));
+            window.location.hash = '#/clients';
+          });
+      }}
+    >
+      <p id={consequences} className={styles.error}>
+        {t('clients.delete.consequences')}
+      </p>
+      <p>
+        <strong>{client.name}</strong>
+      </p>
+      <Field
+        label={t('clients.statusChange.confirmName')}
+        error={wrongName ? t('clients.statusChange.confirmNameWrong') : undefined}
+      >
+        {(a) => (
+          <input
+            {...a}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={200}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        )}
+      </Field>
     </ActionDialog>
   );
 }

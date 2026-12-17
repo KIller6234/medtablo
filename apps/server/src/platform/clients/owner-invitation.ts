@@ -13,7 +13,7 @@ import { deliverInvitation, devLinkAllowed } from '../../users/invitation-routes
 import type { RecipientLimiter } from '../../users/invitation-limits.js';
 import { issueInvitationIn, toView } from '../../users/invitations.js';
 import { writePlatformAudit } from '../audit.js';
-import { findClient, type Change } from './context.js';
+import { findClient, lockLiveClient, notFound, type Change } from './context.js';
 
 export async function inviteOwner(
   deps: {
@@ -35,6 +35,7 @@ export async function inviteOwner(
     made = await withConflictRetry(() =>
       db.$transaction(
         async (tx) => {
+          if (!(await lockLiveClient(tx, organizationId))) throw notFound();
           const client = await findClient(tx, organizationId);
           const issued = await issueInvitationIn(tx, {
             organizationId,

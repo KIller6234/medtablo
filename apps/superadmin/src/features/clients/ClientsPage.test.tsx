@@ -126,6 +126,30 @@ describe('new client', () => {
     ]);
     await waitFor(() => expect(document.title).toBe('Поліклініка № 1 — МедТабло суперадмінка'));
   });
+
+  it('says the address is optional, and sends a typed one', async () => {
+    window.location.hash = '#/clients/new';
+    const fetchMock = mockApi({
+      ...base,
+      'POST /api/platform/clients': () => json(201, { id: 'c1' }),
+    });
+    render(<ClientsPage />);
+    const slug = await screen.findByLabelText('Коротка адреса (латиницею)');
+    expect(screen.getByText(/Необов’язково/)).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Назва'), 'Нова');
+    await userEvent.selectOptions(screen.getByLabelText('Область'), '10');
+    await userEvent.type(screen.getByLabelText('Причина'), 'договір');
+    const submit = screen.getByRole('button', { name: 'Створити клієнта' });
+    await userEvent.type(slug, 'Ab');
+    await userEvent.click(submit);
+    expect(slug.getAttribute('aria-invalid')).toBe('true');
+    expect(sent(fetchMock, 'POST')).toEqual([]);
+    await userEvent.clear(slug);
+    await userEvent.type(slug, 'nova-1');
+    await userEvent.click(submit);
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toHaveLength(1));
+    expect(sent(fetchMock, 'POST')[0]?.[1]).toMatchObject({ slug: 'nova-1' });
+  });
 });
 
 describe('address', () => {
@@ -149,6 +173,8 @@ describe('card', () => {
     mockApi(base);
     render(<ClientsPage />);
     expect(await screen.findByText('https://boards.example.org/organization/uuid-1')).toBeTruthy();
+    // The board is one page for everybody, at the root of the same site.
+    expect(screen.getByText('https://boards.example.org/')).toBeTruthy();
     for (const name of ['Доступи', 'Філії', 'Екрани', 'Користувачі', 'Історія змін']) {
       expect(screen.getByRole('heading', { level: 3, name })).toBeTruthy();
     }

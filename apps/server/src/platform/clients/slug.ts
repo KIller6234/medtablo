@@ -14,6 +14,7 @@ export const RESERVED_SLUGS = [
   'player',
   'reset-password',
   'signup',
+  'verify-email',
 ];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

@@ -89,7 +89,7 @@ describe('create', () => {
     ['region 27', { name: 'x', region: 27, reason: 'r' }],
     ['short edrpou', { name: 'x', region: 1, edrpou: '1234567', reason: 'r' }],
     ['bad email', { name: 'x', region: 1, contacts: { email: 'no' }, reason: 'r' }],
-    ['unknown key', { name: 'x', region: 1, slug: 'mine', reason: 'r' }],
+    ['unknown key', { name: 'x', region: 1, uuid: 'mine', reason: 'r' }],
   ])('400: %s', async (_name, body) => {
     const before = await kit.k.db.organization.count();
     expect((await owner()('POST', '/clients', body)).statusCode).toBe(400);
@@ -252,6 +252,45 @@ describe('card', () => {
     expect((await owner()('GET', '/clients/nope')).statusCode).toBe(404);
     expect((await owner()('GET', '/clients/nope/history')).statusCode).toBe(404);
   });
+});
+
+describe('short address on creation', () => {
+  const make = async (over: object = {}) => {
+    const res = await owner()('POST', '/clients', {
+      name: 'Клініка',
+      region: 1,
+      reason: 'r',
+      ...over,
+    });
+    if (res.statusCode === 201) kit.created.push(res.json().id);
+    return res;
+  };
+  const slugOf = async (id: string) =>
+    (await kit.k.db.organization.findUniqueOrThrow({ where: { id } })).slug;
+
+  it('is not made up: without one the client has none', async () => {
+    const res = await make();
+    expect(res.statusCode).toBe(201);
+    expect(await slugOf(res.json().id)).toBeNull();
+  });
+
+  it('keeps a typed address and refuses a taken one, also at once', async () => {
+    const slug = `z${randomUUID().slice(0, 8)}`;
+    const both = await Promise.all([make({ slug }), make({ slug })]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(errCode(both.find((r) => r.statusCode === 409)!)).toBe('slug_taken');
+    const won = both.find((r) => r.statusCode === 201)!.json().id;
+    expect(await slugOf(won)).toBe(slug);
+    const [row] = await journal(won, 'client.create');
+    expect(row?.after).toMatchObject({ slug });
+  });
+
+  it.each(['verify-email', 'login', 'impersonate', 'invite', 'reset-password', 'Ab'])(
+    'refuses %s',
+    async (slug) => {
+      expect((await make({ slug })).statusCode).toBe(400);
+    },
+  );
 });
 
 describe('caps and slug', () => {

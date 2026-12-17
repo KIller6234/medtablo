@@ -22,3 +22,20 @@ export async function findClient(db: Prisma.TransactionClient, id: string) {
   if (!row) throw notFound();
   return row;
 }
+
+/** The name typed to confirm a final action: the same text as on the card. */
+export const sameName = (a: string, b: string) =>
+  a.normalize('NFC').trim() === b.normalize('NFC').trim();
+
+/**
+ * For a transaction that adds something to a client: locks its row against a deletion that runs at
+ * the same moment (which takes FOR UPDATE) and says whether the client is still there.
+ */
+export async function lockLiveClient(
+  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  id: string,
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`
+    SELECT id FROM "Organization" WHERE id = ${id} AND "deletedAt" IS NULL FOR SHARE`;
+  return rows.length > 0;
+}

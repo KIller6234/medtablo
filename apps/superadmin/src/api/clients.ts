@@ -160,6 +160,7 @@ export interface NewClient {
   name: string;
   edrpou: string | null;
   region: number;
+  slug?: string;
   contacts: { person: string; phone: string; email: string };
   reason: string;
 }
@@ -234,6 +235,10 @@ export const closeAccess = (
   confirmName: string,
   reason: string,
 ) => request('POST', `${access(id, entitlementId)}/close`, { body: { confirmName, reason } });
+
+/** Owner-only and soft: the rows stay, only a developer can bring the client back. */
+export const deleteClient = (id: string, confirmName: string, reason: string) =>
+  request('POST', `${one(id)}/delete`, { body: { confirmName, reason } });
 
 export type Extension = ({ months: 1 | 3 | 6 | 12 } | { until: string }) & {
   currentEndsAt: string;

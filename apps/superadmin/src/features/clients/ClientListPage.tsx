@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   BULK_EXTEND_MAX,
   formOptions,
@@ -9,6 +9,7 @@ import {
 } from '../../api/clients.js';
 import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
+import { clearFlash, peekFlash } from './flash.js';
 import { formatDay } from './format.js';
 import { useHeadingFocus, useLoad, usePageTitle } from './hooks.js';
 import { ImpersonateDialog } from './dialogs.js';
@@ -45,6 +46,12 @@ export function ClientListPage({ query, focus }: { query: string; focus: boolean
     list.data ?? (last.current?.filterKey === filterKey ? last.current.data : undefined);
   const heading = useHeadingFocus(focus);
   usePageTitle(t('sections.clients'));
+  const [notice] = useState(peekFlash);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    clearFlash();
+    noticeRef.current?.focus();
+  }, []);
 
   return (
     <section className={styles.stack}>
@@ -56,6 +63,11 @@ export function ClientListPage({ query, focus }: { query: string; focus: boolean
           {t('clients.add')}
         </a>
       </div>
+      {notice ? (
+        <p ref={noticeRef} tabIndex={-1} role="status" className={styles.notice}>
+          {notice}
+        </p>
+      ) : null}
       {options.data ? (
         <FilterForm key={query} initial={given} options={options.data} />
       ) : (

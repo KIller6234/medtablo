@@ -132,7 +132,7 @@ export async function registerLogoRoutes(app: FastifyInstance, d: LogoRoutesDeps
     const matches = etagMatches(req.headers['if-none-match'], etag);
     // A matching If-None-Match never loads the bytes (the existence check still runs, so a 304 is no oracle).
     const row = await db.organizationLogo.findFirst({
-      where: { token },
+      where: { token, organization: { deletedAt: null } },
       select: matches ? { mime: true, sha256: true } : { mime: true, sha256: true, data: true },
     });
     if (!row || row.sha256 !== hash) throw new AppError(404, 'not_found', 'Не знайдено');

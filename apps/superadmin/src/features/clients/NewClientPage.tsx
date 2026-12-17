@@ -2,10 +2,20 @@ import { useRef, useState, type FormEvent } from 'react';
 import { createClient, formOptions } from '../../api/clients.js';
 import { t } from '../../i18n/uk.js';
 import styles from './clients.module.css';
+import { SLUG_RE } from './format.js';
 import { errorText, useHeadingFocus, useLoad, usePageTitle } from './hooks.js';
 import { Field, focusInvalid, LoadState } from './parts.js';
 
-const EMPTY = { name: '', edrpou: '', region: '', person: '', phone: '', email: '', reason: '' };
+const EMPTY = {
+  name: '',
+  slug: '',
+  edrpou: '',
+  region: '',
+  person: '',
+  phone: '',
+  email: '',
+  reason: '',
+};
 type Values = typeof EMPTY;
 
 function check(v: Values): Partial<Record<keyof Values, string>> {
@@ -14,6 +24,7 @@ function check(v: Values): Partial<Record<keyof Values, string>> {
   if (v.edrpou.trim() && !/^(\d{8}|\d{10})$/.test(v.edrpou.trim())) {
     errors.edrpou = t('clients.error.edrpou');
   }
+  if (v.slug.trim() && !SLUG_RE.test(v.slug.trim())) errors.slug = t('clients.card.slugHint');
   if (!v.region) errors.region = t('clients.error.required');
   if (!v.reason.trim()) errors.reason = t('clients.error.reason');
   return errors;
@@ -48,6 +59,7 @@ export function NewClientPage({ focus }: { focus: boolean }) {
         name: values.name.trim(),
         edrpou: values.edrpou.trim() || null,
         region: Number(values.region),
+        ...(values.slug.trim() ? { slug: values.slug.trim() } : {}),
         contacts: {
           person: values.person.trim(),
           phone: values.phone.trim(),
@@ -76,6 +88,13 @@ export function NewClientPage({ focus }: { focus: boolean }) {
         <form ref={form} className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
           <Field label={t('clients.field.name')} error={errors.name}>
             {(a) => <input {...a} {...bind('name')} maxLength={120} required />}
+          </Field>
+          <Field
+            label={t('clients.card.slug')}
+            error={errors.slug}
+            hint={t('clients.create.slugHint')}
+          >
+            {(a) => <input {...a} {...bind('slug')} maxLength={63} spellCheck={false} />}
           </Field>
           <Field
             label={t('clients.field.edrpou')}

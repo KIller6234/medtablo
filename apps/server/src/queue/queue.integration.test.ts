@@ -467,3 +467,17 @@ describe('scheduling', () => {
     expect(n).toBe(0);
   });
 });
+
+describe('a deleted client', () => {
+  it('is not put back into polling by a reload', async () => {
+    await save();
+    expect(k.app.queue.statusFor(org()).status).not.toBe('off');
+    await k.db.organization.update({ where: { id: org() }, data: { deletedAt: new Date() } });
+    try {
+      await k.app.queue.reload(org());
+      expect(k.app.queue.statusFor(org()).status).toBe('off');
+    } finally {
+      await k.db.organization.update({ where: { id: org() }, data: { deletedAt: null } });
+    }
+  });
+});

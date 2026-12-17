@@ -113,6 +113,8 @@ const ACCESS: Record<string, 'public' | string[]> = {
   // `closed` is final: the owner only, with the typed name and a fresh code (ADR 0038)
   'POST /api/platform/clients/:id/entitlements/:entitlementId/close': ['owner'],
   'POST /api/platform/entitlements/bulk-extend': ['owner'],
+  // soft delete of a client: the owner, the typed name and a fresh code
+  'POST /api/platform/clients/:id/delete': ['owner'],
 };
 
 let k: PlatformKit;

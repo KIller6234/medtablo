@@ -66,6 +66,7 @@ export const journal = {
     step_up_failed: 'Невдале підтвердження дії кодом',
     logout_all: 'Вихід на всіх пристроях',
     product_update: 'Змінено продукт',
+    client_delete: 'Видалено клієнта',
     branding_update: 'Змінено оформлення клієнта',
     branding_logo_update: 'Змінено логотип клієнта',
     branding_logo_delete: 'Видалено логотип клієнта',

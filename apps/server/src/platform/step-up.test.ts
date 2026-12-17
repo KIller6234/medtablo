@@ -195,6 +195,7 @@ describe('sensitive routes', () => {
     ['change an APK rollout', 'PATCH', '/apk/releases/none', 'owner'],
     ['revoke an APK', 'POST', '/apk/releases/none/revoke', 'owner'],
     ['unpair a screen', 'POST', '/screens/none/unpair', 'owner'],
+    ['delete a client', 'POST', '/clients/none/delete', 'owner'],
   ];
 
   it.each(SENSITIVE)(
@@ -229,6 +230,7 @@ describe('sensitive routes', () => {
       ['POST', '/clients/none/entitlements/none/close'],
       ['POST', '/entitlements/bulk-extend'],
       ['POST', '/screens/none/unpair'],
+      ['POST', '/clients/none/delete'],
       ['POST', '/apk/releases/none/revoke'],
     ] as const) {
       const res = await call(method, url, cookie, {});

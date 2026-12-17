@@ -8,6 +8,7 @@ import type { PlatformModule } from '../modules.js';
 import { bulkExtend } from './bulk-extend.js';
 import { changeStatus, extendAccess, grantAccess } from './access.js';
 import type { Change } from './context.js';
+import { deleteClient } from './delete.js';
 import { inviteOwner, revokeOwnerInvitation } from './owner-invitation.js';
 import * as s from './schemas.js';
 import * as clients from './service.js';
@@ -165,6 +166,38 @@ export const clientsModule: PlatformModule = (
       throw new AppError(429, 'too_many_requests', 'Забагато запитів, спробуйте пізніше');
     }
   };
+  // Soft delete: the owner only, the typed name and a fresh code, limited like the bulk change.
+  const deletePerIp = scope.createRateLimit(window);
+  const deletePerUser = scope.createRateLimit({
+    ...window,
+    keyGenerator: (req) => req.platform?.user.id ?? ipBucketKey(clientIp(req)),
+  });
+  scope.post(
+    '/clients/:id/delete',
+    {
+      onRequest: [limit(deletePerIp), platformGuard('owner'), limit(deletePerUser), requireStepUp],
+      bodyLimit: BODY_LIMIT,
+    },
+    async (req) => {
+      const { id } = validate(req).params(s.clientParams);
+      const { confirmName, reason } = validate(req).body(s.closeBody);
+      const screens = await deleteClient(db, clock, by(req, reason), id, confirmName);
+      // After the commit the database already refuses every token; this drops what the process
+      // remembers. A failure must not turn a done change into an error.
+      try {
+        for (const screen of screens) scope.screenControl.revoked(screen.id, screen.oldHash);
+        scope.realtime.closeOrganization(id);
+        await accessChanged(scope, id);
+      } catch (err) {
+        req.log.error(
+          { err: (err as Error).name, organizationId: id },
+          'client delete: in-memory step failed',
+        );
+      }
+      return { ok: true };
+    },
+  );
+
   scope.post(
     '/entitlements/bulk-extend',
     {

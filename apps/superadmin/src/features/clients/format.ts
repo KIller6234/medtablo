@@ -39,3 +39,6 @@ export function parseMoney(text: string): number | null {
 /** For limits and caps: a whole number from 0, otherwise null. */
 export const parseCount = (text: string): number | null =>
   /^\d{1,6}$/.test(text.trim()) ? Number(text.trim()) : null;
+
+/** The short address of a client; the server has the same rule and the list of reserved words. */
+export const SLUG_RE = /^(?=.{3,63}$)[a-z0-9]+(-[a-z0-9]+)*$/;

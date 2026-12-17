@@ -6,12 +6,17 @@ import { AppError } from '../../http-errors.js';
 import { isUniqueViolation } from '../../tx-errors.js';
 import { writePlatformAudit } from '../audit.js';
 import { invalidateEntitlements } from '../entitlements/index.js';
-import { changedMeanwhile, conflict, findClient, notFound, type Change } from './context.js';
+import {
+  changedMeanwhile,
+  conflict,
+  findClient,
+  notFound,
+  sameName,
+  type Change,
+} from './context.js';
 import { addMonths, endOfKyivDay, kyivDay, startOfKyivDay } from './dates.js';
 import { dueStatus } from '../status/transitions.js';
 import type { ExtendBody, GrantBody, STATUSES } from './schemas.js';
-
-const sameName = (a: string, b: string) => a.normalize('NFC').trim() === b.normalize('NFC').trim();
 
 /** An access as the card and the journal show it: the dates also as Kyiv days. */
 export const accessView = (e: Entitlement) => ({
