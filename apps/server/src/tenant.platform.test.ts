@@ -150,6 +150,11 @@ describe('platform-only models', () => {
       () => s.platformSetupToken.deleteMany(),
       () => s.platformSetupToken.create({ data: {} as never }),
       () => s.$transaction((tx) => tx.platformUser.findMany()),
+      // R2.2: the shared air-raid state of a region is not a clinic's data (ADR 0039).
+      () => s.alertState.findMany(),
+      () => s.alertState.count(),
+      () => s.alertState.deleteMany(),
+      () => s.alertState.upsert({ where: { regionId: '22' }, create: {} as never, update: {} }),
     ]) {
       await expect(call()).rejects.toThrow(/platform-only/);
     }

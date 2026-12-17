@@ -724,7 +724,12 @@ describe('alert events and the journal', () => {
     now += 60_000;
     await svc.runCycle();
     now += 10_000;
-    up.state.alerts = withOblast({ [KHARKIV]: 'Y' });
+    // The provider dates the new alert now (R2.2: `since` is the provider's time, not the old one).
+    up.state.alerts = [
+      alertEntry(ALERT_OBLAST_REGION_IDS[KHARKIV]!, 'Yellow', {
+        createdAt: new Date(now).toISOString(),
+      }),
+    ];
     await svc.runCycle();
     expect(await alertOf(orgs.a)).toMatchObject({
       level: 'yellow',
@@ -790,6 +795,62 @@ describe('test mode hook (6.6 builds the UI on it)', () => {
       // the demo map of the test mode; no clinic oblast to mark
       map: expect.stringMatching(/^U[RYN]{17}U[RYN]{8}$/),
     });
+  });
+});
+
+describe('journal order', () => {
+  beforeEach(async () => {
+    await setSettings(orgs.a, { oblast: KHARKIV });
+    await setSettings(orgs.b, { oblast: KHARKIV });
+  });
+
+  /** A journal whose FIRST write hangs until released, then succeeds or fails. */
+  function slowFirstJournal() {
+    const written: string[] = [];
+    let release!: (fail?: boolean) => void;
+    const gate = new Promise<boolean | undefined>((r) => (release = r));
+    let calls = 0;
+    const audit = {
+      write: async (e: { organizationId: string; action: string }) => {
+        if (calls++ === 0 && (await gate)) throw new Error('journal down');
+        written.push(`${e.organizationId === orgs.a ? 'a' : 'b'}:${e.action}`);
+      },
+    };
+    return { audit, written, release };
+  }
+  const settle = () => new Promise<void>((r) => setImmediate(r));
+
+  it('keeps the event order of one organization and does not hold back another', async () => {
+    const j = slowFirstJournal();
+    make({ audit: j.audit });
+    await svc.start({ loop: false });
+    await svc.setTest(orgs.a, 'red', { actor: 'x' });
+    await svc.setTest(orgs.a, null, { actor: 'x' });
+    await svc.setTest(orgs.b, 'red', { actor: 'x' });
+    // the boards do not wait for the journal
+    expect(await alertOf(orgs.a)).toMatchObject({ level: 'none' });
+    await settle();
+    expect(j.written).toEqual(['b:alert_start']);
+    let stopped = false;
+    const stopping = svc.stop().then(() => (stopped = true));
+    await settle();
+    expect(stopped).toBe(false);
+    j.release();
+    await stopping;
+    expect(j.written).toEqual(['b:alert_start', 'a:alert_start', 'a:alert_end']);
+  });
+
+  it('a failed write does not break the order chain', async () => {
+    const j = slowFirstJournal();
+    make({ audit: j.audit });
+    await svc.start({ loop: false });
+    await svc.setTest(orgs.a, 'red', { actor: 'x' });
+    await svc.setTest(orgs.a, null, { actor: 'x' });
+    j.release(true);
+    await svc.idle();
+    await svc.setTest(orgs.a, 'yellow', { actor: 'x' });
+    await svc.idle();
+    expect(j.written).toEqual(['a:alert_end', 'a:alert_start']);
   });
 });
 

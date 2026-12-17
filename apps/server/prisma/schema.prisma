@@ -612,3 +612,24 @@ model ApkRelease {
 
   @@index([revokedAt, versionCode])
 }
+
+/// Last known air-raid state of one provider region that some clinic watches (R2.2, ADR 0039).
+/// SHARED by every clinic of the region: the poller serves all clinics from one answer, so there is
+/// no organizationId (a per-clinic copy would repeat the same row and leak nothing it should not).
+/// Platform-only: refused by the tenant client; written only by alerts/state-store.ts. A row exists
+/// while the region is in alert (R, Y or P); "no row" = no alert. Test-mode alerts are never stored.
+model AlertState {
+  /// Provider region id of an oblast, district or community (digits).
+  regionId        String   @id
+  /// R (red), Y (yellow) or P (partial: an alert below, in a district or community); CHECK.
+  status          String
+  /// When the alert began: the provider's own time (`provider`) or when we first saw it (`detected`).
+  startedAt       DateTime
+  /// `provider` or `detected` (CHECK): where `startedAt` came from.
+  startedSource   String
+  /// Last poll that confirmed the state; written at most every few minutes, never every poll.
+  lastConfirmedAt DateTime
+  updatedAt       DateTime @updatedAt
+
+  @@index([lastConfirmedAt])
+}

@@ -7,6 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createPrisma } from '../../apps/server/src/db.js';
 import {
   startFakeUpstream,
   type FakeUpstream,
@@ -96,6 +97,15 @@ export async function startAlertsApi(env: Record<string, string> = {}): Promise<
       await new Promise((r) => setTimeout(r, 200));
     }
   };
+  // R2.2: the server restores the stored alert state at start. Rows left by an earlier spec of this
+  // stack would show a phantom alert; clear them ONCE here, not between the restarts of a spec
+  // (those are what the restore is for).
+  const db = createPrisma(process.env.E2E_DATABASE_URL!, { poolMax: 1 });
+  try {
+    await db.alertState.deleteMany();
+  } finally {
+    await db.$disconnect();
+  }
   try {
     await startServer();
   } catch (err) {

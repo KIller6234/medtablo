@@ -68,6 +68,8 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'ImpersonationTicket',
   'PlatformSetupToken',
   'ApkRelease',
+  // Not a board content: the poller tells the boards through the alerts service (`changes.touch`).
+  'AlertState',
   'Invitation',
   'PasswordResetToken',
   // Boards do not show branches; a Screen moved between them notifies by itself.

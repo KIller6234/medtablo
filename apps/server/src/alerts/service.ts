@@ -9,7 +9,10 @@
 //    in-memory state is updated (writers without a request must touch, ADR 0012 amendment 7);
 //  - alert start / change / end go to the AuditLog (also for the test mode of 6.6);
 //  - a running alert is never dropped because the feed failed (better one alarm too many), except
-//    after `holdMaxMs` without any confirmation: then it ends with reason "stale".
+//    after `holdMaxMs` without any confirmation: then it ends with reason "stale";
+//  - the statuses of the watched regions are kept in the database (state-keeper.ts, R2.2, ADR 0039):
+//    after a restart the last known alert is shown at once and only for 30 minutes unless a poll
+//    confirms it; the first poll after a restart decides whether it is still on.
 import {
   ALERT_NO_DATA_SLOTS,
   ALERT_OBLAST_REGION_IDS,
@@ -33,10 +36,24 @@ import { createRequestBudget, type RequestBudget } from './budget.js';
 import { derive, type Derived } from './derive.js';
 import type { AlertSnapshot } from './normalize.js';
 import { regionBelongsToOblast } from './regions/regions.js';
+import { baselineOf, keyOf, sinceOf, watchedRegionIds } from './restore.js';
+import {
+  RESTORE_MAX_AGE_MS,
+  createAlertStateKeeper,
+  type AlertStateKeeper,
+  type AlertStateStore,
+  type RestoredRegion,
+} from './state-keeper.js';
 import { listAlertConfigs } from './unscoped.js';
 import type { AlertsClient, UpstreamError, UpstreamErrorKind, UpstreamResult } from './upstream.js';
 
 export const HOLD_MAX_MS = 2 * 3_600_000;
+/**
+ * After a restart the restored alert is shown for at most this long unless a poll confirms it (owner,
+ * R2.2). Together with the age limit of the stored state (state-keeper.ts) this bounds how long
+ * an unconfirmed alert can be on the boards.
+ */
+export const RESTORE_TRUST_MS = 30 * 60_000;
 /** After this many failures in a row the data is "no data" (docs/ALERTS.md). A 429 does not count. */
 export const ERRORS_TO_NO_DATA = 3;
 /** A map-only change (another oblast) reaches an organization's boards at most this often. */
@@ -89,6 +106,11 @@ export interface AlertsHealth {
   ignoredTypes: Record<string, number>;
   /** Age of the snapshot, seconds; null = none yet. */
   snapshotAgeSec: number | null;
+  /**
+   * The alert state could not be read from / written to the database lately (R2.2). A flag only,
+   * never the error. For the operator's view; it is not part of what a clinic is shown.
+   */
+  stateStorageFailing?: boolean;
 }
 
 export interface TestActor {
@@ -124,6 +146,13 @@ export interface AlertsServiceOptions {
   requestDeadlineMs?: number;
   /** Test seam: only these organizations (a shared test database holds many others). */
   onlyOrganizations?: string[];
+  /**
+   * Where the alert state is kept between restarts (R2.2). `null`/absent: kept in memory only (the
+   * default, so the many tests that share a database do not share alert rows).
+   */
+  stateStore?: AlertStateStore | null;
+  /** Test seams of the restore: the age of the stored state, the trust window, the write interval. */
+  restore?: { maxAgeMs?: number; trustMs?: number; confirmEveryMs?: number };
 }
 
 interface Snapshot {
@@ -143,6 +172,10 @@ interface OrgEntry {
   map: string | null;
   /** The level the API alone says (held through failures). */
   apiLevel: AlertLevel;
+  /** When the provider says the alert behind `apiLevel` began (epoch ms); null = it does not say. */
+  apiStart: number | null;
+  /** `apiLevel` was restored from the database and no poll has judged it yet. */
+  fromRestore: boolean;
   /** Region the apiLevel was computed for: a held level does not survive a region change. */
   apiKey: string;
   /** Poll number that first answered without a running alert; the next quiet poll ends it. */
@@ -179,6 +212,28 @@ export function createAlertsService(o: AlertsServiceOptions) {
   const holdMaxMs = o.holdMaxMs ?? HOLD_MAX_MS;
   const budget = o.budget ?? createRequestBudget({ now });
   const client = o.client;
+
+  const keeper: AlertStateKeeper | null = o.stateStore
+    ? createAlertStateKeeper({
+        store: o.stateStore,
+        now,
+        log,
+        ...(o.restore?.confirmEveryMs !== undefined
+          ? { confirmEveryMs: o.restore.confirmEveryMs }
+          : {}),
+        maxAgeMs: o.restore?.maxAgeMs ?? RESTORE_MAX_AGE_MS,
+      })
+    : null;
+  const restoreTrustMs = o.restore?.trustMs ?? RESTORE_TRUST_MS;
+  /** The state read from the database at start, until the first poll answers (then it is history). */
+  let restored: ReadonlyMap<string, RestoredRegion> | null = null;
+  /** The restored alerts may be shown without a confirmation until this time. */
+  let restoredUntil: number | null = null;
+  let restoreTimer: NodeJS.Timeout | undefined;
+  /** The last answer had unreadable entries: "no alert" in it is weaker evidence. */
+  let lastAnswerPartial = false;
+  /** The settings of the clinics were read at least once (before that nothing is "watched"). */
+  let configsLoaded = false;
 
   const requestDeadlineMs = o.requestDeadlineMs ?? REQUEST_DEADLINE_MS;
   /** Defence in depth: the client has its own deadline, this one guarantees the cycle returns. */
@@ -279,6 +334,10 @@ export function createAlertsService(o: AlertsServiceOptions) {
   }
 
   function health(): AlertsHealth {
+    return { ...healthBase(), stateStorageFailing: keeper?.failing() ?? false };
+  }
+
+  function healthBase(): Omit<AlertsHealth, 'stateStorageFailing'> {
     const s = status();
     return {
       status: s,
@@ -333,11 +392,12 @@ export function createAlertsService(o: AlertsServiceOptions) {
     showMap: e.config.showMap,
   });
 
-  const pending = new Set<Promise<unknown>>();
-  const track = (p: Promise<unknown>) => {
-    pending.add(p);
-    void p.finally(() => pending.delete(p));
-  };
+  /**
+   * Journal writes still running: the tail of each organization's chain. One organization's rows are
+   * written one after another, so `createdAt` follows the order of the events; an entry is removed
+   * when its chain drains.
+   */
+  const journal = new Map<string, Promise<void>>();
 
   function record(
     id: string,
@@ -345,23 +405,30 @@ export function createAlertsService(o: AlertsServiceOptions) {
     details: Record<string, unknown>,
     who: TestActor,
   ): void {
-    // The writer never throws (a journal failure must not stop an alert).
-    track(
-      o.audit.write({
-        organizationId: id,
-        actorType: who === SYSTEM ? 'system' : 'client',
-        actor: who.actor,
-        ...(who.userId ? { userId: who.userId } : {}),
-        ...(who.ip ? { ip: who.ip } : {}),
-        action,
-        entity: 'alert',
-        details,
-      }),
-    );
+    const entry: Parameters<AuditWriter['write']>[0] = {
+      organizationId: id,
+      actorType: who === SYSTEM ? 'system' : 'client',
+      actor: who.actor,
+      ...(who.userId ? { userId: who.userId } : {}),
+      ...(who.ip ? { ip: who.ip } : {}),
+      action,
+      entity: 'alert',
+      details,
+    };
+    // Nobody waits here: a slow or failing journal must not delay the poller or the boards.
+    const next: Promise<void> = (journal.get(id) ?? Promise.resolve())
+      .then(() => o.audit.write(entry))
+      .catch((err: unknown) => {
+        log.warn({ err: (err as Error).name }, 'alerts: could not write the journal');
+      })
+      .finally(() => {
+        if (journal.get(id) === next) journal.delete(id);
+      });
+    journal.set(id, next);
   }
 
   function freshEntry(config: AlertSettings): OrgEntry {
-    return {
+    const e: OrgEntry = {
       config,
       test: null,
       level: 'none',
@@ -371,6 +438,8 @@ export function createAlertsService(o: AlertsServiceOptions) {
       data: false,
       map: null,
       apiLevel: 'none',
+      apiStart: null,
+      fromRestore: false,
       apiKey: '',
       quietSince: null,
       apiSeen: 'none',
@@ -379,6 +448,19 @@ export function createAlertsService(o: AlertsServiceOptions) {
       ver: 0,
       touchedAt: 0,
     };
+    // After a restart, before the first poll: the alert that was on is still on. Set directly, with
+    // no journal row and no announcement: it is the same alert, not a new one.
+    const base = restored ? baselineOf(config, restored) : null;
+    if (base) {
+      e.apiLevel = e.apiSeen = e.level = base.level;
+      // Never later than now (the clock may have been set back since the row was written).
+      e.apiStart = e.since = Math.min(base.startedAt, now());
+      e.fromRestore = true;
+      e.apiKey = keyOf(config);
+      // The first successful poll after a restart decides at once (no second quiet poll needed).
+      e.quietSince = pollSeq;
+    }
+    return e;
   }
 
   /**
@@ -402,7 +484,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
       reason = 'test_expired';
     }
     const cfg = e.config;
-    const key = `${cfg.oblast}|${cfg.regionId ?? ''}|${cfg.partialAsYellow}`;
+    const key = keyOf(cfg);
     if (cfg.oblast === null) {
       e.apiLevel = 'none';
       e.apiKey = key;
@@ -424,8 +506,12 @@ export function createAlertsService(o: AlertsServiceOptions) {
         partialAsYellow: cfg.partialAsYellow,
       });
       // Raise at once; end only when a SECOND successful poll still says nothing (one empty or
-      // truncated answer must not show "Відбій"). A settings change applies at once.
+      // truncated answer must not show "Відбій"). A settings change applies at once. A restored
+      // alert has `quietSince` set at the restart, so the FIRST poll after it already ends it.
       if (next === 'none' && e.apiLevel !== 'none' && e.apiKey === key) {
+        // A restored alert ends with the first clean answer; a partly read one proves nothing, so
+        // it waits for one more (residual risk: docs/ALERTS.md).
+        if (e.fromRestore && lastAnswerPartial) e.quietSince = pollSeq;
         e.quietSince ??= pollSeq;
         if (pollSeq > e.quietSince) {
           e.apiLevel = 'none';
@@ -436,6 +522,11 @@ export function createAlertsService(o: AlertsServiceOptions) {
         e.quietSince = null;
       }
       e.apiKey = key;
+      e.fromRestore = false;
+      if (next !== 'none') {
+        const drivingId = regionId ?? oblastId;
+        e.apiStart = drivingId === null ? null : snapshot.derived.startOf(drivingId);
+      }
       e.data = true;
       e.map = snapshot.map;
     } else {
@@ -443,11 +534,13 @@ export function createAlertsService(o: AlertsServiceOptions) {
       e.map = null;
       // Hold a running alert through failures (never drop on silence), but only for the same
       // region settings and only for a bounded time.
+      // After a restart that has no poll yet, the time limit counts from the restart (R2.2).
       const holdable =
         e.apiLevel !== 'none' &&
         e.apiKey === key &&
-        lastSuccessAt !== null &&
-        t - lastSuccessAt <= holdMaxMs;
+        (lastSuccessAt !== null
+          ? t - lastSuccessAt <= holdMaxMs
+          : restoredUntil !== null && t <= restoredUntil);
       if (e.apiLevel !== 'none' && !holdable && e.apiKey === key) reason = 'stale';
       if (!holdable) e.apiLevel = 'none';
       e.apiKey = key;
@@ -487,7 +580,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
         ...(cfg.regionId ? { regionId: cfg.regionId } : {}),
       };
       if (prevLevel === 'none') {
-        e.since = t;
+        e.since = source === 'api' ? sinceOf(e.apiStart, t) : t;
         e.clearedAt = null;
         record(id, 'alert_start', { ...base, level }, source === 'test' ? who : SYSTEM);
       } else if (level === 'none') {
@@ -506,9 +599,10 @@ export function createAlertsService(o: AlertsServiceOptions) {
           prevSource === 'test' ? who : SYSTEM,
         );
         e.since = null;
-        e.clearedAt = t;
+        // An alert dropped for lack of confirmation was never refuted: no «ВІДБІЙ» screen for it.
+        e.clearedAt = reason === 'stale' ? null : t;
       } else {
-        if (source !== prevSource) e.since = t;
+        if (source !== prevSource) e.since = source === 'api' ? sinceOf(e.apiStart, t) : t;
         record(
           id,
           'alert_change',
@@ -572,6 +666,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
     }
     for (const id of before.keys()) if (!live.has(id)) entries.delete(id);
     anyActive = [...entries.values()].some((e) => e.config.oblast !== null);
+    configsLoaded = true;
   }
 
   /** The entry of one organization, loaded through a tenant-scoped read when it is not known yet. */
@@ -612,8 +707,11 @@ export function createAlertsService(o: AlertsServiceOptions) {
     const derived = derive(snap, undefined, { promoteOblast: o.promoteOblast ?? true });
     snapshot = { derived, map: derived.mapString(), at: now() };
     if (source === 'poll') {
+      lastAnswerPartial = (snap.skipped ?? 0) > 0;
       lastSuccessAt = now();
       pollSeq++;
+      // The answer is fresher than anything stored: the stored state has done its job.
+      restored = null;
     }
     if (snap.skipped) {
       log.warn({ skipped: snap.skipped }, 'alerts: malformed entries of the answer were skipped');
@@ -636,7 +734,76 @@ export function createAlertsService(o: AlertsServiceOptions) {
       'alerts snapshot ingested',
     );
     evaluateAll();
+    observeWatched();
     armExpiry();
+  }
+
+  /**
+   * Hands the keeper the statuses of every region some clinic watches (its oblast and its selected
+   * district or community), as this answer says. The keeper decides what is written and when.
+   */
+  function observeWatched(): void {
+    // Nothing is watched before the clinics are known: an empty list would erase every stored row.
+    if (!keeper || !snapshot || !configsLoaded || entries.size === 0) return;
+    const { derived } = snapshot;
+    keeper.observe(
+      watchedRegionIds([...entries.values()].map((e) => e.config)).map((regionId) => ({
+        regionId,
+        status: derived.statusOf(regionId),
+        startedAt: derived.startOf(regionId),
+      })),
+      { partial: lastAnswerPartial },
+    );
+  }
+
+  /**
+   * Reads the stored state at start (BEFORE the first poll) and arms the end of the trust window.
+   * Without a provider key nothing could ever confirm or refute it, so nothing is restored.
+   * Returns the stored alerts that are too old to show, for the journal.
+   */
+  async function restoreState(): Promise<ReadonlyMap<string, RestoredRegion>> {
+    const none = new Map<string, RestoredRegion>();
+    if (!keeper || !client) return none;
+    const { fresh, stale } = await keeper.restore();
+    if (fresh.length > 0) {
+      restored = new Map(fresh.map((r) => [r.regionId, r]));
+      restoredUntil = now() + restoreTrustMs;
+      clearTimeout(restoreTimer);
+      // The poll loop may be slow or stopped (a long Retry-After): the window must end on time anyway.
+      restoreTimer = setTimeout(() => {
+        // Closed for good, by this timer and not by the system clock (it may have jumped back); a
+        // clinic loaded from now on gets nothing from the stored state.
+        restored = null;
+        restoredUntil = -Infinity;
+        evaluateAll();
+        logStatusChange();
+      }, restoreTrustMs + 1);
+      restoreTimer.unref?.();
+    }
+    return new Map(stale.map((r) => [r.regionId, r]));
+  }
+
+  /** The journal closes alerts that were on when the server stopped but are too old to show again. */
+  function journalStale(stale: ReadonlyMap<string, RestoredRegion>): void {
+    if (stale.size === 0) return;
+    for (const [id, e] of entries) {
+      if (e.level !== 'none') continue;
+      const base = baselineOf(e.config, stale);
+      if (!base) continue;
+      record(
+        id,
+        'alert_end',
+        {
+          source: 'api',
+          oblast: e.config.oblast,
+          ...(base.regionId ? { regionId: base.regionId } : {}),
+          level: 'none',
+          from: base.level,
+          reason: 'stale',
+        },
+        SYSTEM,
+      );
+    }
   }
 
   /** The data must expire on time even when no poll runs then (a long Retry-After, a backoff). */
@@ -729,7 +896,8 @@ export function createAlertsService(o: AlertsServiceOptions) {
   }
   /** Resolves when the journal rows of the events so far are written. */
   async function idle(): Promise<void> {
-    while (pending.size > 0) await Promise.allSettled([...pending]);
+    while (journal.size > 0) await Promise.all(journal.values());
+    await keeper?.idle();
   }
   /** What `/api/player/state` carries: loads the organization first when needed. */
   async function playerAlert(id: string): Promise<PlayerAlert> {
@@ -751,8 +919,11 @@ export function createAlertsService(o: AlertsServiceOptions) {
 
     async start(opts: { loop?: boolean; firstDelayMs?: number } = {}): Promise<void> {
       try {
+        // The stored state first: the entries created below start from it.
+        const stale = await restoreState();
         await loadConfigs();
         for (const [id, e] of entries) evaluate(id, e, SYSTEM, true);
+        journalStale(stale);
       } catch (err) {
         log.warn({ err: (err as Error).name }, 'alerts: could not read the organization settings');
       }
@@ -773,6 +944,9 @@ export function createAlertsService(o: AlertsServiceOptions) {
       loop = null;
       await running?.catch(() => undefined);
       clearTimeout(expiryTimer);
+      clearTimeout(restoreTimer);
+      // The last confirmation goes to the database, so the next start sees a fresh state.
+      await keeper?.flush({ final: true });
       await idle();
     },
 
@@ -804,7 +978,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
         };
       }
       return {
-        ...health(),
+        ...healthBase(),
         testActiveUntil: testUntil(id),
         testLevel: entries.get(id)?.test?.level ?? null,
         alert,

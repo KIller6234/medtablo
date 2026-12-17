@@ -22,6 +22,7 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
   PasswordResetToken: { organization: 'Organization', user: 'User' },
   PlatformSetupToken: { platformUser: 'PlatformUser' },
   ApkRelease: {},
+  AlertState: {},
   Branch: { organization: 'Organization', screens: 'Screen', floors: 'Floor', doctors: 'Doctor' },
   OrganizationLogo: { organization: 'Organization' },
   Floor: { organization: 'Organization', branch: 'Branch', doctors: 'Doctor', screens: 'Screen' },
@@ -60,6 +61,10 @@ export const PLATFORM_ONLY_MODELS: ReadonlySet<string> = new Set([
   'ImpersonationTicket',
   'PlatformSetupToken',
   'ApkRelease',
+  // R2.2 (ADR 0039): the last known air-raid state of a provider REGION, shared by every clinic of
+  // it. No organizationId on purpose; only the alerts poller (alerts/state-store.ts, plain client)
+  // reads and writes it.
+  'AlertState',
 ]);
 
 const relationTarget = (model: string, key: string): string | undefined => {

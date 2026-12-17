@@ -56,15 +56,23 @@ export function alertEntry(
     type?: string;
     /** Extra alerts inherited from the parent district, as the provider copies them. */
     inherited?: { regionId: string; level: Level }[];
+    /**
+     * The provider's start time of the alert (ISO). Default: the fixed `NOW`. `null`: the provider
+     * gives no time at all (no `createdAt`, no `lastUpdate`), as an old or odd answer may.
+     */
+    createdAt?: string | null;
   } = {},
 ): unknown {
   const regionType = opts.regionType ?? 'State';
+  const time = opts.createdAt === undefined ? NOW : opts.createdAt;
   const mk = (id: string, rt: string, type: string, lv: Level) => ({
     regionId: id,
     regionType: rt,
     type,
-    lastUpdate: NOW,
-    activeAlertLevels: [{ alertLevel: lv, reason: '', createdAt: NOW }],
+    ...(time === null ? {} : { lastUpdate: time }),
+    activeAlertLevels: [
+      { alertLevel: lv, reason: '', ...(time === null ? {} : { createdAt: time }) },
+    ],
   });
   return {
     regionId,

@@ -4,7 +4,9 @@
 //      shows the current state (no stale and no missed alert; «ВІДБІЙ» only within its 60 s);
 //  (5) the API server restarts during an alert: the board must never show the schedule meanwhile,
 //      also when the provider refuses the first polls (HTTP 429, seen in production) and when the
-//      page is reloaded; once the provider says it is over, the schedule returns.
+//      page is reloaded. Since R2.2 the new process restores the alert from the database at once
+//      (level red, map "no data" until a poll answers); when the alert ended during the downtime the
+//      first poll ends it with «ВІДБІЙ» for 60 s, then the schedule returns.
 //
 // Run: LD_LIBRARY_PATH=/home/yusig/pwlibs/root/usr/lib/x86_64-linux-gnu npx playwright test --project=player-prod e2e/alert-outage.prod.spec.ts
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
@@ -223,11 +225,12 @@ test('9.2 (5): the server restarts during an alert: the warning never gives way 
   for (const b of [board, reloaded]) await expect(alarm(b.page)).toBeVisible();
   const leaks = await watchForLeaks(board.page);
 
-  // The provider refuses the restarted server (HTTP 429): it knows nothing about the alert.
+  // The provider refuses the restarted server (HTTP 429): no poll has answered, but the alert comes
+  // back from the database (R2.2), unconfirmed, so "no data" on the map.
   await own.stopServer();
   own.fake.state.mode = 'too_many';
   await own.startServer();
-  await expect.poll(async () => (await serverAlert()).level).toBe('none');
+  await expect.poll(async () => (await serverAlert()).level).toBe('red');
   expect((await serverAlert()).hasData).toBe(false);
   // The boards have re-read the state from the new process ("no data" on the map is the sign).
   for (const b of [board, reloaded]) {
@@ -271,6 +274,9 @@ test('9.2 (5): the alert ends while the server is down: the schedule returns aft
   await own.stopServer();
   setUpstream(false);
   await own.startServer();
-  await expect(schedule(board.page)).toBeVisible({ timeout: 60_000 });
+  // R2.2: the restarted server restored the alert, its first poll finds it over: «ВІДБІЙ» for 60 s
+  // counted from that poll, then the schedule.
+  await expect(allClear(board.page)).toBeVisible({ timeout: 60_000 });
+  await expect(schedule(board.page)).toBeVisible({ timeout: 90_000 });
   await expect(board.page.locator('.alert-screen')).toHaveCount(0);
 });

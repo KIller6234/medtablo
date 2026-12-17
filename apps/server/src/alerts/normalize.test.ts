@@ -88,3 +88,69 @@ describe('normalizeAlerts', () => {
     expect(s.alerts.at(-1)!.levels).toEqual([]);
   });
 });
+
+describe('normalizeAlerts: the provider start time (R2.2)', () => {
+  const lv = (createdAt: unknown, alertLevel = 'Red') => ({ alertLevel, reason: '', createdAt });
+  const at = (iso: string) => Date.parse(iso);
+
+  it('startedAt is the earliest valid createdAt of the alert levels', () => {
+    const s = normalizeAlerts([
+      entry([
+        alert({
+          activeAlertLevels: [
+            lv('2026-12-06T19:08:28.834459Z'),
+            lv('2026-12-06T18:55:00Z', 'Yellow'),
+          ],
+        }),
+      ]),
+    ]);
+    expect(s.alerts[0]!.startedAt).toBe(at('2026-12-06T18:55:00Z'));
+  });
+
+  it('falls back to the alert lastUpdate when no level has a usable createdAt', () => {
+    const s = normalizeAlerts([
+      entry([
+        alert({ lastUpdate: '2026-12-06T19:00:00Z', activeAlertLevels: [lv('garbage'), lv(5)] }),
+      ]),
+    ]);
+    expect(s.alerts[0]!.startedAt).toBe(at('2026-12-06T19:00:00Z'));
+  });
+
+  it.each([
+    ['no time at all', { activeAlertLevels: [lv(undefined)] }],
+    ['not a date', { lastUpdate: 'soon', activeAlertLevels: [lv('yesterday')] }],
+    ['a number', { lastUpdate: 1765000000000, activeAlertLevels: [lv(1765000000000)] }],
+    ['before 2020', { activeAlertLevels: [lv('1970-01-01T00:00:00Z')] }],
+    ['an empty string', { lastUpdate: '', activeAlertLevels: [lv('')] }],
+    ['a time without a zone', { activeAlertLevels: [lv('2026-12-06T10:00:00')] }],
+    ['a date only', { activeAlertLevels: [lv('2026-12-06')] }],
+  ])('startedAt is absent for %s (the alert itself is still read)', (_n, over) => {
+    const s = normalizeAlerts([entry([alert(over)])]);
+    expect(s.alerts).toHaveLength(1);
+    expect(s.alerts[0]).not.toHaveProperty('startedAt');
+  });
+
+  it('a zone offset is understood (+02:00) as well as Z', () => {
+    const s = normalizeAlerts([
+      entry([alert({ activeAlertLevels: [lv('2026-12-06T12:00:00+02:00')] })]),
+    ]);
+    expect(s.alerts[0]!.startedAt).toBe(at('2026-12-06T10:00:00Z'));
+  });
+
+  it('a bad level time does not discard a good one', () => {
+    const s = normalizeAlerts([
+      entry([alert({ activeAlertLevels: [lv('nope'), lv('2026-12-06T10:00:00Z')] })]),
+    ]);
+    expect(s.alerts[0]!.startedAt).toBe(at('2026-12-06T10:00:00Z'));
+  });
+
+  it('the real-shape fixture carries provider times', () => {
+    const j = JSON.parse(
+      readFileSync(new URL('./fixtures/alerts.sample.json', import.meta.url), 'utf8'),
+    );
+    const district = normalizeAlerts(j).alerts.find(
+      (a) => a.regionId === '122' && a.type === 'AIR',
+    );
+    expect(district?.startedAt).toBe(at('2026-12-06T19:08:28.834Z'));
+  });
+});

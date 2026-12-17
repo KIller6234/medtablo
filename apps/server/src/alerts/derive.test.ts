@@ -227,3 +227,63 @@ describe('derive on the full real sample (2026-12-06)', () => {
     expect(full.unknownRegions).toEqual([]);
   });
 });
+
+describe('derive: startOf, the provider start time of a region (R2.2)', () => {
+  const at = (iso: string) => Date.parse(iso);
+  const T1 = at('2026-12-06T10:00:00Z');
+  const T2 = at('2026-12-06T10:30:00Z');
+  const timed = (regionId: string, startedAt: number | undefined, level = 'Red'): RawAlert => ({
+    regionId,
+    type: 'AIR',
+    levels: [level],
+    ...(startedAt === undefined ? {} : { startedAt }),
+  });
+
+  it('own alert: its time; N region: null', () => {
+    const d = derive(snap(timed('141', T1)), index);
+    expect(d.startOf('141')).toBe(T1);
+    expect(d.startOf('140')).toBeNull();
+    expect(d.startOf('nope')).toBeNull();
+  });
+
+  it('an oblast-level alert gives its time to every region below it', () => {
+    const d = derive(snap(timed('25', T1)), index);
+    expect(d.startOf('25')).toBe(T1);
+    expect(d.startOf('141')).toBe(T1);
+  });
+
+  it('the earliest contributing alert wins (district earlier than the oblast, and the reverse)', () => {
+    expect(derive(snap(timed('25', T2), timed('141', T1)), index).startOf('141')).toBe(T1);
+    expect(derive(snap(timed('25', T1), timed('141', T2)), index).startOf('141')).toBe(T1);
+  });
+
+  it('the same alert repeated (the provider copies a district into its communities) keeps the earliest time', () => {
+    const d = derive(snap(timed('141', T2), timed('141', T1), timed('141', T2)), index);
+    expect(d.startOf('141')).toBe(T1);
+  });
+
+  it('a partial oblast (P) takes the time of its alerted district', () => {
+    const d = derive(snap(timed('141', T1)), index);
+    expect(d.statusOf('25')).toBe('P');
+    expect(d.startOf('25')).toBe(T1);
+  });
+
+  it('a promoted oblast (every district alerted) takes the earliest district time', () => {
+    const districts = index.children('25');
+    const all = districts.map((x, i) => timed(x, i === 0 ? T2 : T1));
+    const d = derive(snap(...all), index);
+    expect(d.statusOf('25')).toBe('R');
+    expect(d.startOf('25')).toBe(T1);
+  });
+
+  it('an alert without a time gives null; another alert with a time does not hide it', () => {
+    expect(derive(snap(timed('141', undefined)), index).startOf('141')).toBeNull();
+    expect(derive(snap(timed('141', undefined), timed('25', T1)), index).startOf('141')).toBe(T1);
+  });
+
+  it('a non-AIR alert and the excluded regions never give a start time', () => {
+    const art: RawAlert = { regionId: '141', type: 'ARTILLERY', levels: ['Red'], startedAt: T1 };
+    expect(derive(snap(art), index).startOf('141')).toBeNull();
+    expect(derive(snap(timed('9999', T1)), index).startOf('9999')).toBeNull();
+  });
+});

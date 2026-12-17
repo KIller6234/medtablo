@@ -37,6 +37,13 @@ export interface Derived {
    * community), else N.
    */
   statusOf(regionId: string): AlertStatusChar;
+  /**
+   * When the alert behind `statusOf(regionId)` began, by the provider's own time (epoch ms): the
+   * earliest start among the alerts that make the status (own, an ancestor's, the districts of a
+   * promoted or partial oblast, the communities of a partial district). Null when the status is N
+   * or the provider gave no usable time (R2.2).
+   */
+  startOf(regionId: string): number | null;
   /** The 27-character map string (R Y P N U) in slot order. */
   mapString(): string;
   /** Distinct AIR alerts kept (after dedup, exclusion and unknown-id removal). */
@@ -73,6 +80,8 @@ export function derive(
   const unknown = new Set<string>();
   const ignoredSeen = new Set<string>();
   const ignoredTypes = Object.create(null) as Record<string, number>;
+  /** Earliest provider start of each alerted region (copies of one alert collapse to the earliest). */
+  const ownStart = new Map<string, number>();
 
   for (const a of snapshot.alerts) {
     if (a.type !== 'AIR') {
@@ -92,6 +101,10 @@ export function derive(
     for (const l of a.levels) rank = higher(rank, rankOf(l));
     if (!rank) continue; // no usable level: dropped
     own.set(a.regionId, higher(own.get(a.regionId), rank) as AlertRank);
+    if (a.startedAt !== undefined) {
+      const known = ownStart.get(a.regionId);
+      ownStart.set(a.regionId, known === undefined ? a.startedAt : Math.min(known, a.startedAt));
+    }
   }
 
   const districtsOf = (stateId: string): string[] =>
@@ -132,8 +145,33 @@ export function derive(
     return s;
   };
 
+  const startMemo = new Map<string, number | null>();
+  const startOf = (id: string): number | null => {
+    const hit = startMemo.get(id);
+    if (hit !== undefined) return hit;
+    const status = statusOf(id);
+    let earliest: number | null = null;
+    if (status !== 'N') {
+      const take = (regionId: string) => {
+        const t = ownStart.get(regionId);
+        if (t !== undefined && (earliest === null || t < earliest)) earliest = t;
+      };
+      take(id);
+      for (const anc of index.ancestors(id)) take(anc);
+      const type = index.get(id)?.type;
+      if (promotion.has(id) || (status === 'P' && type === 'State')) {
+        for (const d of districtsOf(id)) take(d);
+      } else if (status === 'P') {
+        for (const d of index.descendants(id)) take(d);
+      }
+    }
+    startMemo.set(id, earliest);
+    return earliest;
+  };
+
   return {
     statusOf,
+    startOf,
     mapString: () => buildOblastString(statusOf),
     airAlerts: own.size,
     unknownRegions: [...unknown].sort(),

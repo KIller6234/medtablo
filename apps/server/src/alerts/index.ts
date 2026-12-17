@@ -5,6 +5,7 @@ import type { Config } from '../config.js';
 import type { PrismaClient } from '../db.js';
 import { createRequestBudget, type RequestBudget } from './budget.js';
 import { createAlertsService, type AlertsService } from './service.js';
+import { createPrismaAlertStateStore } from './state-store.js';
 import { createAlertsClient, type AlertsClient } from './upstream.js';
 
 declare module 'fastify' {
@@ -22,6 +23,13 @@ export interface AlertsOptions {
   intervalMs?: number;
   holdMaxMs?: number;
   firstDelayMs?: number;
+  /**
+   * Keep the alert state in the database (R2.2, ADR 0039). Default: everywhere except NODE_ENV=test
+   * (the tests share one database; the ones about this feature switch it on).
+   */
+  persistState?: boolean;
+  /** Test seams of the restore (age of the stored state, trust window, write interval). */
+  restore?: { maxAgeMs?: number; trustMs?: number; confirmEveryMs?: number };
   /** Test seam: the request governor (the default 2/min would block a test that cycles quickly). */
   budget?: RequestBudget;
 }
@@ -63,6 +71,10 @@ export function registerAlerts(
     intervalMs: o.intervalMs ?? config.alertsPollIntervalSec * 1000,
     promoteOblast: config.alertsPromoteOblast,
     ...(o.holdMaxMs ? { holdMaxMs: o.holdMaxMs } : {}),
+    // R2.2: the last known alert survives a restart (the table is shared by all clinics of a region).
+    stateStore:
+      (o.persistState ?? config.nodeEnv !== 'test') ? createPrismaAlertStateStore(db) : null,
+    ...(o.restore ? { restore: o.restore } : {}),
     // One governor for the whole process: every provider request passes it.
     budget: o.budget ?? createRequestBudget({ max: config.alertsMaxReqPerMin }),
   });
