@@ -1,5 +1,4 @@
-/* Text/background contrast: ink #10243a on #e3edf8 13:1, on #fef3c7 14:1; #8f1c12 on #fdecea 7.6:1;
-   white on #10243a 16:1. */
+/* Text/background contrast: ink #10243a on #e3edf8 13:1, on #fef3c7 14:1; #8f1c12 on #fdecea 7.6:1. */
 .banner {
   padding: var(--space-3) var(--space-4);
   border-bottom: 2px solid transparent;
@@ -31,26 +30,26 @@
 }
 
 .banner[data-tone='closed'] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
+  background: var(--bad-bg);
+  border-color: var(--bad);
+  color: var(--bad-dark);
 }
 
-/* White on --ink 16:1. A closed access is final, so the notice is large, not a thin bar. */
-.closedPanel {
-  padding: var(--space-5, 28px) clamp(14px, 3vw, 32px);
-}
-
+/* The same danger tokens as `bad` (#8f1c12 on #fdecea 7.6:1). A closed access is final, but the
+   notice must not eat the cabinet: the title is one bold line, the rest flows as normal text. */
 .closedPanel > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  max-width: 70ch;
+  max-width: 90ch;
 }
 
 .closedTitle {
-  margin: 0;
-  font-size: 1.6rem;
+  margin: 0 0 var(--space-1);
+  font-size: 1.15rem;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.25;
+}
+
+.closedPanel .text {
+  display: inline;
+  font-weight: 400;
+  margin-right: var(--space-2);
 }

@@ -26,6 +26,7 @@ export const uk = {
     regionLabel: 'Продукт і філія',
     product: 'Продукт',
     branch: 'Філія',
+    branchChanged: 'Філія: {name}',
   },
   shell: {
     skipLink: 'Перейти до вмісту',

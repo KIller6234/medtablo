@@ -84,6 +84,16 @@ describe('the product and branch switcher', () => {
     expect(saved.productCode).toBe('education');
   });
 
+  it('announces a changed branch in a status region that exists before the change', async () => {
+    open({});
+    const group = await screen.findByRole('group', { name: 'Продукт і філія' });
+    const status = within(group).getByRole('status');
+    expect(status.textContent).toBe('');
+    await userEvent.selectOptions(within(group).getByLabelText('Філія'), 'b2');
+    await waitFor(() => expect(status.textContent).toBe('Філія: Філія № 2'));
+    expect(within(group).getByRole('status')).toBe(status);
+  });
+
   it('sends the saved choice as a hint and shows what the server accepted', async () => {
     window.sessionStorage.setItem(
       'medtablo.switcher.id-admin',

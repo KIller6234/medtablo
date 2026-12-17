@@ -1,5 +1,5 @@
-import { useId } from 'react';
-import { t } from '../../i18n/uk.js';
+import { useEffect, useId, useRef, useState } from 'react';
+import { t, tf } from '../../i18n/uk.js';
 import { CABINET_PRODUCTS } from './flag.js';
 import { useSwitcher } from './SwitcherProvider.js';
 import styles from './Switcher.module.css';
@@ -12,6 +12,18 @@ export function ProductSwitcher() {
   const state = useSwitcher();
   const productId = useId();
   const branchId = useId();
+  // The live region exists from the first render; it only gets text after the choice has changed
+  // (the answer of the server, not the click), so nothing is read out on load.
+  const [said, setSaid] = useState('');
+  const shown = useRef<string | null>(null);
+  const nowId = state?.info.selected.branchId ?? null;
+  const nowName = state?.info.branches.find((b) => b.id === nowId)?.name;
+  useEffect(() => {
+    if (shown.current !== null && nowId !== null && shown.current !== nowId && nowName) {
+      setSaid(tf('switcher.branchChanged', { name: nowName }));
+    }
+    if (nowId !== null) shown.current = nowId;
+  }, [nowId, nowName]);
   if (!state) return null;
   const { info, select } = state;
   const products = info.products.filter((p) => CABINET_PRODUCTS.includes(p.code));
@@ -55,6 +67,9 @@ export function ProductSwitcher() {
           </select>
         </div>
       ) : null}
+      <p role="status" className="sr-only">
+        {said}
+      </p>
     </div>
   );
 }

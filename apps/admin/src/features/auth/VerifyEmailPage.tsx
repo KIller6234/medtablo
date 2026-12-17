@@ -49,7 +49,7 @@ export function VerifyEmailPage({ home }: { home: string }) {
           {t('emailVerification.pageTitle')}
         </h1>
         <p
-          role={view === 'done' ? 'status' : undefined}
+          role={view === 'invalid' || view === 'failed' ? 'alert' : 'status'}
           className={view === 'done' ? styles.ok : undefined}
         >
           {text[view]}

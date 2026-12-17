@@ -82,6 +82,17 @@ describe('VerifyEmailPage', () => {
     return render(<VerifyEmailPage home="/organization/" />);
   };
 
+  it('is one live region all the time: status while working, alert for a failed link', async () => {
+    mockApi({ [CONFIRM]: () => new Promise<Response>(() => undefined) });
+    const { unmount } = open();
+    expect((await screen.findByRole('status')).textContent).toContain('Підтверджуємо');
+    unmount();
+    mockApi({ [CONFIRM]: () => json(400, errBody('invalid_verification_link', 'x')) });
+    open();
+    expect((await screen.findByRole('alert')).textContent).toMatch(/недійсне, прострочене/);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('sends the token once, removes it from the address and says it is done', async () => {
     const fn = mockApi({ [CONFIRM]: () => new Response(null, { status: 204 }) });
     open();
@@ -97,6 +108,7 @@ describe('VerifyEmailPage', () => {
     const fn = mockApi({ [CONFIRM]: () => json(400, errBody('invalid_verification_link', 'x')) });
     const { unmount } = open();
     expect(await screen.findByText(/недійсне, прострочене/)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toMatch(/недійсне, прострочене/);
     unmount();
     fn.mockClear();
     open(null);
