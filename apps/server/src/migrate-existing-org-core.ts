@@ -12,7 +12,7 @@
 // The whole run is ONE serializable transaction: a failure in the middle changes nothing.
 import { ORGANIZATION_LIMITS } from '@medtablo/shared';
 import type { PrismaClient } from './db.js';
-import type { Prisma } from './generated/prisma/client.js';
+import { Prisma } from './generated/prisma/client.js';
 import { ENTITLEMENT_OPTIONS, type EntitlementOption } from './platform/entitlements/check.js';
 import { withConflictRetry, isTransactionConflict } from './tx-errors.js';
 
@@ -149,20 +149,33 @@ export interface MigrateOptions {
   onStep?: (step: 'branch' | 'backfill' | 'entitlement' | 'audit', organizationId: string) => void;
 }
 
-async function fingerprint(db: Db, organizationId: string): Promise<Fingerprint> {
+/**
+ * Columns the running server rewrites on its own (screen heartbeat, sign-in counters, the
+ * `updatedAt` Prisma bumps with them). They are not clinic data, so they stay out of the hash:
+ * otherwise a heartbeat during the run would look like a change of the clinic.
+ */
+const VOLATILE: Partial<Record<Table, readonly string[]>> = {
+  Screen: ['lastSeenAt', 'updatedAt'],
+  User: ['failedAttempts', 'lockedUntil', 'updatedAt'],
+};
+
+export async function fingerprint(db: Db, organizationId: string): Promise<Fingerprint> {
   const counts = {
     Branch: await db.branch.count({ where: { organizationId } }),
   } as Fingerprint['counts'];
   const hashes = {} as Fingerprint['hashes'];
-  const digest = (table: Table | 'Organization') =>
-    db.$queryRawUnsafe<{ n: bigint; d: string }[]>(
-      // `to_jsonb` prints keys in a fixed order; the order of rows does not depend on the physical
-      // one. Table names come from the constant list above, the id from a bound parameter.
-      `SELECT count(*) AS n, encode(sha256(convert_to(COALESCE(string_agg(
-         (to_jsonb(t) - 'branchId')::text, '|' ORDER BY to_jsonb(t)::text), ''), 'UTF8')), 'hex') AS d
-       FROM "${table}" t WHERE t."${table === 'Organization' ? 'id' : 'organizationId'}" = $1`,
-      organizationId,
+  const digest = (table: Table | 'Organization') => {
+    const dropped = ['branchId', ...(table === 'Organization' ? [] : (VOLATILE[table] ?? []))];
+    // The table and column names come from the constant lists above (never from input), so they are
+    // spliced as identifiers; the clinic id and the dropped keys are bound parameters.
+    const owner = table === 'Organization' ? 'id' : 'organizationId';
+    // Rows are ordered by the filtered JSON too, so a volatile column cannot reorder them.
+    return db.$queryRaw<{ n: bigint; d: string }[]>(
+      Prisma.sql`SELECT count(*) AS n, encode(sha256(convert_to(COALESCE(string_agg(
+         (to_jsonb(t) - ${dropped}::text[])::text, '|' ORDER BY (to_jsonb(t) - ${dropped}::text[])::text), ''), 'UTF8')), 'hex') AS d
+       FROM ${Prisma.raw(`"${table}"`)} t WHERE t.${Prisma.raw(`"${owner}"`)} = ${organizationId}`,
     );
+  };
   for (const table of ['Organization', ...TABLES] as const) {
     const [row] = await digest(table);
     hashes[table] = row!.d;

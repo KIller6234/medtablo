@@ -7,6 +7,7 @@ import { createEntitlements } from './platform/entitlements/index.js';
 import { buildPlayerStateBody } from './screens/player-state.js';
 import {
   ACTION,
+  fingerprint,
   migrateExistingOrgs,
   MigrationRefusal,
   parseArgs,
@@ -474,6 +475,36 @@ describe('refusals and exit codes', () => {
   });
 });
 
+describe('fingerprint', () => {
+  const take = (id: string) => db.$transaction((tx) => fingerprint(tx, id));
+
+  it('ignores what the live server changes: heartbeat, sign-in counters, updatedAt of those rows', async () => {
+    const c = await v05Clinic('fp');
+    const before = await take(c.id);
+    await db.screen.updateMany({
+      where: { organizationId: c.id },
+      data: { lastSeenAt: new Date('2026-12-15T10:05:00Z') },
+    });
+    await db.user.updateMany({
+      where: { organizationId: c.id },
+      data: { failedAttempts: 3, lockedUntil: new Date('2026-12-15T10:10:00Z') },
+    });
+    expect(await take(c.id)).toEqual(before);
+  });
+
+  it('still sees a real change of the clinic data', async () => {
+    const c = await v05Clinic('fp2');
+    const before = await take(c.id);
+    await db.screen.updateMany({ where: { organizationId: c.id }, data: { name: 'Інша назва' } });
+    const afterScreen = await take(c.id);
+    expect(afterScreen.hashes.Screen).not.toBe(before.hashes.Screen);
+    await db.user.updateMany({ where: { organizationId: c.id }, data: { role: 'viewer' } });
+    expect((await take(c.id)).hashes.User).not.toBe(afterScreen.hashes.User);
+    await db.doctor.updateMany({ where: { organizationId: c.id }, data: { note: 'x' } });
+    expect((await take(c.id)).hashes.Doctor).not.toBe(before.hashes.Doctor);
+  });
+});
+
 describe('failure in the middle', () => {
   it('rolls the whole run back: every step of the second clinic, and the first clinic too', async () => {
     const a = await v05Clinic('r1');
@@ -516,6 +547,19 @@ describe('failure in the middle', () => {
     });
     expect(code).toBe(1);
     expect(run.lines.err.join('\n')).not.toMatch(/secret-row|SELECT/);
+  });
+
+  it('a connection failure prints the error class, not a fixed guess', async () => {
+    const broken = {
+      $transaction: async () => {
+        throw new TypeError('connect ECONNREFUSED 10.0.0.1:5432 password=hunter2');
+      },
+    } as unknown as typeof db;
+    const run = io();
+    expect(await runCli(['--all', '--dry-run'], {}, broken, run.sink)).toBe(1);
+    const text = run.lines.err.join('\n');
+    expect(text).toContain('TypeError');
+    expect(text).not.toMatch(/hunter2|ECONNREFUSED|10\.0\.0\.1/);
   });
 });
 

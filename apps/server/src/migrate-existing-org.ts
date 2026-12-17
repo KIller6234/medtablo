@@ -1,14 +1,8 @@
 // Server owner tool (R2.4, docs/CLI.md): `npm run migrate-existing-org -w apps/server -- --org <id|slug> --dry-run`.
 // Production: `NODE_ENV=production node --env-file=/etc/medtablo/medtablo.env dist/migrate-existing-org.js ...`.
+// Arguments are parsed once, inside `runCli` (exit 2 with the usage on a bad line).
 import { createPrisma } from './db.js';
-import { parseArgs, runCli, USAGE } from './migrate-existing-org-core.js';
-
-try {
-  parseArgs(process.argv.slice(2));
-} catch (err) {
-  console.error(`${err instanceof Error ? err.message : 'Invalid arguments'}\n${USAGE}`);
-  process.exit(2);
-}
+import { runCli } from './migrate-existing-org-core.js';
 
 try {
   const db = createPrisma();
@@ -20,7 +14,8 @@ try {
   } finally {
     await db.$disconnect().catch(() => undefined);
   }
-} catch {
-  console.error('migrate-existing-org failed: no connection');
+} catch (err) {
+  // Only the error class: a driver message may carry a host or a password.
+  console.error(`migrate-existing-org failed: ${err instanceof Error ? err.name : 'unknown'}`);
   process.exitCode = 1;
 }
