@@ -266,8 +266,8 @@ model Screen {
   @@index([organizationId])
   @@index([organizationId, floorId])
   @@index([branchId])
-  /// Global screen list of the platform: online/offline filter and ordering.
-  @@index([lastSeenAt])
+  // No index on lastSeenAt: it is rewritten every ~120 s per screen (an indexed column blocks HOT
+  // updates and bloats the table), and the online/offline filters scan a table of hundreds of rows.
 }
 
 model User {
@@ -364,6 +364,8 @@ model AuditLog {
   @@index([organizationId, createdAt])
   @@index([organizationId, userId, createdAt])
   @@index([organizationId, action, createdAt])
+  // Raw SQL only (migration 20261215150000): partial index ("impersonatedBy", "createdAt")
+  // WHERE "impersonatedBy" IS NOT NULL; Prisma cannot express it and ignores it in `migrate diff`.
 }
 
 /// One row per organization. the alerts key (UKRAINEALARM_TOKEN) is NOT stored here; the queue API key is stored ONLY encrypted (queue.keyEnc, ADR 0014).
