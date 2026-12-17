@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HEX_COLOR_RE } from '../appearance/contrast.js';
 import {
   MAX_LANGUAGE_CODE,
   MAX_LANGUAGE_NAME,
@@ -94,6 +95,11 @@ export const playerStateSchema = z.object({
     /** `/api/player/logo/<sha256>` or null; anything else (an old cached state) is shown as no logo. */
     logoUrl: logoUrlSchema.nullable().catch(null),
     tr: organizationTrSchema.optional(),
+    /**
+     * Brand colour of the clinic for the board header. Optional: absent when not set, in a state
+     * cached by an older build, or malformed (the theme colours are used then).
+     */
+    brandColor: z.string().regex(HEX_COLOR_RE).optional().catch(undefined),
   }),
   /** The floor this screen is bound to; null = all floors. */
   floor: z

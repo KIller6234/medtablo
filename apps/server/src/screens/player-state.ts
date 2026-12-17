@@ -19,6 +19,7 @@ import {
   type PlayerTicker,
   type PlayerState,
   type SupportContact,
+  HEX_COLOR_RE,
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
@@ -145,6 +146,7 @@ export async function buildPlayerStateBody(
         theme: true,
         largeText: true,
         translations: true,
+        brandColor: true,
       },
     }),
     // Only the content address (never the bytes): the board fetches the image itself.
@@ -249,6 +251,10 @@ export async function buildPlayerStateBody(
         name: org.name,
         subtitle: org.subtitle,
         logoUrl: logo ? logoUrlOf(logo.sha256, logo.token) : null,
+        // Only a strict #rrggbb ever reaches the board (it becomes a style value there).
+        ...(org.brandColor && HEX_COLOR_RE.test(org.brandColor)
+          ? { brandColor: org.brandColor }
+          : {}),
       },
       translationsFor(org.translations, 'organization', trLangs),
     ),

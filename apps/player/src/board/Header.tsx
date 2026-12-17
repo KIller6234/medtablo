@@ -1,4 +1,4 @@
-import type { PlayerState } from '@medtablo/shared';
+import { textOn, type PlayerState } from '@medtablo/shared';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { LONG_ORG_NAME_CHARS } from '../config.js';
 import { useI18n, type LocalField } from '../i18n.js';
@@ -54,8 +54,12 @@ export function Header({ state, now }: { state: PlayerState; now: () => Date }) 
       where
     ),
   ].filter(Boolean);
+  // The clinic's brand colour paints only this bar; text is black or white, whichever is readable.
+  const brand = org.brandColor
+    ? { background: org.brandColor, color: textOn(org.brandColor) }
+    : undefined;
   return (
-    <header className="bh">
+    <header className="bh" style={brand}>
       {org.logoUrl && !broken ? (
         <img
           className="logo logo-img"

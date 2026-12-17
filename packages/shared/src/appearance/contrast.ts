@@ -1,3 +1,6 @@
+/** A stored brand colour: exactly #rrggbb. */
+export const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
+
 /** WCAG 2.x relative luminance and contrast ratio of two #rrggbb colours. */
 function channel(v: number): number {
   const s = v / 255;
@@ -16,4 +19,11 @@ export function luminance(hex: string): number {
 export function contrastRatio(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
   return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Black or white, whichever reads better on the colour; one of them always reaches 4.5:1. */
+export function textOn(background: string): '#000000' | '#ffffff' {
+  return contrastRatio(background, '#000000') >= contrastRatio(background, '#ffffff')
+    ? '#000000'
+    : '#ffffff';
 }

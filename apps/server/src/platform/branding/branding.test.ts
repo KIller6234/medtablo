@@ -37,6 +37,7 @@ beforeAll(async () => {
 describe('platform branding', () => {
   it('a manager reads and changes the name and the colour with a reason', async () => {
     const id = await kit.client();
+    const version = kit.k.app.changes.versions.get(id);
     const empty = { displayName: null, brandColor: null, logo: null };
     expect((await kit.as('manager')('GET', `/clients/${id}/branding`)).json()).toEqual(empty);
     const res = await kit.as('manager')('PATCH', `/clients/${id}/branding`, {
@@ -45,6 +46,8 @@ describe('platform branding', () => {
       reason: 'client asked',
     });
     expect(res.statusCode).toBe(200);
+    // The boards refetch: the header is painted with the colour.
+    expect(kit.k.app.changes.versions.get(id)).toBeGreaterThan(version);
     expect((await kit.as('owner')('GET', `/clients/${id}/branding`)).json()).toEqual({
       ...empty,
       displayName: 'Надія',

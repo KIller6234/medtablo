@@ -43,13 +43,15 @@ export const brandingModule: PlatformModule = (scope, { db, clientIp, clock }) =
   scope.patch('/clients/:id/branding', { ...write, bodyLimit: 16 * 1024 }, async (req) => {
     const { id } = validate(req).params(params);
     const { reason, ...next } = validate(req).body(fieldsBody);
-    await db.$transaction(async (tx) => {
+    const saved = await db.$transaction(async (tx) => {
       await findClient(tx, id);
       const before = await tx.organization.findUniqueOrThrow({
         where: { id },
         select: BRANDING_SELECT,
       });
-      if (before.displayName === next.displayName && before.brandColor === next.brandColor) return;
+      if (before.displayName === next.displayName && before.brandColor === next.brandColor) {
+        return false;
+      }
       await tx.organization.update({ where: { id }, data: next });
       await writePlatformAudit(tx, {
         actor: req.platform!.user,
@@ -62,7 +64,10 @@ export const brandingModule: PlatformModule = (scope, { db, clientIp, clock }) =
         after: next,
         reason,
       });
+      return true;
     });
+    // The write did not go through the tenant client, so the boards are told here.
+    if (saved) scope.changes.touch(id);
     return next;
   });
 
