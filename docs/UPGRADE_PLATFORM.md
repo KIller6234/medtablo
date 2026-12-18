@@ -157,8 +157,10 @@ cur=$(readlink -f /opt/medtablo/current)
 echo "поточний реліз: $cur"
 printf '%s\n' "$cur" > "$KEEP/current-release.txt"
 cp -p /etc/systemd/system/medtablo*.service /etc/systemd/system/medtablo-backup.timer "$KEEP"/
-cp -p /etc/nginx/medtablo-site.conf "$KEEP/medtablo-site.conf.bak"
-( cd "$KEEP" && sha256sum medtablo.env.bak medtablo-site.conf.bak > configs.sha256 && sha256sum -c configs.sha256 )
+# nginx on the FastPanel server: our fragment and the site's .includes file (PROD_SURVEY_2026-12-17.md)
+cp -p /etc/nginx/medtablo-prod.conf "$KEEP/medtablo-prod.conf.bak"
+cp -p /etc/nginx/fastpanel2-sites/*/display.itbells.app.includes "$KEEP/display.itbells.app.includes.bak"
+( cd "$KEEP" && sha256sum medtablo.env.bak medtablo-prod.conf.bak display.itbells.app.includes.bak > configs.sha256 && sha256sum -c configs.sha256 )
 ls -l "$KEEP"
 )
 ```
@@ -384,6 +386,8 @@ nginx -t
 
 Перевірено локально: `nginx -t` і живі запити (проксі, зони, заголовки) до тимчасового nginx із конфігом, що відтворює панельний блок сайту. Не перевірено на сервері: прийняття фрагмента панеллю, переживання `.includes` перегенерації панеллю.
 
+Якщо після будь-якої дії в FastPanel сайт знову віддає 403 або зникли `/admin/`, `/organization/`: перевірте, чи на місці рядок `include` (`grep -c medtablo-prod.conf /etc/nginx/fastpanel2-sites/*/display.itbells.app.includes`, має бути `1`); процедура відновлення: `deploy/README.md`, розділ 7 («FastPanel: підключення через `.includes`»).
+
 ### Крок 5. Репетиція міграцій на копії бази (рекомендовано)
 
 Навіщо: **міграція, що впала посередині, не відкочується сама**. У локальній перевірці (Prisma 7.10.1, PostgreSQL 16) тестова міграція з двох
@@ -463,7 +467,7 @@ cd / && sudo -u medtablo -H /opt/medtablo/src/deploy/deploy.sh --ref <РЕВІЗ
 
 ```bash
 for f in medtablo.service medtablo-backup.service medtablo-backup.timer; do diff "/opt/medtablo/current/deploy/$f" "/etc/systemd/system/$f" && echo "$f без змін"; done
-diff /opt/medtablo/current/deploy/nginx-site.conf /etc/nginx/medtablo-site.conf && echo "nginx без змін"
+diff /opt/medtablo/current/deploy/nginx-fastpanel.conf /etc/nginx/medtablo-prod.conf && echo "nginx без змін"
 ```
 
 Є різниця в юніті: `cp` новий файл у `/etc/systemd/system/`, `systemctl daemon-reload`, `systemctl restart medtablo`. Після оновлення **перезавантажте відкриті табло**
@@ -602,7 +606,7 @@ sudo -u postgres psql -d medtablo -Atc 'select count(*) from "PasswordResetToken
 
 ### Відкат переїзду
 
-Лише коду й конфігурації (база сумісна): `deploy.sh --rollback` (старий реліз із кабінетом на `/admin/`), повернути старий nginx-фрагмент (`keep-before-platform/medtablo-site.conf.bak`) і `/etc/medtablo/medtablo.env` (`medtablo.env.bak`: без `SUPERADMIN_BASE_PATH`/`CABINET_BASE_PATH`), `nginx -t && systemctl reload nginx`, `systemctl restart medtablo`. Користувачі входять ще раз (cookie знову інше). Листи, надіслані після переїзду, містять `/organization/` і після відкату не працюватимуть: повідомте клініку. Відкат Node окремо: розділ 4, п. Г.
+Лише коду й конфігурації (база сумісна): `deploy.sh --rollback` (старий реліз із кабінетом на `/admin/`), повернути старий nginx-фрагмент (`install -m 644 -o root -g root /var/backups/medtablo/keep-before-platform/medtablo-prod.conf.bak /etc/nginx/medtablo-prod.conf`; рядок `include` у `.includes` лишається як є, а якщо панель його стерла, відновіть з `display.itbells.app.includes.bak` або з `/root/backup-nginx-20261217/`) і `/etc/medtablo/medtablo.env` (`medtablo.env.bak`: без `SUPERADMIN_BASE_PATH`/`CABINET_BASE_PATH`), `nginx -t && systemctl reload nginx`, `systemctl restart medtablo`. Користувачі входять ще раз (cookie знову інше). Листи, надіслані після переїзду, містять `/organization/` і після відкату не працюватимуть: повідомте клініку. Відкат Node окремо: розділ 4, п. Г.
 
 ## Пошта: SPF, DKIM, DMARC
 

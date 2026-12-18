@@ -337,9 +337,7 @@ $RUN $DIST/create-superadmin.js --email you@example.org
    Кореневий каталог: `/opt/medtablo/current/www`.
 3. SSL: у картці сайту випустіть сертифікат Let's Encrypt (або вставте Cloudflare Origin-сертифікат, якщо домен проксується
    Cloudflare), увімкніть редирект HTTP -> HTTPS.
-4. У додатковій nginx-конфігурації сайту вставте вміст `deploy/nginx-site.conf` (заголовки безпеки, `/api/` і `/ws`
-   на `127.0.0.1:3000`, правила кешу, `client_max_body_size 5m`). Збережіть: панель перевірить конфіг і перезавантажить nginx.
-   Якщо панель не приймає директиву, не обходьте її; опишіть помилку.
+4. **Фрагмент nginx підключається через `.includes`, а не вставкою в конфіг сайту** (інцидент 2026-12-13, `docs/PROD_SURVEY_2026-12-17.md`): панель перегенерує основний конфіг і стирає ручні правки. Беріть `deploy/nginx-fastpanel.conf` (для чистого nginx без панелі лишається `deploy/nginx-site.conf`: у панелі він дає `"gzip" directive is duplicate`). Порядок нижче, у підрозділі «FastPanel: підключення через `.includes`».
    **Перед цим** оголосіть зони rate limit (директива `limit_req_zone` дозволена лише в блоці `http`, тому вона не входить
    у фрагмент і без неї `nginx -t` падає): `sudo install -m 644 /opt/medtablo/src/deploy/nginx-zones.conf /etc/nginx/conf.d/medtablo-zones.conf && sudo nginx -t`.
    (файл з `src` має бути з потрібної ревізії: після `git fetch` і `git checkout` або `deploy.sh`; на працюючому сервері, де `src` ще старий, вставте з нього лише рядок `limit_req_zone … zone=apk_upload` вручну, як у `UPGRADE_PLATFORM.md`, крок 4.)
@@ -351,6 +349,46 @@ $RUN $DIST/create-superadmin.js --email you@example.org
 
 Якщо FastPanel має режим «Reverse proxy на порт» лише для всього сайту, статику з `www/` він не віддасть; тоді потрібен
 сайт зі статичним коренем і додатковими `location` (як у фрагменті).
+
+### FastPanel: підключення через `.includes`
+
+Файл `<домен>.includes` сайту FastPanel вмикається всередині блоку `server` і не перезаписується панеллю (на відміну від основного `<домен>.conf`). Тому наш фрагмент лежить окремо, а в `.includes` стоїть один рядок `include`.
+
+Підключення (від `root`; `<користувач-сайту>` на проді `display_itbe_usr`, перевірте `ls /etc/nginx/fastpanel2-sites/`):
+
+```bash
+INC=/etc/nginx/fastpanel2-sites/<користувач-сайту>/display.itbells.app.includes
+# 1. copy of what is there now (the original of 2026-12-17 is in /root/backup-nginx-20261217/)
+cp -p "$INC" "/root/display.itbells.app.includes.$(date +%F-%H%M).bak"
+# 2. our fragment as a root-owned file (never include it from /opt/medtablo: that tree is writable by the deploy user)
+sudo -u medtablo -H git -C /opt/medtablo/src show "<тег>:deploy/nginx-fastpanel.conf" > /root/nginx-fastpanel.conf.new
+install -m 644 -o root -g root /root/nginx-fastpanel.conf.new /etc/nginx/medtablo-prod.conf
+# 3. the single include line (only if it is not there yet)
+grep -qxF 'include /etc/nginx/medtablo-prod.conf;' "$INC" || echo 'include /etc/nginx/medtablo-prod.conf;' >> "$INC"
+# 4. check, and only then reload
+nginx -t && systemctl reload nginx
+```
+
+Очікується `syntax is ok` і `test is successful`. `nginx -t` не `successful`: **не перезавантажуйте**, поверніть попередній `/etc/nginx/medtablo-prod.conf` (з копії) і надішліть повний текст помилки. Помилка `directive is duplicate` означає, що в конфіг потрапив фрагмент для чистого nginx (`nginx-site.conf`) або дубль `include`: у конфігурації панелі нічого не видаляйте.
+
+Перевірка після reload:
+
+```bash
+grep -c 'include /etc/nginx/medtablo-prod.conf;' /etc/nginx/fastpanel2-sites/*/display.itbells.app.includes   # 1
+nginx -T 2>/dev/null | grep -n root_path                                      # наш set $root_path іде ПІСЛЯ панельного
+curl -sI https://display.itbells.app/api/health | head -1                     # 200
+curl -sI https://display.itbells.app/admin/ | head -1                         # 200
+curl -sI https://display.itbells.app/organization/login | head -1             # 200
+```
+
+**Що робити після перегенерації конфігу панеллю** (зміна налаштувань сайту, перевипуск сертифіката, оновлення FastPanel). Ознака: сайт віддає `403`, або `/admin/` і `/organization/` не відкриваються, або `grep -c` вище дає `0`. Тоді:
+
+1. `grep -c medtablo-prod.conf /etc/nginx/fastpanel2-sites/*/display.itbells.app.includes`: якщо `0`, повторіть пункт 3 команд вище (додати рядок `include`); файл `/etc/nginx/medtablo-prod.conf` панель не чіпає.
+2. Якщо немає й самого `medtablo-prod.conf`: повторіть пункти 2 і 3.
+3. `nginx -t && systemctl reload nginx`, потім перевірка вище.
+4. Після **будь-якої** дії в панелі виконуйте `curl -sI https://display.itbells.app/api/health`: 4 доби `403` у грудні 2026 ніхто не помітив. Потрібен зовнішній моніторинг (UptimeRobot) саме на публічну адресу.
+
+Чи переживає `.includes` перегенерацію, **не перевірено** (`PROD_SURVEY_2026-12-17.md`, «Ризики, що лишаються»). Аварійне повернення до стану до `include`: `cp -a /root/backup-nginx-20261217/display.itbells.app.includes.orig /etc/nginx/fastpanel2-sites/<користувач-сайту>/display.itbells.app.includes && nginx -t && systemctl reload nginx` (сайт повернеться до `403`, зате без нашого фрагмента; після цього відновіть робочий `include`).
 
 ### Зони `/admin/` і `/organization/`, брендована сторінка входу закладу
 
