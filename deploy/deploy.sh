@@ -198,7 +198,7 @@ main() {
     # argon2: its prebuilt binary segfaulted on Node 20.20; node-gyp-build detects a bad binary and compiles
     # from source, so build-essential and python3 are REQUIRED on the server (the smoke test below loads it).
     env -u NODE_ENV npm rebuild argon2 esbuild prisma @prisma/engines
-    env -u NODE_ENV node scripts/prisma.mjs generate
+    env -u NODE_ENV node scripts/prisma.mjs generate --no-hints
     env -u NODE_ENV ADMIN_BASE="$ADMIN_BASE" VITE_SUPERADMIN_BASE_PATH="$VITE_SUPERADMIN_BASE_PATH" \
       VITE_CABINET_BASE_PATH="$VITE_CABINET_BASE_PATH" npm run build
     # Smoke test of the built server (loads dist/index.js with a dummy env, no real DB, own port):

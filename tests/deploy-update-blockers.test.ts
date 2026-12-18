@@ -102,3 +102,10 @@ describe('stage 1 acceptance findings (deploy)', () => {
     expect(unit).toMatch(/^ReadWritePaths=\/var\/backups\/medtablo$/m);
   });
 });
+
+describe('deploy.sh: Prisma hints', () => {
+  it('generates the client with --no-hints so the server build installs nothing from the network', () => {
+    const sh = code(read('deploy/deploy.sh'));
+    expect(sh).toMatch(/scripts\/prisma\.mjs generate --no-hints/);
+  });
+});
