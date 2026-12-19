@@ -342,10 +342,10 @@ describe('journal', () => {
       .filter((r) => r.action === 'embed.allow.remove')
       .map((r) => (r.details as { entry: string }).entry);
     expect(removed).toEqual(['*.clinic.org.ua']);
-    const actor = await k.db.user.findFirst({
-      where: { organizationId: k.ids.org, role: 'admin' },
-    });
-    expect(all.every((r) => r.userId === actor!.id)).toBe(true);
+    // The account `put` signs in with: the kit has a second admin in the same clinic.
+    const actor = await k.db.user.findUniqueOrThrow({ where: { login: 'emb-admin' } });
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((r) => r.userId === actor.id)).toBe(true);
   });
 });
 
