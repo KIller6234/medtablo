@@ -19,5 +19,9 @@
   "calls": "Now calling",
   "callTo": "to room",
   "callsMore": "{n} more",
-  "queueUnavailable": "Queue unavailable"
+  "queueUnavailable": "Queue unavailable",
+  "embedBlocked": "{host} does not allow display on the board",
+  "embedOffline": "No connection",
+  "embedUnavailable": "The page is temporarily unavailable",
+  "embedTitle": "Embedded page: {host}"
 }

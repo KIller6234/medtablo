@@ -24,8 +24,9 @@ export function zoneOf(
 }
 
 /**
- * Two separate lists on purpose (identical today): a later loosening of the cabinet (СФ-8 may allow
- * `frame-src` for the board preview only) must never reach the superadmin. Exported for the test.
+ * Two separate lists on purpose (identical today): a later loosening of the cabinet must never reach
+ * the superadmin. Neither has `frame-src`: they fall back to `default-src 'self'`, i.e. no foreign frame,
+ * and there is NO iframe preview of the board in the cabinet (ADR 0029). Exported for the test.
  */
 export const DIRECTIVES: Record<'superadmin' | 'cabinet', string[]> = {
   superadmin: [
@@ -61,6 +62,10 @@ export const DIRECTIVES: Record<'superadmin' | 'cabinet', string[]> = {
  * which `style-src` does not govern. So no `unsafe-inline`, and no `https:` (no web fonts or external CSS).
  * `connect-src 'self'` covers `/api` and the same-origin WebSocket `/ws`; the worker falls back to
  * `script-src`; the siren is WebAudio (no `media-src`). `upgrade-insecure-requests` is left out as in the zones (HSTS).
+ * `frame-src https:` is the ONE loosening, and only here (ADR 0029, the block with a foreign page): the
+ * organization is unknown before a screen is paired, so a static policy cannot name its hosts. The
+ * allowlist is enforced by the server on save and by the player before it draws the frame (the same
+ * function, `parseEmbedUrl` of packages/shared); `script-src 'self'` keeps anyone else from creating a frame.
  * Own list on purpose: the board must never inherit a later loosening of a zone, or the other way round.
  */
 export const BOARD_DIRECTIVES: string[] = [
@@ -74,6 +79,7 @@ export const BOARD_DIRECTIVES: string[] = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
+  'frame-src https:',
   "frame-ancestors 'none'",
 ];
 

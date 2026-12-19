@@ -295,7 +295,7 @@ describe('GET /api/player/state: languages', () => {
     }
     await rotate(['uk', 'en', 'de', 'pl', 'cs']);
     const s = await k.pairScreen('Т', null);
-    expect((await state(s.token)).body.length).toBeLessThan(10_000);
+    expect((await state(s.token)).body.length).toBeLessThan(11_000);
   });
 });
 

@@ -53,6 +53,8 @@ export async function registerScreens(
     alerts: AlertReader;
     /** Source of the `queue` block of the player state (7.2). */
     queue: QueueReader;
+    /** Hostnames the embed block may never frame (ADR 0029). */
+    embedOwn?: readonly string[];
     clock: () => number;
     log: FastifyBaseLogger;
     clientIp: ClientIpResolver;
@@ -146,6 +148,7 @@ export async function registerScreens(
       unknown,
       alerts: deps.alerts,
       queue: deps.queue,
+      ...(deps.embedOwn ? { embedOwn: deps.embedOwn } : {}),
     });
   });
 

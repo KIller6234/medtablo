@@ -78,6 +78,9 @@ export function App({
     snap.source === 'network' && !snap.offline && snap.offlineSince == null
       ? snap.state?.queue
       : undefined;
+  // The foreign page of the embed block loads only from a fresh answer; a cached state or one older than
+  // the offline-badge threshold gets a plain "no connection" stub (a short network blip keeps the page).
+  const embedLive = snap.source !== 'cache' && snap.offlineSince == null;
   useEffect(() => reportAlert(alertNow), [alertNow]);
   const nightReload = snap.state?.nightReload;
   useEffect(() => reportNightReload(nightReload), [nightReload]);
@@ -137,6 +140,7 @@ export function App({
                 pagerSlot={pagerSlot}
                 // Only a live answer: a cached or not-live state never shows calls (stale).
                 queue={liveQueue}
+                embedLive={embedLive}
               />
             </RenderGuard>
           )

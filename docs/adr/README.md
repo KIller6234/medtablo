@@ -34,7 +34,7 @@
 | [0026](0026-board-ticker.md) | moving line (ticker) at the bottom of the board |
 | [0027](0027-single-origin-paths.md) | one origin, separate paths for the superadmin and the clinic cabinet |
 | [0028](0028-email-verification.md) | confirming the e-mail of a user |
-| 0029 | зарезервовано: блок iframe (R3.1), файлу немає |
+| [0029](0029-iframe-block-on-board.md) | iframe block on the board: static `frame-src https:`, allowlist checked by server and player, no migration |
 | [0030](0030-branch-scoped-floors-doctors.md) | floors and doctors belong to a branch |
 | [0031](0031-data-model-floor-doctor-stay.md) | Floor and Doctor stay the model of the `medical` product; Zone and ScheduleItem are deferred |
 | [0032](0032-queue-provider-seam.md) | QueueProvider, the seam between the queue poller and a clinic's queue system (SuoQ adapter) |

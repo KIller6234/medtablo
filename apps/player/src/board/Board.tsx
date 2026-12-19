@@ -10,6 +10,7 @@ import { pageSlice } from './paginate.js';
 import { todayColumn } from './schedule.js';
 import { useFitPages } from './useFitPages.js';
 import { usePage } from './usePage.js';
+import { EmbedBlock } from './EmbedBlock.js';
 import { Ticker, tickerSegments, useTickerActive } from '../ticker/Ticker.js';
 import { QueueStrip } from '../queue/QueueStrip.js';
 import { queueView, ticketsByDoctor } from '../queue/view.js';
@@ -58,6 +59,7 @@ export function Board({
   queue,
   now = () => new Date(),
   pagerSlot,
+  embedLive = true,
 }: {
   state: PlayerState;
   /** Live queue calls (7.2). The caller passes `undefined` for a cached or offline state. */
@@ -65,11 +67,15 @@ export function Board({
   now?: () => Date;
   /** The app's bottom strip: the page counter shares one row with the badge and the buttons. */
   pagerSlot?: HTMLElement | null;
+  /** The state is fresh from the network: only then the foreign page of the embed block is loaded (ADR 0029). */
+  embedLive?: boolean;
 }) {
   const { t, code } = useI18n();
   const area = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLTableElement>(null);
   const showFloor = state.floor === null;
+  // The block with a foreign page (ADR 0029): one per clinic, on every screen, beside or below the schedule.
+  const embed = state.embed;
   const view = queueView(queue);
   const { tickets, ticketKey } = useMemo(() => {
     const m = ticketsByDoctor(queue, state.doctors);
@@ -94,14 +100,21 @@ export function Board({
       view?.shown.length,
       view?.more,
       ticketKey,
+      // A block beside or below the schedule changes the room it has.
+      embed?.placement,
+      embed?.sizePct,
     ],
     state.boardView?.rowsPerPage,
   );
   const pages = Math.max(1, counts.length);
   const page = usePage(pageSeconds, counts);
   // Missing flag (a state cached by an older build) = shown.
+  // No side map next to a block on the right: both would squeeze the table, the map matters on the alert screen.
   const sideMap =
-    state.alert !== undefined && state.alert.oblast !== null && state.alert.showMap !== false;
+    state.alert !== undefined &&
+    state.alert.oblast !== null &&
+    state.alert.showMap !== false &&
+    embed?.placement !== 'right';
   const rows = pageSlice(state.doctors, counts, page);
   const clock = useCallback(now, [now]);
   const today = useTodayColumn(clock);
@@ -113,7 +126,15 @@ export function Board({
       ? state.ticker
       : null;
   return (
-    <div className={ticker ? 'board has-ticker' : 'board'}>
+    <div
+      className={[
+        'board',
+        ticker ? 'has-ticker' : '',
+        embed ? `has-embed has-embed-${embed.placement}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       <Header state={state} now={clock} />
       {view && <QueueStrip view={view} fresh={fresh} />}
       <div className={sideMap ? 'bmid with-side' : 'bmid'}>
@@ -138,6 +159,7 @@ export function Board({
           )}
           {pagerSlot ? createPortal(pager, pagerSlot) : pager}
         </main>
+        {embed?.placement === 'right' ? <EmbedBlock embed={embed} live={embedLive} /> : null}
         {/* Side column (6.3): only where alerts are configured for a region. Always on for now: the
           switch "show the map" is not in Settings.alerts yet (see docs/ALERTS.md). */}
         {sideMap && state.alert ? (
@@ -146,6 +168,7 @@ export function Board({
           </aside>
         ) : null}
       </div>
+      {embed?.placement === 'bottom' ? <EmbedBlock embed={embed} live={embedLive} /> : null}
       {ticker ? <Ticker ticker={ticker} langs={state.langRotation.langs} /> : null}
     </div>
   );

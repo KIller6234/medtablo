@@ -14,6 +14,7 @@ import { DEFAULT_THEME, ORGANIZATION_LIMITS, themeSchema } from './appearance.js
 import { DAYS_COUNT, DOCTOR_LIMITS } from './doctor.js';
 import { FLOOR_LIMITS } from './floor.js';
 import { logoUrlSchema } from './logo.js';
+import { playerEmbedSchema } from './embed.js';
 import { playerTickerSchema } from './ticker.js';
 import { DEFAULT_LANG_ROTATION, langRotationSchema } from './lang-rotation.js';
 
@@ -153,6 +154,11 @@ export const playerStateSchema = z.object({
    * malformed block (or a state from an older server) is dropped, never fails the schedule.
    */
   ticker: playerTickerSchema.optional().catch(undefined),
+  /**
+   * The block with a foreign page (ADR 0029). Absent when off, empty, hostile, or the access is closed;
+   * a malformed block (or a state from an older server) is dropped, never fails the schedule.
+   */
+  embed: playerEmbedSchema.optional().catch(undefined),
   /**
    * Nightly reload of the board (R1.8b). Present only as `false` (switched off by the admin);
    * absent or anything else = on.

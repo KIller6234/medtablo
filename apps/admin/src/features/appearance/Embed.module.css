@@ -1,0 +1,102 @@
+.form {
+  max-width: 980px;
+}
+.fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.groupTitle {
+  margin: 0;
+  font-size: inherit;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+.check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-weight: 600;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.field input,
+.field select,
+.field textarea {
+  min-height: var(--touch);
+  border: 1px solid var(--mute);
+  background: var(--card);
+  border-radius: var(--radius-field);
+  padding: var(--space-1) 9px;
+  font: inherit;
+}
+.field textarea {
+  min-height: calc(var(--touch) * 2.4);
+  resize: vertical;
+}
+.field input[type='url'],
+.field input[type='text'] {
+  width: 100%;
+}
+.size {
+  width: 120px;
+}
+.hint {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+.warn {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--mute);
+  border-left: 4px solid var(--acc);
+  border-radius: var(--radius-field);
+  background: var(--card);
+}
+.group {
+  border: 1px solid var(--mute);
+  border-radius: var(--radius-field);
+  padding: var(--space-2) var(--space-3);
+  margin: var(--space-3) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.group legend {
+  font-weight: 600;
+  padding: 0 var(--space-1);
+}
+.parsed {
+  margin: 0;
+  padding-left: var(--space-4, 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+.code {
+  font-family: ui-monospace, monospace;
+}
+.state {
+  margin: 0;
+  font-weight: 600;
+}
+.stateBad {
+  color: var(--bad);
+}
+.stateOk {
+  color: var(--ok);
+}

@@ -43,6 +43,51 @@ const adminBad = scan('apps/admin/dist', 'admin bundle', [
     (text) => /new\s+Worker\s*\(/.test(text),
   ],
 ]);
+// 4. The Public Suffix List (tldts, packages/shared `embed-psl.ts`, about 110 KB) belongs to the server and the
+// cabinet only (ADR 0029): the player decides with `APPROX_RULES`. A marker is cut from the installed
+// package itself (a stretch of its trie data, without blanks as a minifier writes it), so the check follows
+// version changes; it must be found in the admin bundle (which does use the list), or the marker is wrong.
+function pslMarker() {
+  const file = fileURLToPath(
+    new URL('../node_modules/tldts/dist/es6/src/data/trie.js', import.meta.url),
+  );
+  if (!existsSync(file)) return null;
+  const data = readFileSync(file, 'utf8').replace(/\s+/g, '');
+  const at = data.indexOf('nodeFlags=');
+  return at < 0 ? null : data.slice(at + 400, at + 520);
+}
+const PSL_MARKER = pslMarker();
+let pslBad = 0;
+if (PSL_MARKER === null) {
+  console.error(
+    'player bundle: cannot read the tldts data to build the PSL marker (check the script)',
+  );
+  pslBad++;
+} else {
+  pslBad += scan('apps/player/dist', 'player bundle', [
+    [
+      'contains the Public Suffix List (tldts); use APPROX_RULES',
+      (text) => text.replace(/\s+/g, '').includes(PSL_MARKER),
+    ],
+  ]);
+  const adminDir = root('apps/admin/dist');
+  if (!existsSync(adminDir)) {
+    // Without it nothing proves that the marker still matches, so a pass would mean nothing.
+    console.error('admin bundle: apps/admin/dist not found, the PSL check cannot be trusted');
+    pslBad++;
+  } else {
+    const found = walk(adminDir)
+      .filter((f) => f.endsWith('.js'))
+      .some((f) => readFileSync(f, 'utf8').replace(/\s+/g, '').includes(PSL_MARKER));
+    if (!found) {
+      console.error(
+        'admin bundle: the PSL marker is not found, so the player check proves nothing',
+      );
+      pslBad++;
+    }
+  }
+}
+
 // ADR 0006, raised by the 7.2 amendment of ADR 0012 and again by its stage-1 acceptance note: the
 // whole player (js + css + html) stays within 112 KB gzip (100 -> 104 KB for the alert screen, map,
 // siren, shell and queue block; 104 -> 112 KB for the ticker, shelter list, pairing and clock; measured
@@ -93,7 +138,7 @@ if (existsSync(join(adminDist, 'index.html'))) {
     }
   }
 }
-if (playerBad + adminBad + overBudget + lazyBad > 0) process.exit(1);
+if (playerBad + adminBad + overBudget + lazyBad + pslBad > 0) process.exit(1);
 console.log(`player bundle: ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 112 KB)`);
 console.log(
   'bundles: no Excel libraries in the player, no Web Workers in the admin, zip code only in lazy admin chunks',

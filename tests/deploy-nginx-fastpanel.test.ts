@@ -223,12 +223,14 @@ describe('nginx-fastpanel.conf: security headers and one CSP per response', () =
     });
   }
 
-  it('no CSP source has unsafe-inline or an https: scheme (except the locked logo response)', () => {
+  it('no CSP source has unsafe-inline or an https: scheme (except `frame-src https:` of the board and the locked logo response)', () => {
     for (const m of fragment.matchAll(/add_header Content-Security-Policy "([^"]+)" always;/g)) {
       const csp = m[1]!;
       if (csp === LOCKED_RESPONSE_CSP) continue;
       expect(csp).not.toContain('unsafe-inline');
-      expect(csp).not.toContain('https:');
+      // `frame-src https:` (ADR 0029) is the only https: source, and only in the board policy.
+      expect(csp.replace('frame-src https:', '')).not.toContain('https:');
+      if (csp.includes('frame-src')) expect(csp).toBe(boardCsp());
       expect(csp).toContain("frame-ancestors 'none'");
     }
     expect(loc('^~ /api/player/logo/').body).toContain(

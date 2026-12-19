@@ -71,6 +71,9 @@ const ADMIN_ONLY = new Set([
   'PUT /api/settings/organization/logo',
   'DELETE /api/settings/organization/logo',
   'PUT /api/settings/lang-rotation',
+  // The block with a foreign page (ADR 0029): the allowlist is a security setting.
+  'PUT /api/settings/embed',
+  'POST /api/settings/embed/probe',
   'PUT /api/settings/alerts',
   'PUT /api/settings/queue',
   'POST /api/settings/queue/check',

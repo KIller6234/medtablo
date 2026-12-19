@@ -4,6 +4,7 @@ import { OrganizationForm } from './OrganizationForm.js';
 import { AppearancePanel } from './AppearancePanel.js';
 import { BrandingPanel } from './BrandingPanel.js';
 import { TickerPanel } from '../ticker/TickerPanel.js';
+import { EmbedSettings } from './EmbedSettings.js';
 import { LogoPanel } from './LogoPanel.js';
 import { BoardViewPanel } from './BoardViewPanel.js';
 import { NightReloadPanel } from './NightReloadPanel.js';
@@ -24,6 +25,7 @@ export default function AppearanceTab() {
       <BoardViewPanel canEdit={canEdit} />
       <NightReloadPanel canEdit={canEdit} />
       <TickerPanel canEdit={user.role !== 'viewer'} />
+      <EmbedSettings canEdit={canEdit} />
     </>
   );
 }

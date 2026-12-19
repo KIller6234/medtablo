@@ -9,9 +9,12 @@ import {
   logoUrlOf,
   normalizeCabinet,
   playerLanguageSchema,
+  playerEmbed,
+  PSL_RULES,
   playerTicker,
   pruneZones,
   toLangRotation,
+  toEmbed,
   toTicker,
   toLook,
   translationsFor,
@@ -90,11 +93,12 @@ export async function buildPlayerState(
   warn: (msg: string) => void = () => undefined,
   alerts?: AlertReader,
   queue?: QueueReader,
+  embedOwn: readonly string[] = [],
 ): Promise<PlayerState> {
   // `serverTime` first, as it always was on the wire.
   return {
     serverTime: new Date(now).toISOString(),
-    ...(await buildPlayerStateBody(db, screen, warn, alerts, queue)),
+    ...(await buildPlayerStateBody(db, screen, warn, alerts, queue, embedOwn)),
   };
 }
 
@@ -128,6 +132,8 @@ export async function buildPlayerStateBody(
   warn: (msg: string) => void = () => undefined,
   alerts?: AlertReader,
   queue?: QueueReader,
+  /** Hostnames that must never be framed (ADR 0029): our own, from the configuration. */
+  embedOwn: readonly string[] = [],
 ): Promise<Omit<PlayerState, 'serverTime'>> {
   const scoped = forOrganization(db, screen.organizationId, NOOP_HOOKS);
   // Read in parallel with the queries; the alerts service never throws (and a failure here must
@@ -235,6 +241,11 @@ export async function buildPlayerStateBody(
     }
     if (!lost) tickerBlock = playerTicker(ticker, langs, { floorId: screen.floorId });
   }
+  // The block with a foreign page (ADR 0029): one per organization, on every screen; none for a closed
+  // client, and none when the stored address no longer passes the rules (checked again here).
+  const embedBlock = closed
+    ? undefined
+    : playerEmbed(toEmbed(asObject(settings?.langRotation).embed), embedOwn, PSL_RULES);
   // Shelters of every floor for a screen bound to no floor (R1.7): the alert lists them.
   const shelterRows =
     !screen.floorId && !closed
@@ -287,6 +298,7 @@ export async function buildPlayerStateBody(
     ...(alertPromise ? { alert: await alertPromise } : {}),
     ...(queueBlock ? { queue: queueBlock } : {}),
     ...(tickerBlock ? { ticker: tickerBlock } : {}),
+    ...(embedBlock ? { embed: embedBlock } : {}),
     ...(nightReloadOf(settings?.langRotation) ? {} : { nightReload: false as const }),
     ...(boardView ? { boardView } : {}),
     ...(shelterRows.length > 0

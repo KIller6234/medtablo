@@ -106,3 +106,38 @@ describe('organization.logoUrl', () => {
     }
   });
 });
+
+describe('playerStateSchema embed (ADR 0029)', () => {
+  const embed = {
+    url: 'https://news.example.com/a',
+    placement: 'right',
+    sizePct: 30,
+    allow: ['news.example.com'],
+    probe: { state: 'ok', at: '2026-12-18T10:00:00.000Z', reason: 'dropped on the wire' },
+  };
+  it('is absent in a state of an older server', () => {
+    expect(playerStateSchema.parse(base).embed).toBeUndefined();
+  });
+  it('keeps a good block and strips the technical reason', () => {
+    const s = playerStateSchema.parse({ ...base, embed });
+    expect(s.embed).toEqual({ ...embed, probe: { state: 'ok', at: '2026-12-18T10:00:00.000Z' } });
+  });
+  it('drops a malformed block without failing the schedule', () => {
+    for (const bad of [
+      { ...embed, sizePct: 0 },
+      { ...embed, sizePct: 250 },
+      { ...embed, placement: 'left' },
+      'x',
+      { url: 1 },
+    ]) {
+      const s = playerStateSchema.parse({ ...base, embed: bad });
+      expect(s.embed).toBeUndefined();
+      expect(s.doctors).toHaveLength(1);
+    }
+  });
+  it('a malformed probe is dropped, the block stays', () => {
+    expect(
+      playerStateSchema.parse({ ...base, embed: { ...embed, probe: { state: 'x' } } }).embed?.probe,
+    ).toBeUndefined();
+  });
+});

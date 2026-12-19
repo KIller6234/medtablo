@@ -43,6 +43,10 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   // The moving line is free text every visitor of the clinic reads on the board: a third party must
   // not put words there on the clinic's behalf (same reason as the alarm texts above).
   'PUT /api/settings/ticker',
+  // The block with a foreign page (ADR 0029): the allowlist is a security setting of the clinic, and the
+  // probe makes the server open a connection to an address of the clinic's choosing.
+  'PUT /api/settings/embed',
+  'POST /api/settings/embed/probe',
 ]);
 
 export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([

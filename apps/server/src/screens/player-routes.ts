@@ -39,6 +39,8 @@ export interface PlayerRouteDeps {
   stateCache: StateCache;
   alerts: AlertReader;
   queue: QueueReader;
+  /** Hostnames the embed block may never frame (ADR 0029). */
+  embedOwn?: readonly string[];
   /** The unknown-token budget (shared with the WebSocket auth). */
   unknown: UnknownThrottle;
 }
@@ -156,7 +158,7 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     await d.liveness.touch(s.id, s.organizationId, null);
     // Organization and floor come from the screen row read on THIS request; they are the cache key.
     const cached = await d.stateCache.get(s.organizationId, s.floorId, () =>
-      buildPlayerStateBody(d.db, s, (msg) => req.log.warn(msg), d.alerts, d.queue),
+      buildPlayerStateBody(d.db, s, (msg) => req.log.warn(msg), d.alerts, d.queue, d.embedOwn),
     );
     reply.header('etag', cached.etag);
     // The answer depends on the Bearer token (and only through it on the organization/floor).

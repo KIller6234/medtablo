@@ -27,7 +27,7 @@ import { registerDoctorRoutes } from './doctors/routes.js';
 import { registerFloorRoutes } from './floors/routes.js';
 import { registerLanguageRoutes, type LanguageRoutesOptions } from './languages/routes.js';
 import { registerSettingsRoutes, type SettingsRoutesOptions } from './settings/routes.js';
-import type { SupportContact } from '@medtablo/shared';
+import { ownHostsOf, type SupportContact } from '@medtablo/shared';
 import { registerAccessMode } from './access-mode.js';
 import { registerEmailVerifiedGate } from './auth/email-gate.js';
 import { registerSwitcher } from './switcher/routes.js';
@@ -39,6 +39,14 @@ import { isPlatformRequest } from './platform/csrf.js';
 import { registerAlertSettingsRoutes } from './settings/alerts-routes.js';
 import { registerQueueSettingsRoutes } from './settings/queue-routes.js';
 import { registerTickerSettingsRoutes } from './settings/ticker-routes.js';
+import { registerEmbedSettingsRoutes } from './settings/embed-routes.js';
+import {
+  createHeadersTransport,
+  createProbeGate,
+  type HeadersTransport,
+  type ProbeGate,
+} from './settings/embed-probe.js';
+import { DEV_POLICY, STRICT_POLICY } from './queue/ssrf.js';
 import { registerChanges, type ChangesOptions } from './realtime/changes.js';
 import { DEFAULT_WS_LIMITS, type WsLimits } from './realtime/limits.js';
 import { createRegistry, type Registry } from './realtime/registry.js';
@@ -141,6 +149,8 @@ export interface BuildAppOptions {
   importRateLimit?: ImportRateLimit;
   /** Ticker writes per window (test seam; default 10 a minute). */
   tickerRateLimit?: ImportRateLimit;
+  /** The block with a foreign page (ADR 0029): the header probe and its limits (test seams). */
+  embed?: { transport?: HeadersTransport; gate?: ProbeGate; rateLimit?: ImportRateLimit };
   /** Per-user limit of the operations that hash a password (tests); default 10 per minute. */
   passwordRateLimit?: ImportRateLimit;
   /** Clock of the screens module (pairing TTL, throttles, online status); default `Date.now`. */
@@ -326,6 +336,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     },
   });
   const audit = createAuditWriter(db, app.log, opts.auth?.lockMs);
+  // Hostnames the board may never frame (ADR 0029): the origins of this very deployment. The first one
+  // that is PUBLIC_URL is the board host (the page that frames the foreign one).
+  const embedOwn = ownHostsOf([
+    config.publicUrl,
+    config.cabinetOrigin,
+    ...config.platformOrigins,
+    ...config.corsOrigins,
+  ]);
   registerAudit(app, { writer: audit, clientIp });
   // Before the screens module: the player state reads the alert block from it.
   registerAlerts(app, { config, db, audit, ...(opts.alerts ? { options: opts.alerts } : {}) });
@@ -439,6 +457,19 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     clientIp: (req) => ipBucketKey(clientIp(req)),
     ...(opts.tickerRateLimit ? { rateLimit: opts.tickerRateLimit } : {}),
   });
+  await registerEmbedSettingsRoutes(app, db, {
+    own: embedOwn,
+    boardHost: ownHostsOf([config.publicUrl])[0] ?? '',
+    audit,
+    clientIp,
+    // The local mode (QUEUE_ALLOW_LOCAL, never in production) lets the probe reach loopback, as the queue.
+    transport:
+      opts.embed?.transport ??
+      createHeadersTransport({ policy: config.queueAllowLocal ? DEV_POLICY : STRICT_POLICY }),
+    gate: opts.embed?.gate ?? createProbeGate(),
+    ...(opts.clock ? { clock: opts.clock } : {}),
+    ...(opts.embed?.rateLimit ? { rateLimit: opts.embed.rateLimit } : {}),
+  });
   await registerLanguageRoutes(app, db, opts.languages);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
@@ -452,6 +483,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       supportContact,
     ),
     queue: app.queue,
+    embedOwn,
     clock: opts.clock ?? Date.now,
     log: app.log,
     // Buckets (pairing limits, same-network hint) use the IPv6 /64, not the single address.

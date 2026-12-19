@@ -112,7 +112,9 @@ describe('nginx-site.conf zones (ADR 0027)', () => {
       const csp = m[1]!;
       if (csp.startsWith("default-src 'none'")) continue; // the logo sandbox
       expect(csp, csp).not.toContain('unsafe-inline');
-      expect(csp, csp).not.toContain('https:');
+      // `frame-src https:` (ADR 0029) is the only https: source, and only in the board policy.
+      expect(csp.replace('frame-src https:', ''), csp).not.toContain('https:');
+      if (csp.includes('frame-src')) expect(csp, csp).toBe(boardCsp());
     }
   });
 });

@@ -269,7 +269,9 @@ test('the index page carries the strict policy and nothing weaker', async ({ req
   const res = await request.get(base + '/');
   const csp = res.headers()['content-security-policy']!;
   expect(csp).toBe(boardCsp());
-  expect(csp).not.toMatch(/unsafe-|https:/);
+  expect(csp).not.toMatch(/unsafe-/);
+  // `frame-src https:` (ADR 0029) is the one place where https: is allowed.
+  expect(csp.replace('frame-src https:', '')).not.toContain('https:');
   // The built page has no inline script and no inline style element or attribute.
   const html = await res.text();
   expect(html).not.toMatch(/<style|\sstyle=|<script(?![^>]*\ssrc=)[^>]*>\s*\S/);

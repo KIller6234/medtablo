@@ -55,9 +55,9 @@ describe('boardCsp (the board on the site root, R1.4e)', () => {
       .find((d) => d.startsWith(`${name} `))
       ?.slice(name.length + 1);
 
-  it('has no unsafe-* keyword and no scheme source except data: for images', () => {
+  it('has no unsafe-* keyword and no scheme source except data: for images and https: for frames', () => {
     expect(csp).not.toMatch(/unsafe-/);
-    expect(csp).not.toContain('https:');
+    expect(csp.replace('frame-src https:', '')).not.toContain('https:');
     expect(csp).not.toContain('http:');
     expect(directive('style-src')).toBe("'self'");
     expect(directive('font-src')).toBe("'self'");
@@ -73,6 +73,18 @@ describe('boardCsp (the board on the site root, R1.4e)', () => {
     expect(directive('base-uri')).toBe("'self'");
     expect(directive('form-action')).toBe("'self'");
     expect(directive('script-src-attr')).toBe("'none'");
+  });
+
+  it('allows https frames for the block with a foreign page (ADR 0029) and only here', () => {
+    expect(directive('frame-src')).toBe('https:');
+    expect(boardCsp()).toContain("form-action 'self'; frame-src https:; frame-ancestors 'none'");
+    // The zones never get it: there is no board preview in the cabinet, the superadmin frames nothing.
+    for (const zone of ['superadmin', 'cabinet'] as const) {
+      expect(cspFor(zone)).not.toContain('frame-src');
+      expect(cspFor(zone)).not.toContain('https:');
+    }
+    // Our own pages still cannot be framed by anyone, the foreign site included.
+    expect(directive('frame-ancestors')).toBe("'none'");
   });
 
   it('is its own list (not the cabinet one)', () => {

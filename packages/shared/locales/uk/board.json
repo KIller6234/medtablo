@@ -19,5 +19,9 @@
   "calls": "Запрошуємо",
   "callTo": "до кабінету",
   "callsMore": "ще {n}",
-  "queueUnavailable": "Черга недоступна"
+  "queueUnavailable": "Черга недоступна",
+  "embedBlocked": "{host} не дозволяє показ на табло",
+  "embedOffline": "Немає зв’язку",
+  "embedUnavailable": "Сторінка тимчасово недоступна",
+  "embedTitle": "Вбудована сторінка: {host}"
 }

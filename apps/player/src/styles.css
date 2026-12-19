@@ -1168,3 +1168,112 @@ body {
     overflow-wrap: anywhere;
   }
 }
+
+/* The block with a foreign page (ADR 0029): beside the schedule ("right", like the alert map column) or in its
+   own row below it ("bottom"). The size is the share of the room, set from the state through the CSSOM. The
+   bottom margin keeps the strip (pager, badges) clear, as `.bbody` does. The page inside is laid out as on a
+   1920 px screen and scaled by --embed-scale (board width / 1920), so a 4K board looks like a 1080p one. */
+.bembed {
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  box-sizing: border-box;
+}
+.bembed-right {
+  padding: 1.1cqw 1.1cqw 3.5cqw 0;
+}
+.bembed-bottom {
+  /* The height comes from the state, already held to 20-35 % (`clampEmbedSize`): no second cap here. */
+  padding: 0 1.1cqw 3.5cqw;
+}
+.board.has-embed-bottom > .bmid > .bbody {
+  padding-bottom: 1.1cqw;
+}
+.board.has-ticker .bembed-right {
+  padding-bottom: 1.1cqw;
+}
+.board.has-ticker .bembed-bottom {
+  padding-bottom: 1.1cqw;
+}
+.bembed-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 0.15cqw solid var(--th);
+  border-radius: 0.8cqw;
+  box-shadow: 0 0.2cqw 0.8cqw rgba(0, 0, 0, 0.25);
+  /* A foreign page that sets no background would show the theme through; white is what pages expect. */
+  background: white;
+}
+.bembed-scaler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / var(--embed-scale, 1));
+  height: calc(100% / var(--embed-scale, 1));
+  transform: scale(var(--embed-scale, 1));
+  transform-origin: 0 0;
+}
+.bembed-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: white;
+}
+.bembed-stub {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 1.6cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: var(--head);
+  color: var(--head-text);
+  font-size: 1.8cqw;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Beside the schedule the block takes up to 30 % of the width: the table gives it back from the text
+   columns; the day columns keep about 10 % each (about 137 px at 1920), enough for a time at full size.
+   The alert map column is not shown next to it (see Board.tsx). */
+.board.has-embed-right .sched .c-spec {
+  width: 20%;
+}
+.board.has-embed-right .sched .c-name {
+  width: 22%;
+}
+.board.has-embed-right .sched .c-cab {
+  width: 7%;
+}
+.board.has-embed-right .sched.has-floor .c-cab,
+.board.has-embed-right .sched.has-floor .c-floor {
+  width: 6%;
+}
+.board.has-embed-right .sched.has-floor td.c-day {
+  padding-inline: 0;
+}
+.board.has-embed-right .sched thead th.c-spec,
+.board.has-embed-right .sched thead th.c-name {
+  --w: 12cqw;
+}
+.board.has-embed-right .sched thead th.c-cab,
+.board.has-embed-right .sched thead th.c-floor {
+  --w: 4cqw;
+  padding-inline: 0.15cqw;
+}
+.board.has-embed-right .sched thead th.c-day {
+  --w: 5.8cqw;
+}
+.board.has-embed-right .sched.has-calls .c-cab {
+  width: 12%;
+}
+.board.has-embed-right .sched.has-calls .c-name {
+  width: 20%;
+}

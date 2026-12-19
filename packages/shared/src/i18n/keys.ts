@@ -27,6 +27,10 @@ export const STRING_GROUPS = {
     'callTo',
     'callsMore',
     'queueUnavailable',
+    'embedBlocked',
+    'embedOffline',
+    'embedUnavailable',
+    'embedTitle',
   ],
   system: [
     'loading',
@@ -90,6 +94,8 @@ export const STRING_PLACEHOLDERS: Partial<Record<StringKey, readonly string[]>> 
   alarmSince: ['time'],
   shelterFloor: ['n'],
   callsMore: ['n'],
+  embedBlocked: ['host'],
+  embedTitle: ['host'],
 };
 
 /** The Mon..Fri column headings, in order. */
