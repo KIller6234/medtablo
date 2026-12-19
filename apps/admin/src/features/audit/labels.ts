@@ -34,6 +34,9 @@ const ACTIONS: Record<string, MessageKey> = {
   'support.session_start': 'audit.actions.supportStart',
   'support.session_end': 'audit.actions.supportEnd',
   'entitlement.status_auto': 'audit.actions.accessAutoStatus',
+  'entitlement.expiry_notice': 'audit.actions.accessNotice',
+  'entitlement.expiry_notice_failed': 'audit.actions.accessNoticeFailed',
+  'entitlement.expiry_notice_refused': 'audit.actions.accessNoticeRefused',
 };
 
 const VERBS: Record<string, MessageKey> = {

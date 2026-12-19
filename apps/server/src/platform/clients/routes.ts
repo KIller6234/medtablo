@@ -124,6 +124,7 @@ export const clientsModule: PlatformModule = (
     const { status, reason } = validate(req).body(s.statusBody);
     await changeStatus(db, by(req, reason), id, entitlementId, status, clock);
     await accessChanged(scope, id);
+    scope.accessNotifier.statusChanged(id, entitlementId);
     return { ok: true };
   });
 
@@ -138,6 +139,7 @@ export const clientsModule: PlatformModule = (
       const { confirmName, reason } = validate(req).body(s.closeBody);
       await changeStatus(db, by(req, reason), id, entitlementId, 'closed', clock, confirmName);
       await accessChanged(scope, id);
+      scope.accessNotifier.statusChanged(id, entitlementId);
       return { ok: true };
     },
   );

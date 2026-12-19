@@ -91,7 +91,7 @@ describe('InvitationsPanel', () => {
     await userEvent.type(screen.getByLabelText('Пошта'), 'new@example.org');
     await userEvent.click(screen.getByRole('button', { name: 'Запросити' }));
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('лист надіслати не вдалося');
+    expect(alert.textContent).toContain('лист поки не надіслано');
   });
 
   it('checks the address and shows the server refusals in the dialog', async () => {

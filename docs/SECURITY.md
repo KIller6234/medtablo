@@ -1096,7 +1096,7 @@ Verdict: APPROVE (no CRITICAL/HIGH/MEDIUM open for А1).
   journalled path). The owner's e-mail cannot be changed by an administrator.
 - Isolation: `Invitation`, `PasswordResetToken` are tenant models with isolation tests; `PlatformSetupToken` is platform-only and refused
   by the tenant client (test). Unscoped lookups are only in `auth/unscoped.ts`.
-- Residual / open: real SMTP is not implemented (a configured SMTP reports "not delivered"); the in-memory per-account reset counter
+- Residual / open: SMTP delivery exists since 2026-12-19 (see "SMTP delivery (D4)" at the end); the in-memory per-account reset counter
   is per process.
 
 ## Platform journal CSV export (P1.13, СА-13)
@@ -1356,3 +1356,24 @@ Verdict: APPROVE (no CRITICAL/HIGH/MEDIUM open for А1).
 - **Round 2 (review, 2026-12-18):** (a) the player puts `<meta http-equiv="Content-Security-Policy" content="frame-src <allowlist>">` on the document before it creates the frame; policies intersect, so a redirect or a self-navigation of the framed page to a host outside the list is refused by the browser (e2e in Chromium: nothing is requested). The meta cannot be taken back; a host the applied list does not cover reloads the document once. (b) The server sends `ownDomains` (real Public Suffix List) and the board denies exactly them; only a state of an older server falls back to `APPROX_RULES` (last two labels, denies more, so a board on `*.com.ua` would refuse every `*.com.ua` address until the server is updated: documented limitation). `check-player-bundle.mjs` fails if the list gets into the player. (c) Only `blocked` and `redirect_off_list` hide the page; `unreachable` (timeout, 5xx, network) and `inconclusive` (401/403/429) keep it shown and the cabinet says it could not check. Entries that are not plain hosts never enter the meta policy, and a changed list (also a narrowed one) reloads the board once. (d) One running probe per organization instead of 2 per process. (e) `frame-src https:` stays on every non-zone response, JSON included, because nginx sets one policy for the whole board server block and tests keep code and nginx equal; on a JSON response a CSP is inert. (f) Size: right 20-30 %, bottom 20-35 %.
 - **Accepted residual risks (ADR 0029):** an allowlisted site that turns hostile in its own page (sandbox limits it); a site policy changed after the last probe is covered only by the 20 s stub; the address and allowlist are visible to anyone with a screen token; a WebView that ignores a meta policy (not verified).
 - **Not verified:** real nginx/FastPanel, Cloudflare, Android WebView (`shouldOverrideUrlLoading` must not block sub-frames; to check on the emulator by android-developer), Mi Box S smoothness, the probe against real foreign sites (tests use a local server and a fake transport).
+
+## SMTP delivery (D4), 2026-12-19
+
+Security audit of 2026-12-19: **APPROVE**, with MEDIUM findings; M2 and M3 and the review remarks were fixed the same day (tests in `mail/hardening.test.ts`, `mail/queue.test.ts`, `jobs/access-notices.test.ts`):
+
+- User text in mails (clinic, inviter, login) loses control and text-direction characters and cannot form a `scheme://` or `www.` link.
+- Daily ceilings: 50 invitations and 60 invitation plus confirmation mails per clinic, 10 such mails per address (in memory).
+- `SMTP_USER`/`SMTP_PASS` only together; `PUBLIC_URL` must be https in production (loopback excepted).
+- Retry queue: 6 repeats per key a day, a quarter of the places kept for password resets.
+- Shutdown: waits for mail are bounded (the access pass 2 s, reset mails 4 s, repeats 2 s).
+
+Implementation:
+
+- TLS: 465 implicit, any other port `requireTLS`; certificate check on, TLS 1.2+. The only plain-text case is a loopback host outside production (Mailpit).
+- Errors carry only codes (`MailDeliveryError`); the original nodemailer error (command, envelope, server answer with the address) is dropped. nodemailer's own logger is off.
+- Injection: one bare address in `to` (passed as an object, never parsed as a list); CR, LF, NUL, U+2028/9 refused in `to`, `subject`, `from`; file and URL access of nodemailer disabled.
+- No enumeration: a password reset sends in the background after a fixed wait; repeats never block a request.
+- Repeats (`mail/queue.ts`): in memory, at most 200, only temporary failures, only while the link is valid (`stillWanted`). Lost on restart.
+- Access notices: at most once per threshold and user (journal claim before the mail, released on a failed delivery or a shutdown; a letter cut off by the shutdown may arrive twice; only a hard kill between claim and send loses one). The journal holds masked addresses.
+- Open / accepted: M1 of the audit (a change of `.claude/settings.json` outside this task) is not part of the commit; a letter about a manual status change that waits for a repeat is lost on a restart; a bare domain (no `://`, no `www.`) in a name may still be turned into a link by a mail program.
+- Residual: a connection that dies after DATA can produce a duplicate on a repeat; the first attempt of an invitation or a verification mail is awaited by the signed-in request (bounded by 10 s connect/greeting, 20 s idle socket).

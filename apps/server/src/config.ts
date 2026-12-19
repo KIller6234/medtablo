@@ -17,6 +17,11 @@ function isBareOrigin(v: string): boolean {
   }
 }
 
+function isHttpsOrLoopback(v: string): boolean {
+  const u = new URL(v);
+  return u.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+}
+
 const origin = z
   .string()
   .refine(
@@ -474,6 +479,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (e.NODE_ENV === 'development' && e.PUBLIC_URL?.startsWith('https://')) {
     throw new Error(
       'Invalid environment configuration:\nNODE_ENV: PUBLIC_URL is https but NODE_ENV is not "production" (cookies would not be Secure); set NODE_ENV=production',
+    );
+  }
+  // Links of mails carry one-time tokens: https, except a server probed on its own machine.
+  if (isProduction && e.PUBLIC_URL && !isHttpsOrLoopback(e.PUBLIC_URL)) {
+    throw new Error('Invalid environment configuration:\nPUBLIC_URL: must be https in production');
+  }
+  if (e.SMTP_HOST && Boolean(e.SMTP_USER) !== Boolean(e.SMTP_PASS)) {
+    const missingVar = e.SMTP_USER ? 'SMTP_PASS' : 'SMTP_USER';
+    throw new Error(
+      `Invalid environment configuration:\n${missingVar}: SMTP_USER and SMTP_PASS go together`,
     );
   }
   const superadminBasePath = e.SUPERADMIN_BASE_PATH ?? '/admin';

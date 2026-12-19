@@ -95,3 +95,13 @@ Builds on ADR 0018 (sign-in, owner) and ADR 0019 (support session).
 - Real SMTP delivery (D4). Editable templates (P2.13).
 - Existing users have no e-mail: an administrator has to add it before they can reset their own password.
 - The old admin action "set a password for a user" still exists (QUESTIONS item 5): removing it is a separate decision.
+
+## Addendum 2026-12-19: SMTP delivery (D4)
+
+- `SmtpTransport` uses nodemailer (10.6.7, MIT-0, no dependencies): 465 implicit TLS, otherwise STARTTLS is required.
+- Repeats are an in-memory wrapper, not a database outbox: no migration; a restart loses waiting mails, and every one can be asked for again.
+  The caller always gets the result of the first attempt, so `delivery: "failed"` stays true at the moment of the answer.
+- The verification mail is never repeated: its token is withdrawn on failure.
+- Access notices (ДП-9) keep "sent" in the journal (`entitlement.expiry_notice`, released by `..._failed`): no migration.
+- After the review: a manual change to past_due, suspended or closed mails at once (repeated by the queue); the daily pass and every
+  wait for mail are bounded at shutdown.

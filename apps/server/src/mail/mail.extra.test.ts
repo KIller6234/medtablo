@@ -65,17 +65,3 @@ describe('maskEmail edge cases', () => {
     expect(maskEmail('Іван@example.org')).not.toContain('ван');
   });
 });
-
-describe('SmtpTransport placeholder', () => {
-  it('rejects instead of pretending to deliver', async () => {
-    const config = loadConfig(smtp);
-    await expect(
-      new SmtpTransport(config.smtp!).send({
-        to: 'a@example.org',
-        subject: 's',
-        text: 't',
-        kind: 'invitation',
-      }),
-    ).rejects.toThrow(/not implemented/);
-  });
-});

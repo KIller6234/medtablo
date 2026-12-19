@@ -403,6 +403,7 @@ esac`,
       'TELEGRAM_CHAT_ID=-1001234',
       'SMTP_HOST=smtp.example.org',
       'SMTP_FROM=no-reply@example.org',
+      'SMTP_USER=mailer@example.org',
       'SMTP_PASS=FAKESMTPPASS0123',
       '',
     ].join('\n'),
@@ -869,6 +870,18 @@ describe('preflight.sh: env file', () => {
     writeFileSync(env, readFileSync(env, 'utf8').replace(/^TELEGRAM_CHAT_ID=.*$/m, ''));
     expect(line(box.run().out, 'WARN', /TELEGRAM/)).toBe(true);
   });
+
+  it.each(['SMTP_USER', 'SMTP_PASS'])(
+    'WARNs without %s of the SMTP pair, no value shown',
+    (name) => {
+      const env = join(box.root, 'medtablo.env');
+      writeFileSync(env, readFileSync(env, 'utf8').replace(new RegExp(`^${name}=.*$`, 'm'), ''));
+      const { out } = box.run();
+      expect(line(out, 'WARN', /SMTP_USER і SMTP_PASS/)).toBe(true);
+      expect(out).not.toContain('FAKESMTPPASS0123');
+      expect(out).not.toContain('mailer@example.org');
+    },
+  );
 });
 
 describe('preflight.sh: backups', () => {

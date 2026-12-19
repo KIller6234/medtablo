@@ -12,12 +12,21 @@ const ROLE_LABEL: Record<Role, string> = {
   viewer: 'перегляд',
 };
 
-/** A value that goes into a subject or a line: no line breaks (header injection), bounded length. */
+/**
+ * A value that goes into a subject or a line: no control or text-direction characters (header
+ * injection, reordered text), bounded length.
+ */
 export const oneLine = (value: string, max = 120): string =>
   value
-    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]+/gu, ' ')
     .trim()
     .slice(0, max);
+
+/** A name typed by a user, in a mail of ours: a mail program must not turn it into a link. */
+const plain = (value: string): string =>
+  oneLine(value)
+    .replace(/:\/\//g, ': //')
+    .replace(/(www)\./gi, '$1 .');
 
 export function invitationMail(p: {
   link: string;
@@ -27,12 +36,12 @@ export function invitationMail(p: {
   /** Name or login of the person who invites (never an address), or the platform. */
   inviter: string;
 }): Omit<MailMessage, 'to'> {
-  const clinic = oneLine(p.clinic);
+  const clinic = plain(p.clinic);
   return {
     kind: 'invitation',
     subject: `Запрошення до МедТабло: ${clinic}`,
     text: [
-      `${oneLine(p.inviter)} запрошує вас до закладу «${clinic}» у системі МедТабло з роллю: ${ROLE_LABEL[p.role]}.`,
+      `${plain(p.inviter)} запрошує вас до закладу «${clinic}» у системі МедТабло з роллю: ${ROLE_LABEL[p.role]}.`,
       '',
       `Щоб створити обліковий запис, відкрийте посилання (діє ${p.days} діб, лише один раз):`,
       p.link,
@@ -47,12 +56,12 @@ export function passwordResetMail(p: {
   login: string;
   clinic: string;
 }): Omit<MailMessage, 'to'> {
-  const clinic = oneLine(p.clinic);
+  const clinic = plain(p.clinic);
   return {
     kind: 'password_reset',
     subject: `МедТабло: скидання пароля (${clinic})`,
     text: [
-      `Для облікового запису «${oneLine(p.login)}» у закладі «${clinic}» запросили скидання пароля.`,
+      `Для облікового запису «${plain(p.login)}» у закладі «${clinic}» запросили скидання пароля.`,
       '',
       `Щоб задати новий пароль, відкрийте посилання (діє 1 годину, лише один раз):`,
       p.link,
@@ -67,17 +76,110 @@ export function emailVerificationMail(p: {
   login: string;
   clinic: string;
 }): Omit<MailMessage, 'to'> {
-  const clinic = oneLine(p.clinic);
+  const clinic = plain(p.clinic);
   return {
     kind: 'email_verification',
     subject: `МедТабло: підтвердіть пошту (${clinic})`,
     text: [
-      `Цю адресу вказано для облікового запису «${oneLine(p.login)}» у закладі «${clinic}» у системі МедТабло.`,
+      `Цю адресу вказано для облікового запису «${plain(p.login)}» у закладі «${clinic}» у системі МедТабло.`,
       '',
       'Щоб підтвердити, що це ваша пошта, відкрийте посилання (діє 24 години, лише один раз):',
       p.link,
       '',
       'Якщо ви не вказували цю адресу, проігноруйте цей лист: нічого не зміниться.',
+    ].join('\n'),
+  };
+}
+
+export interface SupportLines {
+  email?: string | undefined;
+  phone?: string | undefined;
+}
+
+const accessFooter = (support: SupportLines | undefined, cabinetUrl: string | undefined) => {
+  const contacts = [support?.email, support?.phone].filter(Boolean).join(', ');
+  return [
+    '',
+    `Щоб продовжити доступ, зверніться: ${contacts || 'до адміністратора платформи МедТабло'}.`,
+    ...(cabinetUrl ? [`Кабінет закладу: ${cabinetUrl}`] : []),
+  ];
+};
+
+/** ДП-9: 14, 7 and 1 day before the last day of the access. Dates are ready text (ДД.ММ.РРРР). */
+export function accessExpiryMail(p: {
+  clinic: string;
+  endsOn: string;
+  daysLeft: number;
+  /** The day from which the cabinet is view-only if nothing changes. */
+  suspendsOn: string;
+  support?: SupportLines | undefined;
+  cabinetUrl?: string | undefined;
+}): Omit<MailMessage, 'to'> {
+  const clinic = plain(p.clinic);
+  return {
+    kind: 'access_expiry',
+    subject: `МедТабло: доступ закладу «${clinic}» закінчується ${p.endsOn}`,
+    text: [
+      `Строк доступу закладу «${clinic}» до системи МедТабло закінчується ${p.endsOn} (${
+        p.daysLeft > 0 ? `залишилось днів: ${p.daysLeft}` : 'сьогодні останній день'
+      }).`,
+      '',
+      `Після цього триватиме пільговий період, а з ${p.suspendsOn} кабінет працюватиме лише для перегляду.`,
+      ...accessFooter(p.support, p.cabinetUrl),
+    ].join('\n'),
+  };
+}
+
+const STATUS_TEXT = {
+  past_due: {
+    subject: 'триває пільговий період',
+    lines: (ended: string, suspendsOn: string) => [
+      ...(ended ? [`Строк доступу закінчився ${ended}.`] : []),
+      suspendsOn && ended
+        ? `Триває пільговий період: з ${suspendsOn} кабінет працюватиме лише для перегляду.`
+        : 'Доступ переведено в пільговий період: кабінет поки працює повністю.',
+    ],
+  },
+  suspended: {
+    subject: 'доступ призупинено',
+    lines: () => [
+      'Доступ призупинено: кабінет доступний лише для перегляду.',
+      'Табло показують останній збережений розклад, повітряні тривоги на них показуються.',
+    ],
+  },
+  closed: {
+    subject: 'доступ закрито',
+    lines: () => [
+      'Доступ закрито: кабінет доступний лише для перегляду та вивантаження даних.',
+      'Табло показують «Доступ завершено».',
+      'УВАГА: повітряні тривоги на табло більше не показуються.',
+    ],
+  },
+} as const;
+
+export type NoticeStatus = keyof typeof STATUS_TEXT;
+
+/** ДП-9: the status of the access changed (the daily job or the platform). */
+export function accessStatusMail(p: {
+  clinic: string;
+  status: NoticeStatus;
+  endsOn: string;
+  suspendsOn: string;
+  /** false when the platform set the status by hand before the end date. */
+  ended: boolean;
+  support?: SupportLines | undefined;
+  cabinetUrl?: string | undefined;
+}): Omit<MailMessage, 'to'> {
+  const clinic = plain(p.clinic);
+  const t = STATUS_TEXT[p.status];
+  return {
+    kind: 'access_expiry',
+    subject: `МедТабло: ${t.subject} (${clinic})`,
+    text: [
+      `Заклад «${clinic}», система МедТабло.`,
+      '',
+      ...t.lines(p.ended ? p.endsOn : '', p.suspendsOn),
+      ...accessFooter(p.support, p.cabinetUrl),
     ].join('\n'),
   };
 }

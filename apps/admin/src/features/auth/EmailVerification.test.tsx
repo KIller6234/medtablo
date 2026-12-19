@@ -55,6 +55,15 @@ describe('EmailNotVerifiedNotice', () => {
     expect(await screen.findByText(/Пошту зараз не вдалося надіслати/)).toBeTruthy();
   });
 
+  it('says that nothing was sent when the daily ceiling is reached', async () => {
+    mockApi({ [RESEND]: () => json(429, errBody('mail_daily_limit', 'x')) });
+    render(<EmailNotVerifiedNotice />);
+    raise();
+    await userEvent.click(await screen.findByRole('button', { name: 'Надіслати лист ще раз' }));
+    expect(await screen.findByText(/Добовий ліміт листів вичерпано/)).toBeTruthy();
+    expect(screen.queryByText(/Лист уже надіслано/)).toBeNull();
+  });
+
   it('explains a too frequent request and a missing address', async () => {
     let answer = errBody('too_soon', 'x');
     let status = 429;

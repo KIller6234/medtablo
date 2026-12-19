@@ -1,13 +1,19 @@
 export {
   ConsoleTransport,
   createMailTransport,
+  isRecipientRefused,
+  MailDeliveryError,
   maskEmail,
   SmtpTransport,
   type MailKind,
   type MailMessage,
+  type MailRetry,
   type MailTransport,
 } from './transport.js';
+export { createRetryingTransport, type RetryingTransport } from './queue.js';
 export {
+  accessExpiryMail,
+  accessStatusMail,
   EMAIL_VERIFY_TTL_MS,
   emailVerificationMail,
   invitationMail,

@@ -9,7 +9,11 @@ import type { PrismaClient } from '../../db.js';
 import { maskEmail, type MailTransport } from '../../mail/index.js';
 import { isUniqueViolation, withConflictRetry } from '../../tx-errors.js';
 import { AppError } from '../../http-errors.js';
-import { deliverInvitation, devLinkAllowed } from '../../users/invitation-routes.js';
+import {
+  deliverInvitation,
+  devLinkAllowed,
+  invitationRetry,
+} from '../../users/invitation-routes.js';
 import type { RecipientLimiter } from '../../users/invitation-limits.js';
 import { issueInvitationIn, toView } from '../../users/invitations.js';
 import { writePlatformAudit } from '../audit.js';
@@ -75,6 +79,7 @@ export async function inviteOwner(
     clinic: made.clinic,
     role: 'owner',
     inviter: 'Адміністрація платформи МедТабло',
+    retry: invitationRetry(db, made.row.id, organizationId, () => Date.now()),
   });
   return {
     invitation: toView(made.row, now),

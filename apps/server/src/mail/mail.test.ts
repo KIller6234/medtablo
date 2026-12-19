@@ -44,13 +44,6 @@ describe('SMTP configuration', () => {
   it('refuses a bad port', () => {
     expect(() => loadConfig({ ...smtp, SMTP_PORT: '70000' })).toThrow(/SMTP_PORT/);
   });
-
-  it('the stub does not pretend to deliver', async () => {
-    const transport = createMailTransport(loadConfig(smtp), log());
-    await expect(
-      transport.send({ to: 'a@example.org', subject: 's', text: 't', kind: 'invitation' }),
-    ).rejects.toThrow(/not implemented/);
-  });
 });
 
 describe('console transport', () => {

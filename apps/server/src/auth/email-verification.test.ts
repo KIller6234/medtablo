@@ -373,6 +373,17 @@ describe('the confirmation link', () => {
       expect((await post(k, RESEND, {})).statusCode).toBe(401);
     });
 
+    it('names the daily ceiling honestly, with the wait of its window', async () => {
+      const email = 'evl-full@example.org';
+      await k.db.user.update({ where: { login: 'evl-viewer' }, data: { email } });
+      for (let i = 0; i < 10; i += 1) k.app.invitationRecipients.recordVerification('x', email);
+      const res = await k.call('POST', RESEND, 'viewer', {});
+      expect([res.statusCode, errCode(res)]).toEqual([429, 'mail_daily_limit']);
+      expect(res.body).not.toContain('уже надіслано');
+      expect(Number(res.headers['retry-after'])).toBeGreaterThan(23 * 3600);
+      expect(transport.outbox).toHaveLength(0);
+    });
+
     it('mails the current address, at most once a minute and five an hour', async () => {
       await k.db.user.update({
         where: { login: 'evl-viewer' },

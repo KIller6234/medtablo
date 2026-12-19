@@ -15,6 +15,7 @@ import {
   type MailTransport,
 } from '../mail/index.js';
 import { BoundedTtlCache } from '../rate-limit.js';
+import type { RecipientLimiter } from '../users/invitation-limits.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import { hashToken } from './token.js';
 import { unscopedAuthRepo } from './unscoped.js';
@@ -35,12 +36,15 @@ const invalidLink = () =>
   );
 
 export type IssueResult =
-  { status: 'sent' } | { status: 'failed' } | { status: 'throttled'; retryAfterSec: number };
+  | { status: 'sent' }
+  | { status: 'failed' }
+  | { status: 'throttled'; retryAfterSec: number; daily?: true };
 
 export interface EmailVerificationDeps {
   db: PrismaClient;
   config: Config;
   transport: MailTransport;
+  mailLimiter?: RecipientLimiter | undefined;
   audit: AuditWriter;
   log: FastifyBaseLogger;
   clock: () => number;
@@ -89,6 +93,8 @@ export function createEmailVerificationService(deps: EmailVerificationDeps) {
     ];
     const longest = Math.max(...waits);
     if (longest > 0) return { status: 'throttled', retryAfterSec: secUntil(longest) };
+    const ceiling = deps.mailLimiter?.verificationWaitMs(user.organizationId, to) ?? 0;
+    if (ceiling > 0) return { status: 'throttled', retryAfterSec: secUntil(ceiling), daily: true };
 
     const token = randomBytes(32).toString('base64url');
     // Only while the address is still the one the mail goes to: a parallel change wins.
@@ -125,6 +131,7 @@ export function createEmailVerificationService(deps: EmailVerificationDeps) {
       });
       bump(`h:${user.id}`, HOUR_MS);
       bump(`d:${user.id}`, DAY_MS);
+      deps.mailLimiter?.recordVerification(user.organizationId, to);
     } else {
       await scoped.user.updateMany({
         where: { id: user.id, emailVerifyTokenHash: hashToken(token) },
@@ -197,6 +204,14 @@ export function createEmailVerificationService(deps: EmailVerificationDeps) {
         );
       }
       const result = await issue(user, row.email, ip);
+      if (result.status === 'throttled' && result.daily) {
+        throw new AppError(
+          429,
+          'mail_daily_limit',
+          'Добовий ліміт листів закладу або цієї адреси вичерпано: спробуйте пізніше',
+          { retryAfterSec: result.retryAfterSec },
+        );
+      }
       if (result.status === 'throttled') {
         throw new AppError(429, 'too_soon', 'Лист уже надіслано: зачекайте й спробуйте ще', {
           retryAfterSec: result.retryAfterSec,

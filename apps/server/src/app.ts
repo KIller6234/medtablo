@@ -19,7 +19,13 @@ import { registerAuditRoutes } from './audit/routes.js';
 import { registerUserRoutes } from './users/routes.js';
 import { createRecipientLimiter, type RecipientLimiter } from './users/invitation-limits.js';
 import { registerInvitationRoutes } from './users/invitation-routes.js';
-import { createMailTransport, type MailTransport } from './mail/index.js';
+import { registerAccessNotices, type AccessNotifier } from './jobs/access-notices.js';
+import {
+  createMailTransport,
+  createRetryingTransport,
+  SmtpTransport,
+  type MailTransport,
+} from './mail/index.js';
 import { isGuard, registerAuth, type AuthOptions } from './auth/index.js';
 import { registerDoctorImportRoutes } from './doctors/import-routes.js';
 import type { ImportRateLimit } from './user-limiter.js';
@@ -75,6 +81,7 @@ declare module 'fastify' {
     realtime: Registry;
     /** Outgoing mail (ADR 0022): SMTP when configured, the console transport otherwise. */
     mailTransport: MailTransport;
+    accessNotifier: AccessNotifier;
     /** Invitations per recipient address and day, shared by the cabinet and the platform. */
     invitationRecipients: RecipientLimiter;
   }
@@ -350,7 +357,15 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // Before the screens module too: the player state reads the queue block from it.
   registerQueue(app, { config, db, ...(opts.queue ? { options: opts.queue } : {}) });
 
-  const mailTransport = opts.mail?.transport ?? createMailTransport(config, app.log);
+  const baseTransport = opts.mail?.transport ?? createMailTransport(config, app.log);
+  // Real mail only: repeats of temporary failures. Registered before auth, so on close it runs
+  // after the background reset work (onClose hooks run in reverse order).
+  let mailTransport = baseTransport;
+  if (baseTransport instanceof SmtpTransport) {
+    const retrying = createRetryingTransport(baseTransport, { log: app.log });
+    app.addHook('onClose', async () => retrying.stop());
+    mailTransport = retrying;
+  }
   app.decorate('mailTransport', mailTransport);
   app.decorate('invitationRecipients', createRecipientLimiter(opts.clock ?? Date.now));
 
@@ -360,6 +375,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     clientIp,
     audit,
     transport: mailTransport,
+    mailLimiter: app.invitationRecipients,
     clock: opts.clock ?? Date.now,
     ...(opts.mail?.resetMinMs === undefined ? {} : { resetMinMs: opts.mail.resetMinMs }),
     // With a mocked DB check and no injected client there is no database to purge.
@@ -376,6 +392,33 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       },
     },
   });
+
+  const accessSchedule = {
+    graceDays: opts.accessStatus?.graceDays ?? DEFAULT_SCHEDULE.graceDays,
+    autoCloseAfterDays:
+      opts.accessStatus?.autoCloseAfterDays ?? DEFAULT_SCHEDULE.autoCloseAfterDays,
+  };
+  const supportContact: SupportContact | undefined =
+    config.supportEmail || config.supportPhone
+      ? {
+          ...(config.supportEmail ? { email: config.supportEmail } : {}),
+          ...(config.supportPhone ? { phone: config.supportPhone } : {}),
+        }
+      : undefined;
+  // Before the platform routes: a manual change of an access status writes to the clinic.
+  app.decorate(
+    'accessNotifier',
+    registerAccessNotices(app, {
+      config,
+      db,
+      transport: mailTransport,
+      clock: opts.clock ?? Date.now,
+      graceDays: accessSchedule.graceDays,
+      autoCloseAfterDays: accessSchedule.autoCloseAfterDays,
+      ...(supportContact ? { support: supportContact } : {}),
+      cabinetUrl: config.publicUrl ? `${config.publicUrl}${config.cabinetBasePath}/` : undefined,
+    }),
+  );
 
   // After auth (cookie parser), before the global limit: the platform scope has its own limits.
   // Features add their routes in platform/modules.ts, not here.
@@ -395,18 +438,6 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
 
   // Before every client route: the read-only cabinet of a suspended or closed access (ADR 0021).
-  const accessSchedule = {
-    graceDays: opts.accessStatus?.graceDays ?? DEFAULT_SCHEDULE.graceDays,
-    autoCloseAfterDays:
-      opts.accessStatus?.autoCloseAfterDays ?? DEFAULT_SCHEDULE.autoCloseAfterDays,
-  };
-  const supportContact: SupportContact | undefined =
-    config.supportEmail || config.supportPhone
-      ? {
-          ...(config.supportEmail ? { email: config.supportEmail } : {}),
-          ...(config.supportPhone ? { phone: config.supportPhone } : {}),
-        }
-      : undefined;
   registerAccessMode(app, {
     db,
     clock: opts.clock ?? Date.now,

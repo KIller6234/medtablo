@@ -42,6 +42,7 @@ await build({
     'platform-recover': 'src/platform-recover-cli.ts',
     'create-superadmin': 'src/platform-superadmin-cli.ts',
     'create-organization': 'src/create-organization.ts',
+    'send-test-mail': 'src/send-test-mail-cli.ts',
     'migrate-existing-org': 'src/migrate-existing-org.ts',
   },
   bundle: true,

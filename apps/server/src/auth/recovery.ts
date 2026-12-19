@@ -164,6 +164,18 @@ export function createRecoveryService(deps: RecoveryDeps) {
       try {
         await transport.send({
           to,
+          // Repeated while the link works; a newer request of the account replaces it.
+          retry: {
+            key: `reset:${user.id}`,
+            stillWanted: async () =>
+              (await scoped.passwordResetToken.count({
+                where: {
+                  tokenHash: hashToken(token),
+                  usedAt: null,
+                  expiresAt: { gt: new Date(clock()) },
+                },
+              })) > 0,
+          },
           ...passwordResetMail({
             link: cabinetLink(config, 'reset-password', token),
             login: user.login,

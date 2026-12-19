@@ -10,6 +10,8 @@ import { sessionCookieName } from './cookies.js';
 import { csrfOriginGuard } from './csrf.js';
 import type { AuditWriter } from '../audit/index.js';
 import type { MailTransport } from '../mail/index.js';
+import { settleWithin } from '../settle.js';
+import type { RecipientLimiter } from '../users/invitation-limits.js';
 import { createEntitlements } from '../platform/entitlements/index.js';
 import {
   createEmailVerificationService,
@@ -55,6 +57,7 @@ export function tenantDb(req: FastifyRequest, db: PrismaClient) {
   return forOrganization(db, req.auth.user.organizationId, req.server.changes.hooksFor(req));
 }
 
+const RECOVERY_STOP_WAIT_MS = 4_000;
 const MINUTE = 60_000;
 
 export async function registerAuth(
@@ -66,6 +69,8 @@ export async function registerAuth(
     clientIp: ClientIpResolver;
     audit: AuditWriter;
     transport: MailTransport;
+    /** Ceilings of the mails per recipient and clinic, shared with invitations. */
+    mailLimiter?: RecipientLimiter;
     clock: () => number;
     /** Floor of the answer time of a password reset request (tests lower it). */
     resetMinMs?: number;
@@ -92,6 +97,7 @@ export async function registerAuth(
       db,
       config,
       transport: deps.transport,
+      mailLimiter: deps.mailLimiter,
       audit: deps.audit,
       log: app.log,
       clock: deps.clock,
@@ -117,7 +123,11 @@ export async function registerAuth(
   timer.unref();
   app.addHook('onClose', async () => {
     clearInterval(timer);
-    await recovery.idle(); // background reset mails and journal rows finish before the database closes
+    // Background reset mails and journal rows finish before the database closes; a hung mail server
+    // must not hold the shutdown.
+    if (!(await settleWithin(recovery.idle(), RECOVERY_STOP_WAIT_MS))) {
+      app.log.warn('shutdown: password reset mails still in flight');
+    }
   });
 
   await app.register(

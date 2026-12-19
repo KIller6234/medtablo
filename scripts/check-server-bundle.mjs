@@ -23,6 +23,7 @@ for (const name of [
   'platform-recover.js',
   'create-superadmin.js',
   'create-organization.js',
+  'send-test-mail.js',
   'migrate-existing-org.js',
 ]) {
   const tool = fileURLToPath(new URL(`../apps/server/dist/${name}`, import.meta.url));

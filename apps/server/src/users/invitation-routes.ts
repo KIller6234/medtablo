@@ -13,6 +13,7 @@ import {
   ConsoleTransport,
   invitationMail,
   maskEmail,
+  type MailRetry,
   type MailTransport,
 } from '../mail/index.js';
 import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
@@ -42,6 +43,26 @@ export interface InvitationDeps {
 export const devLinkAllowed = (config: Config, transport: MailTransport): boolean =>
   !config.isProduction && transport instanceof ConsoleTransport;
 
+/** The repeat of an invitation mail: dropped once it is used, revoked or expired. */
+export const invitationRetry = (
+  db: PrismaClient,
+  id: string,
+  organizationId: string,
+  clock: () => number,
+): MailRetry => ({
+  key: `invitation:${id}`,
+  stillWanted: async () =>
+    (await db.invitation.count({
+      where: {
+        id,
+        organizationId,
+        usedAt: null,
+        revokedAt: null,
+        expiresAt: { gt: new Date(clock()) },
+      },
+    })) > 0,
+});
+
 /**
  * Sends the invitation mail after the commit. A transport failure never loses the invitation: the
  * caller is told, and the link keeps working. Nothing but the kind of mail is logged.
@@ -56,12 +77,15 @@ export async function deliverInvitation(
     role: Parameters<typeof invitationMail>[0]['role'];
     /** Name or login of the person who invites, or the platform. Never an address. */
     inviter: string;
+    /** A temporary failure is repeated while this invitation is still open. */
+    retry: MailRetry;
   },
 ): Promise<{ delivery: InvitationIssued['delivery']; link: string }> {
   const link = cabinetLink(deps.config, 'invite', p.token);
   try {
     await deps.transport.send({
       to: p.email,
+      retry: p.retry,
       ...invitationMail({
         link,
         clinic: p.clinic,
@@ -132,6 +156,7 @@ export async function registerInvitationRoutes(
       clinic: org?.displayName ?? org?.name ?? '',
       role: input.role,
       inviter: user.name || user.login,
+      retry: invitationRetry(db, issued.row.id, user.organizationId, clock),
     });
     req.audit = {
       entity: 'invitation',

@@ -99,7 +99,7 @@ describe('inviting the first owner', () => {
     await userEvent.type(within(dialog).getByLabelText('Пошта власника'), 'boss@example.org');
     await userEvent.type(within(dialog).getByLabelText('Причина'), 'договір');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Надіслати запрошення' }));
-    expect(await screen.findByText(/лист надіслати не вдалося/)).toBeTruthy();
+    expect(await screen.findByText(/лист поки не надіслано/)).toBeTruthy();
   });
 
   it('keeps the dialog open and shows a refusal of the server', async () => {

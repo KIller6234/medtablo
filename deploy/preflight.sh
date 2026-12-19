@@ -650,6 +650,10 @@ check_env() {
   local opt=() half=()
   if env_has TELEGRAM_BOT_TOKEN && env_has TELEGRAM_CHAT_ID; then opt+=("TELEGRAM_*"); elif env_has TELEGRAM_BOT_TOKEN || env_has TELEGRAM_CHAT_ID; then half+=("TELEGRAM_BOT_TOKEN і TELEGRAM_CHAT_ID потрібні обидві"); fi
   if env_has SMTP_HOST && env_has SMTP_FROM; then opt+=("SMTP_*"); elif env_has SMTP_HOST || env_has SMTP_FROM; then half+=("SMTP_HOST і SMTP_FROM потрібні обидві"); fi
+  # Names only: the values are never printed. The server refuses to start with one of the two.
+  if env_has SMTP_HOST; then
+    if { env_has SMTP_USER && ! env_has SMTP_PASS; } || { env_has SMTP_PASS && ! env_has SMTP_USER; }; then half+=("SMTP_USER і SMTP_PASS задаються тільки разом (інакше сервер не стартує)"); fi
+  fi
   if [ "${#half[@]}" -gt 0 ]; then
     warn "env-файл (необов'язкові): задано лише половину пари: ${half[*]}; без пари функція вимкнена" "$H_STEP2"
   elif [ "${#opt[@]}" -gt 0 ]; then

@@ -81,5 +81,8 @@ export const journal = {
     password_reset_request: 'Запит на скидання пароля',
     password_reset_confirm: 'Пароль скинуто за посиланням',
     entitlement_status_auto: 'Статус доступу змінено автоматично',
+    entitlement_expiry_notice: 'Лист клієнту про строк доступу',
+    entitlement_expiry_notice_failed: 'Лист про строк доступу не доставлено',
+    entitlement_expiry_notice_refused: 'Лист про строк доступу відхилено поштовим сервером',
   },
 } as const;

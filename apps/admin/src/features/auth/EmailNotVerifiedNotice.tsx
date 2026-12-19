@@ -8,6 +8,7 @@ import styles from '../recovery/Recovery.module.css';
 function messageFor(e: unknown): string {
   if (!(e instanceof ApiError)) return t('emailVerification.failed');
   if (e.status === 0) return t('common.network');
+  if (e.code === 'mail_daily_limit') return t('emailVerification.dailyLimit');
   if (e.status === 429) return t('emailVerification.tooSoon');
   if (e.code === 'mail_failed') return t('emailVerification.mailFailed');
   if (e.code === 'no_email') return t('emailVerification.noEmail');

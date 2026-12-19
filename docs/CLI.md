@@ -73,6 +73,15 @@ NODE_ENV=production node --env-file=/etc/medtablo/medtablo.env apps/server/dist/
 `npm run db:seed` створює демо-заклад і відомий логін `admin`. При `NODE_ENV=production` він відмовляє, не
 торкаючись бази: повідомлення в stderr, код виходу `4`. На сервері `db:seed` не запускати: використовуйте `create-organization`. Другий запобіжник: `db:seed` відмовляє (код `4`), якщо в базі вже є хоч один заклад; для бази розробки це знімає `--force-dev` або `SEED_ALLOW=1` (при `NODE_ENV=production` вони ігноруються).
 
+## send-test-mail: перевірка пошти
+
+```
+cd / && sudo -u medtablo -H NODE_ENV=production node --env-file=/etc/medtablo/medtablo.env \
+  /opt/medtablo/current/apps/server/dist/send-test-mail.js --to <email>
+```
+
+Локально: `npm run send-test-mail -- --to <email>`. Надсилає один тестовий лист через `SMTP_*` з env; пароль аргументом не передається, адреса у виводі замаскована. Коди виходу: `0` сервер прийняв лист; `1` помилка відправки (лише код, наприклад `EAUTH 535`) або неправильні налаштування; `2` неправильні аргументи; `3` SMTP не налаштовано.
+
 ## create-superadmin
 
 Див. ADR 0023: `node --env-file=/etc/medtablo/medtablo.env apps/server/dist/create-superadmin.js --email <email> [--force]`.
