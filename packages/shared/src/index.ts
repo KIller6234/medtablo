@@ -13,6 +13,7 @@ export * from './schemas/ticker.js';
 export * from './schemas/embed.js';
 export * from './schemas/embed-psl.js';
 export * from './schemas/widget.js';
+export * from './schemas/api-key.js';
 export * from './schemas/ticker-time.js';
 export * from './schemas/player-state.js';
 export * from './schemas/doctor-import.js';

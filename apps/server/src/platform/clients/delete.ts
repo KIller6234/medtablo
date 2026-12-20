@@ -54,6 +54,11 @@ export async function deleteClient(
       where: { ...where, revokedAt: null },
       data: { revokedAt: now },
     });
+    // The API keys of the client stop answering (ADR 0043).
+    await tx.apiKey.updateMany({
+      where: { ...where, revokedAt: null },
+      data: { revokedAt: now },
+    });
     const users = await tx.user.updateMany({
       where,
       data: { emailVerifyTokenHash: null, emailVerifyExpiresAt: null },

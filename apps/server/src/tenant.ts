@@ -29,6 +29,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'PasswordResetToken',
   // Д5 (ADR 0040): the public read by key goes through widget/unscoped.ts, the rest through here.
   'WidgetKey',
+  // P6.7 (ADR 0043): the public read by key goes through public-api/unscoped.ts, the rest through here.
+  'ApiKey',
 ]);
 export { PLATFORM_ONLY_MODELS };
 /** Organization columns only the platform writes: the row identity, its addresses and its caps. */
@@ -75,6 +77,8 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'AlertState',
   // Keys of the website widget: the boards never show them.
   'WidgetKey',
+  // Hashes of API keys: the boards never show them.
+  'ApiKey',
   // Group names are a tool of the cabinet; the boards never show them.
   'ScreenGroup',
   'Invitation',

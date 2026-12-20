@@ -63,6 +63,9 @@ const PUBLIC = new Set([
   'HEAD /widget/:key',
   'GET /api/widget/:key/schedule',
   'HEAD /api/widget/:key/schedule',
+  // The public API (ADR 0043): an API key instead of a session, GET only, limited per address and key;
+  // covered by public-api/public-api.test.ts.
+  'GET /api/public/v1/schedule',
   // Dev-only queue stand-in (not registered in production); it checks its own Bearer key.
   'GET /api/dev/queue-mock',
   'HEAD /api/dev/queue-mock',
@@ -105,6 +108,10 @@ const ADMIN_ONLY = new Set([
   'PATCH /api/widget-keys/:id',
   'POST /api/widget-keys/:id/regenerate',
   'DELETE /api/widget-keys/:id',
+  // API keys (ADR 0043): opening the schedule to a third party is the administrator's call.
+  'POST /api/api-keys',
+  'POST /api/api-keys/:id/regenerate',
+  'DELETE /api/api-keys/:id',
 ]);
 /** Mutating routes every role (the viewer too) may call: it only changes the caller's own account. */
 const ANY_ROLE = new Set([
@@ -119,6 +126,7 @@ const ADMIN_ONLY_GET = new Set([
   'GET /api/branches',
   'GET /api/invitations',
   'GET /api/widget-keys',
+  'GET /api/api-keys',
 ]);
 const key = (r: { method: string; url: string }) => `${r.method} ${r.url}`;
 const isPublic = (r: { method: string; url: string }) => PUBLIC.has(key(r));

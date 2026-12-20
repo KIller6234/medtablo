@@ -95,7 +95,7 @@ export interface WidgetServiceDeps {
   clock: () => number;
 }
 
-const asHours = (v: unknown): string[] => {
+export const asHours = (v: unknown): string[] => {
   const a = Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : '')) : [];
   return Array.from({ length: DAYS_COUNT }, (_, i) => a[i] ?? '');
 };

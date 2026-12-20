@@ -37,7 +37,9 @@ export function isExcluded(req: Pick<FastifyRequest, 'url' | 'routeOptions'>): b
       isPlatformPath(matched) ||
       matched.startsWith('/api/player/') ||
       // The public data of the website widget has its own limits (widget/routes.ts).
-      matched.startsWith('/api/widget/')
+      matched.startsWith('/api/widget/') ||
+      // The public API has its own limits, per address and per key (public-api/routes.ts).
+      matched.startsWith('/api/public/v1/')
     );
   }
   const path = pathnameOf(req.url);

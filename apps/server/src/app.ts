@@ -72,6 +72,9 @@ import { registerApiRateLimit, type ApiRateLimit } from './rate-limit.js';
 import { registerMonitoring, type MonitoringOptions } from './monitoring/index.js';
 import { registerZoneHeaders } from './security-headers.js';
 import { healthRoutes, type DbCheck } from './routes/health.js';
+import { registerApiKeyRoutes } from './public-api/keys-routes.js';
+import { registerPublicApi } from './public-api/routes.js';
+import { createPublicApi } from './public-api/service.js';
 import { registerWidgetKeyRoutes } from './widget/keys-routes.js';
 import { registerPublicWidget } from './widget/routes.js';
 import { createWidgetService } from './widget/service.js';
@@ -204,6 +207,8 @@ export interface BuildAppOptions {
   mail?: { transport?: MailTransport; resetMinMs?: number };
   /** The website widget (ADR 0040): the built page instead of the one found on disk (tests). */
   widget?: { shell?: string };
+  /** The public API (ADR 0043): lower limits for tests. */
+  publicApi?: { rate?: { address?: number; failures?: number; key?: number } };
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -534,6 +539,24 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     shell: opts.widget?.shell ?? readWidgetShell(),
     clock: opts.clock ?? Date.now,
     clientIp: (req) => ipBucketKey(clientIp(req)),
+  });
+  // The read-only API key of an organization (P6.7, ADR 0043).
+  const publicApi = createPublicApi({
+    db,
+    entitlements: widgetEntitlements,
+    clock: opts.clock ?? Date.now,
+  });
+  registerApiKeyRoutes(app, {
+    db,
+    entitlements: widgetEntitlements,
+    clock: opts.clock ?? Date.now,
+    publicUrl: config.publicUrl,
+  });
+  registerPublicApi(app, {
+    service: publicApi,
+    clock: opts.clock ?? Date.now,
+    clientIp: (req) => ipBucketKey(clientIp(req)),
+    ...(opts.publicApi?.rate ? { rate: opts.publicApi.rate } : {}),
   });
   const screenAuth = await registerScreens(app, {
     db,

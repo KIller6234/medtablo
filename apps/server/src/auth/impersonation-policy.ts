@@ -54,6 +54,10 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   'PATCH /api/widget-keys/:id',
   'POST /api/widget-keys/:id/regenerate',
   'DELETE /api/widget-keys/:id',
+  // The API key (ADR 0043) opens the schedule to a third party: only the clinic's own administrator.
+  'POST /api/api-keys',
+  'POST /api/api-keys/:id/regenerate',
+  'DELETE /api/api-keys/:id',
 ]);
 
 export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([

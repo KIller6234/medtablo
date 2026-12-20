@@ -1,5 +1,6 @@
 // Cross-tenant isolation for EVERY client-owned model: client A cannot list, get, count, change or
 // remove a row of client B. A model added to TENANT_MODELS without a row here fails the first test.
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { purgeAuditLog } from '../../../tests/support/purge-platform-audit.js';
 import { createPrisma } from './db.js';
@@ -98,6 +99,14 @@ beforeAll(async () => {
       consentBy: user.id,
     },
   });
+  const apiKey = await db.apiKey.create({
+    data: {
+      organizationId,
+      prefix: 'mtk_abcd',
+      keyHash: createHash('sha256').update(`iso-${organizationId}`).digest('hex'),
+      createdBy: user.id,
+    },
+  });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -115,6 +124,7 @@ beforeAll(async () => {
   row('Entitlement', { id: entitlement.id }, { note: 'hacked' });
   row('Invitation', { id: invitation.id }, { role: 'admin' });
   row('WidgetKey', { id: widgetKey.id }, { label: 'hacked' });
+  row('ApiKey', { id: apiKey.id }, { label: 'hacked' });
   row('PasswordResetToken', { id: reset.id }, { usedAt: new Date('2030-01-01T00:00:00Z') });
 });
 
@@ -122,6 +132,7 @@ afterAll(async () => {
   const where = { organizationId: { in: [orgs.a, orgs.b] } };
   await purgeAuditLog(db, [orgs.a, orgs.b]);
   await db.widgetKey.deleteMany({ where });
+  await db.apiKey.deleteMany({ where });
   await db.screen.deleteMany({ where });
   await db.screenGroup.deleteMany({ where });
   await db.entitlement.deleteMany({ where });

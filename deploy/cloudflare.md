@@ -71,6 +71,7 @@
   окреме правило для `POST /api/platform/apk/releases` (до 6 запитів на хвилину). Не додавайте виняток «Skip» для `/admin/*`.
 - Для `/admin/*` (суперадмінка) за бажанням: Cloudflare Access або WAF-правило «Challenge» для країн, звідки ніхто не працює. Це додатково, TOTP усе одно обов'язковий.
 - Не увімкнюйте «Always Online» і «Cache Everything» для цього домену (віддали б застарілу сторінку суперадмінки чи кабінету).
+- Публічний API розкладу (ADR 0043): додайте правило Rate limiting Cloudflare на `/api/public/v1/*` (наприклад, 60 запитів за хвилину на IP) і не вмикайте «Cache Everything» для `/api/public/*`: відповіді залежать від ключа й віддаються з `no-store`.
 
 Походження цих значень: nginx (`nginx-site.conf`) віддає `no-cache` для `index.html` і `sw.js` табло, `no-store` для `/admin/index.html` і `/organization/index.html`; сервер Node.js віддає `Cache-Control: no-store`
 для всіх `/api/*` (хук `onSend` у `app.ts`, тест у `app.test.ts`). Cloudflare за замовчуванням кешує за розширенням (`.js`, `.css`), а не `.html`,

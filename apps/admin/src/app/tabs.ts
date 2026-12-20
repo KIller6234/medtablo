@@ -3,7 +3,7 @@ import type { Role } from '@medtablo/shared';
 import type { MessageKey } from '../i18n/uk.js';
 
 /** An option of the access (ДП-7) a tab depends on. */
-export type TabOption = 'queue' | 'widget';
+export type TabOption = 'queue' | 'widget' | 'api';
 
 export const TAB_IDS = [
   'schedule',
@@ -14,6 +14,7 @@ export const TAB_IDS = [
   'queue',
   'appearance',
   'widget',
+  'api',
   'users',
   'audit',
 ] as const;
@@ -88,6 +89,14 @@ export const TABS: readonly TabDef[] = [
     // Administrator only, reading included (ADR 0040 section 4).
     roles: ADMIN,
     component: lazyTab(() => import('../features/widget/WidgetTab.js')),
+  },
+  {
+    id: 'api',
+    labelKey: 'tabs.api',
+    option: 'api',
+    // Administrator only, reading included (ADR 0043).
+    roles: ADMIN,
+    component: lazyTab(() => import('../features/api-keys/ApiKeysTab.js')),
   },
   {
     id: 'users',

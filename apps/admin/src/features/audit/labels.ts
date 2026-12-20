@@ -27,6 +27,9 @@ const ACTIONS: Record<string, MessageKey> = {
   'widget.key.update': 'audit.actions.widgetUpdate',
   'widget.key.revoke': 'audit.actions.widgetRevoke',
   'widget.key.regenerate': 'audit.actions.widgetRegenerate',
+  'apikey.create': 'audit.actions.apiKeyCreate',
+  'apikey.regenerate': 'audit.actions.apiKeyRegenerate',
+  'apikey.revoke': 'audit.actions.apiKeyRevoke',
   alert_start: 'audit.actions.alertStart',
   alert_change: 'audit.actions.alertChange',
   alert_end: 'audit.actions.alertEnd',
@@ -70,6 +73,7 @@ const ENTITIES: Record<string, MessageKey> = {
   organization: 'audit.entities.organization',
   branding: 'audit.entities.branding',
   widget: 'audit.entities.widget',
+  'api-key': 'audit.entities.apiKey',
 };
 
 export function actionLabel({ action, entity }: AuditItem): string {
@@ -113,6 +117,9 @@ export function detailsText({ details, entity }: AuditItem): string {
   if (entity === 'widget' && typeof d.tail === 'string') {
     out.push(typeof d.oldTail === 'string' ? `…${d.oldTail} → …${d.tail}` : `…${d.tail}`);
     if (Array.isArray(d.allowedOrigins)) out.push(...d.allowedOrigins.map(String));
+  }
+  if (entity === 'api-key' && typeof d.prefix === 'string') {
+    out.push(typeof d.oldPrefix === 'string' ? `${d.oldPrefix}… → ${d.prefix}…` : `${d.prefix}…`);
   }
   return out.join(', ');
 }

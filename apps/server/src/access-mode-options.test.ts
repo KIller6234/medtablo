@@ -108,11 +108,11 @@ describe('the queue option', () => {
     expect(optionOfRoute('/api/settings/queue/anything-new')).toBe('queue');
     expect(optionOfRoute('/api/settings/queues')).toBeNull();
     expect(optionOfRoute('/api/settings/alerts')).toBeNull();
-    expect(Object.values(OPTION_PREFIXES)).toEqual(['queue', 'widget']);
+    expect(Object.values(OPTION_PREFIXES)).toEqual(['queue', 'widget', 'api']);
   });
 
   it('names the options that have no server switch yet', () => {
-    expect([...OPTIONS_NOT_ENFORCED]).toEqual(['api', 'branding']);
+    expect([...OPTIONS_NOT_ENFORCED]).toEqual(['branding']);
   });
 });
 

@@ -121,6 +121,7 @@ model Organization {
   invitations         Invitation[]
   passwordResetTokens PasswordResetToken[]
   widgetKeys          WidgetKey[]
+  apiKeys             ApiKey[]
 
   @@index([name])
   @@index([edrpou])
@@ -687,6 +688,30 @@ model WidgetKey {
   revokedAt      DateTime?
   /// Last public read, written at most once per 10 minutes.
   lastSeenAt     DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+}
+
+/// Read-only API key of an organization for third-party systems (P6.7, ADR 0043). The key itself is
+/// shown once and never stored: only its SHA-256 and a short prefix to recognize it. Revoked rows
+/// stay (`revokedAt`). At most 3 active rows per organization (checked by the server).
+model ApiKey {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// First 8 characters of the key (`mtk_` + 4), for the list and the journal (CHECK).
+  prefix         String
+  /// SHA-256 hex of the whole key (CHECK).
+  keyHash        String    @unique
+  /// At most 80 characters (CHECK).
+  label          String    @default("")
+  /// User id of the administrator who created or rotated it.
+  createdBy      String
+  createdAt      DateTime  @default(now())
+  revokedAt      DateTime?
+  /// Last successful read, written at most once per 5 minutes.
+  lastUsedAt     DateTime?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 

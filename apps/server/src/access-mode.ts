@@ -27,13 +27,14 @@ import {
  * Unsafe client routes that stay open in a read-only cabinet: sign-out, ending a support session and
  * the own password. An explicit list, not a prefix: a new `/api/auth/*` route is closed until named.
  * (Sign-in and the ticket exchange have no session, so the hook never sees them.) Revoking a key of
- * the website widget stays open too (ADR 0040): it only takes published data off the internet.
+ * the website widget stays open too (ADR 0040) and of an API key (ADR 0043): it only takes access to the data away.
  */
 export const READ_ONLY_EXEMPT: ReadonlySet<string> = new Set([
   'POST /api/auth/logout',
   'POST /api/auth/impersonation/end',
   'POST /api/account/password',
   'DELETE /api/widget-keys/:id',
+  'DELETE /api/api-keys/:id',
 ]);
 
 export const isReadOnlyExempt = (method: string, route: string): boolean =>
