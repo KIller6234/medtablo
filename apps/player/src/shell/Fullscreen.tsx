@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { isAndroidApp } from '../config.js';
 import { useI18n } from '../i18n.js';
 
 /** The button hides after this long without mouse movement. */
 export const IDLE_MS = 10_000;
-
-/** The Android wrapper (8.4) adds `MedTabloTV` to the user agent; `?client=android` is the same flag by URL. */
-export const isAndroidApp = () =>
-  /MedTabloTV/.test(navigator.userAgent) ||
-  new URLSearchParams(window.location.search).get('client') === 'android';
 
 /** Fullscreen API element, or an F11 window (`display-mode: fullscreen`; tests have no matchMedia). */
 const inFullscreen = () =>

@@ -16,6 +16,8 @@ export function nameError(raw: string): string | undefined {
   return t('screens.nameUnsafe');
 }
 
+export const isGone = (e: unknown): boolean => e instanceof ApiError && e.status === 404;
+
 export type ApiFailure =
   /** The code is wrong, used or expired: back to the code field. */
   | { kind: 'code'; message: string }

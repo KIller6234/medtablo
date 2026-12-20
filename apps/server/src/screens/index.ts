@@ -18,6 +18,7 @@ import { createKnownTokens } from './known-tokens.js';
 
 /** Same size as the `KnownTokens` bound (the newest screens win). */
 const KNOWN_WARM_LIMIT = 10_000;
+import { registerScreenGroupRoutes } from './group-routes.js';
 import { createLiveness } from './liveness.js';
 import { createPairService } from './pair-service.js';
 import { createMemoryPairingStore } from './pairing-store.js';
@@ -75,10 +76,10 @@ export async function registerScreens(
   );
   const liveness = createLiveness({
     clock,
-    write: async (screenId, organizationId, at) => {
+    write: async (screenId, organizationId, at, device) => {
       const { count } = await forOrganization(db, organizationId, NOOP_HOOKS).screen.updateMany({
         where: { id: screenId },
-        data: { lastSeenAt: at },
+        data: { lastSeenAt: at, ...device },
       });
       return count > 0;
     },
@@ -134,7 +135,9 @@ export async function registerScreens(
     scope.addHook('onSend', async (_req, reply) => {
       reply.header('cache-control', 'no-store');
     });
-    registerScreenAdminRoutes(scope, { db, service, liveness, clock, clientIp, known });
+    const adminDeps = { db, service, liveness, clock, clientIp, known };
+    registerScreenAdminRoutes(scope, adminDeps);
+    registerScreenGroupRoutes(scope, adminDeps);
     registerPlayerRoutes(scope, {
       db,
       service,

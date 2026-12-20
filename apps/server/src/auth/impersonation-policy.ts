@@ -85,6 +85,13 @@ export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([
   'PATCH /api/screens/:id',
   'POST /api/screens/:id/unpair',
   'DELETE /api/screens/:id',
+  // Screen groups and bulk actions: the same changes as to a single screen.
+  'POST /api/screen-groups',
+  'PATCH /api/screen-groups/:id',
+  'DELETE /api/screen-groups/:id',
+  'POST /api/screens/bulk/floor',
+  'POST /api/screens/bulk/group',
+  'POST /api/screens/bulk/unpair',
 ]);
 
 export type SupportVerdict = 'allowed' | 'forbidden';

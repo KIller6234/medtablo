@@ -218,6 +218,7 @@ export async function makeKit(o: KitOptions): Promise<Kit> {
       await db.passwordResetToken.deleteMany({ where: orgs() });
       await db.user.deleteMany({ where: orgs() });
       await db.screen.deleteMany({ where: orgs() });
+      await db.screenGroup.deleteMany({ where: orgs() });
       await db.floor.deleteMany({ where: orgs() });
       await db.organization.deleteMany({ where: { id: { in: [ids.org, ids.other] } } });
       await db.$disconnect();

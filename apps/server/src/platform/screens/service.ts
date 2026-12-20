@@ -61,6 +61,8 @@ export async function listScreens(
         name: true,
         lastSeenAt: true,
         tokenHash: true, // only to tell paired from unpaired; never sent
+        clientKind: true,
+        appVersion: true,
         organization: { select: { id: true, name: true } },
         branch: { select: { name: true } },
         floor: { select: { number: true, name: true } },
@@ -71,9 +73,9 @@ export async function listScreens(
     total,
     page: q.page,
     pageSize: q.pageSize,
-    items: rows.map(({ organization, branch, floor, lastSeenAt, tokenHash, id, name }) => ({
-      id,
-      name,
+    items: rows.map(({ organization, branch, floor, lastSeenAt, tokenHash, ...row }) => ({
+      id: row.id,
+      name: row.name,
       client: organization,
       branch: branch?.name ?? null,
       floor,
@@ -85,8 +87,10 @@ export async function listScreens(
             : lastSeenAt >= since
               ? 'online'
               : 'offline',
-      // From the last heartbeat this process saw: null after a restart until the screen reports.
-      device: tokenHash === null ? null : deviceOf(id),
+      // The last heartbeat this process saw, else the copy in the database (after a restart).
+      device:
+        tokenHash === null ? null : (deviceOf(row.id) ?? (row.clientKind as ClientKind | null)),
+      appVersion: tokenHash === null ? null : row.appVersion,
       lastSeenAt,
     })),
   };

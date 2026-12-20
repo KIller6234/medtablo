@@ -16,6 +16,8 @@ export const SCREEN_LIMITS = {
   /** Upper bound of `stateAgeSec` in a heartbeat (24 h of offline cache). */
   stateAgeMaxSec: 86_400,
   versionMax: 32,
+  groupNameMax: 60,
+  groupsPerOrganization: 100,
 } as const;
 
 export const pairCodeSchema = z.string().regex(/^\d{6}$/, 'Код — 6 цифр');
@@ -60,6 +62,8 @@ export const heartbeatSchema = z
     v: playerVersionSchema,
     mode: screenModeSchema,
     client: clientKindSchema,
+    /** Version of the Android app, from its user agent. Older apps and browsers send nothing. */
+    appVersion: playerVersionSchema.optional(),
     stateAgeSec: z.number().int().min(0).max(SCREEN_LIMITS.stateAgeMaxSec).optional(),
   })
   .strict();
@@ -89,6 +93,8 @@ export const screenSchema = z.object({
   mode: screenModeSchema.nullable(),
   playerVersion: z.string().nullable(),
   client: clientKindSchema.nullable(),
+  appVersion: z.string().nullable(),
+  groupId: z.string().nullable(),
   createdAt: z.string(),
 });
 export type Screen = z.infer<typeof screenSchema>;
@@ -120,3 +126,31 @@ export const screenPatchSchema = z
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Немає полів для зміни' });
 export type ScreenPatch = z.input<typeof screenPatchSchema>;
+
+/** Screen groups (P3.9): a name only. */
+export const screenGroupNameSchema = nfc(
+  z
+    .string()
+    .trim()
+    .min(1, 'Вкажіть назву групи')
+    .max(SCREEN_LIMITS.groupNameMax)
+    .refine((v) => !UNSAFE_TEXT_RE.test(v), { message: UNSAFE_TEXT_ERROR }),
+);
+export const screenGroupBodySchema = z.object({ name: screenGroupNameSchema }).strict();
+export const screenGroupSchema = z.object({ id: z.string(), name: z.string() });
+export type ScreenGroup = z.infer<typeof screenGroupSchema>;
+export const screenGroupListResponseSchema = z.object({
+  items: z.array(screenGroupSchema),
+  /** false: a viewer, or an account limited to branches (groups are shared by the whole clinic). */
+  canManage: z.boolean(),
+});
+export type ScreenGroupList = z.infer<typeof screenGroupListResponseSchema>;
+
+/** Bulk actions: all the listed screens or none. */
+const screenIds = z.array(z.string().min(1).max(64)).min(1).max(SCREEN_LIMITS.perOrganization);
+export const screenBulkFloorSchema = z.object({ ids: screenIds, floorId }).strict();
+export const screenBulkGroupSchema = z
+  .object({ ids: screenIds, groupId: z.string().min(1).max(64).nullable() })
+  .strict();
+export const screenBulkUnpairSchema = z.object({ ids: screenIds }).strict();
+export const screenBulkResponseSchema = z.object({ changed: z.number().int().min(0) });

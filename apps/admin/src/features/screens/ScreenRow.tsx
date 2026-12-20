@@ -22,12 +22,16 @@ export interface RowActions {
 interface Props {
   screen: Screen;
   floors: Floor[] | undefined;
+  /** Name of the screen's group, if it is in one. */
+  group: string | undefined;
+  /** null = no selection (viewer). */
+  selection: { checked: boolean; onToggle: () => void } | null;
   nowIso: string;
   /** null = read-only (viewer): no actions cell. */
   actions: RowActions | null;
 }
 
-export function ScreenRow({ screen: s, floors, nowIso, actions: a }: Props) {
+export function ScreenRow({ screen: s, floors, group, selection, nowIso, actions: a }: Props) {
   const guard = (fn: () => void) => () => {
     if (a && !a.busy) fn();
   };
@@ -39,7 +43,20 @@ export function ScreenRow({ screen: s, floors, nowIso, actions: a }: Props) {
         className={`${schedule.nameCell} ${styles.nameCell}`}
         data-label={t('screens.colName')}
       >
-        {s.name}
+        {selection ? (
+          <label className={styles.pick}>
+            <input
+              type="checkbox"
+              aria-label={tf('screens.select', { name: s.name })}
+              checked={selection.checked}
+              onChange={selection.onToggle}
+            />
+            {s.name}
+          </label>
+        ) : (
+          s.name
+        )}
+        {group ? <span className={styles.seen}>{tf('screens.group', { name: group })}</span> : null}
       </th>
       <td data-label={t('screens.colFloor')}>
         <div className={styles.statusBox}>

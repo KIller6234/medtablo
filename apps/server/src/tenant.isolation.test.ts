@@ -35,6 +35,7 @@ beforeAll(async () => {
   });
   const language = await db.language.create({ data: { organizationId, code: 'de', name: 'de' } });
   const screen = await db.screen.create({ data: { organizationId, name: 'screen' } });
+  const group = await db.screenGroup.create({ data: { organizationId, name: 'group' } });
   const branch = await db.branch.create({ data: { organizationId, name: 'branch' } });
   const user = await db.user.create({
     data: { organizationId, login: 'isolation-user-b', passwordHash: 'x' },
@@ -104,6 +105,7 @@ beforeAll(async () => {
   row('Doctor', { id: doctor.id }, { note: 'hacked' });
   row('Language', { id: language.id }, { name: 'hacked' });
   row('Screen', { id: screen.id }, { name: 'hacked' });
+  row('ScreenGroup', { id: group.id }, { name: 'hacked' });
   row('Branch', { id: branch.id }, { name: 'hacked' });
   row('User', { id: user.id }, { name: 'hacked' });
   row('Session', { id: session.id }, { expiresAt: new Date('2030-01-01T00:00:00Z') });
@@ -120,6 +122,8 @@ afterAll(async () => {
   const where = { organizationId: { in: [orgs.a, orgs.b] } };
   await purgeAuditLog(db, [orgs.a, orgs.b]);
   await db.widgetKey.deleteMany({ where });
+  await db.screen.deleteMany({ where });
+  await db.screenGroup.deleteMany({ where });
   await db.entitlement.deleteMany({ where });
   await db.organizationLogo.deleteMany({ where });
   await db.invitation.deleteMany({ where });

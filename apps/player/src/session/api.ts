@@ -9,7 +9,7 @@ import {
   type PlayerState,
 } from '@medtablo/shared';
 import type { z } from 'zod';
-import { CLIENT_KIND, PLAYER_VERSION } from '../config.js';
+import { PLAYER_VERSION, clientKind } from '../config.js';
 
 /** `status` 0 = no network / unreadable answer. The player never throws on a failed call. */
 export type ApiResult<T> =
@@ -69,7 +69,7 @@ export function createApi(fetchImpl: FetchLike = (...a) => fetch(...a)): PlayerA
     requestPair: () =>
       call('/api/player/pair/request', pairRequestResponseSchema, {
         method: 'POST',
-        body: { client: CLIENT_KIND, v: PLAYER_VERSION },
+        body: { client: clientKind(), v: PLAYER_VERSION },
       }),
     pairStatus: (token) =>
       call('/api/player/pair/status', pairStatusResponseSchema, { method: 'GET', token }),

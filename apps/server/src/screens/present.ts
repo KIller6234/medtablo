@@ -1,4 +1,4 @@
-import type { Screen } from '@medtablo/shared';
+import type { ClientKind, Screen } from '@medtablo/shared';
 import type { Liveness } from './liveness.js';
 import { statusAt } from './liveness.js';
 
@@ -8,6 +8,9 @@ export const SCREEN_SELECT = {
   floorId: true,
   tokenHash: true,
   lastSeenAt: true,
+  clientKind: true,
+  appVersion: true,
+  groupId: true,
   createdAt: true,
 } as const;
 
@@ -18,6 +21,9 @@ interface Row {
   /** Read only to tell paired from unpaired; never copied to the DTO. */
   tokenHash: string | null;
   lastSeenAt: Date | null;
+  clientKind: string | null;
+  appVersion: string | null;
+  groupId: string | null;
   createdAt: Date;
 }
 
@@ -40,7 +46,10 @@ export function presentScreen(row: Row, liveness: Liveness, now: number): Screen
     lastSeenAt: seen === null ? null : new Date(seen).toISOString(),
     mode: status === 'online' ? (live?.beat?.mode ?? null) : null,
     playerVersion: live?.beat?.v ?? null,
-    client: live?.beat?.client ?? null,
+    // The database copy covers the time after a restart; an unpaired screen has no device.
+    client: paired ? (live?.beat?.client ?? (row.clientKind as ClientKind | null)) : null,
+    appVersion: paired ? row.appVersion : null,
+    groupId: row.groupId,
     createdAt: row.createdAt.toISOString(),
   };
 }

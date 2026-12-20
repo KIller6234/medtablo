@@ -14,6 +14,7 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'Doctor',
   'Language',
   'Screen',
+  'ScreenGroup',
   'User',
   'Session',
   'AuditLog',
@@ -74,6 +75,8 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'AlertState',
   // Keys of the website widget: the boards never show them.
   'WidgetKey',
+  // Group names are a tool of the cabinet; the boards never show them.
+  'ScreenGroup',
   'Invitation',
   'PasswordResetToken',
   // Boards do not show branches; a Screen moved between them notifies by itself.
@@ -85,8 +88,16 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
  * liveness rule, and a `name`-only Screen update still notifies: the cost is one 304 per screen
  * rename, and a PATCH may carry `floorId` next to `name`.
  */
-/** Screen columns written by liveness only: a write touching nothing else never notifies. */
-const LIVENESS_ONLY_FIELDS: ReadonlySet<string> = new Set(['lastSeenAt']);
+/**
+ * Screen columns the boards never show (liveness, the device report, the cabinet's group): a write
+ * touching nothing else never notifies them.
+ */
+const BOARD_INVISIBLE_SCREEN_FIELDS: ReadonlySet<string> = new Set([
+  'lastSeenAt',
+  'clientKind',
+  'appVersion',
+  'groupId',
+]);
 
 const WRITE_OPERATIONS = new Set([
   'create',
@@ -109,12 +120,12 @@ export interface WriteHooks {
 }
 export const NOOP_HOOKS: WriteHooks = { onWrite: () => undefined };
 
-function isLivenessOnly(model: string, operation: string, a: Args): boolean {
+function isBoardInvisible(model: string, operation: string, a: Args): boolean {
   if (model !== 'Screen' || (operation !== 'update' && operation !== 'updateMany')) return false;
   const data = a.data;
   if (!data || typeof data !== 'object') return false;
   const keys = Object.keys(data);
-  return keys.length > 0 && keys.every((k) => LIVENESS_ONLY_FIELDS.has(k));
+  return keys.length > 0 && keys.every((k) => BOARD_INVISIBLE_SCREEN_FIELDS.has(k));
 }
 
 const READ_OPERATIONS = new Set([
@@ -220,7 +231,7 @@ export function forOrganization(client: PrismaClient, organizationId: string, ho
               if (
                 WRITE_OPERATIONS.has(operation) &&
                 REALTIME_MODELS.has(model) &&
-                !isLivenessOnly(model, operation, a)
+                !isBoardInvisible(model, operation, a)
               ) {
                 hooks.onWrite(organizationId);
               }

@@ -8,6 +8,7 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
     doctors: 'Doctor',
     languages: 'Language',
     screens: 'Screen',
+    screenGroups: 'ScreenGroup',
     users: 'User',
     sessions: 'Session',
     auditLogs: 'AuditLog',
@@ -30,7 +31,8 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
   Floor: { organization: 'Organization', branch: 'Branch', doctors: 'Doctor', screens: 'Screen' },
   Doctor: { organization: 'Organization', floor: 'Floor', branch: 'Branch' },
   Language: { organization: 'Organization' },
-  Screen: { organization: 'Organization', floor: 'Floor', branch: 'Branch' },
+  Screen: { organization: 'Organization', floor: 'Floor', branch: 'Branch', group: 'ScreenGroup' },
+  ScreenGroup: { organization: 'Organization', screens: 'Screen' },
   User: {
     organization: 'Organization',
     sessions: 'Session',

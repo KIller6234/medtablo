@@ -109,6 +109,7 @@ model Organization {
   doctors   Doctor[]
   languages Language[]
   screens   Screen[]
+  screenGroups ScreenGroup[]
   users     User[]
   sessions  Session[]
   auditLogs AuditLog[]
@@ -257,18 +258,41 @@ model Screen {
   /// SHA-256 hash of the screen token (the token itself lives only on the device).
   tokenHash      String?   @unique
   lastSeenAt     DateTime?
+  /// Platform of the last heartbeat: 'browser' | 'android' (CHECK in the migration). Null = never reported.
+  clientKind     String?
+  /// Version of the Android app, as the device reports it (display only, CHECK in the migration).
+  appVersion     String?
+  /// A group of the same organization only (composite foreign key).
+  groupId        String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
+  group        ScreenGroup? @relation(fields: [groupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: Restrict)
   branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([organizationId])
   @@index([organizationId, floorId])
   @@index([branchId])
+  @@index([groupId])
   // No index on lastSeenAt: it is rewritten every ~120 s per screen (an indexed column blocks HOT
   // updates and bloats the table), and the online/offline filters scan a table of hundreds of rows.
+}
+
+/// A named set of screens of one clinic (P3.9): a filter of the list and a target of bulk actions.
+model ScreenGroup {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  screens      Screen[]
+
+  @@unique([organizationId, name])
+  @@unique([id, organizationId])
 }
 
 model User {

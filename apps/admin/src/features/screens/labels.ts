@@ -64,10 +64,11 @@ export const seenJustNow = (s: Screen, nowIso: string): boolean =>
 export const clientText = (c: Screen['client']): string =>
   c === 'android' ? t('screens.clientAndroid') : c === 'browser' ? t('screens.clientBrowser') : '';
 
-/** Version and client, or a dash when the player has not reported since the server started. */
+/** Player version, platform and APK version; a dash when nothing is known. */
 export function versionText(s: Screen): string {
-  if (!s.playerVersion) return t('common.dash');
-  return [s.playerVersion, clientText(s.client)].filter(Boolean).join(' · ');
+  const apk = s.appVersion ? `APK ${s.appVersion}` : '';
+  const parts = [s.playerVersion, clientText(s.client), apk].filter(Boolean);
+  return parts.join(' · ') || t('common.dash');
 }
 
 /** Ids of the screens that were online before and are not now (status `offline`). */

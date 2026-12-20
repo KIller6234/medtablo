@@ -39,7 +39,8 @@ android {
         // versionCode = yyMMddHH of the build (monotonic), override with -PversionCode=N
         versionCode = (project.findProperty("versionCode") as String?)?.toInt()
             ?: SimpleDateFormat("yyMMddHH").format(Date()).toInt()
-        versionName = "0.1.0"
+        // Raise with every release: the cabinet shows it per screen (docs/ANDROID.md).
+        versionName = "0.2.0"
         buildConfigField("String", "PLAYER_URL", "\"$playerUrl\"")
         buildConfigField("boolean", "ALLOW_URL_EDIT", allowUrlEdit.toString())
     }

@@ -3,7 +3,8 @@ import {
   BACKOFF_MAX_MS,
   BACKOFF_START_MS,
   CACHE_TOUCH_MS,
-  CLIENT_KIND,
+  appVersion,
+  clientKind,
   HEARTBEAT_MS,
   OFFLINE_BADGE_AFTER_MS,
   PLAYER_VERSION,
@@ -406,7 +407,8 @@ export function createPlayerSession({
     const hb = await api.heartbeat(token, {
       v: PLAYER_VERSION,
       mode: stateFailing ? 'stale' : 'schedule',
-      client: CLIENT_KIND,
+      client: clientKind(),
+      ...(appVersion() ? { appVersion: appVersion()! } : {}),
       ...(stateFailing && age !== undefined ? { stateAgeSec: age } : {}),
     });
     if (g !== gen) return;

@@ -1,6 +1,6 @@
-// СА-5: the screens of every client. The device type comes from the last heartbeat the server saw;
-// the APK version is not reported by the player yet (P3.8), so its column shows a dash. The owner
-// can unpair a screen (with a reason); "reload the player" waits for a command channel (P3.8).
+// СА-5: the screens of every client. Device type and APK version come from the heartbeats (a dash
+// until the app has reported; older apps send no version). The owner can unpair a screen (with a
+// reason); "reload the player" still has no command channel.
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { listScreens, screenClients, unpairScreen, type ScreenList } from '../../api/screens.js';
 import { t } from '../../i18n/uk.js';
@@ -192,7 +192,7 @@ function Results({
                   {t(`screenList.${s.status}`)}
                 </span>
               </td>
-              <td>{dash}</td>
+              <td>{s.appVersion ?? dash}</td>
               <td>{s.device ? t(`screenList.device.${s.device}`) : dash}</td>
               <td>{s.lastSeenAt ? formatInstant(s.lastSeenAt) : dash}</td>
               {canUnpair ? (

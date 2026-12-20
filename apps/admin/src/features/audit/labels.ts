@@ -1,7 +1,7 @@
 // Journal rows in plain Ukrainian. Unknown actions or entities keep their raw name, so nothing is
 // ever hidden from the journal.
 import { roleSchema, type AuditItem } from '@medtablo/shared';
-import { t, type MessageKey } from '../../i18n/uk.js';
+import { t, tf, type MessageKey } from '../../i18n/uk.js';
 
 const ACTIONS: Record<string, MessageKey> = {
   login: 'audit.actions.login',
@@ -10,6 +10,9 @@ const ACTIONS: Record<string, MessageKey> = {
   login_locked: 'audit.actions.loginLocked',
   pair: 'audit.actions.pair',
   reorder: 'audit.actions.reorder',
+  'screen.bulk_move': 'audit.actions.screenBulkMove',
+  'screen.bulk_group': 'audit.actions.screenBulkGroup',
+  'screen.bulk_unpair': 'audit.actions.screenBulkUnpair',
   import: 'audit.actions.import',
   'import-preview': 'audit.actions.importPreview',
   logo_update: 'audit.actions.logoUpdate',
@@ -54,6 +57,7 @@ const ENTITIES: Record<string, MessageKey> = {
   doctor: 'audit.entities.doctor',
   floor: 'audit.entities.floor',
   screen: 'audit.entities.screen',
+  'screen-group': 'audit.entities.screenGroup',
   user: 'audit.entities.user',
   language: 'audit.entities.language',
   'language-strings': 'audit.entities.languageStrings',
@@ -102,6 +106,10 @@ export function detailsText({ details, entity }: AuditItem): string {
   if (d.source === 'test') out.push(t('audit.sourceTest'));
   if (entity === 'floor' && typeof d.number === 'number') out.push(`№ ${d.number}`);
   if (typeof d.code === 'string') out.push(d.code);
+  if (entity === 'screen-group' && typeof d.name === 'string') out.push(d.name);
+  if (entity === 'screen' && typeof d.count === 'number') {
+    out.push(tf('audit.screenCount', { n: d.count }));
+  }
   if (entity === 'widget' && typeof d.tail === 'string') {
     out.push(typeof d.oldTail === 'string' ? `…${d.oldTail} → …${d.tail}` : `…${d.tail}`);
     if (Array.isArray(d.allowedOrigins)) out.push(...d.allowedOrigins.map(String));

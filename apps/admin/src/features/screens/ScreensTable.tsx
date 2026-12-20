@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { Floor, Screen } from '@medtablo/shared';
+import type { Floor, Screen, ScreenGroup } from '@medtablo/shared';
 import { t, tf } from '../../i18n/uk.js';
 import { screensText } from '../floors/labels.js';
 import schedule from '../schedule/Schedule.module.css';
@@ -11,6 +11,9 @@ import styles from './Screens.module.css';
 interface Props {
   items: Screen[];
   floors: Floor[] | undefined;
+  groups: ScreenGroup[];
+  selected: ReadonlySet<string>;
+  onToggle: (id: string) => void;
   /** `false` for an account limited to branches (КК-6). */
   allFloors: boolean;
   nowIso: string;
@@ -69,6 +72,12 @@ export function ScreensTable(p: Props) {
                 key={s.id}
                 screen={s}
                 floors={p.floors}
+                group={p.groups.find((g) => g.id === s.groupId)?.name}
+                selection={
+                  p.canEdit
+                    ? { checked: p.selected.has(s.id), onToggle: () => p.onToggle(s.id) }
+                    : null
+                }
                 nowIso={p.nowIso}
                 actions={
                   p.canEdit

@@ -20,6 +20,7 @@ const listSchema = z.object({
       status: z.enum(['online', 'offline', 'never', 'unpaired']),
       /** Kind of the last heartbeat this server process saw; null when it is not known. */
       device: z.enum(['browser', 'android']).nullable().default(null),
+      appVersion: z.string().nullable().default(null),
       lastSeenAt: z.string().nullable(),
     }),
   ),

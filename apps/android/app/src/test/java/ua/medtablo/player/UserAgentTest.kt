@@ -12,6 +12,12 @@ class UserAgentTest {
     }
 
     @Test
+    fun addsTheAppVersionOnlyWhenItIsSafe() {
+        assertEquals("x MedTabloTV/1 MedTabloApp/0.2.0", UserAgent.withMarker("x", "0.2.0"))
+        assertEquals("x MedTabloTV/1", UserAgent.withMarker("x", "bad version"))
+    }
+
+    @Test
     fun emptyBaseGivesMarkerOnly() {
         assertEquals("MedTabloTV/1", UserAgent.withMarker(""))
     }

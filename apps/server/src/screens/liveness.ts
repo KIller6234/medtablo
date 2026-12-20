@@ -9,8 +9,20 @@ export interface Beat {
   v: string;
   mode: ScreenMode;
   client: ClientKind;
+  appVersion?: string | undefined;
   stateAgeSec?: number | undefined;
 }
+
+/** What is kept of the device in the database (the APK version only for the Android app). */
+export interface Device {
+  clientKind: ClientKind;
+  appVersion: string | null;
+}
+const deviceOfBeat = (b: Beat): Device => ({
+  clientKind: b.client,
+  appVersion: b.client === 'android' ? (b.appVersion ?? null) : null,
+});
+const deviceKey = (b: Beat | null) => (b ? JSON.stringify(deviceOfBeat(b)) : undefined);
 
 interface Entry {
   organizationId: string;
@@ -18,6 +30,8 @@ interface Entry {
   beat: Beat | null;
   /** Last value written to the database (ms), undefined = never written by this process. */
   flushedAt: number | undefined;
+  /** Device last written to the database: a change is written at once. */
+  flushedDevice: string | undefined;
 }
 
 /** `lastSeenAt` is written at most this often per screen (20 screens = ~10 writes/min). */
@@ -35,7 +49,12 @@ export interface LivenessDeps {
    * Persists `lastSeenAt`. Resolves `false` when no row was updated (the screen was deleted):
    * the entry is forgotten. Errors are the caller's to log; liveness never throws.
    */
-  write: (screenId: string, organizationId: string, at: Date) => Promise<boolean | void>;
+  write: (
+    screenId: string,
+    organizationId: string,
+    at: Date,
+    device?: Device,
+  ) => Promise<boolean | void>;
   onError: (err: unknown) => void;
 }
 
@@ -48,13 +67,17 @@ export function createLiveness(deps: LivenessDeps) {
 
   async function flush(id: string, e: Entry): Promise<void> {
     e.flushedAt = e.seenAt; // optimistic: parallel touches do not write twice
+    e.flushedDevice = deviceKey(e.beat);
     try {
-      const stored = await deps.write(id, e.organizationId, new Date(e.seenAt));
+      const at = new Date(e.seenAt);
+      const stored = await (e.beat
+        ? deps.write(id, e.organizationId, at, deviceOfBeat(e.beat))
+        : deps.write(id, e.organizationId, at));
       if (stored === false) entries.delete(id); // deleted while the heartbeat was in flight
     } catch (err) {
       // `touch` replaces the entry, so the CURRENT one (not the captured `e`) must retry.
       const cur = entries.get(id);
-      if (cur) cur.flushedAt = undefined;
+      if (cur) cur.flushedAt = cur.flushedDevice = undefined;
       e.flushedAt = undefined;
       deps.onError(err);
     }
@@ -71,9 +94,16 @@ export function createLiveness(deps: LivenessDeps) {
         seenAt: now,
         beat: beat ?? prev?.beat ?? null,
         flushedAt: prev?.flushedAt,
+        flushedDevice: prev?.flushedDevice,
       };
       entries.set(screenId, e);
-      if (e.flushedAt === undefined || wasOffline || now - e.flushedAt >= FLUSH_INTERVAL_MS) {
+      const deviceChanged = e.beat !== null && deviceKey(e.beat) !== e.flushedDevice;
+      if (
+        e.flushedAt === undefined ||
+        wasOffline ||
+        deviceChanged ||
+        now - e.flushedAt >= FLUSH_INTERVAL_MS
+      ) {
         await flush(screenId, e);
       }
     },

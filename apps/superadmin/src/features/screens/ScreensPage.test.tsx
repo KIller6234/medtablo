@@ -120,7 +120,7 @@ describe('screens', () => {
         json(200, {
           ...list,
           items: [
-            { ...list.items[0]!, device: 'android' },
+            { ...list.items[0]!, device: 'android', appVersion: '0.2.0' },
             { ...list.items[1]!, device: 'browser' },
           ],
         }),
@@ -129,6 +129,7 @@ describe('screens', () => {
     const [, first, second] = within(await screen.findByRole('table')).getAllByRole('row');
     expect(first!.textContent).toContain('Android');
     expect(second!.textContent).toContain('Браузер');
+    expect(screen.getByRole('table').textContent).toContain('0.2.0');
   });
 });
 

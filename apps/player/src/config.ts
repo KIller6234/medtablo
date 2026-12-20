@@ -2,7 +2,17 @@ import { SCREEN_LIMITS } from '@medtablo/shared';
 
 /** Player build version, sent with heartbeats and pairing requests (no free text). */
 export const PLAYER_VERSION = '0.1.0';
-export const CLIENT_KIND = 'browser' as const;
+
+/** The Android wrapper adds `MedTabloTV` to the user agent; `?client=android` is the same flag by URL. */
+export const isAndroidApp = () =>
+  /MedTabloTV/.test(navigator.userAgent) ||
+  new URLSearchParams(globalThis.location?.search).get('client') === 'android';
+
+export const clientKind = () => (isAndroidApp() ? 'android' : 'browser');
+
+/** Version of the Android app (`MedTabloApp/x` in the user agent); older apps do not send it. */
+export const appVersion = () =>
+  /\bMedTabloApp\/([A-Za-z0-9._+-]{1,32})(?=\s|$)/.exec(navigator.userAgent)?.[1];
 
 export const TOKEN_KEY = 'medtablo.screenToken';
 export const HEARTBEAT_MS = SCREEN_LIMITS.heartbeatIntervalMs;

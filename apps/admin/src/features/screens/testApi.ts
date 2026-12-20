@@ -1,6 +1,6 @@
 // In-memory stand-in for the screens/floors API used by the component tests (not a test file).
 import { vi } from 'vitest';
-import type { Floor, Screen, ScreenPairPreview } from '@medtablo/shared';
+import type { Floor, Screen, ScreenGroup, ScreenPairPreview } from '@medtablo/shared';
 import { errBody, json } from '../../test/helpers.js';
 
 export const NOW = '2026-01-05T12:00:00.000Z';
@@ -15,6 +15,8 @@ export const screenOf = (id: string, over: Partial<Screen> = {}): Screen => ({
   mode: 'schedule',
   playerVersion: '1.0.0',
   client: 'browser',
+  appVersion: null,
+  groupId: null,
   createdAt: NOW,
   ...over,
 });
@@ -46,6 +48,8 @@ export interface Api {
   calls: Call[];
   screens: Screen[];
   floors: Floor[];
+  groups: ScreenGroup[];
+  canManageGroups: boolean;
   /** `false` = the account is limited to branches (КК-6). */
   allFloorsAllowed?: boolean;
   /** `METHOD url` -> forced response. */
@@ -54,11 +58,15 @@ export interface Api {
 }
 
 /** Same contract as the server for the routes the screens tab uses. */
-export function installApi(init: Partial<Pick<Api, 'screens' | 'floors'>> = {}): Api {
+export function installApi(
+  init: Partial<Pick<Api, 'screens' | 'floors' | 'groups' | 'canManageGroups'>> = {},
+): Api {
   const api: Api = {
     calls: [],
     screens: init.screens ?? [],
     floors: init.floors ?? [],
+    groups: init.groups ?? [],
+    canManageGroups: init.canManageGroups ?? true,
     fail: {},
     mutations: () => api.calls.filter((c) => c.method !== 'GET'),
   };
@@ -78,6 +86,24 @@ export function installApi(init: Partial<Pick<Api, 'screens' | 'floors'>> = {}):
       if (method === 'GET' && url === '/api/screens') {
         return json(200, { items: api.screens, serverTime: NOW });
       }
+      if (url === '/api/screen-groups' && method === 'GET')
+        return json(200, { items: api.groups, canManage: api.canManageGroups });
+      if (url === '/api/screen-groups' && method === 'POST') {
+        const created = { id: `g${api.groups.length + 1}`, name: body.name };
+        api.groups = [...api.groups, created];
+        return json(201, created);
+      }
+      const g = /^\/api\/screen-groups\/([^/]+)$/.exec(url);
+      if (g && method === 'PATCH') {
+        api.groups = api.groups.map((x) => (x.id === g[1] ? { ...x, name: body.name } : x));
+        return json(200, { id: g[1], name: body.name });
+      }
+      if (g && method === 'DELETE') {
+        api.groups = api.groups.filter((x) => x.id !== g[1]);
+        api.screens = api.screens.map((s) => (s.groupId === g[1] ? { ...s, groupId: null } : s));
+        return new Response(null, { status: 204 });
+      }
+      if (url.startsWith('/api/screens/bulk/')) return json(200, { changed: body.ids.length });
       if (url === '/api/screens/pair/preview') return json(200, PREVIEW);
       if (url === '/api/screens/pair') {
         const created = screenOf(`n${api.screens.length + 1}`, {

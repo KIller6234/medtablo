@@ -70,6 +70,7 @@ describe('global screens list', () => {
     expect(body.items[1]).toEqual({
       id: expect.any(String),
       name: 'Хол',
+      appVersion: null,
       client: { id: a, name: `${TAG} Альфа` },
       branch: 'Амбулаторія 100%',
       floor: { number: 2, name: 'Педіатрія' },

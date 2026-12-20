@@ -6,7 +6,7 @@ The app (`apps/android`) is one WebView over the player page. Updates are delive
 
 1. Build and sign the release APK with the SAME signing key as the installed app. Android refuses an update signed with another
    key. The key is not in the repository.
-2. Raise `versionCode` in `apps/android/app/build.gradle.kts` (it must be larger than every published one).
+2. Raise `versionCode` in `apps/android/app/build.gradle.kts` (it must be larger than every published one) and raise `versionName` with every release: the cabinet and the superadmin show it for each screen.
 3. Superadmin, section "Android": choose the file, enter the version name, the `versionCode` (the same number as in the build),
    the rollout percent and the reason. Start with 5-10 %, check the screens, then raise the percent ("Змінити").
 3a. The server compares the file with the form: the `package` must be `ua.medtablo.player` and the `versionCode` must be the number you typed. A very large `versionCode` (more than 1 000 000 above the last one) asks for a confirmation, because a mistake like 2 000 000 000 blocks every later update for good.
@@ -29,4 +29,4 @@ The app (`apps/android`) is one WebView over the player page. Updates are delive
 ## Limits
 
 - Upload up to 90 MB (the server also needs enough room: 50 releases and 1 GiB in total); the checks above are sanity checks, not a malware scan.
-- The device does not report its version yet; the per-screen column arrives with P3.8.
+- The app reports its `versionName` in the user agent (`MedTabloApp/x`); the screen lists show it (ADR 0042). Builds older than 0.2.0 send nothing.
