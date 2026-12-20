@@ -39,7 +39,9 @@
     "send-test-mail": "npm run send-test-mail -w @medtablo/server --",
     "migrate-existing-org": "npm run migrate-existing-org -w @medtablo/server --",
     "postinstall": "node scripts/prisma.mjs generate",
-    "check:bundles": "node scripts/check-player-bundle.mjs && node scripts/check-server-bundle.mjs"
+    "check:bundles": "node scripts/check-player-bundle.mjs && node scripts/check-server-bundle.mjs",
+    "i18n:pack": "tsx scripts/translation-pack.ts",
+    "i18n:check": "tsx scripts/check-ui-strings.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

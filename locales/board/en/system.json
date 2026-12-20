@@ -1,0 +1,16 @@
+{
+  "loading": "Loading…",
+  "pairTitle": "Connect this screen",
+  "pairStep": "Enter the code in the admin panel: “Screens” → “Connect a screen”",
+  "pairWait": "Waiting for connection…",
+  "offline": "No connection to the server. Reconnecting…",
+  "offlineSince": "Offline since {time}",
+  "soundLocked": "Click anywhere to enable sound",
+  "fullscreenBtn": "Full screen",
+  "fullscreenHint": "F11 — full screen",
+  "renderError": "Display error, retrying…",
+  "closedTitle": "Access ended",
+  "closedText": "Access to the service has ended.",
+  "closedNoContact": "Please contact the platform administrator.",
+  "closedContact": "Please contact platform support: {contact}"
+}
