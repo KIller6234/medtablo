@@ -10,6 +10,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { guard, tenantDb } from '../auth/index.js';
+import { userBranchScope } from '../switcher/active-branch.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
@@ -82,7 +83,9 @@ export async function registerLanguageRoutes(
 
   app.get('/api/languages', { onRequest: guard() }, async (req, reply) => {
     noStore(reply);
-    return { items: await listLanguages(tenantDb(req, db)) };
+    const scoped = tenantDb(req, db);
+    const own = (await userBranchScope(req, scoped))?.rows;
+    return { items: await listLanguages(scoped, undefined, own) };
   });
 
   app.post('/api/languages', { ...admin, bodyLimit: SMALL_BODY }, async (req, reply) => {
@@ -189,7 +192,8 @@ export async function registerLanguageRoutes(
   app.get('/api/languages/:code/translations', { onRequest: guard() }, async (req, reply) => {
     const { code } = validate(req).params(codeParam);
     noStore(reply);
-    return getTranslations(tenantDb(req, db), code);
+    const scoped = tenantDb(req, db);
+    return getTranslations(scoped, code, (await userBranchScope(req, scoped))?.rows);
   });
 
   app.patch(
@@ -202,7 +206,9 @@ export async function registerLanguageRoutes(
       if (body.organization !== undefined && !isAdminRole(req.auth!.user.role)) {
         throw new AppError(403, 'forbidden', 'Недостатньо прав');
       }
-      const result = await patchTranslations(tenantDb(req, db), code, body);
+      const scoped = tenantDb(req, db);
+      const own = (await userBranchScope(req, scoped))?.rows;
+      const result = await patchTranslations(scoped, code, body, {}, own);
       if (result.changed > 0) {
         req.audit = {
           entity: 'language-translations',

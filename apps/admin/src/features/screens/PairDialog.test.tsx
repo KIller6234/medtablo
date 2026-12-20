@@ -220,7 +220,7 @@ describe('connect dialog: details step', () => {
 
 describe('connect dialog: floors', () => {
   async function toDetailsWithFailingFloors() {
-    api.fail['GET /api/floors'] = () => json(500, errBody('internal_error', 'x'));
+    api.fail['GET /api/floors?scope=all'] = () => json(500, errBody('internal_error', 'x'));
     return await (async () => {
       const dlg = await openDialog();
       await typeCode(dlg, '123456');
@@ -243,7 +243,7 @@ describe('connect dialog: floors', () => {
   it('the retry loads the floors, preselects the first one and unlocks the confirmation', async () => {
     const dlg = await toDetailsWithFailingFloors();
     await within(dlg).findByText('Не вдалося завантажити поверхи');
-    delete api.fail['GET /api/floors'];
+    delete api.fail['GET /api/floors?scope=all'];
     await userEvent.click(within(dlg).getByRole('button', { name: 'Спробувати ще раз' }));
     await waitFor(() =>
       expect((within(dlg).getByRole('combobox') as HTMLSelectElement).value).toBe('f1'),
@@ -259,7 +259,7 @@ describe('connect dialog: floors', () => {
   it('after the retry the focus stays in the dialog (on the floor select) and the loaded floors are announced', async () => {
     const dlg = await toDetailsWithFailingFloors();
     await within(dlg).findByText('Не вдалося завантажити поверхи');
-    delete api.fail['GET /api/floors'];
+    delete api.fail['GET /api/floors?scope=all'];
     const retry = within(dlg).getByRole('button', { name: 'Спробувати ще раз' });
     retry.focus();
     await userEvent.click(retry);
@@ -298,5 +298,26 @@ describe('connect dialog: the plan limit', () => {
     expect(await within(dlg).findByText(message)).toBeTruthy();
     expect(screen.getByRole('dialog', { name: 'Підключення екрана' })).toBeTruthy();
     expect(pairs()).toHaveLength(1);
+  });
+});
+
+describe('account limited to branches (КК-6)', () => {
+  it('is not offered "all floors" when it pairs or edits a screen', async () => {
+    api.allFloorsAllowed = false;
+    const dlg = await openDialog();
+    await typeCode(dlg, '123456');
+    await within(dlg).findByLabelText('Назва екрана');
+    await waitFor(() =>
+      expect(
+        within(dlg)
+          .getAllByRole('option')
+          .map((o) => o.textContent),
+      ).toEqual(['Поверх 1, Перший', 'Поверх 2']),
+    );
+    await userEvent.click(within(dlg).getByRole('button', { name: 'Скасувати' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Перенести: Реєстратура/ }));
+    const edit = screen.getByRole('group', { name: /Реєстратура/ });
+    expect(within(edit).queryByRole('option', { name: 'Усі поверхи' })).toBeNull();
+    expect(within(edit).getByRole('option', { name: 'Поверх 2' })).toBeTruthy();
   });
 });

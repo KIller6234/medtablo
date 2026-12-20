@@ -11,10 +11,17 @@ import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { AppError, validate } from '../http-errors.js';
-import { branchWhere, resolveActiveBranch } from '../switcher/active-branch.js';
+import {
+  branchWhere,
+  resolveActiveBranch,
+  userBranchScope,
+  visibleBranchScope,
+} from '../switcher/active-branch.js';
 import { isForeignKeyViolation, isUniqueViolation } from '../tx-errors.js';
 
 const idParam = z.object({ id: z.string().min(1).max(64) });
+/** `scope=all`: floors of every branch the caller may see (screens and ticker zones). */
+const listQuery = z.object({ scope: z.literal('all').optional() });
 
 const SELECT = {
   id: true,
@@ -106,10 +113,14 @@ export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient
   const write = { onRequest: guard('admin', 'editor') };
 
   app.get('/api/floors', { onRequest: guard() }, async (req, reply) => {
+    const { scope } = validate(req).query(listQuery);
     const scoped = tenantDb(req, db);
-    const active = await resolveActiveBranch(req, scoped);
+    const where =
+      scope === 'all'
+        ? ((await visibleBranchScope(req, scoped))?.rows ?? {})
+        : branchWhere(await resolveActiveBranch(req, scoped));
     const rows = await scoped.floor.findMany({
-      where: branchWhere(active),
+      where,
       orderBy: [{ number: 'asc' }, { id: 'asc' }],
       select: SELECT,
     });
@@ -121,8 +132,11 @@ export async function registerFloorRoutes(app: FastifyInstance, db: PrismaClient
       rows.map((r) => r.id),
     );
     reply.header('cache-control', 'no-store');
+    // Tells the panels not to offer "all floors" to a limited account (the server refuses it).
+    const limited = scope === 'all' && (await userBranchScope(req, scoped)) !== null;
     return {
       items: rows.map((r) => ({ ...present(r), shelterChanged: changes.get(r.id) ?? null })),
+      ...(limited ? { allFloorsAllowed: false } : {}),
     };
   });
 

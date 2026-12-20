@@ -44,6 +44,8 @@ export interface InvitationInput {
   organizationId: string;
   email: string;
   role: Role;
+  /** КК-6: already checked by the caller; empty or absent = every branch. */
+  branchIds?: string[];
   inviter: Inviter;
   now: Date;
 }
@@ -64,14 +66,20 @@ export function statusOf(
 }
 
 export const toView = (
-  row: { id: string; email: string; role: Role; expiresAt: Date; createdAt: Date } & Parameters<
-    typeof statusOf
-  >[0],
+  row: {
+    id: string;
+    email: string;
+    role: Role;
+    branchIds: string[];
+    expiresAt: Date;
+    createdAt: Date;
+  } & Parameters<typeof statusOf>[0],
   now: Date,
 ): InvitationView => ({
   id: row.id,
   email: row.email,
   role: row.role,
+  branchIds: row.branchIds,
   status: statusOf(row, now),
   expiresAt: row.expiresAt.toISOString(),
   createdAt: row.createdAt.toISOString(),
@@ -133,6 +141,7 @@ export async function issueInvitationIn(tx: InvitationTx, input: InvitationInput
       organizationId,
       email,
       role,
+      branchIds: input.branchIds ?? [],
       tokenHash: hashToken(token),
       expiresAt: new Date(now.getTime() + INVITATION_TTL_DAYS * DAY_MS),
       ...('userId' in inviter

@@ -18,6 +18,7 @@ export async function listInvitations(signal?: AbortSignal): Promise<InvitationV
 export const createInvitation = (body: {
   email: string;
   role: AssignableRole;
+  branchIds?: string[];
 }): Promise<InvitationIssued> =>
   request('POST', '/api/invitations', { body, schema: invitationIssuedSchema });
 

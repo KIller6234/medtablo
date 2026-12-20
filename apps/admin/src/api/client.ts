@@ -7,6 +7,9 @@ import { ApiError } from './errors.js';
 /** Fired on `window` when the server refuses a call because of the access (view-only, option off). */
 export const ACCESS_REFUSED_EVENT = 'medtablo:access-refused';
 
+/** Fired when the chosen branch is no longer allowed (rights or access changed): ask again. */
+export const BRANCH_REFUSED_EVENT = 'medtablo:branch-refused';
+
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface RequestOptions<S extends z.ZodType | undefined = undefined> {
@@ -62,6 +65,9 @@ async function readError(res: Response): Promise<ApiError> {
     if (code === EMAIL_NOT_VERIFIED_CODE) {
       if (typeof window !== 'undefined') window.dispatchEvent(new Event(EMAIL_NOT_VERIFIED_EVENT));
       return new ApiError(res.status, code, t('emailVerification.refused'), details);
+    }
+    if (code === 'branch_not_found' && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(BRANCH_REFUSED_EVENT));
     }
     // A suspended, closed or not-started access: the cabinet is view-only (ADR 0021).
     if (code === 'option_disabled') {

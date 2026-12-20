@@ -11,6 +11,8 @@ import styles from './Screens.module.css';
 interface Props {
   items: Screen[];
   floors: Floor[] | undefined;
+  /** `false` for an account limited to branches (КК-6). */
+  allFloors: boolean;
   nowIso: string;
   canEdit: boolean;
   canUnpair: boolean;
@@ -57,6 +59,7 @@ export function ScreensTable(p: Props) {
                 key={s.id}
                 screen={s}
                 floors={p.floors ?? []}
+                allFloors={p.allFloors}
                 colSpan={colSpan}
                 onSubmit={(v) => p.onSave(s, v)}
                 onCancel={() => p.onCancelEdit(s)}

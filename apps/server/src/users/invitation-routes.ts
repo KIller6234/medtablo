@@ -25,6 +25,7 @@ import {
   revokeInvitation,
   toView,
 } from './invitations.js';
+import { assertBranchGrant } from './service.js';
 import { isUniqueViolation, withConflictRetry } from '../tx-errors.js';
 
 const idParams = z.object({ id: z.string().min(1).max(64) });
@@ -126,6 +127,8 @@ export async function registerInvitationRoutes(
     }
     const scoped = tenantDb(req, db);
     const now = new Date(clock());
+    const branchIds = input.branchIds ?? [];
+    await assertBranchGrant(scoped, input.role, branchIds);
     app.invitationRecipients.check(user.organizationId, input.email);
     let issued;
     try {
@@ -136,6 +139,7 @@ export async function registerInvitationRoutes(
               organizationId: user.organizationId,
               email: input.email,
               role: input.role,
+              branchIds,
               inviter: { userId: user.id },
               now,
             }),
@@ -162,7 +166,12 @@ export async function registerInvitationRoutes(
       entity: 'invitation',
       entityId: issued.row.id,
       action: 'invitation.create',
-      details: { role: input.role, email: maskEmail(input.email), delivery: sent.delivery },
+      details: {
+        role: input.role,
+        email: maskEmail(input.email),
+        delivery: sent.delivery,
+        ...(branchIds.length ? { branchIds } : {}),
+      },
     };
     const body: InvitationIssued = {
       invitation: toView(issued.row, now),

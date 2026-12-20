@@ -46,3 +46,4 @@
 | [0038](0038-step-up-totp.md) | step-up TOTP for the sensitive actions of the platform, idle timeout, sign-in counters |
 | [0039](0039-alert-state-in-db.md) | alert state stored in the database per provider region; trusted for 30 minutes after a restart |
 | [0040](0040-schedule-widget-for-clinic-site.md) | schedule widget for the clinic's website: `widget.js`, `/widget/<publicKey>`, `frame-ancestors` per key, table `WidgetKey` (accepted 2026-12-19) |
+| [0041](0041-user-branch-access.md) | rights of an editor or viewer to separate branches (КК-6) |

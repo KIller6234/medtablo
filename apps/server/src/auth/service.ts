@@ -22,6 +22,8 @@ export interface AuthUser {
   login: string;
   name: string;
   role: Role;
+  /** КК-6: branches the account is limited to (editor/viewer); empty = every branch. */
+  branchIds: string[];
 }
 
 /**
@@ -221,6 +223,7 @@ export function createAuthService(db: PrismaClient, opts: AuthOptions = {}) {
         login: user.login,
         name: user.name,
         role: user.role,
+        branchIds: user.branchIds,
       };
       await emit({ type: 'login_success', user: authUser, ip });
       return { token, user: authUser };

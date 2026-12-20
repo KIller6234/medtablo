@@ -22,6 +22,7 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   // Users: accounts, roles, passwords, ownership.
   'POST /api/users',
   'PATCH /api/users/:id',
+  'PUT /api/users/:id/branches',
   'PUT /api/users/:id/password',
   'DELETE /api/users/:id',
   'POST /api/users/:id/transfer-ownership',

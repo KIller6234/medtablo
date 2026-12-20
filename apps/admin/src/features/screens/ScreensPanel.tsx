@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { listFloors } from '../../api/floors.js';
+import { listScreenFloors } from '../../api/floors.js';
 import { useAnnouncer } from '../../app/hooks/useAnnouncer.js';
 import { useAsync } from '../../app/hooks/useAsync.js';
 import { useFocusAfterLoad } from '../../app/hooks/useFocusAfterLoad.js';
@@ -27,7 +27,8 @@ export function ScreensPanel({
   canUnpair?: boolean;
 }) {
   const list = useScreenList();
-  const floors = useAsync((signal) => listFloors(signal, { branch: false }), []);
+  const floors = useAsync((signal) => listScreenFloors(signal), []);
+  const allFloors = floors.data?.allFloorsAllowed ?? true;
   const rootRef = useRef<HTMLDivElement>(null);
   const { message, quiet, announce } = useAnnouncer();
   const focusAfter = useFocusAfterLoad(rootRef, list.settled, list.loading);
@@ -79,7 +80,8 @@ export function ScreensPanel({
     content = (
       <ScreensTable
         items={items}
-        floors={floors.data}
+        floors={floors.data?.items}
+        allFloors={allFloors}
         nowIso={list.serverTime}
         canEdit={canEdit}
         canUnpair={canUnpair}
@@ -114,7 +116,8 @@ export function ScreensPanel({
       {content}
       {a.pairing ? (
         <PairDialog
-          floors={floors.data}
+          floors={floors.data?.items}
+          allFloors={allFloors}
           floorsError={floors.error}
           onReloadFloors={floors.reload}
           onClose={a.cancelPair}

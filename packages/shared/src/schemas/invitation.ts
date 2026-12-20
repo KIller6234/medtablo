@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { assignableRoleSchema, roleSchema } from './auth.js';
 import { nfc, UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from './text.js';
-import { loginNameSchema, newPasswordSchema } from './user.js';
+import { branchIdsSchema, loginNameSchema, newPasswordSchema } from './user.js';
 
 /** Stored lower case. */
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -13,7 +13,11 @@ export const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 export const tokenSchema = z.string().regex(TOKEN_RE);
 
 export const invitationCreateSchema = z
-  .object({ email: emailSchema, role: assignableRoleSchema })
+  .object({
+    email: emailSchema,
+    role: assignableRoleSchema,
+    branchIds: branchIdsSchema.optional(),
+  })
   .strict();
 export type InvitationCreate = z.input<typeof invitationCreateSchema>;
 
@@ -24,6 +28,7 @@ export const invitationViewSchema = z.object({
   id: z.string(),
   email: z.string(),
   role: roleSchema,
+  branchIds: z.array(z.string()).optional(),
   status: invitationStatusSchema,
   expiresAt: z.string(),
   createdAt: z.string(),

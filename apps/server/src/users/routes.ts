@@ -1,5 +1,6 @@
 import {
   ownPasswordChangeSchema,
+  userBranchesUpdateSchema,
   userCreateSchema,
   userPasswordResetSchema,
   userEmailUpdateSchema,
@@ -13,12 +14,14 @@ import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { maskEmail } from '../mail/index.js';
 import { createEntitlements } from '../platform/entitlements/index.js';
+import { FIRST_BRANCH_ORDER } from '../switcher/active-branch.js';
 import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
 import {
   changeRole,
   createUser,
   deleteUser,
   listUsers,
+  setBranches,
   setEmail,
   setPassword,
   transferOwnership,
@@ -58,7 +61,11 @@ export async function registerUserRoutes(
     req.audit = {
       entity: 'user',
       entityId: user.id,
-      details: { login: user.login, role: user.role },
+      details: {
+        login: user.login,
+        role: user.role,
+        ...(user.branchIds?.length ? { branchIds: user.branchIds } : {}),
+      },
     };
     return reply.status(201).send(user);
   });
@@ -80,6 +87,32 @@ export async function registerUserRoutes(
           entityId: id,
           action: 'role_change',
           details: { login: user.login, role: { from, to: role } },
+        }
+      : { skip: true };
+    return user;
+  });
+
+  // КК-6: the branches of the clinic to choose from (independent of the header switcher).
+  app.get('/api/branches', { onRequest: guard('admin') }, async (req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const items = await tenantDb(req, db).branch.findMany({
+      orderBy: FIRST_BRANCH_ORDER,
+      select: { id: true, name: true },
+      take: 200,
+    });
+    return { items };
+  });
+
+  app.put('/api/users/:id/branches', admin, async (req) => {
+    const { id } = validate(req).params(idParams);
+    const { branchIds } = validate(req).body(userBranchesUpdateSchema);
+    const { user, from, changed } = await setBranches(tenantDb(req, db), id, branchIds);
+    req.audit = changed
+      ? {
+          entity: 'user',
+          entityId: id,
+          action: 'branches_change',
+          details: { login: user.login, branchIds: { from, to: user.branchIds } },
         }
       : { skip: true };
     return user;

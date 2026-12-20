@@ -14,6 +14,8 @@ let fail: Record<string, () => Response>;
 /** Role of u1, the signed-in account of these tests. */
 let ownRole: string;
 let unconfirmed = false;
+let branches: { id: string; name: string }[];
+let staleIds: string[] | undefined;
 
 const user = (id: string, login: string, role: string, over = {}) => ({
   id,
@@ -30,17 +32,21 @@ beforeEach(() => {
   fail = {};
   ownRole = 'admin';
   unconfirmed = false;
+  branches = [];
+  staleIds = undefined;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET';
       const key = `${method} ${url}`;
+      if (key === 'GET /api/branches') return fail[key]?.() ?? json(200, { items: branches });
       if (key === 'GET /api/users') {
         return json(200, {
           items: [
             user('u1', 'admin', ownRole),
             user('u2', 'olena', 'editor', {
               name: 'Олена',
+              ...(staleIds ? { branchIds: staleIds } : {}),
               ...(unconfirmed ? { email: 'olena@example.org', emailVerified: false } : {}),
             }),
             ...(ownRole === 'owner' ? [user('u4', 'ivan', 'admin')] : []),
@@ -51,6 +57,8 @@ beforeEach(() => {
       const body = init?.body ? (JSON.parse(init.body as string) as unknown) : undefined;
       calls.push({ key, body });
       if (fail[key]) return fail[key]();
+      if (url.endsWith('/branches'))
+        return json(200, user('u2', 'olena', 'editor', body as object));
       if (url.endsWith('/transfer-ownership')) return json(200, user('u4', 'ivan', 'owner'));
       if (method === 'POST') return json(201, user('u3', 'petro', 'viewer'));
       if (method === 'PATCH') return json(200, user('u2', 'olena', 'viewer'));
@@ -64,6 +72,85 @@ const row = async (login: string) =>
   (await screen.findByRole('rowheader', { name: new RegExp(login) })).closest('tr')!;
 
 describe('UsersPanel', () => {
+  const two = [
+    { id: 'b1', name: 'Головна' },
+    { id: 'b2', name: 'Друга' },
+  ];
+
+  it('limits an editor to the chosen branches (КК-6), by keyboard', async () => {
+    branches = two;
+    const ue = userEvent.setup();
+    render(<UsersPanel selfId="u1" />);
+    const olena = await row('olena');
+    expect(await within(olena).findByText('Доступ до філій: усі філії')).toBeTruthy();
+    expect(within(await row('admin')).queryByRole('button', { name: /^Філії/ })).toBeNull();
+    await ue.click(within(olena).getByRole('button', { name: 'Філії: olena' }));
+    const dialog = screen.getByRole('dialog', { name: 'Філії користувача olena' });
+    const second = within(dialog).getByRole('checkbox', { name: 'Друга' });
+    second.focus();
+    await ue.keyboard(' ');
+    await ue.click(within(dialog).getByRole('button', { name: 'Зберегти філії' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls).toEqual([{ key: 'PUT /api/users/u2/branches', body: { branchIds: ['b2'] } }]);
+    expect(within(await row('olena')).getByText('Доступ до філій: Друга')).toBeTruthy();
+  });
+
+  it('shows nothing about branches until the list is loaded, then retries a failure', async () => {
+    branches = two;
+    fail['GET /api/branches'] = () => json(500, errBody('internal_error', 'Збій списку'));
+    const ue = userEvent.setup();
+    render(<UsersPanel selfId="u1" />);
+    const olena = await row('olena');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Збій списку');
+    expect(within(olena).queryByRole('button', { name: 'Філії: olena' })).toBeNull();
+    expect(olena.textContent).not.toContain('Доступ до філій');
+    await ue.click(screen.getByRole('button', { name: 'Додати користувача' }));
+    let dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/Збій списку/)).toBeTruthy();
+    delete fail['GET /api/branches'];
+    await ue.click(within(dialog).getByRole('button', { name: /^Спробувати ще/ }));
+    expect(await within(dialog).findByRole('checkbox', { name: 'Друга' })).toBeTruthy();
+    await ue.click(within(dialog).getByRole('button', { name: 'Скасувати' }));
+    dialog = olena;
+    expect(within(dialog).getByRole('button', { name: 'Філії: olena' })).toBeTruthy();
+  });
+
+  it('does not turn a list of vanished branches into "all" without a confirmation', async () => {
+    branches = two;
+    staleIds = ['gone'];
+    const ue = userEvent.setup();
+    render(<UsersPanel selfId="u1" />);
+    await ue.click(await screen.findByRole('button', { name: 'Філії: olena' }));
+    const dialog = screen.getByRole('dialog');
+    await ue.click(within(dialog).getByRole('button', { name: 'Зберегти філії' }));
+    expect(within(dialog).getByRole('alert').textContent).toContain('Позначте філії');
+    expect(calls).toEqual([]);
+    await ue.click(within(dialog).getByRole('checkbox', { name: 'Дати доступ до всіх філій' }));
+    await ue.click(within(dialog).getByRole('button', { name: 'Зберегти філії' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls).toEqual([{ key: 'PUT /api/users/u2/branches', body: { branchIds: [] } }]);
+  });
+
+  it('offers branches to a new viewer, not to an administrator', async () => {
+    branches = two;
+    const ue = userEvent.setup();
+    render(<UsersPanel selfId="u1" />);
+    await row('olena');
+    await ue.click(screen.getByRole('button', { name: 'Додати користувача' }));
+    const dialog = screen.getByRole('dialog');
+    await ue.click(await within(dialog).findByRole('checkbox', { name: 'Головна' }));
+    await ue.selectOptions(within(dialog).getByLabelText('Роль'), 'admin');
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+    await ue.selectOptions(within(dialog).getByLabelText('Роль'), 'viewer');
+    await ue.type(within(dialog).getByLabelText('Логін'), 'petro');
+    await ue.type(within(dialog).getByLabelText('Пароль'), 'Long-enough-pass1');
+    await ue.type(within(dialog).getByLabelText('Пароль ще раз'), 'Long-enough-pass1');
+    await ue.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls[0]!.body).toMatchObject({ role: 'viewer', branchIds: ['b1'] });
+  });
+
   it('says in words that an address is not confirmed, and only for an address', async () => {
     unconfirmed = true;
     render(<UsersPanel selfId="u1" />);

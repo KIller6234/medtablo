@@ -19,6 +19,7 @@ export interface EditValues {
 interface Props {
   screen: Screen;
   floors: Floor[];
+  allFloors: boolean;
   colSpan: number;
   /** Resolves with a failure, or null on success (the parent then unmounts the panel). */
   onSubmit: (v: EditValues) => Promise<EditFailure | null>;
@@ -26,7 +27,7 @@ interface Props {
 }
 
 /** Name and floor of one screen, in a panel that replaces the row (like the schedule and floors). */
-export function ScreenEditRow({ screen, floors, colSpan, onSubmit, onCancel }: Props) {
+export function ScreenEditRow({ screen, floors, allFloors, colSpan, onSubmit, onCancel }: Props) {
   const [name, setName] = useState(screen.name);
   const [floorId, setFloorId] = useState(screen.floorId ?? '');
   const [errors, setErrors] = useState<{ name?: string; floor?: string }>({});
@@ -113,7 +114,7 @@ export function ScreenEditRow({ screen, floors, colSpan, onSubmit, onCancel }: P
                     {floorLabel(f)}
                   </option>
                 ))}
-                <option value="">{t('screens.allFloors')}</option>
+                {allFloors ? <option value="">{t('screens.allFloors')}</option> : null}
               </select>
             </EditField>
           </div>

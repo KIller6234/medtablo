@@ -280,6 +280,8 @@ export function createRecoveryService(deps: RecoveryDeps) {
                   // The invitation went to this address and the link was used (ADR 0028).
                   emailVerifiedAt: now,
                   role: row.role,
+                  // Copied as is: dropping vanished ids could leave an empty list = every branch.
+                  branchIds: row.branchIds,
                   passwordHash,
                 },
                 select: { id: true, login: true, role: true },

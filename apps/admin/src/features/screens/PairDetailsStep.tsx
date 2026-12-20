@@ -11,6 +11,8 @@ const ageText = (sec: number) =>
 interface Props {
   f: ReturnType<typeof usePairFlow>;
   floors: Floor[] | undefined;
+  /** `false` for an account limited to branches (КК-6). */
+  allFloors: boolean;
   floorsError: string | null;
   /** Id of the failure text: the confirm button points at it (aria-describedby). */
   reasonId: string;
@@ -43,6 +45,7 @@ function WarnIcon() {
 export function PairDetailsStep({
   f,
   floors,
+  allFloors,
   floorsError,
   reasonId,
   onReloadFloors,
@@ -137,7 +140,7 @@ export function PairDetailsStep({
                   {floorLabel(fl)}
                 </option>
               ))}
-              <option value="">{t('screens.allFloors')}</option>
+              {allFloors ? <option value="">{t('screens.allFloors')}</option> : null}
             </>
           )}
         </select>
@@ -167,8 +170,8 @@ export function PairDetailsStep({
         </p>
         <p id={`${floorId}-hint`} className={styles.hint}>
           {floors?.length === 0
-            ? t('screens.pair.noFloors')
-            : f.floorsReady && f.floorId === ''
+            ? t(allFloors ? 'screens.pair.noFloors' : 'screens.floorRequired')
+            : allFloors && f.floorsReady && f.floorId === ''
               ? `${t('screens.allFloors')}: ${t('screens.allFloorsHint')}`
               : ''}
         </p>

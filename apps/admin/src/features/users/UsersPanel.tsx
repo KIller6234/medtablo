@@ -1,5 +1,6 @@
 import type { AssignableRole, UserView } from '@medtablo/shared';
 import { useEffect, useId, useRef, useState } from 'react';
+import { listBranches } from '../../api/branches.js';
 import { changeUserRole, deleteUser, listUsers, transferOwnership } from '../../api/users.js';
 import { useAnnouncer } from '../../app/hooks/useAnnouncer.js';
 import { useImpersonation } from '../../app/AuthProvider.js';
@@ -9,13 +10,15 @@ import { ConfirmDialog } from '../../ui/ConfirmDialog.js';
 import schedule from '../schedule/Schedule.module.css';
 import { messageOf } from './password.js';
 import { RoleSelect } from './RoleSelect.js';
-import { EmailDialog, NewUserDialog, SetPasswordDialog } from './UserDialogs.js';
+import { BranchLoadError, branchSummary, canBeLimited } from './BranchPicker.js';
+import { BranchesDialog, EmailDialog, NewUserDialog, SetPasswordDialog } from './UserDialogs.js';
 import styles from './Users.module.css';
 
 type Action =
   | { kind: 'new' }
   | { kind: 'password'; user: UserView }
   | { kind: 'email'; user: UserView }
+  | { kind: 'branches'; user: UserView }
   | { kind: 'role'; user: UserView; role: AssignableRole }
   | { kind: 'delete'; user: UserView }
   | { kind: 'transfer'; user: UserView };
@@ -30,6 +33,18 @@ export function UsersPanel({
   onTransferred?: () => void;
 }) {
   const state = useAsync((signal) => listUsers(signal), []);
+  // Until the list is loaded nothing is said about the branches of an account.
+  const branchList = useAsync((signal) => listBranches(signal), []);
+  const branches = branchList.data;
+  const limitable = (user: UserView) =>
+    canBeLimited(user.role) &&
+    branches !== undefined &&
+    (branches.length > 1 || (user.branchIds?.length ?? 0) > 0);
+  const listProps = {
+    items: branches,
+    error: branchList.error,
+    reload: branchList.reload,
+  };
   const support = useImpersonation() !== null;
   // Every change of users is refused by the server in a support session; say so before the click.
   // The buttons stay focusable (aria-disabled) and point at the visible explanation.
@@ -65,7 +80,13 @@ export function UsersPanel({
     );
 
   async function confirm() {
-    if (!action || action.kind === 'new' || action.kind === 'password' || action.kind === 'email') {
+    if (
+      !action ||
+      action.kind === 'new' ||
+      action.kind === 'password' ||
+      action.kind === 'email' ||
+      action.kind === 'branches'
+    ) {
       return;
     }
     setBusy(true);
@@ -117,6 +138,7 @@ export function UsersPanel({
       <p role="status" className={message ? schedule.status : 'sr-only'}>
         {message}
       </p>
+      {branchList.error && !branches ? <BranchLoadError list={listProps} /> : null}
       {state.error ? (
         <div role="alert" className={schedule.alert}>
           <p>
@@ -173,6 +195,11 @@ export function UsersPanel({
                         onValue={(role) => setAction({ kind: 'role', user, role })}
                       />
                     )}
+                    {branches && limitable(user) ? (
+                      <span className={styles.scope}>
+                        {t('users.branchesLegend')}: {branchSummary(user.branchIds ?? [], branches)}
+                      </span>
+                    ) : null}
                   </td>
                   <td>
                     <div className={styles.actions}>
@@ -215,6 +242,17 @@ export function UsersPanel({
                               {t('users.email')}
                             </button>
                           ) : null}
+                          {limitable(user) ? (
+                            <button
+                              type="button"
+                              className={`${schedule.btn}${lockedClass}`}
+                              aria-label={`${t('users.branches')}: ${user.login}`}
+                              {...locked}
+                              onClick={change({ kind: 'branches', user })}
+                            >
+                              {t('users.branches')}
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             className={`${schedule.btn}${lockedClass}`}
@@ -245,10 +283,23 @@ export function UsersPanel({
       ) : null}
       {action?.kind === 'new' ? (
         <NewUserDialog
+          branches={listProps}
           onClose={close}
           onCreated={(user) => {
             replace(user);
             announce(tf('users.created', { login: user.login }));
+            close();
+          }}
+        />
+      ) : null}
+      {action?.kind === 'branches' && branches ? (
+        <BranchesDialog
+          user={action.user}
+          branches={branches}
+          onClose={close}
+          onDone={(user) => {
+            replace(user);
+            announce(tf('users.branchesSaved', { login: user.login }));
             close();
           }}
         />

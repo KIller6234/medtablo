@@ -42,6 +42,8 @@ export const alertStatusViewSchema = z.object({
   effectiveIntervalSec: z.number().int().min(0).nullable().optional(),
   /** Distinct region ids of the last answer unknown to the shipped region list (it may need a refresh). */
   unknownRegions: z.number().int().min(0).default(0),
+  /** `false`: the account is limited to branches and cannot start a test (КК-6). */
+  testStartAllowed: z.boolean().optional(),
   /** Non-AIR alerts of the last answer by type (never shown on the boards). */
   ignoredTypes: z.record(z.string(), z.number().int().min(0)).default({}),
   /** Age of the data in seconds; null = none yet. */

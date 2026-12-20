@@ -5,6 +5,7 @@ import {
   type InvitationView,
 } from '@medtablo/shared';
 import { useId, useState } from 'react';
+import { listBranches } from '../../api/branches.js';
 import { createInvitation, listInvitations, revokeInvitation } from '../../api/invitations.js';
 import { ApiError } from '../../api/errors.js';
 import { useImpersonation } from '../../app/AuthProvider.js';
@@ -14,6 +15,7 @@ import { t, tf, type MessageKey } from '../../i18n/uk.js';
 import { ConfirmDialog } from '../../ui/ConfirmDialog.js';
 import { FormDialog } from '../../ui/FormDialog.js';
 import schedule from '../schedule/Schedule.module.css';
+import { BranchField, branchSummary, canBeLimited, type BranchList } from './BranchPicker.js';
 import { Field } from './Field.js';
 import { messageOf } from './password.js';
 import { RoleSelect } from './RoleSelect.js';
@@ -43,14 +45,17 @@ function errorText(err: unknown): string {
 }
 
 function InviteDialog({
+  branches,
   onClose,
   onIssued,
 }: {
+  branches: BranchList;
   onClose: () => void;
   onIssued: (issued: InvitationIssued) => void;
 }) {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<AssignableRole>('editor');
+  const [branchIds, setBranchIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const roleId = useId();
@@ -63,7 +68,13 @@ function InviteDialog({
     setError(null);
     setBusy(true);
     try {
-      onIssued(await createInvitation({ email, role }));
+      onIssued(
+        await createInvitation({
+          email,
+          role,
+          ...(canBeLimited(role) && branchIds.length > 0 ? { branchIds } : {}),
+        }),
+      );
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
@@ -93,6 +104,9 @@ function InviteDialog({
         <label htmlFor={roleId}>{t('invitations.role')}</label>
         <RoleSelect id={roleId} value={role} onValue={setRole} />
       </div>
+      {canBeLimited(role) ? (
+        <BranchField list={branches} value={branchIds} onValue={setBranchIds} />
+      ) : null}
     </FormDialog>
   );
 }
@@ -102,6 +116,7 @@ type Notice = { kind: 'ok' | 'warn'; text: string; devLink?: string };
 /** Invitations of the clinic (administrators only; the server enforces it). */
 export function InvitationsPanel() {
   const state = useAsync((signal) => listInvitations(signal), []);
+  const branchList = useAsync((signal) => listBranches(signal), []);
   const support = useImpersonation() !== null;
   const hintId = useId();
   const locked = support ? { 'aria-disabled': true, 'aria-describedby': hintId } : {};
@@ -222,7 +237,15 @@ export function InvitationsPanel() {
             {state.data.map((row) => (
               <tr key={row.id}>
                 <th scope="row">{row.email}</th>
-                <td data-label={t('invitations.role')}>{t(`roles.${row.role}`)}</td>
+                <td data-label={t('invitations.role')}>
+                  {t(`roles.${row.role}`)}
+                  {branchList.data && (row.branchIds?.length ?? 0) > 0 ? (
+                    <span className={styles.scope}>
+                      {t('users.branchesLegend')}:{' '}
+                      {branchSummary(row.branchIds ?? [], branchList.data)}
+                    </span>
+                  ) : null}
+                </td>
                 <td data-label={t('invitations.status')}>{t(STATUS[row.status])}</td>
                 <td data-label={t('invitations.expires')}>{dateOf(row.expiresAt)}</td>
                 <td>
@@ -245,7 +268,17 @@ export function InvitationsPanel() {
           </tbody>
         </table>
       ) : null}
-      {dialog === 'new' ? <InviteDialog onClose={close} onIssued={issued} /> : null}
+      {dialog === 'new' ? (
+        <InviteDialog
+          branches={{
+            items: branchList.data,
+            error: branchList.error,
+            reload: branchList.reload,
+          }}
+          onClose={close}
+          onIssued={issued}
+        />
+      ) : null}
       {dialog && dialog !== 'new' ? (
         <ConfirmDialog
           title={tf('invitations.revokeTitle', { email: dialog.email })}

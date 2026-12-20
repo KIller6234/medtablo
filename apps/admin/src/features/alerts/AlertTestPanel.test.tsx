@@ -68,6 +68,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('AlertTestPanel', () => {
+  it('a limited editor cannot start a test but can end a running one (КК-6)', async () => {
+    status = {
+      ...base,
+      testStartAllowed: false,
+      testLevel: 'red',
+      level: 'red',
+      source: 'test',
+      testActiveUntil: new Date(Date.now() + 600_000).toISOString(),
+    };
+    const user = userEvent.setup();
+    render(<AlertTestPanel canEdit />);
+    await screen.findByText(/доступ обмежений філіями/);
+    for (const name of ['Тест жовтий', 'Тест червоний'])
+      expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Відбій' }));
+    await waitFor(() => expect(posts).toEqual([{ mode: 'off' }]));
+  });
+
   it('asks for a confirmation that names all boards before it starts a test', async () => {
     const user = userEvent.setup();
     render(<AlertTestPanel canEdit />);

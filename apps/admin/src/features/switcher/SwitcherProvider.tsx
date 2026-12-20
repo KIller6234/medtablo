@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { setActiveBranch } from '../../api/client.js';
+import { BRANCH_REFUSED_EVENT, setActiveBranch } from '../../api/client.js';
 import { switcherEnabled } from './flag.js';
 import { getSwitcher, type Selection, type SwitcherInfo } from './api.js';
 import { loadSelection, saveSelection } from './storage.js';
@@ -54,7 +54,14 @@ export function SwitcherProvider({ userId, children }: { userId: string; childre
   useEffect(() => {
     if (!switcherEnabled()) return;
     ask(loadSelection(userId));
+    // The rights changed under an open cabinet: drop the branch and take what the server offers.
+    const again = () => {
+      const productCode = infoRef.current?.selected.productCode;
+      ask(productCode ? { productCode } : {});
+    };
+    window.addEventListener(BRANCH_REFUSED_EVENT, again);
     return () => {
+      window.removeEventListener(BRANCH_REFUSED_EVENT, again);
       latest.current?.abort();
       setActiveBranch(null);
     };

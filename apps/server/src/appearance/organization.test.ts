@@ -23,7 +23,11 @@ afterAll(async () => {
 
 const put = (who: string | undefined, payload: unknown) =>
   k.call('PUT', '/api/organization', who, payload);
-const audit = () => k.db.auditLog.findMany({ where: { entity: 'organization' } });
+// Only the rows of this suite: other files write the same entity into the shared database.
+const audit = () =>
+  k.db.auditLog.findMany({
+    where: { entity: 'organization', organizationId: { in: [k.ids.org, k.ids.other] } },
+  });
 
 describe('GET /api/organization', () => {
   it('needs a session; every role reads name and subtitle, uncached', async () => {

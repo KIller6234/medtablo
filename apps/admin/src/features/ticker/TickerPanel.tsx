@@ -51,14 +51,15 @@ const sameTexts = (a: Record<string, string>, b: Record<string, string>) => {
 };
 
 /** "Рухомий рядок" (task D1): on/off, speed and one text per language of the board rotation. */
-export function TickerPanel({ canEdit }: { canEdit: boolean }) {
+export function TickerPanel({ canEdit: roleCanEdit }: { canEdit: boolean }) {
   const state = useAsync(async (signal) => {
-    const [ticker, rotation, floors] = await Promise.all([
+    const [view, rotation, floors] = await Promise.all([
       getTicker(signal),
       getLangRotation(signal),
       listFloors(signal, { branch: false }),
     ]);
-    return { ticker, rotation, floors };
+    const { readOnly = false, otherZones = false, ...ticker } = view;
+    return { ticker, readOnly, otherZones, rotation, floors };
   }, []);
   const { message, announce } = useAnnouncer();
   const [saved, setSaved] = useState<Ticker | null>(null);
@@ -71,6 +72,8 @@ export function TickerPanel({ canEdit }: { canEdit: boolean }) {
   // Zones picked by the user (the radio), also when no floor is ticked yet.
   const [pickFloors, setPickFloors] = useState(false);
   const [lostZones, setLostZones] = useState(false);
+  // An explicit "all screens" was saved: the zones the user did not see are gone.
+  const [othersCleared, setOthersCleared] = useState(false);
 
   useEffect(() => {
     if (state.data) {
@@ -81,8 +84,8 @@ export function TickerPanel({ canEdit }: { canEdit: boolean }) {
       // widened to every screen.
       const { ticker: pruned, lost } = pruneZones(ticker, new Set(floors.map((f) => f.id)));
       setDraft((d) => d ?? pruned);
-      setLostZones((l) => l || lost);
-      setPickFloors((p) => p || pruned.floorIds.length > 0 || lost);
+      setLostZones((l) => l || (lost && !state.data!.otherZones));
+      setPickFloors((p) => p || pruned.floorIds.length > 0 || lost || state.data!.otherZones);
     }
   }, [state.data]);
 
@@ -112,12 +115,17 @@ export function TickerPanel({ canEdit }: { canEdit: boolean }) {
     );
   }
 
-  const { rotation, floors } = state.data;
+  const { rotation, floors, readOnly } = state.data;
+  const otherZones = state.data.otherZones && !othersCleared;
+  const canEdit = roleCanEdit && !readOnly;
   const zonesSome = pickFloors;
+  // "All screens" chosen while there are zones the user does not see: a change of its own.
+  const clearsOthers = otherZones && !pickFloors;
   const status = periodState(draft.from, draft.to, Date.now());
   const names = new Map(rotation.available.map((l) => [l.code, l.name]));
   const shown = rotation.langs;
   const dirty =
+    clearsOthers ||
     draft.enabled !== saved.enabled ||
     draft.speed !== saved.speed ||
     draft.from !== saved.from ||
@@ -129,11 +137,13 @@ export function TickerPanel({ canEdit }: { canEdit: boolean }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!canEdit || busy || !draft || !dirty) return;
-    if (pickFloors && draft.floorIds.length === 0) {
+    if (pickFloors && draft.floorIds.length === 0 && !otherZones) {
       setError(`${t('ticker.saveError')}: ${t('ticker.zonesNeedOne')}`);
       return;
     }
-    const parsed = tickerUpdateSchema.safeParse(draft);
+    const parsed = tickerUpdateSchema.safeParse(
+      clearsOthers ? { ...draft, allScreens: true } : draft,
+    );
     if (!parsed.success) {
       setError(`${t('ticker.saveError')}: ${parsed.error.issues[0]?.message ?? ''}`);
       return;
@@ -142,6 +152,7 @@ export function TickerPanel({ canEdit }: { canEdit: boolean }) {
     setError(null);
     try {
       const next = await saveTicker(parsed.data);
+      if (clearsOthers) setOthersCleared(true);
       setSaved(next);
       setDraft(next);
       setLostZones(false);
@@ -162,7 +173,7 @@ export function TickerPanel({ canEdit }: { canEdit: boolean }) {
       <p className={schedule.muted}>{t('ticker.visibleToAll')}</p>
       {!canEdit ? (
         <p className={schedule.muted} role="note">
-          {t('ticker.readOnly')}
+          {t(readOnly && roleCanEdit ? 'ticker.branchLimited' : 'ticker.readOnly')}
         </p>
       ) : null}
       <form onSubmit={(e) => void submit(e)} noValidate>
@@ -278,6 +289,7 @@ export function TickerPanel({ canEdit }: { canEdit: boolean }) {
               />
               <span>{t('ticker.zonesSome')}</span>
             </label>
+            {otherZones ? <p className={schedule.muted}>{t('ticker.zonesOther')}</p> : null}
             {lostZones && pickFloors && draft.floorIds.length === 0 ? (
               <p role="alert" className={schedule.alert}>
                 {t('ticker.zonesLost')}

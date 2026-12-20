@@ -91,6 +91,7 @@ const ADMIN_ONLY = new Set([
   'POST /api/languages/import/commit',
   'POST /api/users',
   'PATCH /api/users/:id',
+  'PUT /api/users/:id/branches',
   'PUT /api/users/:id/password',
   'PUT /api/users/:id/email',
   'POST /api/invitations',
@@ -114,6 +115,7 @@ const ANY_ROLE = new Set([
 const ADMIN_ONLY_GET = new Set([
   'GET /api/audit',
   'GET /api/users',
+  'GET /api/branches',
   'GET /api/invitations',
   'GET /api/widget-keys',
 ]);

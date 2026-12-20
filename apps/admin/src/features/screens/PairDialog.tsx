@@ -10,13 +10,22 @@ interface Props {
   /** undefined while loading or after a failed load (see `floorsError`). */
   floors: Floor[] | undefined;
   floorsError: string | null;
+  /** `false` for an account limited to branches (КК-6). */
+  allFloors: boolean;
   onReloadFloors: () => void;
   onClose: () => void;
   onPaired: (screen: Screen) => void;
 }
 
 /** Two steps in one modal: the code shown on the TV, then a name and a floor. Esc closes. */
-export function PairDialog({ floors, floorsError, onReloadFloors, onClose, onPaired }: Props) {
+export function PairDialog({
+  floors,
+  allFloors,
+  floorsError,
+  onReloadFloors,
+  onClose,
+  onPaired,
+}: Props) {
   const f = usePairFlow(floors, onPaired);
   const ref = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
@@ -73,6 +82,7 @@ export function PairDialog({ floors, floorsError, onReloadFloors, onClose, onPai
             <PairDetailsStep
               f={f}
               floors={floors}
+              allFloors={allFloors}
               floorsError={floorsError}
               reasonId={reasonId}
               onReloadFloors={onReloadFloors}

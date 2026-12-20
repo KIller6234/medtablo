@@ -20,6 +20,8 @@ interface View {
   running: Running | null;
   /** A real alert is on right now (the confirmation warns about it). */
   realLevel: Level | null;
+  /** `false` for an account limited to branches (КК-6). */
+  canStart: boolean;
   /** Server clock minus this browser's clock at the time of the answer. */
   offset: number;
 }
@@ -39,6 +41,7 @@ function toView(s: AlertStatusView): View {
   const armed = Number.isFinite(until) && until > serverNow && testLevel !== null;
   return {
     offset,
+    canStart: s.testStartAllowed !== false,
     realLevel: s.source === 'api' && s.level !== 'none' ? s.level : null,
     running: armed ? { level: testLevel, until, hidden: s.source !== 'test' } : null,
   };
@@ -53,7 +56,12 @@ function toView(s: AlertStatusView): View {
  * for the viewer; the server enforces it).
  */
 export function AlertTestPanel({ canEdit }: { canEdit: boolean }) {
-  const [view, setView] = useState<View>({ running: null, realLevel: null, offset: 0 });
+  const [view, setView] = useState<View>({
+    running: null,
+    realLevel: null,
+    offset: 0,
+    canStart: true,
+  });
   const [ask, setAsk] = useState<Level | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,6 +131,7 @@ export function AlertTestPanel({ canEdit }: { canEdit: boolean }) {
   }
 
   const locked = !canEdit;
+  const startLocked = locked || !view.canStart;
   const stateText = running
     ? running.hidden
       ? `${t('alertTest.armedHidden')} ${t('alertTest.remaining')}: ${clock(remaining)}`
@@ -138,6 +147,11 @@ export function AlertTestPanel({ canEdit }: { canEdit: boolean }) {
           {t('alertTest.readOnly')}
         </p>
       ) : null}
+      {!locked && !view.canStart ? (
+        <p className={schedule.muted} role="note">
+          {t('alertTest.branchLimited')}
+        </p>
+      ) : null}
       <p
         className={running ? styles.stateBad : styles.stateOk}
         data-test-state={running ? (running.hidden ? 'hidden' : running.level) : 'off'}
@@ -148,7 +162,7 @@ export function AlertTestPanel({ canEdit }: { canEdit: boolean }) {
         <button
           type="button"
           className={schedule.btn}
-          disabled={locked}
+          disabled={startLocked}
           aria-disabled={busy}
           onClick={() => {
             if (busy) return;
@@ -161,7 +175,7 @@ export function AlertTestPanel({ canEdit }: { canEdit: boolean }) {
         <button
           type="button"
           className={schedule.btn}
-          disabled={locked}
+          disabled={startLocked}
           aria-disabled={busy}
           onClick={() => {
             if (busy) return;

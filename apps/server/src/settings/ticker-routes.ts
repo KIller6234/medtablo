@@ -3,12 +3,31 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
+import { userBranchScope, visibleBranchScope } from '../switcher/active-branch.js';
 import { withConflictRetry } from '../tx-errors.js';
 import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
 import { asObject } from './as-object.js';
 import { ensureSettings } from './ensure.js';
 
 const TX_TIMEOUT_MS = 8_000;
+
+/**
+ * Floors the caller does not see (branches outside the access or the account). Their zones are not
+ * sent to it and survive its saves.
+ */
+async function hiddenFloors(
+  req: FastifyRequest,
+  scoped: ReturnType<typeof tenantDb>,
+): Promise<ReadonlySet<string>> {
+  const scope = await visibleBranchScope(req, scoped);
+  if (!scope) return new Set();
+  const [all, own] = await Promise.all([
+    scoped.floor.findMany({ select: { id: true } }),
+    scoped.floor.findMany({ where: scope.rows, select: { id: true } }),
+  ]);
+  const seen = new Set(own.map((f) => f.id));
+  return new Set(all.map((f) => f.id).filter((id) => !seen.has(id)));
+}
 
 const same = (a: Ticker, b: Ticker): boolean =>
   a.enabled === b.enabled &&
@@ -68,9 +87,20 @@ export async function registerTickerSettingsRoutes(
       throw new AppError(429, 'too_many_requests', 'Забагато запитів, спробуйте пізніше');
   };
   app.get('/api/settings/ticker', { onRequest: guard() }, async (req, reply) => {
-    const row = await tenantDb(req, db).settings.findFirst({ select: { langRotation: true } });
+    const scoped = tenantDb(req, db);
+    const row = await scoped.settings.findFirst({ select: { langRotation: true } });
     reply.header('cache-control', 'no-store');
-    return toTicker(asObject(row?.langRotation).ticker);
+    const ticker = toTicker(asObject(row?.langRotation).ticker);
+    const limited = (await userBranchScope(req, scoped)) !== null;
+    const hidden = await hiddenFloors(req, scoped);
+    const floorIds = ticker.floorIds.filter((id) => !hidden.has(id));
+    const otherZones = floorIds.length < ticker.floorIds.length;
+    return {
+      ...ticker,
+      floorIds,
+      ...(limited ? { readOnly: true } : {}),
+      ...(otherZones ? { otherZones: true } : {}),
+    };
   });
 
   const write = {
@@ -81,34 +111,49 @@ export async function registerTickerSettingsRoutes(
     ],
   };
   app.put('/api/settings/ticker', write, async (req, reply) => {
-    const body = validate(req).body(tickerUpdateSchema);
+    const { allScreens = false, ...body } = validate(req).body(tickerUpdateSchema);
+    // The line is shared by the screens of every branch.
+    if (await userBranchScope(req, tenantDb(req, db))) {
+      throw new AppError(
+        403,
+        'branch_forbidden',
+        'Рядок спільний для всього закладу: ваш доступ обмежений філіями',
+      );
+    }
     // Zones are floors of THIS client: a foreign or unknown id is refused, never stored.
     if (body.floorIds.length > 0) {
       const found = await tenantDb(req, db).floor.count({ where: { id: { in: body.floorIds } } });
       if (found !== body.floorIds.length)
         throw new AppError(422, 'unknown_floor', 'Невідомий поверх у списку зон');
     }
+    // An explicit "every screen" drops the zones the caller does not see; anything else keeps them.
+    const hidden =
+      allScreens && body.floorIds.length === 0
+        ? new Set<string>()
+        : await hiddenFloors(req, tenantDb(req, db));
     const attempt = () =>
       tenantDb(req, db).$transaction(
         async (tx) => {
           const row = await tx.settings.findFirst({ select: { langRotation: true } });
           const stored = asObject(row?.langRotation);
           const prev = toTicker(stored.ticker);
-          if (row && same(prev, body)) return { prev, changed: false };
+          const kept = prev.floorIds.filter((id) => hidden.has(id));
+          const next = { ...body, floorIds: [...new Set([...body.floorIds, ...kept])] };
+          if (row && same(prev, next)) return { prev, next, changed: false };
           await ensureSettings(tx);
           const fresh = await tx.settings.findFirst({ select: { langRotation: true } });
           const { count } = await tx.settings.updateMany({
             where: {},
-            data: { langRotation: { ...asObject(fresh?.langRotation), ticker: body } },
+            data: { langRotation: { ...asObject(fresh?.langRotation), ticker: next } },
           });
           if (count !== 1)
             throw new AppError(409, 'write_conflict', 'Дані змінилися одночасно, повторіть дію');
-          return { prev, changed: true };
+          return { prev, next, changed: true };
         },
         { isolationLevel: 'Serializable', timeout: TX_TIMEOUT_MS },
       );
-    const { prev, changed } = await withConflictRetry(attempt);
-    const details = changed ? auditDetails(prev, body) : {};
+    const { prev, next, changed } = await withConflictRetry(attempt);
+    const details = changed ? auditDetails(prev, next) : {};
     req.audit = Object.keys(details).length > 0 ? { entity: 'ticker', details } : { skip: true };
     reply.header('cache-control', 'no-store');
     return body;

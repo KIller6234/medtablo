@@ -36,7 +36,7 @@ beforeEach(() => {
             { code: 'en', name: 'English' },
           ],
         });
-      if (url === '/api/floors') {
+      if (url.split('?')[0] === '/api/floors') {
         const all = [
           { id: 'f1', number: 1, name: 'Перший', shelter: '', doctors: 0, screens: 0 },
           { id: 'f2', number: 2, name: '', shelter: '', doctors: 0, screens: 0 },
@@ -63,6 +63,36 @@ afterEach(() => {
 });
 
 describe('TickerPanel', () => {
+  it('keeps zones it does not see unless "all screens" is chosen', async () => {
+    stored = { ...EMPTY, enabled: true, texts: { uk: 'a' }, otherZones: true } as Ticker;
+    const user = userEvent.setup();
+    render(<TickerPanel canEdit />);
+    const save = await screen.findByRole('button', { name: 'Зберегти рядок' });
+    await user.type(screen.getByLabelText(/Текст: Українська/), 'b');
+    await user.click(save);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({ floorIds: [] });
+    expect(puts[0]).not.toHaveProperty('allScreens');
+    await user.click(screen.getByRole('radio', { name: 'На всіх екранах закладу' }));
+    await user.click(save);
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts[1]).toMatchObject({ floorIds: [], allScreens: true });
+    expect(screen.queryByText(/зони в інших філіях/)).toBeNull();
+  });
+
+  it('a limited account only views it and is told about zones of other branches (КК-6)', async () => {
+    stored = { ...EMPTY, enabled: true, readOnly: true, otherZones: true } as Ticker;
+    render(<TickerPanel canEdit />);
+    await screen.findByText(/доступ обмежений філіями/);
+    expect(screen.getByText(/зони в інших філіях/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Зберегти рядок' })).toBeNull();
+    expect(
+      (screen.getByRole('textbox', { name: /Українська/ }) as HTMLElement).matches(':disabled'),
+    ).toBe(true);
+    const all = screen.getByRole('radio', { name: 'На всіх екранах закладу' }) as HTMLInputElement;
+    expect(all.checked).toBe(false);
+  });
+
   it('shows one text field per rotation language with a counter', async () => {
     stored = { ...EMPTY, enabled: true, speed: 'fast', texts: { uk: 'Привіт' } };
     render(<TickerPanel canEdit />);

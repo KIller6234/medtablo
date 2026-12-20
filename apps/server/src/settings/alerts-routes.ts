@@ -14,6 +14,7 @@ import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import { ensureSettings } from './ensure.js';
 import { createTestLimiter, type TestLimiter } from './test-limiter.js';
+import { userBranchScope } from '../switcher/active-branch.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -124,6 +125,14 @@ export async function registerAlertSettingsRoutes(
     async (req, reply) => {
       const { mode } = validate(req).body(alertTestBodySchema);
       const user = req.auth!.user;
+      // A test covers every screen of the clinic. «Відбій» stays open: it can only end a test.
+      if (mode !== 'off' && (await userBranchScope(req, tenantDb(req, db)))) {
+        throw new AppError(
+          403,
+          'branch_forbidden',
+          'Тест тривоги показується на всіх екранах закладу: ваш доступ обмежений філіями',
+        );
+      }
       if (mode !== 'off') {
         const nowMs = Date.now();
         const verdict = limiter.check(user.organizationId, nowMs);
@@ -157,7 +166,9 @@ export async function registerAlertSettingsRoutes(
 
   app.get('/api/settings/alerts/status', { onRequest: guard() }, async (req, reply) => {
     const s = await app.alerts.statusFor(req.auth!.user.organizationId);
+    const limited = (await userBranchScope(req, tenantDb(req, db))) !== null;
     const out: AlertStatusView = {
+      ...(limited ? { testStartAllowed: false } : {}),
       status: s.status,
       hasData: s.hasData,
       consecutiveErrors: s.consecutiveErrors,

@@ -11,7 +11,9 @@ import { lockLiveClient } from '../platform/clients/context.js';
 import { assertCanCreate, type Entitlements } from '../platform/entitlements/index.js';
 import { forOrganization, type WriteHooks } from '../tenant.js';
 import { withConflictRetry } from '../tx-errors.js';
-import { assertFloor, floorGone } from '../floors/lookup.js';
+import { floorGone } from '../floors/lookup.js';
+import type { BranchScope } from '../switcher/active-branch.js';
+import { assertScreenFloor } from './screen-service.js';
 import { unscopedAuthRepo } from '../auth/unscoped.js';
 import type { Actor, Attempts } from './attempts.js';
 import { hashScreenToken } from './guards.js';
@@ -106,7 +108,12 @@ export function createPairService(deps: PairDeps) {
      * Claim (synchronous, so two admins cannot both get the code), then insert, then retire the
      * code. Any failure releases the claim: the code stays usable until it expires.
      */
-    async pair(actor: Actor, input: PairInput, hooks: WriteHooks) {
+    async pair(
+      actor: Actor,
+      input: PairInput,
+      hooks: WriteHooks,
+      scope: BranchScope | null = null,
+    ) {
       attempts.assertAllowed(actor);
       const entry = store.claim(input.code);
       if (!entry) {
@@ -125,7 +132,7 @@ export function createPairService(deps: PairDeps) {
               if (!(await lockLiveClient(tx, organizationId))) {
                 throw new AppError(404, 'not_found', 'Заклад не знайдено');
               }
-              if (input.floorId) await assertFloor(tx, input.floorId);
+              await assertScreenFloor(tx, input.floorId, scope);
               // Unpaired rows (no token) hold no device: they do not use the limits.
               const paired = () => tx.screen.count({ where: { tokenHash: { not: null } } });
               await assertCanCreate(entitlements, organizationId, 'screens', {

@@ -24,6 +24,17 @@ export const loginNameSchema = z
   .max(64)
   .regex(/^[a-z0-9._+@-]+$/);
 
+/** КК-6: branches an editor or viewer is limited to; empty = every branch. */
+export const branchIdsSchema = z
+  .array(z.string().min(1).max(64))
+  .max(200)
+  .transform((ids) => [...new Set(ids)]);
+export const userBranchesUpdateSchema = z.object({ branchIds: branchIdsSchema }).strict();
+export const branchListSchema = z.object({
+  items: z.array(z.object({ id: z.string(), name: z.string() })),
+});
+export type BranchOption = z.infer<typeof branchListSchema>['items'][number];
+
 export const userCreateSchema = z
   .object({
     login: loginNameSchema,
@@ -38,6 +49,7 @@ export const userCreateSchema = z
     /** Optional: where "forgot password" writes to. */
     email: userEmailSchema.optional(),
     password: newPasswordSchema,
+    branchIds: branchIdsSchema.optional(),
   })
   .strict()
   .refine((v) => v.password.toLowerCase() !== v.login, {
@@ -58,6 +70,8 @@ export const userViewSchema = z.object({
   login: z.string(),
   name: z.string(),
   role: roleSchema,
+  /** КК-6; the server always sends it. */
+  branchIds: z.array(z.string()).optional(),
   /** Null when the account has no e-mail. */
   email: z.string().nullish(),
   createdAt: z.string(),

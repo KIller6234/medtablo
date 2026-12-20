@@ -23,6 +23,7 @@ const FIELDS = {
   name: true,
   email: true,
   role: true,
+  branchIds: true,
   createdAt: true,
   lockedUntil: true,
   emailVerifiedAt: true,
@@ -34,6 +35,7 @@ interface Row {
   name: string;
   email: string | null;
   role: Role;
+  branchIds: string[];
   createdAt: Date;
   lockedUntil: Date | null;
   emailVerifiedAt: Date | null;
@@ -45,6 +47,8 @@ const toView = (u: Row): UserView => ({
   name: u.name,
   email: u.email,
   role: u.role,
+  // Owner and admin are never limited: what is stored for them does not count.
+  branchIds: u.role === 'editor' || u.role === 'viewer' ? u.branchIds : [],
   createdAt: u.createdAt.toISOString(),
   locked: u.lockedUntil !== null && u.lockedUntil.getTime() > Date.now(),
   emailVerified: u.emailVerifiedAt !== null,
@@ -80,6 +84,42 @@ export async function listUsers(db: ScopedDb): Promise<UserView[]> {
   return rows.map(toView);
 }
 
+/**
+ * КК-6: only an editor or viewer may be limited, and only to branches of this clinic (the tenant
+ * client does not see any other).
+ */
+export async function assertBranchGrant(
+  db: Pick<ScopedDb, 'branch'>,
+  role: Role,
+  branchIds: string[],
+): Promise<void> {
+  if (branchIds.length === 0) return;
+  if (role !== 'editor' && role !== 'viewer') {
+    throw new AppError(
+      409,
+      'branches_not_allowed',
+      'Власник і адміністратор завжди мають доступ до всіх філій',
+    );
+  }
+  if ((await db.branch.count({ where: { id: { in: branchIds } } })) !== branchIds.length) {
+    throw new AppError(400, 'branch_not_found', 'Філію не знайдено');
+  }
+}
+
+/** Replaces the branch list of an account; it applies to the next request (no new sign-in). */
+export function setBranches(db: ScopedDb, id: string, branchIds: string[]) {
+  return guarded(db, async (tx) => {
+    const row = await tx.user.findFirst({ where: { id }, select: FIELDS });
+    if (!row) throw notFound();
+    await assertBranchGrant(tx, row.role, branchIds);
+    const from = row.branchIds;
+    const changed =
+      from.length !== branchIds.length || branchIds.some((branch) => !from.includes(branch));
+    if (changed) await tx.user.updateMany({ where: { id }, data: { branchIds } });
+    return { user: toView({ ...row, branchIds }), from, changed };
+  });
+}
+
 export async function createUser(
   db: ScopedDb,
   organizationId: string,
@@ -92,6 +132,8 @@ export async function createUser(
   if (loginIsForeignAddress(input.login, input.email)) {
     throw new AppError(409, 'login_reserved', 'Логін не може бути чужою поштовою адресою');
   }
+  const branchIds = input.branchIds ?? [];
+  await assertBranchGrant(db, input.role, branchIds);
   const passwordHash = await hashPassword(input.password);
   await entitlements.preload(organizationId);
   try {
@@ -107,6 +149,7 @@ export async function createUser(
           login: input.login,
           name: input.name,
           role: input.role,
+          branchIds,
           ...(input.email ? { email: input.email } : {}),
           passwordHash,
         },
@@ -142,12 +185,14 @@ export function changeRole(db: ScopedDb, id: string, role: AssignableRole) {
     if (row.role === 'admin' && (await tx.user.count({ where: ADMINS })) <= 1) {
       throw lastAdmin();
     }
-    await tx.user.updateMany({ where: { id }, data: { role } });
+    // An administrator has no branch limit: the old list must not come back on a later demotion.
+    const cleared = role === 'admin' ? { branchIds: [] } : {};
+    await tx.user.updateMany({ where: { id }, data: { role, ...cleared } });
     // Invitations that the new role could not have sent stop working (ADR 0022).
     await revokeInvitationsOf(tx, id, new Date(), rolesAbove(role));
     // Support sessions are closed (and journalled) by the platform side, not swept here.
     await tx.session.deleteMany({ where: { userId: id, impersonatedBy: null } });
-    return { user: toView({ ...row, role }), from: row.role, changed: true };
+    return { user: toView({ ...row, ...cleared, role }), from: row.role, changed: true };
   });
 }
 

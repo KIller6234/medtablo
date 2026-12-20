@@ -31,7 +31,11 @@ export const floorSchema = z.object({
 });
 export type Floor = z.infer<typeof floorSchema>;
 
-export const floorListResponseSchema = z.object({ items: z.array(floorSchema) });
+export const floorListResponseSchema = z.object({
+  items: z.array(floorSchema),
+  /** `false` with `scope=all`: the account is limited to branches (КК-6). */
+  allFloorsAllowed: z.boolean().optional(),
+});
 export type FloorListResponse = z.infer<typeof floorListResponseSchema>;
 
 const number = z

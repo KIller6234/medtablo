@@ -58,6 +58,16 @@ export const tickerSchema = z.object({
 });
 export type Ticker = z.infer<typeof tickerSchema>;
 
+/**
+ * GET answer. `otherZones`: there are zones on floors the caller does not see (their ids are not
+ * sent; a save keeps them). `readOnly`: a limited account (КК-6) may only view.
+ */
+export const tickerViewSchema = tickerSchema.extend({
+  readOnly: z.boolean().optional(),
+  otherZones: z.boolean().optional(),
+});
+export type TickerView = z.infer<typeof tickerViewSchema>;
+
 /** Same set of floor ids, whatever the order. */
 export const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
@@ -79,7 +89,12 @@ export function pruneZones(
 }
 
 /** PUT body: the whole value, nothing else. The period must be a real, forward, bounded range. */
-export const tickerUpdateSchema = tickerSchema.strict().superRefine((v, ctx) => {
+export const tickerWriteSchema = tickerSchema.extend({
+  /** "Every screen" chosen explicitly: also drops the zones the caller does not see. */
+  allScreens: z.boolean().optional(),
+});
+
+export const tickerUpdateSchema = tickerWriteSchema.strict().superRefine((v, ctx) => {
   const from = v.from === null ? null : kyivWallToInstant(v.from);
   const to = v.to === null ? null : kyivWallToInstant(v.to);
   if (from !== null && to !== null) {

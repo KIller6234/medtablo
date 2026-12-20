@@ -1,17 +1,28 @@
-import { emailSchema, loginNameSchema, type AssignableRole, type UserView } from '@medtablo/shared';
+import {
+  emailSchema,
+  loginNameSchema,
+  type AssignableRole,
+  type BranchOption,
+  type UserView,
+} from '@medtablo/shared';
 import { useId, useState } from 'react';
 import { createUser, setUserEmail, setUserPassword } from '../../api/users.js';
+import { setUserBranches } from '../../api/branches.js';
 import { t, tf } from '../../i18n/uk.js';
 import { FormDialog } from '../../ui/FormDialog.js';
+import { BranchField, BranchPicker, canBeLimited, type BranchList } from './BranchPicker.js';
 import { Field } from './Field.js';
 import { messageOf, passwordProblem } from './password.js';
 import { RoleSelect } from './RoleSelect.js';
 import styles from './Users.module.css';
 
 export function NewUserDialog({
+  branches,
   onClose,
   onCreated,
 }: {
+  /** Branches of the clinic; with one or none there is nothing to limit. */
+  branches: BranchList;
   onClose: () => void;
   onCreated: (user: UserView) => void;
 }) {
@@ -21,6 +32,7 @@ export function NewUserDialog({
   const [role, setRole] = useState<AssignableRole>('viewer');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
+  const [branchIds, setBranchIds] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const roleId = useId();
@@ -36,7 +48,14 @@ export function NewUserDialog({
     setBusy(true);
     try {
       onCreated(
-        await createUser({ login, name, role, password, ...(email.trim() ? { email } : {}) }),
+        await createUser({
+          login,
+          name,
+          role,
+          password,
+          ...(email.trim() ? { email } : {}),
+          ...(canBeLimited(role) && branchIds.length > 0 ? { branchIds } : {}),
+        }),
       );
     } catch (err) {
       setError(messageOf(err));
@@ -79,6 +98,9 @@ export function NewUserDialog({
         <label htmlFor={roleId}>{t('users.role')}</label>
         <RoleSelect id={roleId} value={role} onValue={setRole} />
       </div>
+      {canBeLimited(role) ? (
+        <BranchField list={branches} value={branchIds} onValue={setBranchIds} />
+      ) : null}
       <Field
         label={t('users.password')}
         hint={t('users.passwordRule')}
@@ -219,6 +241,63 @@ export function EmailDialog({
           value={current}
           onValue={setCurrent}
         />
+      ) : null}
+    </FormDialog>
+  );
+}
+
+export function BranchesDialog({
+  user,
+  branches,
+  onClose,
+  onDone,
+}: {
+  user: UserView;
+  branches: readonly BranchOption[];
+  onClose: () => void;
+  onDone: (user: UserView) => void;
+}) {
+  const [branchIds, setBranchIds] = useState(() =>
+    (user.branchIds ?? []).filter((id) => branches.some((b) => b.id === id)),
+  );
+  // Every stored branch is gone: the account has no access, and "nothing ticked" would give all.
+  const [stale] = useState(() => branchIds.length === 0 && (user.branchIds?.length ?? 0) > 0);
+  const [grantAll, setGrantAll] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (stale && branchIds.length === 0 && !grantAll) return setError(t('users.branchesPick'));
+    setError(null);
+    setBusy(true);
+    try {
+      onDone(await setUserBranches(user.id, branchIds));
+    } catch (err) {
+      setError(messageOf(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <FormDialog
+      title={tf('users.branchesTitle', { login: user.login })}
+      submitLabel={t('users.branchesSave')}
+      error={error}
+      busy={busy}
+      onSubmit={() => void submit()}
+      onCancel={onClose}
+    >
+      {stale ? <p className={styles.hint}>{t('users.branchesStale')}</p> : null}
+      <BranchPicker branches={branches} value={branchIds} onValue={setBranchIds} />
+      {stale && branchIds.length === 0 ? (
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={grantAll}
+            onChange={(e) => setGrantAll(e.target.checked)}
+          />
+          <span>{t('users.branchesGrantAll')}</span>
+        </label>
       ) : null}
     </FormDialog>
   );

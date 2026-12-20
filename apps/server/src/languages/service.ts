@@ -32,12 +32,15 @@ import { AppError } from '../http-errors.js';
 import { ensureSettings } from '../settings/ensure.js';
 import type { forOrganization } from '../tenant.js';
 import { isUniqueViolation } from '../tx-errors.js';
+import type { BranchScope } from '../switcher/active-branch.js';
 
 /** A tenant-scoped client or transaction (every query is already limited to one organization). */
 export type Scoped = ReturnType<typeof forOrganization>;
 type Tx = Parameters<Parameters<Scoped['$transaction']>[0]>[0];
 
 export const UK_NAME = 'Українська';
+/** The floors/doctors of the caller: `{}` = all of the clinic (`userBranchScope().rows`). */
+type RowScope = Partial<BranchScope['rows']>;
 const isBuiltin = (code: string) => (BUILTIN_CODES as readonly string[]).includes(code);
 const LIST_CAP = 100;
 
@@ -57,10 +60,11 @@ interface LangRow {
 }
 
 /** Counters of "translated / total" for the languages of the list, computed in one pass over the rows. */
-async function translationCounters(db: Scoped, codes: string[]) {
+async function translationCounters(db: Scoped, codes: string[], own: RowScope) {
   const doctors = Object.fromEntries(codes.map((c) => [c, { done: 0, total: 0 }]));
   const floors = Object.fromEntries(codes.map((c) => [c, { done: 0, total: 0 }]));
   const doctorRows = await db.doctor.findMany({
+    where: own,
     select: { spec: true, name: true, note: true, translations: true },
     take: DOCTOR_LIMITS.perOrganization,
   });
@@ -78,6 +82,7 @@ async function translationCounters(db: Scoped, codes: string[]) {
     }
   }
   const floorRows = await db.floor.findMany({
+    where: own,
     select: { name: true, shelter: true, translations: true },
     take: FLOOR_LIMITS.perOrganization,
   });
@@ -96,7 +101,11 @@ const source = (code: string, c: { done: number; total: number }) =>
   code === FALLBACK_LANG ? { done: c.total, total: c.total } : c;
 
 /** Languages of the organization, Ukrainian first (a synthetic row when none is stored). */
-export async function listLanguages(db: Scoped, only?: string): Promise<LanguageListItem[]> {
+export async function listLanguages(
+  db: Scoped,
+  only?: string,
+  own: RowScope = {},
+): Promise<LanguageListItem[]> {
   const [rows, settings] = await Promise.all([
     db.language.findMany({
       orderBy: [{ createdAt: 'asc' }, { code: 'asc' }],
@@ -112,7 +121,7 @@ export async function listLanguages(db: Scoped, only?: string): Promise<Language
   all.sort((a, b) => Number(b.code === FALLBACK_LANG) - Number(a.code === FALLBACK_LANG));
   const shown = only ? all.filter((l) => l.code === only) : all;
   const codes = shown.map((l) => l.code);
-  const counters = await translationCounters(db, codes);
+  const counters = await translationCounters(db, codes, own);
   const rotation = effectiveLangs(
     toLangRotation(settings?.langRotation).langs,
     all.filter((l) => l.enabled).map((l) => l.code),
@@ -317,10 +326,11 @@ async function requireTranslatable(tx: Pick<Tx, 'language'> | Scoped, code: stri
 const ownOf = (raw: unknown, kind: TranslationKind, code: string): Record<string, string> =>
   cleanTranslations(raw, kind)[code] ?? {};
 
-export async function getTranslations(db: Scoped, code: string) {
+export async function getTranslations(db: Scoped, code: string, own: RowScope = {}) {
   await requireTranslatable(db, code);
   const [doctors, floors, org] = await Promise.all([
     db.doctor.findMany({
+      where: own,
       orderBy: [{ floor: { number: 'asc' } }, { sortOrder: 'asc' }, { id: 'asc' }],
       take: DOCTOR_LIMITS.perOrganization,
       select: {
@@ -333,6 +343,7 @@ export async function getTranslations(db: Scoped, code: string) {
       },
     }),
     db.floor.findMany({
+      where: own,
       orderBy: [{ number: 'asc' }, { id: 'asc' }],
       take: FLOOR_LIMITS.perOrganization,
       select: { id: true, number: true, name: true, shelter: true, translations: true },
@@ -405,6 +416,8 @@ export async function patchTranslations(
   code: string,
   body: TranslationsPatch,
   seam: TranslationsSeam = {},
+  /** КК-6: a row outside the branches of the account is "not found", like a foreign id. */
+  own: RowScope = {},
 ): Promise<TranslationsResult> {
   return db.$transaction(async (tx) => {
     await requireTranslatable(tx, code);
@@ -415,7 +428,7 @@ export async function patchTranslations(
           body.doctors,
           (ids) =>
             tx.doctor.findMany({
-              where: { id: { in: ids } },
+              where: { id: { in: ids }, ...own },
               select: { id: true, translations: true },
             }),
           seam.afterRead,
@@ -431,7 +444,7 @@ export async function patchTranslations(
           body.floors,
           (ids) =>
             tx.floor.findMany({
-              where: { id: { in: ids } },
+              where: { id: { in: ids }, ...own },
               select: { id: true, translations: true },
             }),
           seam.afterRead,

@@ -26,6 +26,7 @@ function open(routes: Parameters<typeof mockApi>[0], impersonation: unknown = nu
   const fn = mockApi({
     'GET /api/auth/me': () => json(200, { user: makeUser('owner'), impersonation }),
     'GET /api/invitations': () => json(200, { items }),
+    'GET /api/branches': () => json(200, { items: [] }),
     ...routes,
   });
   render(

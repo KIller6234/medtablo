@@ -46,6 +46,8 @@ export interface Api {
   calls: Call[];
   screens: Screen[];
   floors: Floor[];
+  /** `false` = the account is limited to branches (КК-6). */
+  allFloorsAllowed?: boolean;
   /** `METHOD url` -> forced response. */
   fail: Record<string, () => Response>;
   mutations(): Call[];
@@ -68,7 +70,11 @@ export function installApi(init: Partial<Pick<Api, 'screens' | 'floors'>> = {}):
       api.calls.push({ method, url, body });
       const forced = api.fail[`${method} ${url}`];
       if (forced) return forced();
-      if (method === 'GET' && url === '/api/floors') return json(200, { items: api.floors });
+      if (method === 'GET' && url.split('?')[0] === '/api/floors')
+        return json(200, {
+          items: api.floors,
+          ...(api.allFloorsAllowed === false ? { allFloorsAllowed: false } : {}),
+        });
       if (method === 'GET' && url === '/api/screens') {
         return json(200, { items: api.screens, serverTime: NOW });
       }

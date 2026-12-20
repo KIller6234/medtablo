@@ -140,11 +140,13 @@ export async function registerDoctorRoutes(app: FastifyInstance, db: PrismaClien
   app.post('/api/doctors/reorder', write, async (req, reply) => {
     const body = validate(req).body(doctorReorderSchema);
     const scoped = tenantDb(req, db);
-    await assertFloor(scoped, body.floorId, await resolveActiveBranch(req, scoped));
+    const active = await resolveActiveBranch(req, scoped);
+    await assertFloor(scoped, body.floorId, active);
     await scoped.$transaction(
       async (tx) => {
         const found = await tx.doctor.findMany({
-          where: { id: { in: body.ids } },
+          // A doctor of another branch is "not found", like an unknown id.
+          where: { id: { in: body.ids }, ...branchWhere(active) },
           select: { id: true, floorId: true, sortOrder: true },
         });
         if (found.length !== body.ids.length) throw notFound();

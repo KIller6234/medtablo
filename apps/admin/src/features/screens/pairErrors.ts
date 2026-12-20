@@ -36,6 +36,8 @@ export function apiFailure(e: unknown): ApiFailure {
       return { kind: 'code', message: tf('screens.pair.rateLimited', { minutes: waitMinutes(e) }) };
     }
     if (e.code === 'floor_not_found') return { kind: 'floor', message: t('screens.floorMissing') };
+    if (e.code === 'branch_forbidden')
+      return { kind: 'floor', message: t('screens.floorRequired') };
     if (e.code === 'screen_limit') return { kind: 'general', message: t('screens.limit') };
     return { kind: 'general', message: e.message };
   }

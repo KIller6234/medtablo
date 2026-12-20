@@ -7,6 +7,7 @@ import { guard } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
 import { validate } from '../http-errors.js';
 import { CLIENT_PRODUCT } from '../platform/entitlements/index.js';
+import { intersectBranches, userBranchLimit } from './active-branch.js';
 
 const OPEN_STATUSES = ['trial', 'active', 'past_due', 'suspended'] as const;
 
@@ -68,15 +69,18 @@ export function registerSwitcher(app: FastifyInstance, deps: { db: PrismaClient 
       products.find((p) => p.code === hint.product)?.code ?? products[0]?.code ?? null;
     // Empty branchIds = the access covers all branches.
     const covered = grants.find((g) => g.productCode === productCode)?.branchIds ?? [];
+    // КК-6: the branches of the account narrow the set further; `null` = no limit at all.
+    const limit = intersectBranches(
+      covered.length > 0 ? new Set(covered) : null,
+      userBranchLimit(req),
+    );
     const truncated = branches.length > MAX_BRANCHES;
-    const visible = branches
-      .slice(0, MAX_BRANCHES)
-      .filter((b) => covered.length === 0 || covered.includes(b.id));
+    const visible = branches.slice(0, MAX_BRANCHES).filter((b) => !limit || limit.has(b.id));
     // The data of the cabinet is filtered by the branch (ADR 0030), so there is always one selected:
     // the saved choice if it is valid, else the oldest branch the access covers (by creation date,
     // exactly what the data routes default to, whatever the length of the list).
     const oldest = await db.branch.findFirst({
-      where: { organizationId, ...(covered.length > 0 ? { id: { in: covered } } : {}) },
+      where: { organizationId, ...(limit ? { id: { in: [...limit] } } : {}) },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true },
     });

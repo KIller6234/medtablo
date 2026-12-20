@@ -283,6 +283,9 @@ model User {
   /// one person may work in two clinics. The login stays the identity.
   email                String?
   role                 Role      @default(viewer)
+  /// КК-6 (ADR 0041): branches an editor or viewer is limited to; empty = every branch. Ignored for
+  /// owner and admin. No foreign key on an array: an id that no longer exists gives nothing.
+  branchIds            String[]  @default([])
   failedAttempts       Int       @default(0)
   lockedUntil          DateTime?
   /// When the address was confirmed by a mailed link (ADR 0028); null = not confirmed. The migration
@@ -530,6 +533,8 @@ model Invitation {
   /// Lower case (CHECK).
   email                   String
   role                    Role
+  /// КК-6: copied to the user when the invitation is accepted; empty = every branch.
+  branchIds               String[]  @default([])
   /// SHA-256 hex (CHECK).
   tokenHash               String    @unique
   expiresAt               DateTime

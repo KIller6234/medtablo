@@ -14,7 +14,8 @@ import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
 import { SCREEN_SELECT, presentScreen } from './present.js';
-import { patchScreen, screenNotFound, unpairScreen } from './screen-service.js';
+import { patchScreen, screenNotFound, screenWhere, unpairScreen } from './screen-service.js';
+import { userBranchScope } from '../switcher/active-branch.js';
 
 const idParam = z.object({ id: z.string().min(1).max(64) });
 
@@ -59,7 +60,9 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
   });
 
   app.get('/api/screens', { onRequest: guard() }, async (req) => {
-    const rows = await tenantDb(req, d.db).screen.findMany({
+    const scoped = tenantDb(req, d.db);
+    const rows = await scoped.screen.findMany({
+      where: await screenWhere(scoped, await userBranchScope(req, scoped)),
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: SCREEN_SELECT,
     });
@@ -78,8 +81,9 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
 
   app.post('/api/screens/pair', write, async (req, reply) => {
     const body = validate(req).body(screenPairSchema);
+    const scope = await userBranchScope(req, tenantDb(req, d.db));
     const screen = await logRejected(req, () =>
-      d.service.pair(actor(req), body, req.server.changes.hooksFor(req)),
+      d.service.pair(actor(req), body, req.server.changes.hooksFor(req), scope),
     );
     // Never the code, the token or the name: only the floor.
     req.audit = {
@@ -94,7 +98,9 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
   app.patch('/api/screens/:id', write, async (req) => {
     const { id } = validate(req).params(idParam);
     const body: ScreenPatch = validate(req).body(screenPatchSchema);
-    const { row, floorChanged } = await patchScreen(tenantDb(req, d.db), id, body);
+    const scoped = tenantDb(req, d.db);
+    const scope = await userBranchScope(req, scoped);
+    const { row, floorChanged } = await patchScreen(scoped, id, body, scope);
     // Re-bound to ANOTHER floor: close (4000) so the player reconnects and refetches.
     if (floorChanged) req.server.realtime.closeScreenForRebind(id);
     req.audit = {
@@ -112,7 +118,9 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
   // Unpair (P1.17): administrator/owner only (stricter than PATCH: it takes a TV off the wall).
   app.post('/api/screens/:id/unpair', { onRequest: guard('admin') }, async (req) => {
     const { id } = validate(req).params(idParam);
-    const { row, wasPaired, oldHash } = await unpairScreen(tenantDb(req, d.db), id);
+    const scoped = tenantDb(req, d.db);
+    const scope = await userBranchScope(req, scoped);
+    const { row, wasPaired, oldHash } = await unpairScreen(scoped, id, scope);
     if (wasPaired) {
       if (oldHash) d.known.delete(oldHash);
       // `revoked` + 4401: the player forgets its token and asks for a new code.
@@ -130,8 +138,10 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
   app.delete('/api/screens/:id', write, async (req, reply) => {
     const { id } = validate(req).params(idParam);
     const scoped = tenantDb(req, d.db);
-    const row = await scoped.screen.findFirst({ where: { id }, select: { tokenHash: true } });
-    const { count } = await scoped.screen.deleteMany({ where: { id } });
+    const own = await screenWhere(scoped, await userBranchScope(req, scoped));
+    const where = { id, ...own };
+    const row = await scoped.screen.findFirst({ where, select: { tokenHash: true } });
+    const { count } = await scoped.screen.deleteMany({ where });
     if (count === 0) throw screenNotFound();
     // Its token is revoked: from now on guessing it is charged to the unknown-token budget again.
     if (row?.tokenHash) d.known.delete(row.tokenHash);
