@@ -85,6 +85,14 @@ const ACCESS: Record<string, 'public' | string[]> = {
   // impersonation/ (А1): the permission itself is checked in auth/impersonation.test.ts
   'POST /api/platform/clients/:id/impersonate': ['owner', 'manager'],
   'PATCH /api/platform/users/:id/impersonation': ['owner'],
+  // team/ (СА-11): the platform owner only
+  'GET /api/platform/team': ['owner'],
+  'HEAD /api/platform/team': ['owner'],
+  'POST /api/platform/team': ['owner'],
+  'PATCH /api/platform/team/:id/role': ['owner'],
+  'POST /api/platform/team/:id/disable': ['owner'],
+  'POST /api/platform/team/:id/enable': ['owner'],
+  'POST /api/platform/team/:id/reset': ['owner'],
   // clients/ (СА-2, ДП-2, ДП-3, ДП-8)
   'GET /api/platform/clients': ['owner', 'manager'],
   'HEAD /api/platform/clients': ['owner', 'manager'],

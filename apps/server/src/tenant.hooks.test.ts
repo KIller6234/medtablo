@@ -85,12 +85,14 @@ describe('model classification', () => {
     // platform/clients/delete.ts: FOR UPDATE of the client's own row and one UPDATE of its screens
     // that returns the old token hashes, both parameterised by the id. The matching FOR SHARE is
     // lockLiveClient (context.ts).
+    // platform/team/service.ts: one constant advisory lock (СА-11), it reads and writes no table.
     expect(hits.map((p) => p.slice(import.meta.dirname.length + 1)).sort()).toEqual([
       'app.ts',
       join('languages', 'service.ts'),
       'migrate-existing-org-core.ts',
       join('platform', 'clients', 'bulk-extend.ts'),
       join('platform', 'clients', 'delete.ts'),
+      join('platform', 'team', 'service.ts'),
     ]);
   });
 });

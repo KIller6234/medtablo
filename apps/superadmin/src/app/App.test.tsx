@@ -150,6 +150,7 @@ describe('shell', () => {
       'Екрани',
       'Android',
       'Моніторинг',
+      'Команда',
       'Журнал',
     ]);
     expect(screen.getByText('Власник')).toBeTruthy();

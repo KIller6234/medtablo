@@ -7,10 +7,11 @@ import { JournalPage } from '../features/journal/JournalPage.js';
 import { MonitoringPage } from '../features/monitoring/MonitoringPage.js';
 import { ProductsPage } from '../features/products/ProductsPage.js';
 import { ScreensPage } from '../features/screens/ScreensPage.js';
+import { TeamPage } from '../features/team/TeamPage.js';
 import type { MessageKey } from '../i18n/uk.js';
 
 export interface Section {
-  id: 'dashboard' | 'clients' | 'products' | 'screens' | 'apk' | 'monitoring' | 'journal';
+  id: 'dashboard' | 'clients' | 'products' | 'screens' | 'apk' | 'monitoring' | 'team' | 'journal';
   labelKey: MessageKey;
   /** The role table of ADR 0017. The server checks every request; this only hides the link. */
   roles: readonly PlatformRole[];
@@ -26,6 +27,7 @@ const SECTIONS: readonly Section[] = [
   { id: 'screens', labelKey: 'sections.screens', roles: ALL, component: ScreensPage },
   { id: 'apk', labelKey: 'sections.apk', roles: ALL, component: ApkPage },
   { id: 'monitoring', labelKey: 'sections.monitoring', roles: ALL, component: MonitoringPage },
+  { id: 'team', labelKey: 'sections.team', roles: ['owner'], component: TeamPage },
   { id: 'journal', labelKey: 'sections.journal', roles: ['owner'], component: JournalPage },
 ];
 

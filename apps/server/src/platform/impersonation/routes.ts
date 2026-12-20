@@ -13,6 +13,7 @@ import { clientParams } from '../clients/schemas.js';
 import { platformGuard, requireStepUp } from '../guard.js';
 import type { PlatformModule } from '../modules.js';
 import { mayImpersonate } from '../roles.js';
+import { teamTransaction } from '../team/service.js';
 
 const BODY_LIMIT = 4 * 1024;
 
@@ -109,7 +110,7 @@ export const impersonationModule: PlatformModule = (scope, { config, db, clock, 
     async (req) => {
       const { id } = validate(req).params(userParams);
       const { canImpersonate, reason } = validate(req).body(permissionBody);
-      await db.$transaction(async (tx) => {
+      await teamTransaction(db, req.platform!.user, async (tx) => {
         const user = await tx.platformUser.findUnique({
           where: { id },
           select: { id: true, email: true, role: true, canImpersonate: true },

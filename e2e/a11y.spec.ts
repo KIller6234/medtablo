@@ -730,6 +730,7 @@ test.describe('superadmin', () => {
       { name: 'products', hash: () => 'products', heading: 'Продукти' },
       { name: 'android', hash: () => 'apk', heading: 'Android' },
       { name: 'monitoring', hash: () => 'monitoring', heading: 'Моніторинг' },
+      { name: 'team', hash: () => 'team', heading: 'Команда' },
       { name: 'journal', hash: () => 'journal', heading: 'Журнал' },
     ];
     for (const s of sections)
@@ -865,6 +866,7 @@ test.describe('superadmin', () => {
           ['products', 'Продукти', 1],
           ['apk', 'Android', 1],
           ['monitoring', 'Моніторинг', 1],
+          ['team', 'Команда', 1],
           ['journal', 'Журнал', 1],
         ] as const) {
           await goSection(page, hash, heading, level);

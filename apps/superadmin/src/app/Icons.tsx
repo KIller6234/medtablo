@@ -37,6 +37,13 @@ const PATHS: Record<Section['id'], ReactNode> = {
       <path d="M4 20h16" />
     </>
   ),
+  team: (
+    <>
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" />
+      <path d="M16 5.5a3 3 0 0 1 0 5M18 14.5c1.8.9 3 2.9 3 5.5" />
+    </>
+  ),
   monitoring: (
     <>
       <path d="M3 12h4l3-8 4 16 3-8h4" />

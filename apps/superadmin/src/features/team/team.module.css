@@ -1,0 +1,26 @@
+/* Only what the shared table and filter styles do not give the team screen. */
+
+/* One line while it fits; a very long address wraps instead of widening the table. */
+.email {
+  display: block;
+  width: max-content;
+  max-width: 40ch;
+  overflow-wrap: anywhere;
+}
+
+.actions button {
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .email {
+    width: auto;
+    max-width: 100%;
+  }
+
+  .filters > *,
+  .filters input,
+  .filters select {
+    width: 100%;
+  }
+}

@@ -196,6 +196,11 @@ describe('sensitive routes', () => {
     ['revoke an APK', 'POST', '/apk/releases/none/revoke', 'owner'],
     ['unpair a screen', 'POST', '/screens/none/unpair', 'owner'],
     ['delete a client', 'POST', '/clients/none/delete', 'owner'],
+    ['add a team member', 'POST', '/team', 'owner'],
+    ['change a team role', 'PATCH', '/team/none/role', 'owner'],
+    ['disable a team member', 'POST', '/team/none/disable', 'owner'],
+    ['enable a team member', 'POST', '/team/none/enable', 'owner'],
+    ['reset a team member', 'POST', '/team/none/reset', 'owner'],
   ];
 
   it.each(SENSITIVE)(

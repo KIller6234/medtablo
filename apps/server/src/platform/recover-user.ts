@@ -61,7 +61,7 @@ export async function resetPlatformUser(
   const user = await findUser(db, raw.email);
   if (user.passwordHash === SETUP_PENDING_MARKER) {
     throw new Error(
-      'The setup of this user is not finished: issue a link with create-superadmin --email <email> --force',
+      'The setup of this user is not finished: issue a link on the "Team" screen, or (owner) with create-superadmin --email <email> --force',
     );
   }
   const { password } = parseCredentials({ email: user.email, password: raw.password });

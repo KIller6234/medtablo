@@ -10,7 +10,7 @@ import { setupLink, setupPageUrl } from './link.js';
 
 const db = createPrisma();
 const mail = (n: string) => `csa-${n}@platform.test`;
-const names = ['a', 'b', 'c', 'cli', 'cli2', 'active'];
+const names = ['a', 'b', 'c', 'cli', 'cli2', 'active', 'mgr'];
 const emails = names.map(mail);
 
 const wipe = async () => {
@@ -65,6 +65,23 @@ describe('parseArgs', () => {
 });
 
 describe('issueSuperadminSetup', () => {
+  it('does not re-issue a manager of the team screen who awaits the setup', async () => {
+    const user = await db.platformUser.create({
+      data: {
+        email: mail('mgr'),
+        role: 'manager',
+        passwordHash: SETUP_PENDING_MARKER,
+        totpSecretEnc: SETUP_PENDING_MARKER,
+        disabledAt: new Date(),
+      },
+    });
+    const refused = issueSuperadminSetup(db, { email: mail('mgr'), force: true });
+    await expect(refused).rejects.toMatchObject({ code: 'email_taken' });
+    await expect(refused).rejects.toThrow(/«Команда»/);
+    await expect(refused).rejects.not.toThrow(/reset-user/);
+    expect(await db.platformSetupToken.count({ where: { platformUserId: user.id } })).toBe(0);
+  });
+
   it('creates an owner that awaits the setup, with a hashed 30-minute link and a journal row', async () => {
     const started = Date.now();
     const out = await issueSuperadminSetup(db, { email: mail('a'), force: false });

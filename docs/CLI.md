@@ -84,4 +84,6 @@ cd / && sudo -u medtablo -H NODE_ENV=production node --env-file=/etc/medtablo/me
 
 ## create-superadmin
 
+Решту команди власник заводить у суперадмінці, розділ «Команда»; команди сервера лишаються для першого власника й аварійного відновлення.
+
 Див. ADR 0023: `node --env-file=/etc/medtablo/medtablo.env apps/server/dist/create-superadmin.js --email <email> [--force]`.

@@ -20,6 +20,7 @@ import { monitoringModule } from '../monitoring/routes.js';
 import { productsModule } from './products/routes.js';
 import { screensModule } from './screens/routes.js';
 import { statusModule } from './status/routes.js';
+import { teamModule } from './team/routes.js';
 
 export interface PlatformDeps {
   config: Config;
@@ -46,4 +47,5 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   monitoringModule,
   dashboardModule,
   apkModule,
+  teamModule,
 ];

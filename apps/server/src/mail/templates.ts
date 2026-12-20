@@ -91,6 +91,23 @@ export function emailVerificationMail(p: {
   };
 }
 
+/** СА-11: a person of the platform team sets the own password and authenticator. */
+export function platformSetupMail(p: { link: string; name: string }): Omit<MailMessage, 'to'> {
+  return {
+    kind: 'platform_setup',
+    subject: 'МедТабло: доступ до суперадмінки',
+    text: [
+      `${plain(p.name)}, для вас створено доступ до суперадмінки МедТабло.`,
+      '',
+      'Щоб задати пароль і прив’язати застосунок-автентифікатор, відкрийте посилання',
+      '(діє 30 хвилин, лише один раз):',
+      p.link,
+      '',
+      'Якщо ви не чекали цього листа, не відкривайте посилання й повідомте власника платформи.',
+    ].join('\n'),
+  };
+}
+
 export interface SupportLines {
   email?: string | undefined;
   phone?: string | undefined;

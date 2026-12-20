@@ -10,6 +10,7 @@ import type { PrismaClient } from '../../db.js';
 import { AppError } from '../../http-errors.js';
 import { writePlatformAudit } from '../audit.js';
 import { PLATFORM_PASSWORD_MIN } from '../create-user.js';
+import { isMvpRole } from '../roles.js';
 import { base32Decode, base32Encode, generateTotpSecret, otpauthUri, verifyTotp } from '../totp.js';
 import type { TotpVault } from '../vault.js';
 import {
@@ -26,7 +27,7 @@ export const invalidLink = () =>
   new AppError(
     400,
     'invalid_setup_link',
-    'Посилання недійсне або термін його дії минув. Попросіть адміністратора сервера видати нове.',
+    'Посилання недійсне або термін його дії минув. Попросіть власника платформи або адміністратора сервера видати нове.',
   );
 const invalidCode = () =>
   new AppError(400, 'invalid_code', 'Невірний код підтвердження. Перевірте код у застосунку.');
@@ -34,7 +35,7 @@ const attemptsSpent = () =>
   new AppError(
     400,
     'setup_attempts_exceeded',
-    'Забагато невірних кодів: посилання більше не діє. Попросіть адміністратора сервера видати нове.',
+    'Забагато невірних кодів: посилання більше не діє. Попросіть власника платформи або адміністратора сервера видати нове.',
   );
 
 /** Same rules as the command-line tools: 12 to 256 characters, not the email. */
@@ -81,7 +82,7 @@ export function createSetupService(deps: SetupDeps) {
     const user = row.platformUser;
     // Only a user still awaiting the setup: a finished or disabled account cannot be taken over.
     if (user.passwordHash !== SETUP_PENDING_MARKER || user.disabledAt === null) return null;
-    if (user.role !== 'owner') return null;
+    if (!isMvpRole(user.role)) return null;
     return { id: row.id, user };
   };
 
@@ -185,7 +186,7 @@ export function createSetupService(deps: SetupDeps) {
               id: user.id,
               passwordHash: SETUP_PENDING_MARKER,
               disabledAt: { not: null },
-              role: 'owner',
+              role: user.role,
             },
             data: {
               passwordHash: payload.hash,
@@ -194,7 +195,8 @@ export function createSetupService(deps: SetupDeps) {
               failedAttempts: 0,
               lockedUntil: null,
               disabledAt: null,
-              canImpersonate: true,
+              // Never written for others: the value read above may be revoked by now.
+              ...(user.role === 'owner' ? { canImpersonate: true } : {}),
             },
           });
           if (enabled.count === 0) throw invalidLink();
@@ -206,7 +208,7 @@ export function createSetupService(deps: SetupDeps) {
             action: 'platform_user.setup_completed',
             entity: 'platform_user',
             entityId: user.id,
-            after: { email: user.email, role: 'owner', totp: true },
+            after: { email: user.email, role: user.role, totp: true },
             reason: 'Password and authenticator set through the one-time setup link',
           });
         });

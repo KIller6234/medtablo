@@ -187,7 +187,7 @@ export function SetupPage() {
           <p role="status" className={login.notice}>
             {t('setup.doneText')}
           </p>
-          <a className={`${login.submit} ${styles.link}`} href="/">
+          <a className={`${login.submit} ${styles.link}`} href={import.meta.env.BASE_URL}>
             {t('setup.toLogin')}
           </a>
         </div>

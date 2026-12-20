@@ -19,6 +19,7 @@ export {
   invitationMail,
   oneLine,
   passwordResetMail,
+  platformSetupMail,
   RESET_TTL_MS,
 } from './templates.js';
 

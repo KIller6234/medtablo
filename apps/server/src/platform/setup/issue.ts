@@ -82,15 +82,26 @@ export async function issueSuperadminSetup(
         });
         const same = await tx.platformUser.findUnique({
           where: { email: args.email },
-          select: { id: true, disabledAt: true, passwordHash: true },
+          select: { id: true, role: true, disabledAt: true, passwordHash: true },
         });
+        // A pending manager of the team screen is not re-issued as a superadmin.
         const samePending =
-          same !== null && same.disabledAt !== null && same.passwordHash === SETUP_PENDING_MARKER;
+          same?.role === 'owner' &&
+          same.disabledAt !== null &&
+          same.passwordHash === SETUP_PENDING_MARKER;
         if (owner && !args.force) {
           throw new SuperadminRefusal(
             'owner_exists',
             'Суперадмін уже існує. Додатковий створюється лише з --force.\n' +
               'A superadmin already exists. Use --force to create an additional one.',
+          );
+        }
+        if (same?.role !== 'owner' && same?.passwordHash === SETUP_PENDING_MARKER) {
+          throw new SuperadminRefusal(
+            'email_taken',
+            'Цей співробітник ще не налаштував вхід і не є власником. Видайте нове посилання в ' +
+              'суперадмінці, розділ «Команда».\n' +
+              'This person has not finished the setup: issue a new link on the "Team" screen.',
           );
         }
         if (same && !samePending) {
