@@ -14,6 +14,7 @@ const ALL = [
   'Тривоги',
   'Черга',
   'Вигляд',
+  'Віджет для сайту',
   'Користувачі',
   'Журнал',
 ];
@@ -194,7 +195,7 @@ describe('Shell', () => {
       expect(btn.getAttribute('aria-expanded')).toBe('false');
       const controlled = document.getElementById(btn.getAttribute('aria-controls') ?? '');
       expect(controlled).not.toBeNull();
-      expect(within(controlled as HTMLElement).getAllByRole('link').length).toBe(9);
+      expect(within(controlled as HTMLElement).getAllByRole('link').length).toBe(ALL.length);
       await userEvent.click(btn);
       expect(btn.getAttribute('aria-expanded')).toBe('true');
       await userEvent.click(btn);

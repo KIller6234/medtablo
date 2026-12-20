@@ -119,6 +119,7 @@ model Organization {
   branches            Branch[]
   invitations         Invitation[]
   passwordResetTokens PasswordResetToken[]
+  widgetKeys          WidgetKey[]
 
   @@index([name])
   @@index([edrpou])
@@ -632,4 +633,33 @@ model AlertState {
   updatedAt       DateTime @updatedAt
 
   @@index([lastConfirmedAt])
+}
+
+/// Public key of the schedule widget for a clinic's own website (Д5, ADR 0040). An identifier that
+/// stands in the public HTML of that site, not a credential: it only reads the public schedule slice.
+/// Revoked rows stay (`revokedAt`). At most 5 active rows per organization (checked by the server).
+model WidgetKey {
+  id             String    @id @default(cuid())
+  organizationId String
+  /// wk_ + 22 base64url characters (CHECK).
+  publicKey      String    @unique
+  /// At most 80 characters (CHECK).
+  label          String    @default("")
+  /// Scope; null = every branch the access covers. No foreign key: a vanished branch shows nothing.
+  branchId       String?
+  /// Normalized `https://host` or `https://*.host`, at most 10 (CHECK); the `frame-ancestors` list.
+  allowedOrigins String[]  @default([])
+  /// The clinic's confirmation that the doctors agreed to publication on the internet.
+  consentAt      DateTime
+  /// User id of the person who confirmed it.
+  consentBy      String
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  revokedAt      DateTime?
+  /// Last public read, written at most once per 10 minutes.
+  lastSeenAt     DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
 }

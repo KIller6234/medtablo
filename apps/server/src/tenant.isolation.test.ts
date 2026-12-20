@@ -89,6 +89,14 @@ beforeAll(async () => {
       expiresAt: new Date('2030-01-01T00:00:00Z'),
     },
   });
+  const widgetKey = await db.widgetKey.create({
+    data: {
+      organizationId,
+      publicKey: `wk_${'i'.repeat(22)}`,
+      consentAt: new Date('2026-01-01T00:00:00Z'),
+      consentBy: user.id,
+    },
+  });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -104,12 +112,14 @@ beforeAll(async () => {
   row('OrganizationLogo', { organizationId }, { mime: 'image/webp' });
   row('Entitlement', { id: entitlement.id }, { note: 'hacked' });
   row('Invitation', { id: invitation.id }, { role: 'admin' });
+  row('WidgetKey', { id: widgetKey.id }, { label: 'hacked' });
   row('PasswordResetToken', { id: reset.id }, { usedAt: new Date('2030-01-01T00:00:00Z') });
 });
 
 afterAll(async () => {
   const where = { organizationId: { in: [orgs.a, orgs.b] } };
   await purgeAuditLog(db, [orgs.a, orgs.b]);
+  await db.widgetKey.deleteMany({ where });
   await db.entitlement.deleteMany({ where });
   await db.organizationLogo.deleteMany({ where });
   await db.invitation.deleteMany({ where });

@@ -23,5 +23,12 @@
   "embedBlocked": "{host} не дозволяє показ на табло",
   "embedOffline": "Немає зв’язку",
   "embedUnavailable": "Сторінка тимчасово недоступна",
-  "embedTitle": "Вбудована сторінка: {host}"
+  "embedTitle": "Вбудована сторінка: {host}",
+  "widgetTitle": "Розклад лікарів",
+  "widgetUpdated": "Оновлено",
+  "widgetStale": "Дані можуть бути неактуальні",
+  "widgetUnavailable": "Віджет недоступний",
+  "widgetFailed": "Не вдалося завантажити розклад. Спробуйте пізніше.",
+  "widgetSearch": "Пошук за прізвищем або спеціальністю",
+  "widgetNotFound": "Нічого не знайдено"
 }

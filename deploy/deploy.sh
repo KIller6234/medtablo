@@ -214,10 +214,13 @@ main() {
   #    www/admin/: nothing is copied from an earlier release, every release carries its own full set.
   mkdir -p "$building/www/$SUPERADMIN_DIR" "$building/www/$CABINET_DIR"
   cp -R "$building/apps/player/dist/." "$building/www/"
+  # The website widget (ADR 0040): widget.js, widget.html (read by Node) and its hashed assets next to the board's.
+  cp -R "$building/apps/player/dist-widget/." "$building/www/"
   cp -R "$building/apps/superadmin/dist/." "$building/www/$SUPERADMIN_DIR/"
   cp -R "$building/apps/admin/dist/." "$building/www/$CABINET_DIR/"
   [ -f "$building/www/index.html" ] && [ -f "$building/www/$SUPERADMIN_DIR/index.html" ] \
-    && [ -f "$building/www/$CABINET_DIR/index.html" ] || die "збірка не створила index.html (табло, суперадмінки чи кабінету)"
+    && [ -f "$building/www/$CABINET_DIR/index.html" ] \
+    && [ -f "$building/www/widget.js" ] && [ -f "$building/www/widget.html" ] || die "збірка не створила index.html (табло, суперадмінки чи кабінету)"
   assert_base "$building/www/$SUPERADMIN_DIR/index.html" "/$SUPERADMIN_DIR/"
   assert_base "$building/www/$CABINET_DIR/index.html" "$ADMIN_BASE"
   chmod -R go-w "$building/www"

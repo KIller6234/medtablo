@@ -285,7 +285,12 @@ describe('GET /api/player/state: languages', () => {
     expect(body.languages.map((l) => l.code)).toEqual(['uk', 'en', 'de']);
     expect(body.languages[1]!.strings).toEqual({ doctor: 'Physician' });
     expect(body.languages[2]!.strings).toEqual({ doctor: 'Arzt' });
-    expect(body.languages[0]!.strings).toEqual(BUILTIN_STRINGS.uk);
+    // Everything but the texts of the site widget (ADR 0040).
+    expect(body.languages[0]!.strings).toEqual(
+      Object.fromEntries(
+        Object.entries(BUILTIN_STRINGS.uk).filter(([key]) => !key.startsWith('widget')),
+      ),
+    );
     expect(JSON.stringify(body)).not.toContain('junk');
   });
 
@@ -295,7 +300,10 @@ describe('GET /api/player/state: languages', () => {
     }
     await rotate(['uk', 'en', 'de', 'pl', 'cs']);
     const s = await k.pairScreen('Т', null);
-    expect((await state(s.token)).body.length).toBeLessThan(11_000);
+    const { body } = await state(s.token);
+    expect(body.length).toBeLessThan(11_000);
+    // Texts of the site widget (ADR 0040) are no business of a screen.
+    expect(body).not.toMatch(/"widget[A-Z]/);
   });
 });
 

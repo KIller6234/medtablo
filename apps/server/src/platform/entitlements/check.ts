@@ -150,6 +150,14 @@ export function createEntitlements({ db, clock = Date.now }: EntitlementsDeps) {
       return open ? ENTITLEMENT_OPTIONS.filter((o) => open.options.includes(o)) : [];
     },
 
+    /** Branches the open access covers; empty = all of them (also without an open access). */
+    async branchIds(organizationId: string, productCode: string): Promise<readonly string[]> {
+      const { rows } = await snapshot(organizationId);
+      return (
+        rows.find((r) => r.productCode === productCode && r.status !== 'closed')?.branchIds ?? []
+      );
+    },
+
     /**
      * The first failing rule wins: branch, limit, closed, no access, not started, suspended,
      * option. A reached limit therefore shows even while the access is closed (the organization cap

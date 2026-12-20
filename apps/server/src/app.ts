@@ -72,6 +72,10 @@ import { registerApiRateLimit, type ApiRateLimit } from './rate-limit.js';
 import { registerMonitoring, type MonitoringOptions } from './monitoring/index.js';
 import { registerZoneHeaders } from './security-headers.js';
 import { healthRoutes, type DbCheck } from './routes/health.js';
+import { registerWidgetKeyRoutes } from './widget/keys-routes.js';
+import { registerPublicWidget } from './widget/routes.js';
+import { createWidgetService } from './widget/service.js';
+import { readWidgetShell } from './widget/shell.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -124,7 +128,10 @@ export const LOG_REDACT_PATHS = SENSITIVE_KEYS.flatMap((k) =>
 
 /** The path without the query string and without the logo address, which is its own access key. */
 const loggedPath = (url: string): string =>
-  url.split('?')[0]!.replace(/(\/api\/player\/logo\/).+/i, '$1[Redacted]');
+  url
+    .split('?')[0]!
+    .replace(/(\/api\/player\/logo\/).+/i, '$1[Redacted]')
+    .replace(/(\/widget\/wk_)[A-Za-z0-9_-]{18}/i, '$1[Redacted]');
 
 /** Request serializer without the query string (it may carry a screen token). */
 function makeSerializeReq(resolver: ClientIpResolver) {
@@ -195,6 +202,8 @@ export interface BuildAppOptions {
   accessStatus?: AccessStatusJobOptions;
   /** Mail (ADR 0022): a transport instead of the configured one, and the floor of a reset answer (tests). */
   mail?: { transport?: MailTransport; resetMinMs?: number };
+  /** The website widget (ADR 0040): the built page instead of the one found on disk (tests). */
+  widget?: { shell?: string };
   /** Custom log destination (tests). */
   logStream?: { write(msg: string): void };
 }
@@ -504,6 +513,28 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await registerLanguageRoutes(app, db, opts.languages);
   await registerDoctorImportRoutes(app, db, opts.importRateLimit);
   await registerDoctorRoutes(app, db);
+  // The schedule widget for a clinic's own website (ADR 0040).
+  const widgetEntitlements = createEntitlements({ db, clock: opts.clock ?? Date.now });
+  const widgets = createWidgetService({
+    db,
+    entitlements: widgetEntitlements,
+    versions: app.changes.versions,
+    clock: opts.clock ?? Date.now,
+  });
+  registerWidgetKeyRoutes(app, {
+    db,
+    entitlements: widgetEntitlements,
+    service: widgets,
+    clock: opts.clock ?? Date.now,
+    own: embedOwn,
+    publicUrl: config.publicUrl,
+  });
+  registerPublicWidget(app, {
+    service: widgets,
+    shell: opts.widget?.shell ?? readWidgetShell(),
+    clock: opts.clock ?? Date.now,
+    clientIp: (req) => ipBucketKey(clientIp(req)),
+  });
   const screenAuth = await registerScreens(app, {
     db,
     alerts: gateAlertsByAccess(

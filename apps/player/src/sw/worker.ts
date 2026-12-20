@@ -46,7 +46,7 @@ const LOGO_MAX_BYTES = 512 * 1024;
  * Paths owned by other apps on this origin (ADR 0027): the worker never answers them and never keeps
  * their pages. `/admin/` held the old cabinet before the move, so activation also wipes its old entries.
  */
-export const FOREIGN_PREFIXES: readonly string[] = ['/admin', '/organization'];
+export const FOREIGN_PREFIXES: readonly string[] = ['/admin', '/organization', '/widget'];
 const isForeign = (p: string, prefixes: readonly string[]): boolean =>
   prefixes.some((x) => p === x || p.startsWith(x + '/'));
 

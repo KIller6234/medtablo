@@ -23,5 +23,12 @@
   "embedBlocked": "{host} does not allow display on the board",
   "embedOffline": "No connection",
   "embedUnavailable": "The page is temporarily unavailable",
-  "embedTitle": "Embedded page: {host}"
+  "embedTitle": "Embedded page: {host}",
+  "widgetTitle": "Doctors’ schedule",
+  "widgetUpdated": "Updated",
+  "widgetStale": "The data may be out of date",
+  "widgetUnavailable": "The widget is unavailable",
+  "widgetFailed": "Could not load the schedule. Please try again later.",
+  "widgetSearch": "Search by surname or speciality",
+  "widgetNotFound": "Nothing found"
 }

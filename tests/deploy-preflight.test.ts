@@ -427,10 +427,12 @@ esac`,
     join(root, 'nginx.conf'),
     [
       'limit_req_zone $binary_remote_addr zone=apk_upload:1m rate=6r/m;',
+      'limit_req_zone $binary_remote_addr zone=widget:1m rate=30r/s;',
       'server {',
       '  server_name display.itbells.app;',
       '  location ^~ /admin/ { try_files $uri /admin/index.html; }',
       '  location ^~ /organization/ { try_files $uri /organization/index.html; }',
+      '  location ^~ /widget/ { proxy_pass http://127.0.0.1:3000; }',
       '  location ~ ^/ws(/|$) { proxy_set_header Upgrade $http_upgrade; proxy_pass http://127.0.0.1:3000; }',
       '}',
       '',
@@ -820,6 +822,7 @@ describe('preflight.sh: systemd and nginx', () => {
     expect(line(r.out, 'WARN', /\/organization\//)).toBe(true);
     expect(line(r.out, 'WARN', /\/ws/)).toBe(true);
     expect(line(r.out, 'WARN', /apk_upload/)).toBe(true);
+    expect(line(r.out, 'WARN', /location \/widget\//)).toBe(true);
     expect(r.out).toMatch(/UPGRADE_PLATFORM\.md, крок 4/);
   });
 });

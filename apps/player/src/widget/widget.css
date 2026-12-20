@@ -1,0 +1,182 @@
+/* The schedule inside a frame on a clinic's site: own palette (not the board theme), WCAG AA. */
+:root {
+  --bg: #ffffff;
+  --text: #0f172a;
+  --mute: #475569;
+  --line: #cbd5e1;
+  --accent: #1d4ed8;
+  --head: #eff6ff;
+  --warn-bg: #fef3c7;
+  --warn-text: #713f12;
+}
+:root[data-theme='dark'] {
+  --bg: #0f172a;
+  --text: #f1f5f9;
+  --mute: #cbd5e1;
+  --line: #475569;
+  --accent: #93c5fd;
+  --head: #1e293b;
+  --warn-bg: #422006;
+  --warn-text: #fde68a;
+}
+:root[data-theme='contrast'] {
+  --bg: #000000;
+  --text: #ffffff;
+  --mute: #ffe066;
+  --line: #ffffff;
+  --accent: #ffe066;
+  --head: #000000;
+  --warn-bg: #ffe066;
+  --warn-text: #000000;
+}
+html {
+  background: var(--bg);
+  color: var(--text);
+  font:
+    16px/1.4 Inter,
+    Roboto,
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  padding: 12px;
+}
+/* Long names break; column headings, rooms and hours never do. */
+h1,
+h2,
+.name,
+.spec,
+.note {
+  overflow-wrap: anywhere;
+}
+h1 {
+  margin: 0 0 12px;
+  font-size: 1.375rem;
+  color: var(--accent);
+}
+h1.brand {
+  padding: 10px 12px;
+  border-radius: 6px;
+}
+/* The cards of a narrow frame set `display`, which would beat the `hidden` attribute. */
+[hidden] {
+  display: none !important;
+}
+.search {
+  display: block;
+  font-weight: 600;
+}
+.search input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--mute);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+}
+.search input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+.empty {
+  margin: 8px 0 0;
+}
+h2 {
+  margin: 16px 0 8px;
+  font-size: 1.125rem;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+thead th {
+  background: var(--head);
+  font-size: 0.875rem;
+}
+thead th,
+td {
+  white-space: nowrap;
+}
+td.none {
+  white-space: normal;
+}
+.name,
+.spec {
+  display: block;
+}
+.name {
+  font-weight: 600;
+}
+.spec,
+.note,
+.none,
+.off .name {
+  color: var(--mute);
+}
+.spec {
+  font-weight: 400;
+}
+.stale {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-weight: 600;
+}
+/* A narrow frame (phones): every doctor becomes a card with the column name before each value. */
+@media (max-width: 640px) {
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  table,
+  tbody {
+    display: block;
+  }
+  tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+    gap: 2px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  th,
+  td {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  tbody th,
+  .none {
+    grid-column: 1 / -1;
+  }
+  td.hours {
+    white-space: nowrap;
+  }
+  td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--mute);
+  }
+}

@@ -26,6 +26,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   // reviewed unscoped file (auth/unscoped.ts); everything else goes through this client.
   'Invitation',
   'PasswordResetToken',
+  // Д5 (ADR 0040): the public read by key goes through widget/unscoped.ts, the rest through here.
+  'WidgetKey',
 ]);
 export { PLATFORM_ONLY_MODELS };
 /** Organization columns only the platform writes: the row identity, its addresses and its caps. */
@@ -70,6 +72,8 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'ApkRelease',
   // Not a board content: the poller tells the boards through the alerts service (`changes.touch`).
   'AlertState',
+  // Keys of the website widget: the boards never show them.
+  'WidgetKey',
   'Invitation',
   'PasswordResetToken',
   // Boards do not show branches; a Screen moved between them notifies by itself.

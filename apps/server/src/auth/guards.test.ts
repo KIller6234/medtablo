@@ -57,6 +57,12 @@ const PUBLIC = new Set([
   'HEAD /api/android/apk/:id',
   'GET /api/health',
   'HEAD /api/health',
+  // The schedule widget on a clinic's site (ADR 0040): a public key instead of a session, only an
+  // allow-list of schedule fields, rate limited; covered by widget/widget.test.ts.
+  'GET /widget/:key',
+  'HEAD /widget/:key',
+  'GET /api/widget/:key/schedule',
+  'HEAD /api/widget/:key/schedule',
   // Dev-only queue stand-in (not registered in production); it checks its own Bearer key.
   'GET /api/dev/queue-mock',
   'HEAD /api/dev/queue-mock',
@@ -92,6 +98,11 @@ const ADMIN_ONLY = new Set([
   'DELETE /api/users/:id',
   // Owner only (users/owner.test.ts proves that an administrator is refused too).
   'POST /api/users/:id/transfer-ownership',
+  // Keys of the site widget (ADR 0040): publishing the schedule is the administrator's call.
+  'POST /api/widget-keys',
+  'PATCH /api/widget-keys/:id',
+  'POST /api/widget-keys/:id/regenerate',
+  'DELETE /api/widget-keys/:id',
 ]);
 /** Mutating routes every role (the viewer too) may call: it only changes the caller's own account. */
 const ANY_ROLE = new Set([
@@ -100,7 +111,12 @@ const ANY_ROLE = new Set([
   'POST /api/account/email-verification/resend',
 ]);
 /** Admin-only reads. */
-const ADMIN_ONLY_GET = new Set(['GET /api/audit', 'GET /api/users', 'GET /api/invitations']);
+const ADMIN_ONLY_GET = new Set([
+  'GET /api/audit',
+  'GET /api/users',
+  'GET /api/invitations',
+  'GET /api/widget-keys',
+]);
 const key = (r: { method: string; url: string }) => `${r.method} ${r.url}`;
 const isPublic = (r: { method: string; url: string }) => PUBLIC.has(key(r));
 

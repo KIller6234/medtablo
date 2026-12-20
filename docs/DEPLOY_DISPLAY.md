@@ -222,7 +222,7 @@ echo "копія: $B"
 
 Очікується два файли в копії (`.includes` і `.conf`). Запишіть назву каталогу копії: вона потрібна для відкату.
 
-4. Зону `apk_upload` оголосіть один раз у блоці `http` (інакше `nginx -t` падає з «zero size shared memory zone»); якщо файл уже є, команда його просто перезапише тим самим вмістом:
+4. Зони `apk_upload` і `widget` (віджет для сайту, ADR 0040) оголосіть один раз у блоці `http` файлом нижче (інакше `nginx -t` падає з «zero size shared memory zone»); якщо файл уже є, команда його перезапише актуальним вмістом (при оновленні з версії без віджета це обов'язково зробити ДО заміни фрагмента сайту):
 
 ```bash
 install -m 644 -o root -g root /opt/medtablo/current/deploy/nginx-zones.conf /etc/nginx/conf.d/medtablo-zones.conf
@@ -312,6 +312,17 @@ echo "== websocket"; curl -s -i --http1.1 --max-time 5 -H 'Connection: Upgrade' 
 | `/assets/...js` | `cache-control: public, max-age=31536000, immutable` |
 | admin | `200` |
 | websocket | `HTTP/1.1 101 Switching Protocols` |
+
+Віджет для сайту закладу (ADR 0040; `KEY` — ключ із вкладки «Віджет для сайту» кабінету, для ключа потрібна опція `widget`):
+
+```bash
+D=https://display.itbells.app; KEY=wk_...
+curl -sI "$D/widget.js" | grep -iE '^(HTTP|content-type|cache-control|cross-origin-resource-policy|x-content-type-options)'
+curl -sI "$D/widget/$KEY" | grep -iE '^(HTTP|content-security-policy|x-frame-options|cache-control|cf-cache-status)'
+curl -sI "$D/api/widget/$KEY/schedule" | grep -iE '^(HTTP|cache-control|content-security-policy|x-frame-options|cf-cache-status)'
+```
+
+Очікується: `/widget.js` — `200`, `application/javascript`, `max-age=300`, `cross-origin-resource-policy: cross-origin`; `/widget/KEY` — `200`, **рівно одна** CSP з `frame-ancestors https://сайт-клініки` і **жодного** `x-frame-options` (інакше рамка на сайті буде порожньою), `no-cache`; дані — `200`, `max-age=60`, не `HIT` у Cloudflare. Решта шляхів і далі віддають `x-frame-options: DENY`.
 
 `526` означає проблему з Origin-сертифікатом; `502` означає, що nginx не бачить застосунок.
 

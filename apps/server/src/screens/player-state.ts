@@ -40,6 +40,12 @@ const asHours = (v: unknown): string[] => {
 
 const UK_NAME = 'Українська';
 
+/** Stored strings without the texts of the site widget (ADR 0040), which a screen never draws. */
+const boardStrings = (raw: unknown) =>
+  Object.fromEntries(
+    Object.entries(cleanStrings(raw)).filter(([key]) => !key.startsWith('widget')),
+  );
+
 /** Ukrainian first, always: a synthetic row (built-in catalogue, no overrides) when none is stored. */
 function withUkFirst(
   rows: { code: string; name: string; strings: unknown }[],
@@ -47,7 +53,7 @@ function withUkFirst(
 ) {
   // One bad stored row must never fail the whole state in the zod parse of the player: drop it.
   const list = rows
-    .map((l) => ({ code: l.code, name: l.name, strings: cleanStrings(l.strings) }))
+    .map((l) => ({ code: l.code, name: l.name, strings: boardStrings(l.strings) }))
     .filter((l) => {
       const ok = LANGUAGE_CODE_PATTERN.test(l.code) && playerLanguageSchema.safeParse(l).success;
       if (!ok) warn('language row dropped from the player state: invalid code, name or strings');

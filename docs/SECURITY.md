@@ -1377,3 +1377,23 @@ Implementation:
 - Access notices: at most once per threshold and user (journal claim before the mail, released on a failed delivery or a shutdown; a letter cut off by the shutdown may arrive twice; only a hard kill between claim and send loses one). The journal holds masked addresses.
 - Open / accepted: M1 of the audit (a change of `.claude/settings.json` outside this task) is not part of the commit; a letter about a manual status change that waits for a repeat is lost on a restart; a bare domain (no `://`, no `www.`) in a name may still be turned into a link by a mail program.
 - Residual: a connection that dies after DATA can produce a duplicate on a repeat; the first attempt of an invitation or a verification mail is awaited by the signed-in request (bounded by 10 s connect/greeting, 20 s idle socket).
+
+## Schedule widget for a clinic's website (Д5, ADR 0040), 2026-12-19
+
+Security audit 2026-12-20: APPROVE, no CRITICAL/HIGH; M1 (`.claude/settings.json` stays out of the commit), M2 fixed,
+L1-L5. Code review 2026-12-20: CHANGES requested; the findings were fixed the same day (see the ADR, "As built").
+
+Controls in the code (tests in `widget/*.test.ts`, `tests/deploy-nginx-fastpanel.test.ts`, `e2e/widget.spec.ts`):
+
+- Public surface: `GET /widget/<key>`, `GET /api/widget/<key>/schedule`, static `/widget.js`. No cookie, no session, no CORS header. The data is an explicit allow-list (`widgetDataSchema`): clinic name and brand colour (strict `#rrggbb`, applied through the CSSOM; the CSP is unchanged), floor names, speciality, name, cabinet, hours; never the note, ids, shelters, alerts, queue or screens.
+- Framing: the only exception to `frame-ancestors 'none'`. The list is rebuilt from parsed `https` hosts (the rules of ADR 0029; our own hosts refused) and filtered again when the header is built; `'self'` and `*` cannot appear. Empty list: `'none'`.
+- Key: 128 random bits, read only, not accepted anywhere else; unknown, revoked and malformed answer the same 404. Masked in the request log, last 4 characters in the journal.
+- Cabinet: admin only, option `widget`, consent required, at most 5 active keys, refused to a support session.
+- Limits: 60/min per address, 300 built (not cached) answers/min per key, 30 different unknown keys per address per minute; 60 s bounded cache.
+
+Residual risks:
+
+- `widget.js` runs on the clinic's page with its full rights: a compromise of our server reaches every site that uses it (the plain iframe is the safer documented variant; no SRI on a stable path).
+- The data is public by design: `frame-ancestors` does not stop a direct visit or a server-side fetch.
+- A `suspended` cabinet (read only, ADR 0021) may revoke a key (`DELETE /api/widget-keys/:id` is read-only exempt); creating, changing and replacing stay closed.
+- The limits live in the memory of one process and start again after a restart.

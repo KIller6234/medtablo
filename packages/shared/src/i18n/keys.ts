@@ -31,6 +31,13 @@ export const STRING_GROUPS = {
     'embedOffline',
     'embedUnavailable',
     'embedTitle',
+    'widgetTitle',
+    'widgetUpdated',
+    'widgetStale',
+    'widgetUnavailable',
+    'widgetFailed',
+    'widgetSearch',
+    'widgetNotFound',
   ],
   system: [
     'loading',

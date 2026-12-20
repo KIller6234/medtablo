@@ -51,6 +51,9 @@ const EXPECTED_HEADS = [
   '^~ /api/player/logo/',
   '= /api/platform/apk/releases',
   '^~ /api/android/apk/',
+  '= /widget.js',
+  '^~ /widget/',
+  '^~ /api/widget/',
   '= /ws',
   '^~ /ws/',
   '= /',
@@ -68,7 +71,11 @@ const EXPECTED_HEADS = [
   '^~ /organization/',
 ];
 
-const PROXY_HEADS = EXPECTED_HEADS.filter((h) => /api|ws/.test(h));
+const PROXY_HEADS = EXPECTED_HEADS.filter((h) => /api|ws|widget\/$/.test(h));
+/** The only locations framed by other sites: no X-Frame-Options, the backend CSP (ADR 0040). */
+const FRAMED_HEADS = ['^~ /widget/', '^~ /api/widget/'];
+/** Proxied locations where the backend CSP is the only one. */
+const BACKEND_CSP_HEADS = ['^~ /api/platform/', '= /api/platform/apk/releases', ...FRAMED_HEADS];
 const ZONES = [
   { base: '/admin', zone: 'superadmin' as const },
   { base: '/organization', zone: 'cabinet' as const },
@@ -249,7 +256,7 @@ describe('nginx-fastpanel.conf: security headers and one CSP per response', () =
         const backend = /proxy_hide_header Content-Security-Policy;/.test(l.body) ? 0 : 1;
         // The only proxied locations that let the backend CSP through are the platform API ones, with no nginx CSP.
         if (backend === 1) {
-          expect(['^~ /api/platform/', '= /api/platform/apk/releases'], l.head).toContain(l.head);
+          expect(BACKEND_CSP_HEADS, l.head).toContain(l.head);
           expect(fromNginx, l.head).toBe(0);
         }
         expect(fromNginx + backend, l.head).toBe(1);
@@ -284,9 +291,40 @@ describe('nginx-fastpanel.conf: security headers and one CSP per response', () =
         'Referrer-Policy',
         'Strict-Transport-Security',
       ]) {
+        if (h === 'X-Frame-Options' && FRAMED_HEADS.includes(l.head)) continue;
         expect(l.body, `${l.head} ${h}`).toContain(`add_header ${h} `);
       }
     }
+  });
+});
+
+describe('nginx-fastpanel.conf: the website widget (ADR 0040)', () => {
+  it('the page and its data may be framed: no X-Frame-Options, no nginx CSP, the backend one kept', () => {
+    for (const head of FRAMED_HEADS) {
+      const b = loc(head).body;
+      expect(b, head).not.toContain('add_header X-Frame-Options');
+      expect(b, head).toContain('proxy_hide_header X-Frame-Options;');
+      expect(b, head).not.toContain('Content-Security-Policy');
+      expect(b, head).toContain('limit_req zone=widget burst=40 nodelay;');
+      expect(b, head).toContain('limit_req_status 429;');
+    }
+    expect(code(read('deploy/nginx-zones.conf'))).toContain('zone=widget:1m rate=30r/s;');
+  });
+
+  it('every other location that sets headers still denies framing', () => {
+    for (const l of locs) {
+      if (FRAMED_HEADS.includes(l.head) || !/add_header /.test(l.body)) continue;
+      expect(l.body, l.head).toContain('add_header X-Frame-Options "DENY" always;');
+    }
+  });
+
+  it('/widget.js is a static file: loadable cross-origin, short cache, nosniff', () => {
+    const b = loc('= /widget.js').body;
+    expect(b).not.toContain('proxy_pass');
+    expect(b).toContain('try_files /widget.js =404;');
+    expect(b).toContain('add_header Cross-Origin-Resource-Policy "cross-origin" always;');
+    expect(b).toContain('add_header Cache-Control "public, max-age=300" always;');
+    expect(b).toContain('add_header X-Content-Type-Options "nosniff" always;');
   });
 });
 
@@ -313,6 +351,9 @@ describe('nginx-fastpanel.conf stays in step with nginx-site.conf', () => {
       ['^~ /api/player/logo/', '^~ /api/player/logo/'],
       ['= /api/platform/apk/releases', '= /api/platform/apk/releases'],
       ['^~ /api/android/apk/', '^~ /api/android/apk/'],
+      ['= /widget.js', '= /widget.js'],
+      ['^~ /widget/', '^~ /widget/'],
+      ['^~ /api/widget/', '^~ /api/widget/'],
     ];
     for (const [mine, theirs] of pairs) {
       expect(strip(loc(mine).body), mine).toBe(strip(siteLoc(theirs)!.body));

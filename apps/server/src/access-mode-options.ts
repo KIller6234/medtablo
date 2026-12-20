@@ -5,8 +5,9 @@
 // restricted (ADR 0017); a suspended access keeps its options (the cabinet is only read-only); a
 // closed one has none.
 //
-// Not enforced yet (no server API exists for them): widget (СФ-5), api (public API), branding
-// (the own-brand routes of the cabinet worked before options and stay open). Pinned by a test.
+// Not enforced yet: api (no public API exists) and branding (the own-brand routes of the cabinet
+// worked before options and stay open). Pinned by a test. The public widget routes (/api/widget/,
+// no session) check the option themselves (widget/service.ts).
 import type { FastifyInstance } from 'fastify';
 import { AppError } from './http-errors.js';
 import {
@@ -17,10 +18,11 @@ import {
 
 export const OPTION_PREFIXES: Readonly<Record<string, EntitlementOption>> = {
   '/api/settings/queue': 'queue',
+  '/api/widget-keys': 'widget',
 };
 
 /** Options without a server-side switch yet; keep in step with ADR 0021. */
-export const OPTIONS_NOT_ENFORCED: readonly EntitlementOption[] = ['widget', 'api', 'branding'];
+export const OPTIONS_NOT_ENFORCED: readonly EntitlementOption[] = ['api', 'branding'];
 
 const TITLES: Record<EntitlementOption, string> = {
   queue: 'Черга',

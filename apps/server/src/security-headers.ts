@@ -1,13 +1,16 @@
 // Security headers per zone (ADR 0027). The static pages are served by nginx, which uses the same
 // policies (deploy/nginx-site.conf, task R1.4c); the server applies them to its own answers under the
 // base paths and to /api/platform, so a dev server or a missing nginx rule never leaves a gap.
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Config } from './config.js';
 import { pathnameOf } from './request-path.js';
 
-export type Zone = 'superadmin' | 'cabinet' | 'other';
+export type Zone = 'superadmin' | 'cabinet' | 'widget' | 'other';
 
 const PLATFORM_API = '/api/platform';
+/** The website widget (ADR 0040): the page and its public data. `/widget.js` is NOT in this zone. */
+const WIDGET_PAGE = '/widget';
+const WIDGET_API = '/api/widget';
 export const NOINDEX = 'noindex, nofollow, noarchive';
 
 const under = (path: string, base: string): boolean => path === base || path.startsWith(`${base}/`);
@@ -20,6 +23,7 @@ export function zoneOf(
     return 'superadmin';
   }
   if (under(pathname, config.cabinetBasePath)) return 'cabinet';
+  if (under(pathname, WIDGET_PAGE) || under(pathname, WIDGET_API)) return 'widget';
   return 'other';
 }
 
@@ -94,6 +98,20 @@ export function cspFor(zone: 'superadmin' | 'cabinet'): string {
   return DIRECTIVES[zone].join('; ');
 }
 
+/** What a widget answer carries unless its route allowed a list of sites: nobody may frame it. */
+export const WIDGET_LOCKED_CSP = "default-src 'none'; frame-ancestors 'none'";
+const framable = new WeakSet<FastifyReply>();
+
+/**
+ * THE one way out of `frame-ancestors 'none'`: the widget page route names its policy. `onSend` then
+ * keeps it and drops helmet's `X-Frame-Options` (it cannot express a list and the old value would win).
+ */
+export function allowFraming(reply: FastifyReply, csp: string): void {
+  framable.add(reply);
+  reply.header('content-security-policy', csp);
+  reply.header('cross-origin-resource-policy', 'cross-origin');
+}
+
 export function registerZoneHeaders(app: FastifyInstance, config: Config): void {
   app.addHook('onSend', async (req, reply) => {
     const zone = zoneOf(pathnameOf(req.url), config);
@@ -103,6 +121,17 @@ export function registerZoneHeaders(app: FastifyInstance, config: Config): void 
       // (which allows `https:` and inline styles).
       if (reply.getHeader('content-security-policy') === LOCKED_RESPONSE_CSP) return;
       reply.header('content-security-policy', boardCsp());
+      return;
+    }
+    if (zone === 'widget') {
+      reply.header('x-robots-tag', 'noindex');
+      if (framable.has(reply)) {
+        // helmet wrote it straight to the node response.
+        reply.raw.removeHeader('x-frame-options');
+        reply.removeHeader('x-frame-options');
+      } else {
+        reply.header('content-security-policy', WIDGET_LOCKED_CSP);
+      }
       return;
     }
     reply.header('content-security-policy', cspFor(zone));

@@ -16,7 +16,7 @@ export interface SwBuild {
   precache: string[];
 }
 
-const DEFAULT_FOREIGN = ['/admin', '/organization'];
+const DEFAULT_FOREIGN = ['/admin', '/organization', '/widget'];
 
 /**
  * Path prefixes of the other apps on the board's origin: the built-in defaults (ADR 0027; `/admin`

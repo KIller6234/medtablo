@@ -29,6 +29,7 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
+      '**/dist-widget/**',
       '**/build/**',
       '**/coverage/**',
       'apps/server/src/generated/**',

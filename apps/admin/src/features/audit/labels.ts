@@ -20,6 +20,10 @@ const ACTIONS: Record<string, MessageKey> = {
   password_change: 'audit.actions.passwordChange',
   password_change_failed: 'audit.actions.passwordChangeFailed',
   password_change_locked: 'audit.actions.passwordChangeLocked',
+  'widget.key.create': 'audit.actions.widgetCreate',
+  'widget.key.update': 'audit.actions.widgetUpdate',
+  'widget.key.revoke': 'audit.actions.widgetRevoke',
+  'widget.key.regenerate': 'audit.actions.widgetRegenerate',
   alert_start: 'audit.actions.alertStart',
   alert_change: 'audit.actions.alertChange',
   alert_end: 'audit.actions.alertEnd',
@@ -61,6 +65,7 @@ const ENTITIES: Record<string, MessageKey> = {
   appearance: 'audit.entities.appearance',
   organization: 'audit.entities.organization',
   branding: 'audit.entities.branding',
+  widget: 'audit.entities.widget',
 };
 
 export function actionLabel({ action, entity }: AuditItem): string {
@@ -97,6 +102,10 @@ export function detailsText({ details, entity }: AuditItem): string {
   if (d.source === 'test') out.push(t('audit.sourceTest'));
   if (entity === 'floor' && typeof d.number === 'number') out.push(`№ ${d.number}`);
   if (typeof d.code === 'string') out.push(d.code);
+  if (entity === 'widget' && typeof d.tail === 'string') {
+    out.push(typeof d.oldTail === 'string' ? `…${d.oldTail} → …${d.tail}` : `…${d.tail}`);
+    if (Array.isArray(d.allowedOrigins)) out.push(...d.allowedOrigins.map(String));
+  }
   return out.join(', ');
 }
 

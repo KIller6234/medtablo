@@ -39,21 +39,22 @@ describe('manifestOf', () => {
 
 describe('foreignPrefixes', () => {
   it('defaults to the two built-in base paths', () => {
-    expect(foreignPrefixes({})).toEqual(['/admin', '/organization']);
+    expect(foreignPrefixes({})).toEqual(['/admin', '/organization', '/widget']);
   });
   it('adds the configured paths, normalized, without duplicates', () => {
     expect(
       foreignPrefixes({ VITE_CABINET_BASE_PATH: 'clinic/', VITE_SUPERADMIN_BASE_PATH: '/ops' }),
-    ).toEqual(['/admin', '/organization', '/clinic', '/ops']);
+    ).toEqual(['/admin', '/organization', '/widget', '/clinic', '/ops']);
     expect(foreignPrefixes({ VITE_CABINET_BASE_PATH: '/organization' })).toEqual([
       '/admin',
       '/organization',
+      '/widget',
     ]);
   });
   it('ignores empty values, the site root and values with odd characters', () => {
     expect(
       foreignPrefixes({ VITE_CABINET_BASE_PATH: '/', VITE_SUPERADMIN_BASE_PATH: '/a b?x' }),
-    ).toEqual(['/admin', '/organization']);
+    ).toEqual(['/admin', '/organization', '/widget']);
   });
   it('the defaults agree with the worker, the pairing screen and the server config', () => {
     const server = readFileSync(
@@ -111,7 +112,7 @@ describe('vite build', () => {
     };
     const assets = readdirSync(join(out, 'assets')).map((f) => `/assets/${f}`);
     expect(cfg.kill).toBeUndefined();
-    expect(cfg.foreign).toEqual(['/admin', '/organization']);
+    expect(cfg.foreign).toEqual(['/admin', '/organization', '/widget']);
     expect(cfg.buildId).toMatch(/^[0-9a-f]{10}$/);
     expect(cfg.precache.sort()).toEqual(['/index.html', ...assets].sort());
     expect(cfg.precache.some((p) => /\/assets\/index-[\w-]+\.js$/.test(p))).toBe(true);

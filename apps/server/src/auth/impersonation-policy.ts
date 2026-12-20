@@ -47,6 +47,12 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   // probe makes the server open a connection to an address of the clinic's choosing.
   'PUT /api/settings/embed',
   'POST /api/settings/embed/probe',
+  // The website widget (ADR 0040): publishing the doctors' names on the internet needs the consent
+  // the clinic itself gives, and the list of sites is its security setting.
+  'POST /api/widget-keys',
+  'PATCH /api/widget-keys/:id',
+  'POST /api/widget-keys/:id/regenerate',
+  'DELETE /api/widget-keys/:id',
 ]);
 
 export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([

@@ -1,6 +1,37 @@
 # ADR 0040: schedule widget for the clinic's own website (task Д5, SF-5)
 
-Date: 2026-12-18. Status: proposed (security audit of Д5 is mandatory before merge).
+Date: 2026-12-18. Status: accepted (owner, 2026-12-19; security audit of Д5 is mandatory before merge).
+
+Owner decisions (2026-12-19), they replace the open questions at the end: the widget only with the option `widget`;
+in `suspended` the last schedule is served with the line "дані можуть бути неактуальні", in `closed` and `not_started`
+nothing; the doctor's note is never shown; no per-doctor "do not publish" switch (the clinic's consent at the creation of
+a key is enough).
+
+Owner decisions (2026-12-20): add a search over the doctors by surname or speciality, and the clinic's brand colour from
+the cabinet; no language switcher and no alert banner.
+
+As built (differences from the text below):
+- The page and the loader are a **separate** Vite build of the player (`vite.widget.config.ts`, output `dist-widget/`, copied
+  by `deploy.sh` into `www/`), not a third entry: the board bundle (budget 112 KB) and the service worker precache get
+  nothing. The worker treats `/widget` as a path of another app.
+- The texts are `widget*` keys of the `board` group of `locales/` (no new group file).
+- The cabinet tab and every `/api/widget-keys` route, reading included, are for `admin` only, and require an access
+  record with the option (an organization without any access record is refused here, unlike other options, ADR 0017).
+- "Regenerate" copies the label, sites, branch and the recorded consent to the new key.
+- A revoke or a change of a key takes effect at once in the running process (the 60 s key cache is dropped).
+- Unknown keys: after 30 different ones in a minute the address gets 429 for every key until the window ends.
+- Search: one labelled field over the data already received (every word must be in the name or the speciality; case and
+  apostrophe variants are ignored). No request, no `<form>` (the sandbox has no `allow-forms`); it only hides rows and
+  floors, so the frame follows the new height. No search without doctors.
+- Brand colour: `Organization.brandColor` in the field `brandColor` (strict `#rrggbb`, absent otherwise) paints the title
+  bar, text black or white (`textOn`, at least 4.5:1 in every theme), set through the CSSOM, so the CSP of section 5 is
+  unchanged. As on the board, it does not depend on the option `branding` (not enforced, ADR 0021).
+- The `widget*` texts are removed from the player state: a screen never draws them.
+- After the review and audit of 2026-12-20: a `suspended` cabinet may still revoke a key (`DELETE` only, in
+  `READ_ONLY_EXEMPT`); the key limit of 300/min counts only answers that had to be built, so cached reads from a few
+  addresses cannot switch a widget off; unknown `lang` and `zone` values are folded to existing ones before the cache
+  key; a revoke that races with a key lookup is not cached; the journal keeps sites, branch and tails, and a replacement
+  is its own action (`widget.key.regenerate`).
 Extends: ADR 0027 (one origin, headers per zone), ADR 0021 (access modes, option `widget`), ADR 0035 (module boundaries, unscoped paths). Pairs with ADR 0029 (the reverse direction: we frame them).
 
 ## Context
@@ -43,7 +74,7 @@ have an opaque origin and could not call its own API. No `allow-top-navigation`,
 
 Child to parent only: `{ type: 'medtablo-widget:height', v: 1, key, height }` with `height` an integer. The child does not know the parent origin (no referrer; `ancestorOrigins` is not portable), so
 it uses `'*'`: the message carries a number and a public key, nothing secret. The loader accepts a message only if `event.origin === <origin of its own script src>` AND `event.source === iframe.contentWindow`
-AND `type`/`v`/`key` match AND `height` is an integer clamped to 120..5000; everything else is ignored. The page never listens to `message`, so no parent-to-child channel exists. Height is sent after render and on
+AND `type`/`v`/`key` match AND `height` is an integer clamped to 120..20000; everything else is ignored. The page never listens to `message`, so no parent-to-child channel exists. Height is sent after render and on
 resize (`ResizeObserver`, throttled to 4/s).
 
 ### 4. Public key (read-only, not a credential)
@@ -72,7 +103,7 @@ page do it; the widget path would then become a way around `frame-ancestors 'non
 
 ### 6. What the widget shows
 
-Only: clinic name, floor/zone names, per doctor: speciality, name (translated or transliterated as on the board), cabinet, hours Mon-Fri, "прийому немає" (`isOff` or empty hours). **Not**: `note` (free
+Only: clinic name and its brand colour, floor/zone names, per doctor: speciality, name (translated or transliterated as on the board), cabinet, hours Mon-Fri, "прийому немає" (`isOff` or empty hours). **Not**: `note` (free
 text may hold private reasons; v1 excludes it), shelters, alerts, queue calls, screens, counts, ids, timestamps beyond the date of the last update, no photos. No alerts on purpose: a website can be stale or
 cached, and an air-raid warning from a cached widget is a safety risk; the board stays the one place. No patient data exists in this slice. The page has no cookies, no analytics, no third-party requests (CSP enforces it).
 Anti-scraping, honestly: the key is a public capability and a page address, so a determined person can read the same data the clinic prints on its site; `frame-ancestors` does not stop a direct visit or a server-side fetch.
@@ -145,7 +176,4 @@ Loader (jsdom): rejects messages from another origin or another source window, w
 
 ## Questions for the owner
 
-1. Is publishing on the website a paid option `widget` only (as the data model already says)? Confirm no free use.
-2. In `suspended` (read-only after the grace period): keep the widget serving the last schedule, or stop? Proposed: serve with a warning line; stop in `closed`.
-3. Exclude the doctor's free-text note from the widget (proposed), or let the clinic choose per key?
-4. Do doctors need a per-doctor "do not publish on the web" switch? It needs another migration (`Doctor.publishOnWeb`); proposed: no, the clinic-level consent is enough for v1.
+Answered on 2026-12-19, see "Owner decisions" at the top.

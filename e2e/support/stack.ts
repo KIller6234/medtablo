@@ -147,6 +147,24 @@ export async function startStack(): Promise<Stack> {
       env: baseEnv,
     });
 
+    // The API reads the built page of the website widget when it starts (ADR 0040).
+    execFileSync(
+      process.execPath,
+      [
+        path.join(root, 'node_modules/vite/bin/vite.js'),
+        'build',
+        '-c',
+        'vite.widget.config.ts',
+        '--logLevel',
+        'error',
+      ],
+      {
+        cwd: path.join(root, 'apps/player'),
+        stdio: ['ignore', 'inherit', 'inherit'],
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'production' },
+      },
+    );
+
     const run = (args: string[], env: NodeJS.ProcessEnv) => {
       const child = spawn(process.execPath, args, {
         cwd: root,

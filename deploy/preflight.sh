@@ -562,6 +562,11 @@ check_nginx() {
   else
     warn "nginx (location /organization/): ще немає: кабінет закладу переїжджає сюди, оновіть фрагмент nginx" "$H_STEP4"
   fi
+  if grep -qE 'location[[:space:]]+\^~[[:space:]]+/widget/' <<<"$text"; then
+    ok "nginx (location /widget/): є"
+  else
+    warn "nginx (location /widget/): немає: віджет для сайту закладу не відкриється, замініть фрагмент сайту й medtablo-zones.conf" "$H_STEP4"
+  fi
   if grep -qE 'location[^{]*/ws' <<<"$text" && grep -qiE 'proxy_set_header[[:space:]]+Upgrade' <<<"$text"; then
     ok "nginx (/ws): location з Upgrade для WebSocket є"
   else
@@ -571,6 +576,11 @@ check_nginx() {
     ok "nginx (zone apk_upload): оголошено"
   else
     warn "nginx (zone apk_upload): не оголошено в http (conf.d/medtablo-zones.conf): новий фрагмент сайту не пройде nginx -t" "$H_STEP4"
+  fi
+  if grep -qE 'limit_req_zone[^;]*zone=widget' <<<"$text"; then
+    ok "nginx (zone widget): оголошено"
+  else
+    warn "nginx (zone widget): не оголошено в http: перевстановіть conf.d/medtablo-zones.conf, інакше новий фрагмент сайту не пройде nginx -t" "$H_STEP4"
   fi
 }
 

@@ -49,6 +49,11 @@ export async function deleteClient(
       where: { ...where, usedAt: null, revokedAt: null },
       data: { revokedAt: now },
     });
+    // The website widget of the client stops answering (ADR 0040).
+    await tx.widgetKey.updateMany({
+      where: { ...where, revokedAt: null },
+      data: { revokedAt: now },
+    });
     const users = await tx.user.updateMany({
       where,
       data: { emailVerifyTokenHash: null, emailVerifyExpiresAt: null },
