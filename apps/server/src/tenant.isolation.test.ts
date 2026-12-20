@@ -107,6 +107,16 @@ beforeAll(async () => {
       createdBy: user.id,
     },
   });
+  const mailTemplate = await db.mailTemplate.create({
+    data: {
+      organizationId,
+      kind: 'invitation',
+      lang: 'uk',
+      subject: 'Тема',
+      body: 'Текст {{link}}',
+      updatedBy: user.id,
+    },
+  });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -125,6 +135,7 @@ beforeAll(async () => {
   row('Invitation', { id: invitation.id }, { role: 'admin' });
   row('WidgetKey', { id: widgetKey.id }, { label: 'hacked' });
   row('ApiKey', { id: apiKey.id }, { label: 'hacked' });
+  row('MailTemplate', { id: mailTemplate.id }, { subject: 'hacked' });
   row('PasswordResetToken', { id: reset.id }, { usedAt: new Date('2030-01-01T00:00:00Z') });
 });
 
@@ -133,6 +144,7 @@ afterAll(async () => {
   await purgeAuditLog(db, [orgs.a, orgs.b]);
   await db.widgetKey.deleteMany({ where });
   await db.apiKey.deleteMany({ where });
+  await db.mailTemplate.deleteMany({ where });
   await db.screen.deleteMany({ where });
   await db.screenGroup.deleteMany({ where });
   await db.entitlement.deleteMany({ where });

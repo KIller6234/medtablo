@@ -11,6 +11,7 @@ import { AppError, validate } from '../http-errors.js';
 import {
   cabinetLink,
   ConsoleTransport,
+  customizeMail,
   invitationMail,
   maskEmail,
   type MailRetry,
@@ -69,32 +70,45 @@ export const invitationRetry = (
  * caller is told, and the link keeps working. Nothing but the kind of mail is logged.
  */
 export async function deliverInvitation(
-  deps: Pick<InvitationDeps, 'config' | 'transport'>,
+  deps: Pick<InvitationDeps, 'config' | 'transport' | 'db'>,
   log: FastifyRequest['log'],
   p: {
+    organizationId: string;
     email: string;
     token: string;
     clinic: string;
     role: Parameters<typeof invitationMail>[0]['role'];
     /** Name or login of the person who invites, or the platform. Never an address. */
     inviter: string;
+    /** The inviter for an English mail, when the inviter is the platform. */
+    inviterEn?: string;
     /** A temporary failure is repeated while this invitation is still open. */
     retry: MailRetry;
   },
 ): Promise<{ delivery: InvitationIssued['delivery']; link: string }> {
   const link = cabinetLink(deps.config, 'invite', p.token);
   try {
-    await deps.transport.send({
-      to: p.email,
-      retry: p.retry,
-      ...invitationMail({
+    const mail = await customizeMail(deps.db, deps.config, {
+      organizationId: p.organizationId,
+      kind: 'invitation',
+      base: invitationMail({
         link,
         clinic: p.clinic,
         role: p.role,
         days: INVITATION_TTL_DAYS,
         inviter: p.inviter,
       }),
+      vars: {
+        orgName: p.clinic,
+        inviterName: p.inviter,
+        ...(p.inviterEn ? { inviterNameEn: p.inviterEn } : {}),
+        role: p.role,
+        link,
+        ttlMs: INVITATION_TTL_DAYS * 86_400_000,
+      },
+      log,
     });
+    await deps.transport.send({ to: p.email, retry: p.retry, ...mail });
     return { delivery: 'sent', link };
   } catch (err) {
     log.error(
@@ -155,6 +169,7 @@ export async function registerInvitationRoutes(
     app.invitationRecipients.record(user.organizationId, input.email);
     const org = await scoped.organization.findFirst({ select: { name: true, displayName: true } });
     const sent = await deliverInvitation(deps, req.log, {
+      organizationId: user.organizationId,
       email: input.email,
       token: issued.token,
       clinic: org?.displayName ?? org?.name ?? '',

@@ -380,6 +380,26 @@ describe('POST /clients/:id/delete', () => {
     expect((await get()).statusCode).toBe(404);
   });
 
+  it('removes the own mail texts of the client and keeps those of the others (ADR 0044)', async () => {
+    const a = await clinic('Лист-А');
+    const b = await clinic('Лист-Б');
+    for (const id of [a.id, b.id]) {
+      await c.k.db.mailTemplate.create({
+        data: {
+          organizationId: id,
+          kind: 'invitation',
+          lang: 'uk',
+          subject: 'Тема',
+          body: '{{link}}',
+          updatedBy: 'x',
+        },
+      });
+    }
+    expect((await remove(a.id)).statusCode).toBe(200);
+    expect(await c.k.db.mailTemplate.count({ where: { organizationId: a.id } })).toBe(0);
+    expect(await c.k.db.mailTemplate.count({ where: { organizationId: b.id } })).toBe(1);
+  });
+
   it('keeps the address taken', async () => {
     const a = await clinic('Дельта');
     await remove(a.id);

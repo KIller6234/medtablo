@@ -9,6 +9,7 @@ import type { PrismaClient } from '../db.js';
 import { AppError, PublicAppError } from '../http-errors.js';
 import {
   cabinetLink,
+  customizeMail,
   EMAIL_VERIFY_TTL_MS,
   emailVerificationMail,
   maskEmail,
@@ -109,14 +110,16 @@ export function createEmailVerificationService(deps: EmailVerificationDeps) {
     const org = await scoped.organization.findFirst({ select: { name: true, displayName: true } });
     let delivered = true;
     try {
-      await transport.send({
-        to,
-        ...emailVerificationMail({
-          link: cabinetLink(config, 'verify-email', token),
-          login: user.login,
-          clinic: org?.displayName ?? org?.name ?? '',
-        }),
+      const clinic = org?.displayName ?? org?.name ?? '';
+      const link = cabinetLink(config, 'verify-email', token);
+      const mail = await customizeMail(db, config, {
+        organizationId: user.organizationId,
+        kind: 'email_verification',
+        base: emailVerificationMail({ link, login: user.login, clinic }),
+        vars: { orgName: clinic, userName: user.login, link, ttlMs: EMAIL_VERIFY_TTL_MS },
+        log,
       });
+      await transport.send({ to, ...mail });
     } catch (err) {
       delivered = false;
       log.error(

@@ -31,6 +31,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'WidgetKey',
   // P6.7 (ADR 0043): the public read by key goes through public-api/unscoped.ts, the rest through here.
   'ApiKey',
+  // P2.13 (ADR 0044): own texts of the mails of the organization.
+  'MailTemplate',
 ]);
 export { PLATFORM_ONLY_MODELS };
 /** Organization columns only the platform writes: the row identity, its addresses and its caps. */
@@ -79,6 +81,8 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'WidgetKey',
   // Hashes of API keys: the boards never show them.
   'ApiKey',
+  // Mail texts are never shown on a board.
+  'MailTemplate',
   // Group names are a tool of the cabinet; the boards never show them.
   'ScreenGroup',
   'Invitation',

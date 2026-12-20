@@ -15,6 +15,7 @@ export const TAB_IDS = [
   'appearance',
   'widget',
   'api',
+  'mailTemplates',
   'users',
   'audit',
 ] as const;
@@ -97,6 +98,13 @@ export const TABS: readonly TabDef[] = [
     // Administrator only, reading included (ADR 0043).
     roles: ADMIN,
     component: lazyTab(() => import('../features/api-keys/ApiKeysTab.js')),
+  },
+  {
+    id: 'mailTemplates',
+    labelKey: 'tabs.mailTemplates',
+    // Administrator only, reading included (ADR 0044).
+    roles: ADMIN,
+    component: lazyTab(() => import('../features/mail-templates/MailTemplatesTab.js')),
   },
   {
     id: 'users',

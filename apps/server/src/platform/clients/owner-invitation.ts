@@ -73,12 +73,14 @@ export async function inviteOwner(
     throw err;
   }
   recipients.recordPlatform(organizationId);
-  const sent = await deliverInvitation({ config, transport }, log, {
+  const sent = await deliverInvitation({ db, config, transport }, log, {
+    organizationId,
     email,
     token: made.token,
     clinic: made.clinic,
     role: 'owner',
     inviter: 'Адміністрація платформи МедТабло',
+    inviterEn: 'MedTablo platform administration',
     retry: invitationRetry(db, made.row.id, organizationId, () => Date.now()),
   });
   return {

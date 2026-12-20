@@ -35,3 +35,4 @@ export function cabinetLink(
 ): string {
   return `${config.publicUrl ?? ''}${config.cabinetBasePath}/${page}#token=${encodeURIComponent(token)}`;
 }
+export { customizeMail, expiresText, type MailSupport, type MailVars } from './custom.js';

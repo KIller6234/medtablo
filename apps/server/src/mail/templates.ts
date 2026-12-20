@@ -1,15 +1,22 @@
-// Mail texts (uk). Editable templates with placeholders come later (P2.13).
+// Built-in mail texts (uk): the default and the fallback of the editable templates (custom.ts, P2.13).
 import type { Role } from '@medtablo/shared';
 import type { MailMessage } from './transport.js';
 
 export const RESET_TTL_MS = 60 * 60_000;
 export const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60_000;
 
-const ROLE_LABEL: Record<Role, string> = {
+export const ROLE_LABEL: Record<Role, string> = {
   owner: 'власник закладу',
   admin: 'адміністратор',
   editor: 'редактор розкладу',
   viewer: 'перегляд',
+};
+
+export const ROLE_LABEL_EN: Record<Role, string> = {
+  owner: 'clinic owner',
+  admin: 'administrator',
+  editor: 'schedule editor',
+  viewer: 'view only',
 };
 
 /**
@@ -23,7 +30,7 @@ export const oneLine = (value: string, max = 120): string =>
     .slice(0, max);
 
 /** A name typed by a user, in a mail of ours: a mail program must not turn it into a link. */
-const plain = (value: string): string =>
+export const plain = (value: string): string =>
   oneLine(value)
     .replace(/:\/\//g, ': //')
     .replace(/(www)\./gi, '$1 .');

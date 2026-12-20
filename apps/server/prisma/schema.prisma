@@ -122,6 +122,7 @@ model Organization {
   passwordResetTokens PasswordResetToken[]
   widgetKeys          WidgetKey[]
   apiKeys             ApiKey[]
+  mailTemplates       MailTemplate[]
 
   @@index([name])
   @@index([edrpou])
@@ -716,4 +717,28 @@ model ApiKey {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
+}
+
+/// An own text of a mail the platform sends in the name of an organization (P2.13, ADR 0044): the
+/// invitation, the password reset and the e-mail confirmation, in uk or en. No row = the built-in text.
+/// Placeholders are checked by the server on save (whitelist per kind); lengths are also CHECKed.
+model MailTemplate {
+  id             String   @id @default(cuid())
+  organizationId String
+  /// invitation | password_reset | email_verification (CHECK).
+  kind           String
+  /// uk | en (CHECK).
+  lang           String
+  /// One line, at most 150 characters (CHECK).
+  subject        String
+  /// Plain text, at most 5000 characters (CHECK).
+  body           String
+  /// User id of the administrator who saved it last.
+  updatedBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, kind, lang])
 }

@@ -27,6 +27,8 @@ const ACTIONS: Record<string, MessageKey> = {
   'widget.key.update': 'audit.actions.widgetUpdate',
   'widget.key.revoke': 'audit.actions.widgetRevoke',
   'widget.key.regenerate': 'audit.actions.widgetRegenerate',
+  'mailtemplate.update': 'audit.actions.mailTemplateUpdate',
+  'mailtemplate.reset': 'audit.actions.mailTemplateReset',
   'apikey.create': 'audit.actions.apiKeyCreate',
   'apikey.regenerate': 'audit.actions.apiKeyRegenerate',
   'apikey.revoke': 'audit.actions.apiKeyRevoke',
@@ -74,6 +76,7 @@ const ENTITIES: Record<string, MessageKey> = {
   branding: 'audit.entities.branding',
   widget: 'audit.entities.widget',
   'api-key': 'audit.entities.apiKey',
+  'mail-template': 'audit.entities.mailTemplate',
 };
 
 export function actionLabel({ action, entity }: AuditItem): string {
@@ -117,6 +120,9 @@ export function detailsText({ details, entity }: AuditItem): string {
   if (entity === 'widget' && typeof d.tail === 'string') {
     out.push(typeof d.oldTail === 'string' ? `…${d.oldTail} → …${d.tail}` : `…${d.tail}`);
     if (Array.isArray(d.allowedOrigins)) out.push(...d.allowedOrigins.map(String));
+  }
+  if (entity === 'mail-template' && typeof d.kind === 'string') {
+    out.push(`${d.kind}/${String(d.lang)}`);
   }
   if (entity === 'api-key' && typeof d.prefix === 'string') {
     out.push(typeof d.oldPrefix === 'string' ? `${d.oldPrefix}… → ${d.prefix}…` : `${d.prefix}…`);

@@ -59,6 +59,8 @@ export async function deleteClient(
       where: { ...where, revokedAt: null },
       data: { revokedAt: now },
     });
+    // Own mail texts of the client are removed with it (ADR 0044).
+    await tx.mailTemplate.deleteMany({ where });
     const users = await tx.user.updateMany({
       where,
       data: { emailVerifyTokenHash: null, emailVerifyExpiresAt: null },

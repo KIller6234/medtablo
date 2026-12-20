@@ -72,6 +72,7 @@ import { registerApiRateLimit, type ApiRateLimit } from './rate-limit.js';
 import { registerMonitoring, type MonitoringOptions } from './monitoring/index.js';
 import { registerZoneHeaders } from './security-headers.js';
 import { healthRoutes, type DbCheck } from './routes/health.js';
+import { registerMailTemplateRoutes } from './mail/template-routes.js';
 import { registerApiKeyRoutes } from './public-api/keys-routes.js';
 import { registerPublicApi } from './public-api/routes.js';
 import { createPublicApi } from './public-api/service.js';
@@ -204,7 +205,12 @@ export interface BuildAppOptions {
   /** Daily access status job (ДП-3): schedule and autostart seams. */
   accessStatus?: AccessStatusJobOptions;
   /** Mail (ADR 0022): a transport instead of the configured one, and the floor of a reset answer (tests). */
-  mail?: { transport?: MailTransport; resetMinMs?: number };
+  mail?: {
+    transport?: MailTransport;
+    resetMinMs?: number;
+    /** Limit of the saves and previews of mail texts per clinic (tests). */
+    templateRate?: { max: number; windowMs: number };
+  };
   /** The website widget (ADR 0040): the built page instead of the one found on disk (tests). */
   widget?: { shell?: string };
   /** The public API (ADR 0043): lower limits for tests. */
@@ -481,6 +487,10 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     transport: mailTransport,
     clock: opts.clock ?? Date.now,
     ...(opts.passwordRateLimit ? { rate: opts.passwordRateLimit } : {}),
+  });
+  registerMailTemplateRoutes(app, {
+    db,
+    ...(opts.mail?.templateRate ? { rate: opts.mail.templateRate } : {}),
   });
   await registerFloorRoutes(app, db);
   await registerAppearanceRoutes(app, db);

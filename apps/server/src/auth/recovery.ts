@@ -16,6 +16,7 @@ import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
 import {
   cabinetLink,
+  customizeMail,
   maskEmail,
   passwordResetMail,
   RESET_TTL_MS,
@@ -162,6 +163,14 @@ export function createRecoveryService(deps: RecoveryDeps) {
       bump(addrKey);
       let delivered = true;
       try {
+        const link = cabinetLink(config, 'reset-password', token);
+        const mail = await customizeMail(db, config, {
+          organizationId: user.organizationId,
+          kind: 'password_reset',
+          base: passwordResetMail({ link, login: user.login, clinic }),
+          vars: { orgName: clinic, userName: user.login, link, ttlMs: RESET_TTL_MS },
+          log,
+        });
         await transport.send({
           to,
           // Repeated while the link works; a newer request of the account replaces it.
@@ -176,11 +185,7 @@ export function createRecoveryService(deps: RecoveryDeps) {
                 },
               })) > 0,
           },
-          ...passwordResetMail({
-            link: cabinetLink(config, 'reset-password', token),
-            login: user.login,
-            clinic,
-          }),
+          ...mail,
         });
       } catch (err) {
         delivered = false;

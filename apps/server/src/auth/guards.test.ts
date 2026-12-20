@@ -112,6 +112,10 @@ const ADMIN_ONLY = new Set([
   'POST /api/api-keys',
   'POST /api/api-keys/:id/regenerate',
   'DELETE /api/api-keys/:id',
+  // Mail texts (ADR 0044): the administrator of the clinic only.
+  'PUT /api/mail-templates/:kind/:lang',
+  'DELETE /api/mail-templates/:kind/:lang',
+  'POST /api/mail-templates/preview',
 ]);
 /** Mutating routes every role (the viewer too) may call: it only changes the caller's own account. */
 const ANY_ROLE = new Set([
@@ -127,6 +131,7 @@ const ADMIN_ONLY_GET = new Set([
   'GET /api/invitations',
   'GET /api/widget-keys',
   'GET /api/api-keys',
+  'GET /api/mail-templates',
 ]);
 const key = (r: { method: string; url: string }) => `${r.method} ${r.url}`;
 const isPublic = (r: { method: string; url: string }) => PUBLIC.has(key(r));

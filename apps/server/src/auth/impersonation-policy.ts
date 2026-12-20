@@ -58,6 +58,10 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   'POST /api/api-keys',
   'POST /api/api-keys/:id/regenerate',
   'DELETE /api/api-keys/:id',
+  // The texts of the mails the clinic's users receive (ADR 0044): only the clinic's own administrator.
+  'PUT /api/mail-templates/:kind/:lang',
+  'DELETE /api/mail-templates/:kind/:lang',
+  'POST /api/mail-templates/preview',
 ]);
 
 export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([
