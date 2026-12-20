@@ -68,7 +68,7 @@ describe('sign-in', () => {
     render(<App />);
     const email = await screen.findByLabelText('Email');
     expect(document.activeElement).toBe(email);
-    expect(document.title).toBe('Вхід — МедТабло суперадмінка');
+    await waitFor(() => expect(document.title).toBe('Вхід — МедТабло суперадмінка'));
     expect(email.getAttribute('autocomplete')).toBe('username');
     const code = screen.getByLabelText('Код із застосунку');
     expect(code.getAttribute('autocomplete')).toBe('one-time-code');
@@ -157,7 +157,7 @@ describe('shell', () => {
       await userEvent.click(screen.getByRole('link', { name }));
       const heading = await screen.findByRole('heading', { level: 1, name });
       expect(document.activeElement).toBe(heading);
-      expect(document.title).toBe(`${name} — МедТабло суперадмінка`);
+      await waitFor(() => expect(document.title).toBe(`${name} — МедТабло суперадмінка`));
       expect(screen.getByRole('link', { name }).getAttribute('aria-current')).toBe('page');
     }
   });

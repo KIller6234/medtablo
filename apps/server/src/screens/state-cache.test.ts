@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createVersions } from '../realtime/versions.js';
 import {
   createStateCache,
@@ -217,6 +217,9 @@ describe('state cache', () => {
 
   describe('joining a running build during a long write', () => {
     it('staggered requests under continuous bumps share a handful of builds and none is stored stale', async () => {
+      // Fake timers: the 20 ms build and the 1 ms gap keep their ratio on any machine.
+      vi.useFakeTimers();
+      onTestFinished(() => void vi.useRealTimers());
       let now = 0;
       const { cache, versions } = setup({ now: () => now });
       let builds = 0;
@@ -230,10 +233,11 @@ describe('state cache', () => {
         versions.bump('o'); // an import writing row after row
         now += 10; // 600 ms of continuous bumps
         pending.push(cache.get('o', 'f', slow(`b${i}`)));
-        await new Promise((r) => setTimeout(r, 1));
+        await vi.advanceTimersByTimeAsync(1);
       }
+      await vi.advanceTimersByTimeAsync(100);
       await Promise.all(pending);
-      expect(builds).toBeLessThanOrEqual(4); // one per ~300 ms window, not one per request
+      expect(builds).toBeLessThanOrEqual(4); // one per build in flight, not one per request
       // The settle bump: nothing built under an older version is stored, so the next read rebuilds.
       versions.bump('o');
       const fresh = await cache.get('o', 'f', async () => body('after-settle'));

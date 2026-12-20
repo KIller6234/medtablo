@@ -53,7 +53,9 @@ describe('the setup page', () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('/api/platform/auth/setup');
     expect(new Headers((init as RequestInit).headers).get('X-Setup-Token')).toBe(TOKEN);
-    expect(document.title).toBe('Налаштування доступу — МедТабло суперадмінка');
+    await waitFor(() =>
+      expect(document.title).toBe('Налаштування доступу — МедТабло суперадмінка'),
+    );
     // No session probe: the page works without one.
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/auth/me'))).toBe(false);
   });
