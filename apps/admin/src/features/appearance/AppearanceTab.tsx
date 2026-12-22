@@ -6,6 +6,7 @@ import { BrandingPanel } from './BrandingPanel.js';
 import { TickerPanel } from '../ticker/TickerPanel.js';
 import { EmbedSettings } from './EmbedSettings.js';
 import { LogoPanel } from './LogoPanel.js';
+import { BoardBrandPanel } from './BoardBrandPanel.js';
 import { BoardViewPanel } from './BoardViewPanel.js';
 import { NightReloadPanel } from './NightReloadPanel.js';
 
@@ -21,6 +22,7 @@ export default function AppearanceTab() {
       <OrganizationForm canEdit={canEdit} />
       <LogoPanel canEdit={isOwner} />
       <BrandingPanel canEdit={isOwner} />
+      <BoardBrandPanel canEdit={isOwner} />
       <AppearancePanel canEdit={canEdit} />
       <BoardViewPanel canEdit={canEdit} />
       <NightReloadPanel canEdit={canEdit} />

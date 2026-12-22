@@ -126,6 +126,40 @@
   font-size: 14px;
 }
 
+.mini {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The picture and its veil lie under the rows, as on the board (the veil is the theme background). */
+.miniBgImg,
+.miniVeil {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.miniBgImg {
+  background-position: center;
+  background-size: cover;
+}
+.miniVeil {
+  background: var(--bg);
+}
+.miniGap {
+  padding: 6px 10px;
+  color: var(--bg-text, var(--mute));
+  font-size: 0.85em;
+}
+.miniFoot {
+  padding: 4px 10px;
+  background: var(--head);
+  color: var(--head-text);
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .miniUpper .miniBody,
 .miniUpper .miniHead span:nth-child(2) {
   text-transform: uppercase;
@@ -245,4 +279,42 @@
 .numberField input {
   width: 8em;
   min-height: 44px;
+}
+
+/* Board brand panel (P2.14). */
+.brandModes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.brandModes legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: 700;
+}
+.brandMode {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+  cursor: pointer;
+}
+.brandMode input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--acc);
+}
+.dimRange {
+  width: 100%;
+  max-width: 360px;
+  min-height: var(--touch);
+  accent-color: var(--acc);
+}
+.counter {
+  color: var(--mute);
+  font-size: var(--fs-sm);
 }

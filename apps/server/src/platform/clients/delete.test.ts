@@ -380,6 +380,36 @@ describe('POST /clients/:id/delete', () => {
     expect((await get()).statusCode).toBe(404);
   });
 
+  it('removes the board background picture of the client and keeps the picture of another (ADR 0045)', async () => {
+    const a = await clinic('Фон-А');
+    const b = await clinic('Фон-Б');
+    const tokens = new Map<string, string>();
+    for (const id of [a.id, b.id]) {
+      const token = randomBytes(16).toString('hex');
+      tokens.set(id, token);
+      await c.k.db.organizationBackground.create({
+        data: {
+          organizationId: id,
+          mime: 'image/webp',
+          data: new Uint8Array([1]),
+          width: 1,
+          height: 1,
+          bytes: 1,
+          sha256: 'c'.repeat(64),
+          token,
+        },
+      });
+    }
+    const get = (id: string) =>
+      c.k.app.inject(`/api/player/logo/${'c'.repeat(64)}-${tokens.get(id)!}`);
+    expect((await get(a.id)).statusCode).toBe(200);
+    expect((await remove(a.id)).statusCode).toBe(200);
+    expect(await c.k.db.organizationBackground.count({ where: { organizationId: a.id } })).toBe(0);
+    expect((await get(a.id)).statusCode).toBe(404);
+    expect(await c.k.db.organizationBackground.count({ where: { organizationId: b.id } })).toBe(1);
+    expect((await get(b.id)).statusCode).toBe(200);
+  });
+
   it('removes the own mail texts of the client and keeps those of the others (ADR 0044)', async () => {
     const a = await clinic('Лист-А');
     const b = await clinic('Лист-Б');

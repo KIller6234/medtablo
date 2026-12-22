@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { logoUrlOf, type LogoInfo, type LogoMime } from '@medtablo/shared';
 import { AppError } from '../http-errors.js';
 import type { LogoRefusal } from './image.js';
-import { normalizeLogo, type LogoLogger } from './normalize.js';
+import { normalizeLogo, type LogoLogger, type NormalizeOptions } from './normalize.js';
 
 const REFUSALS: Record<LogoRefusal, { status: number; message: string }> = {
   empty: { status: 400, message: 'Файл порожній' },
@@ -58,8 +58,12 @@ export const infoOf = (row: Row | null): LogoInfo => ({
 });
 
 /** Refuses a bad file; otherwise the columns to store, without the owner and the address token. */
-export async function prepareLogo(input: Buffer, log?: LogoLogger) {
-  const result = await normalizeLogo(input, { log });
+export async function prepareLogo(
+  input: Buffer,
+  log?: LogoLogger,
+  options: Omit<NormalizeOptions, 'log'> = {},
+) {
+  const result = await normalizeLogo(input, { ...options, log });
   if (!result.ok) throw refusal(result.reason);
   return {
     mime: result.mime,

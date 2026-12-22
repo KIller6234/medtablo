@@ -62,6 +62,18 @@ beforeAll(async () => {
       token: 'b'.repeat(32),
     },
   });
+  await db.organizationBackground.create({
+    data: {
+      organizationId,
+      mime: 'image/webp',
+      data: new Uint8Array([1]),
+      width: 1,
+      height: 1,
+      bytes: 1,
+      sha256: 'a'.repeat(64),
+      token: createHash('sha256').update(`bg-${organizationId}`).digest('hex').slice(0, 32),
+    },
+  });
   const entitlement = await db.entitlement.create({
     data: {
       organizationId,
@@ -131,6 +143,7 @@ beforeAll(async () => {
   row('AuditLog', { id: journal.id }, { actor: 'hacked' });
   row('Settings', { id: settings.id }, { queue: { enabled: true } });
   row('OrganizationLogo', { organizationId }, { mime: 'image/webp' });
+  row('OrganizationBackground', { organizationId }, { mime: 'image/png' });
   row('Entitlement', { id: entitlement.id }, { note: 'hacked' });
   row('Invitation', { id: invitation.id }, { role: 'admin' });
   row('WidgetKey', { id: widgetKey.id }, { label: 'hacked' });
@@ -149,6 +162,7 @@ afterAll(async () => {
   await db.screenGroup.deleteMany({ where });
   await db.entitlement.deleteMany({ where });
   await db.organizationLogo.deleteMany({ where });
+  await db.organizationBackground.deleteMany({ where });
   await db.invitation.deleteMany({ where });
   await db.passwordResetToken.deleteMany({ where });
   await db.session.deleteMany({ where });

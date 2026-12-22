@@ -61,6 +61,8 @@ export async function deleteClient(
     });
     // Own mail texts of the client are removed with it (ADR 0044).
     await tx.mailTemplate.deleteMany({ where });
+    // The board background picture is removed with the client (ADR 0045); its address answers 404 at once.
+    await tx.organizationBackground.deleteMany({ where });
     const users = await tx.user.updateMany({
       where,
       data: { emailVerifyTokenHash: null, emailVerifyExpiresAt: null },

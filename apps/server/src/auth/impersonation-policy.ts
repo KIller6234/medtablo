@@ -62,6 +62,11 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   'PUT /api/mail-templates/:kind/:lang',
   'DELETE /api/mail-templates/:kind/:lang',
   'POST /api/mail-templates/preview',
+  // The footer and the picture behind the schedule are read by every visitor of the clinic (ADR 0045):
+  // a third party must not put words or a picture there on the clinic's behalf.
+  'PUT /api/organization/board-brand',
+  'PUT /api/organization/board-brand/background',
+  'DELETE /api/organization/board-brand/background',
 ]);
 
 export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([

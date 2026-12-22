@@ -156,3 +156,5 @@ curl -s $D/ | grep -iE "rocket|beacon.min.js|email-decode|cloudflareinsights" ||
 Очікується: `Cache-Control: no-store` для `/api/health`; `no-cache` для `index.html` і `sw.js`; `immutable` для `/assets/*`;
 по одному заголовку CSP і HSTS (не двічі); в консолі браузера немає помилок CSP. Після входу в адмінку перевірте в «Журналі»,
 що поле IP показує вашу реальну адресу, а не адресу Cloudflare (`104.x`, `172.64-71.x`, `162.158.x`).
+
+Не вмикайте Cache Everything для `/api/*`; відповіді `/api/player/logo/*` (логотип і фон табло) віддаються `immutable` на рік, тож видалена картинка може жити в кеші Cloudflare і браузерів, доки не мине строк.

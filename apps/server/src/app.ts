@@ -14,6 +14,7 @@ import {
 import { clientErrorHandler } from './client-error.js';
 import { registerPublicBranding } from './appearance/public-branding.js';
 import { registerAppearanceRoutes } from './appearance/routes.js';
+import { registerBoardBrandRoutes } from './appearance/board-brand.js';
 import { registerLogoRoutes } from './logo/routes.js';
 import { registerAuditRoutes } from './audit/routes.js';
 import { registerUserRoutes } from './users/routes.js';
@@ -500,6 +501,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     clientIp: (req) => ipBucketKey(clientIp(req)),
     ...opts.branding,
   });
+  await registerBoardBrandRoutes(app, { db, clock: opts.clock ?? Date.now });
   await registerLogoRoutes(app, {
     db,
     clock: opts.clock ?? Date.now,

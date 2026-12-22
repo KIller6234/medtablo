@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cacheName,
   LOGO_CACHE,
+  LOGO_KEEP,
   installWorker,
   isStorable,
   purgeForeignPaths,
@@ -555,7 +556,7 @@ describe('the organization logo (A.1: the only /api path the worker caches)', ()
     expect([...(caches.all.get(LOGO_CACHE)?.store.keys() ?? [])]).toEqual([]);
   });
 
-  it('stores only a clean image answer (not a 404, a portal page or an SVG) and keeps at most two logos', async () => {
+  it('stores only a clean image answer (not a 404, a portal page or an SVG) and keeps at most LOGO_KEEP images (logo and board background share the cache)', async () => {
     for (const bad of [
       res('x', { status: 404, ct: 'application/json' }),
       res('<html>', { ct: 'text/html' }),
@@ -570,15 +571,16 @@ describe('the organization logo (A.1: the only /api path the worker caches)', ()
       ).response;
       expect([...(caches.all.get(LOGO_CACHE)?.store.keys() ?? [])]).toEqual([]);
     }
-    const bodies = ['one', 'two', 'three'];
+    const bodies = Array.from({ length: LOGO_KEEP + 1 }, (_, i) => `image-${i}`);
     const { scope, handlers, caches } = makeScope(async (r) => {
       const url = new URL(r.url).pathname;
       return img(bodies.find((b) => url === pathOf(b)) ?? 'none');
     });
     installWorker(scope, CFG);
     for (const b of bodies) await (await fetchEvent(handlers.fetch!, reqOf(pathOf(b)))).response;
-    expect([...caches.all.get(LOGO_CACHE)!.store.keys()]).toHaveLength(2);
-    expect(caches.all.get(LOGO_CACHE)!.store.has(pathOf('three'))).toBe(true);
+    expect([...caches.all.get(LOGO_CACHE)!.store.keys()]).toHaveLength(LOGO_KEEP);
+    expect(caches.all.get(LOGO_CACHE)!.store.has(pathOf(bodies.at(-1)!))).toBe(true);
+    expect(caches.all.get(LOGO_CACHE)!.store.has(pathOf(bodies[0]!))).toBe(false);
   });
 
   it('survives a new shell generation (activate cleanup leaves the logo cache) and the kill switch wipes it', async () => {

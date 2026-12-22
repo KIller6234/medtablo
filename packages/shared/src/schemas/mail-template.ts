@@ -1,6 +1,7 @@
 // Editable mail templates of an organization (P2.13, ADR 0044). Pure and shared: the server validates
 // and renders with it, the cabinet shows the defaults and the list of placeholders.
 import { z } from 'zod';
+import { CONTACT } from './contact.js';
 
 export const MAIL_TEMPLATE_KINDS = ['invitation', 'password_reset', 'email_verification'] as const;
 export type MailTemplateKind = (typeof MAIL_TEMPLATE_KINDS)[number];
@@ -63,20 +64,6 @@ const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
 const NAME = /^[A-Za-z]+$/;
 // An opening of a tag, a closing tag or a comment: no user HTML in a mail of ours.
 const HTML = /<\s*[A-Za-z!/?]/;
-
-/**
- * Free text is a way to put a foreign contact into a mail that comes from the platform (phishing):
- * no address, domain, e-mail or phone in it. The contact of the platform goes in through
- * {{supportContact}} only. Placeholders count as letters (`{{orgName}}.com` is a domain);
- * width forms are folded (NFKC) before looking.
- */
-const CONTACT: readonly [RegExp, string][] = [
-  [/https?\s*:|:\s*\/\//, 'адреси сайтів (http://, https://)'],
-  [/www\s*\./, 'адреси сайтів (www.)'],
-  [/[\p{L}\p{N}-]\.\p{L}{2,}/u, 'назви сайтів (на кшталт name.com)'],
-  [/@|＠/, 'адреси пошти (@)'],
-  [/\p{Nd}(?:[\s\-().]*\p{Nd}){6,}/u, 'номери телефонів (7 і більше цифр)'],
-];
 
 function contactProblems(text: string, where: string): string[] {
   const folded = text.replace(PLACEHOLDER, 'x').normalize('NFKC').toLowerCase();

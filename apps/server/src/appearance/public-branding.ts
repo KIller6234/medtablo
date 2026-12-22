@@ -1,5 +1,5 @@
 // PUBLIC: what the branded sign-in page shows (ADR 0018, ADR 0019). Only the name, the logo and the
-// colour of one organization addressed by its uuid or slug; an unknown or deleted one gets the same
+// colour and footer text of one organization addressed by its uuid or slug; an unknown or deleted one gets the same
 // shape with nulls, no earlier than a known one. There is no list.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { logoUrlOf } from '@medtablo/shared';
@@ -45,6 +45,8 @@ export function registerPublicBranding(app: FastifyInstance, d: PublicBrandingDe
             name: true,
             displayName: true,
             brandColor: true,
+            footerUk: true,
+            footerEn: true,
             logo: { select: { sha256: true, token: true } },
           },
         })
@@ -55,6 +57,8 @@ export function registerPublicBranding(app: FastifyInstance, d: PublicBrandingDe
       name: org ? (org.displayName ?? org.name) : null,
       logoUrl: org?.logo ? logoUrlOf(org.logo.sha256, org.logo.token) : null,
       color: org?.brandColor ?? null,
+      // The footer of the sign-in page (P2.14): plain text; the cabinet speaks Ukrainian.
+      footer: org ? (org.footerUk ?? org.footerEn ?? null) : null,
     };
   });
 }

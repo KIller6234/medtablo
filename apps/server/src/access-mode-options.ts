@@ -5,8 +5,9 @@
 // restricted (ADR 0017); a suspended access keeps its options (the cabinet is only read-only); a
 // closed one has none.
 //
-// Not enforced yet: branding (the own-brand routes of the cabinet
-// worked before options and stay open). Pinned by a test. The public widget routes (/api/widget/,
+// Branding (P2.14, ADR 0045) is enforced for the board background and footer routes only: the older
+// own-brand routes (name, colour, logo) worked before options existed and stay open, so no existing
+// clinic loses what it has. Pinned by a test. The public widget routes (/api/widget/,
 // no session) check the option themselves (widget/service.ts), and so does the public API
 // (/api/public/v1/, public-api/service.ts).
 import type { FastifyInstance } from 'fastify';
@@ -21,10 +22,11 @@ export const OPTION_PREFIXES: Readonly<Record<string, EntitlementOption>> = {
   '/api/settings/queue': 'queue',
   '/api/widget-keys': 'widget',
   '/api/api-keys': 'api',
+  '/api/organization/board-brand': 'branding',
 };
 
-/** Options without a server-side switch yet; keep in step with ADR 0021. */
-export const OPTIONS_NOT_ENFORCED: readonly EntitlementOption[] = ['branding'];
+/** Options without any server-side switch; keep in step with ADR 0021. None is left since ADR 0045. */
+export const OPTIONS_NOT_ENFORCED: readonly EntitlementOption[] = [];
 
 const TITLES: Record<EntitlementOption, string> = {
   queue: 'Черга',

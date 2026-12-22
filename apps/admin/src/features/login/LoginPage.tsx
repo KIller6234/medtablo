@@ -79,10 +79,16 @@ function Brand({ branding }: { branding: PublicBranding | null | undefined }) {
   );
 }
 
+/** The clinic's footer line (P2.14): plain text, escaped by React, never a link. */
+function Footer({ text }: { text: string | null }) {
+  return text ? <p className={styles.footer}>{text}</p> : null;
+}
+
 export function LoginPage() {
   const { clinic, branding } = useClinic();
   const clinicName = branding?.name;
   const color = branding?.name ? branding.color : null;
+  const footer = branding?.name ? branding.footer : null;
   const { login, notice } = useAuth();
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -145,6 +151,7 @@ export function LoginPage() {
       <main className={styles.wrap}>
         <Brand branding={branding} />
         <ForgotPasswordForm onBack={() => setForgot(false)} />
+        <Footer text={footer} />
       </main>
     );
   }
@@ -206,6 +213,7 @@ export function LoginPage() {
           {t('login.forgot')}
         </button>
       </form>
+      <Footer text={footer} />
     </main>
   );
 }

@@ -8,7 +8,7 @@ import { LoginPage } from './LoginPage.js';
 
 const SLUG = 'likarnia-3';
 const LOGO = `/api/player/logo/${'a'.repeat(64)}-${'b'.repeat(32)}`;
-const NOTHING = { name: null, logoUrl: null, color: null };
+const NOTHING = { name: null, logoUrl: null, color: null, footer: null };
 
 beforeEach(() => vi.stubEnv('BASE_URL', '/organization/'));
 
@@ -54,6 +54,15 @@ describe('branded sign-in page', () => {
     await waitFor(() => expect(document.title).toBe('Вхід — Лікарня № 3'));
     await signIn();
     expect(sentBody(fetch)).toEqual({ login: 'admin', password: 'secret', clinic: SLUG });
+  });
+
+  it('shows the footer of the clinic as plain text (markup stays text), and none on the ordinary page', async () => {
+    setup(() =>
+      json(200, { name: 'Лікарня', logoUrl: null, color: null, footer: '<b>Тел.</b> 044 000' }),
+    );
+    const footer = await screen.findByText('<b>Тел.</b> 044 000');
+    expect(footer.querySelector('b')).toBeNull();
+    expect(footer.closest('a')).toBeNull();
   });
 
   it('an unknown address is the ordinary sign-in page', async () => {

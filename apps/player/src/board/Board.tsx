@@ -11,6 +11,8 @@ import { todayColumn } from './schedule.js';
 import { useFitPages } from './useFitPages.js';
 import { usePage } from './usePage.js';
 import { EmbedBlock } from './EmbedBlock.js';
+import { BoardFooter } from './Brand.js';
+import { footerOf } from './brand.js';
 import { Ticker, tickerSegments, useTickerActive } from '../ticker/Ticker.js';
 import { QueueStrip } from '../queue/QueueStrip.js';
 import { queueView, ticketsByDoctor } from '../queue/view.js';
@@ -125,11 +127,13 @@ export function Board({
     tickerOn && state.ticker && tickerSegments(state.ticker, state.langRotation.langs).length > 0
       ? state.ticker
       : null;
+  const footerOn = footerOf(state.organization.board, code) !== null;
   return (
     <div
       className={[
         'board',
         ticker ? 'has-ticker' : '',
+        footerOn ? 'has-foot' : '',
         embed ? `has-embed has-embed-${embed.placement}` : '',
       ]
         .filter(Boolean)
@@ -170,6 +174,7 @@ export function Board({
       </div>
       {embed?.placement === 'bottom' ? <EmbedBlock embed={embed} live={embedLive} /> : null}
       {ticker ? <Ticker ticker={ticker} langs={state.langRotation.langs} /> : null}
+      <BoardFooter board={state.organization.board} />
     </div>
   );
 }

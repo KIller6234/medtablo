@@ -108,11 +108,56 @@ describe('the queue option', () => {
     expect(optionOfRoute('/api/settings/queue/anything-new')).toBe('queue');
     expect(optionOfRoute('/api/settings/queues')).toBeNull();
     expect(optionOfRoute('/api/settings/alerts')).toBeNull();
-    expect(Object.values(OPTION_PREFIXES)).toEqual(['queue', 'widget', 'api']);
+    expect(Object.values(OPTION_PREFIXES)).toEqual(['queue', 'widget', 'api', 'branding']);
   });
 
-  it('names the options that have no server switch yet', () => {
-    expect([...OPTIONS_NOT_ENFORCED]).toEqual(['branding']);
+  it('no option is left without a server switch', () => {
+    expect([...OPTIONS_NOT_ENFORCED]).toEqual([]);
+  });
+});
+
+describe('the branding option (P2.14, ADR 0045)', () => {
+  const BRAND = '/api/organization/board-brand';
+  const NEW_ROUTES = [
+    ['GET', BRAND],
+    ['PUT', BRAND],
+    ['PUT', `${BRAND}/background`],
+    ['DELETE', `${BRAND}/background`],
+  ] as const;
+
+  it('without the option every board-brand route answers 403 option_disabled', async () => {
+    const { cookie } = await clinicWith(['queue']);
+    for (const [method, url] of NEW_ROUTES) {
+      const res = await s.ck.k.app.inject({
+        method,
+        url,
+        headers: { origin: 'https://admin.example.org', cookie },
+      });
+      expect([method, url, res.statusCode, errCode(res)]).toEqual([
+        method,
+        url,
+        403,
+        'option_disabled',
+      ]);
+    }
+  });
+
+  it('with the option the routes work; the older own-brand routes never needed it', async () => {
+    const withIt = await clinicWith(['branding']);
+    expect((await s.client(withIt.cookie, 'GET', BRAND)).statusCode).toBe(200);
+    const without = await clinicWith(['queue']);
+    expect((await s.client(without.cookie, 'GET', '/api/organization/branding')).statusCode).toBe(
+      200,
+    );
+    expect(
+      (await s.client(without.cookie, 'GET', '/api/settings/organization/logo')).statusCode,
+    ).toBe(200);
+  });
+
+  it('every board-brand route of the route table is covered by the prefix table', () => {
+    const routes = s.ck.k.app.routeTable.filter((r) => r.url.startsWith(BRAND));
+    expect(routes.length).toBeGreaterThanOrEqual(4);
+    expect(routes.filter((r) => optionOfRoute(r.url) !== 'branding')).toEqual([]);
   });
 });
 

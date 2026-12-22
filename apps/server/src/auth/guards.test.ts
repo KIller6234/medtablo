@@ -80,6 +80,10 @@ const ADMIN_ONLY = new Set([
   'PUT /api/organization/branding',
   'PUT /api/settings/organization/logo',
   'DELETE /api/settings/organization/logo',
+  // Board background and footer (ADR 0045): the owner, like the rest of the brand.
+  'PUT /api/organization/board-brand',
+  'PUT /api/organization/board-brand/background',
+  'DELETE /api/organization/board-brand/background',
   'PUT /api/settings/lang-rotation',
   // The block with a foreign page (ADR 0029): the allowlist is a security setting.
   'PUT /api/settings/embed',

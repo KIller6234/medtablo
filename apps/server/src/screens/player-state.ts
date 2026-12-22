@@ -46,6 +46,31 @@ const boardStrings = (raw: unknown) =>
     Object.entries(cleanStrings(raw)).filter(([key]) => !key.startsWith('widget')),
   );
 
+/** The background and the footer of the board (P2.14): only what is set; a bad stored colour is dropped. */
+function boardOf(
+  org: {
+    boardBgColor: string | null;
+    boardBgDim: number;
+    footerUk: string | null;
+    footerEn: string | null;
+  },
+  background: { sha256: string; token: string } | null,
+): { board?: NonNullable<PlayerState['organization']['board']> } {
+  const board: NonNullable<PlayerState['organization']['board']> = {};
+  if (background) {
+    board.bgUrl = logoUrlOf(background.sha256, background.token);
+    board.dim = org.boardBgDim;
+  } else if (org.boardBgColor && HEX_COLOR_RE.test(org.boardBgColor)) {
+    board.bgColor = org.boardBgColor;
+  }
+  // Only an English text: it also stands for the Ukrainian fallback (there is nothing else to show).
+  const fallback = org.footerUk ?? org.footerEn;
+  if (fallback) {
+    board.footer = { uk: fallback, ...(org.footerEn ? { en: org.footerEn } : {}) };
+  }
+  return Object.keys(board).length > 0 ? { board } : {};
+}
+
 /** Ukrainian first, always: a synthetic row (built-in catalogue, no overrides) when none is stored. */
 function withUkFirst(
   rows: { code: string; name: string; strings: unknown }[],
@@ -150,7 +175,7 @@ export async function buildPlayerStateBody(
   const closedPromise = alerts?.accessClosed
     ? alerts.accessClosed(screen.organizationId).catch(() => false)
     : null;
-  const [org, logo, floor, allRows, ukRow, settings] = await Promise.all([
+  const [org, background, logo, floor, allRows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
       select: {
         name: true,
@@ -159,8 +184,13 @@ export async function buildPlayerStateBody(
         largeText: true,
         translations: true,
         brandColor: true,
+        boardBgColor: true,
+        boardBgDim: true,
+        footerUk: true,
+        footerEn: true,
       },
     }),
+    scoped.organizationBackground.findFirst({ select: { sha256: true, token: true } }),
     // Only the content address (never the bytes): the board fetches the image itself.
     scoped.organizationLogo.findFirst({ select: { sha256: true, token: true } }),
     screen.floorId
@@ -272,6 +302,7 @@ export async function buildPlayerStateBody(
         ...(org.brandColor && HEX_COLOR_RE.test(org.brandColor)
           ? { brandColor: org.brandColor }
           : {}),
+        ...boardOf(org, background),
       },
       translationsFor(org.translations, 'organization', trLangs),
     ),

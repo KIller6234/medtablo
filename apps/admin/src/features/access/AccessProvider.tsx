@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { ACCESS_REFUSED_EVENT } from '../../api/client.js';
 import { getAccess, type AccessInfo } from './api.js';
 
-const AccessContext = createContext<AccessInfo | null>(null);
+export const AccessContext = createContext<AccessInfo | null>(null);
 
 /**
  * The own access of the clinic, fetched once for the whole cabinet (banner, option tabs). A failed

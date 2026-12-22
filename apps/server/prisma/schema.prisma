@@ -92,6 +92,13 @@ model Organization {
   displayName  String?
   /// Lower-case #rrggbb (CHECK).
   brandColor   String?
+  /// Board background colour (P2.14, ADR 0045): lower-case #rrggbb (CHECK); a colour OR a picture (OrganizationBackground).
+  boardBgColor String?
+  /// Strength of the veil over the background picture, per cent (CHECK 77..95; the floor keeps every theme AA).
+  boardBgDim   Int       @default(85)
+  /// Footer of the board and of the sign-in page, plain text up to 120 characters (CHECK), uk and en.
+  footerUk     String?
+  footerEn     String?
   /// Address of the branded sign-in page /admin/<uuid|slug>. Platform-only column (tenant.ts).
   uuid         String    @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// Optional second address, set by the superadmin only: lower-case latin, 3..63 (CHECK).
@@ -114,7 +121,8 @@ model Organization {
   sessions  Session[]
   auditLogs AuditLog[]
   settings  Settings?
-  logo      OrganizationLogo?
+  logo       OrganizationLogo?
+  background OrganizationBackground?
 
   entitlements        Entitlement[]
   branches            Branch[]
@@ -142,6 +150,22 @@ model OrganizationLogo {
   /// Lower-case hex SHA-256 of `data`: the content address in the public URL.
   sha256         String
   /// Random 128-bit hex token of this upload: part of the public address (unguessable, new per upload).
+  token          String       @unique
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+/// Board background picture (P2.14, ADR 0045): the same shape and rules as the logo, one per organization,
+/// re-encoded to WebP by the server. Served through the content-addressed image route of the logo.
+model OrganizationBackground {
+  organizationId String       @id
+  mime           String
+  data           Bytes
+  width          Int
+  height         Int
+  bytes          Int
+  sha256         String
   token          String       @unique
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt

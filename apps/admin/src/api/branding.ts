@@ -13,6 +13,8 @@ const publicSchema = z.object({
   name: z.string().nullable(),
   logoUrl: logoUrlSchema.nullable(),
   color,
+  /** Plain footer text of the sign-in page (P2.14); older servers send none. */
+  footer: z.string().nullable().catch(null),
 });
 export type PublicBranding = z.infer<typeof publicSchema>;
 

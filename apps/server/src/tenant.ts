@@ -20,6 +20,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'AuditLog',
   'Settings',
   'OrganizationLogo',
+  // P2.14 (ADR 0045): the board background picture, one per organization.
+  'OrganizationBackground',
   // Read-only here: access is granted only by the platform (ADR 0017).
   'Entitlement',
   'Branch',
@@ -60,6 +62,7 @@ export const REALTIME_MODELS: ReadonlySet<string> = new Set([
   'Settings',
   'Screen',
   'OrganizationLogo',
+  'OrganizationBackground',
 ]);
 export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'User',

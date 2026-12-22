@@ -93,7 +93,7 @@ describe('GET/PUT /api/organization/branding', () => {
 describe('GET /api/public/branding/:key', () => {
   const get = (key: string, ip = '203.0.113.5') =>
     k.app.inject({ method: 'GET', url: `/api/public/branding/${key}`, remoteAddress: ip });
-  const NOTHING = { name: null, logoUrl: null, color: null };
+  const NOTHING = { name: null, logoUrl: null, color: null, footer: null };
 
   it('answers by uuid (any case) and by slug with name, logo and colour only', async () => {
     await k.db.organization.update({
@@ -122,10 +122,29 @@ describe('GET /api/public/branding/:key', () => {
         name: 'Надія',
         logoUrl: logoUrlOf(sha256, token),
         color: '#112233',
+        footer: null,
       });
       expect(res.headers['x-robots-tag']).toBe('noindex, nofollow');
       expect(res.headers['cache-control']).toBe('no-store');
     }
+  });
+
+  it('shows the footer text (uk, else en) and nothing else of the board brand', async () => {
+    await k.db.organization.update({
+      where: { id: k.ids.org },
+      data: { footerEn: 'Reception', boardBgColor: '#112233' },
+    });
+    expect((await get(SLUG)).json()).toEqual({
+      ...NOTHING,
+      name: 'brand clinic',
+      footer: 'Reception',
+    });
+    await k.db.organization.update({ where: { id: k.ids.org }, data: { footerUk: 'Реєстратура' } });
+    expect((await get(SLUG)).json()).toMatchObject({ footer: 'Реєстратура' });
+    await k.db.organization.update({
+      where: { id: k.ids.org },
+      data: { footerUk: null, footerEn: null, boardBgColor: null },
+    });
   });
 
   it('falls back to the organization name', async () => {

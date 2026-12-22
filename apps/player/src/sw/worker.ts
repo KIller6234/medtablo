@@ -35,9 +35,11 @@ export const cacheName = (buildId: string): string => CACHE_PREFIX + buildId;
  * of its bytes (plus a random token), so a cached copy can never be stale; a new logo has a new address,
  * and the worker verifies the hash of what it stores. Not part of the
  * shell cache (a new build must not throw the logo away). At most `LOGO_KEEP` copies are kept.
+ * The board background picture (P2.14, ADR 0045) is served from the same address space and cached the same
+ * way, so the room holds the logo, the picture and their few predecessors.
  */
 export const LOGO_CACHE = 'medtablo-logo';
-export const LOGO_KEEP = 2;
+export const LOGO_KEEP = 6;
 const LOGO_PATH = /^\/api\/player\/logo\/([0-9a-f]{64})-[0-9a-f]{32}$/;
 /** The server never stores a logo above this; a bigger body is not one (and is not cached). */
 const LOGO_MAX_BYTES = 512 * 1024;

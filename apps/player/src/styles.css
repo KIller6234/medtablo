@@ -362,7 +362,7 @@ body {
 .pager {
   flex: none;
   font-size: 1.6cqw;
-  color: var(--mute);
+  color: var(--bg-text, var(--mute));
   white-space: nowrap;
 }
 
@@ -370,7 +370,7 @@ body {
 .boot {
   margin: auto;
   font-size: 2cqw;
-  color: var(--mute);
+  color: var(--bg-text, var(--mute));
 }
 
 /* Pairing screen */
@@ -1106,9 +1106,51 @@ body {
   font-weight: 700;
 }
 
+/* Board brand (P2.14, ADR 0045). The picture lies under the whole board (a stage-level layer), under a
+   veil of the theme colour whose strength the server keeps above the AA floor for every theme; a
+   background COLOUR is the stage's own --bg, and the texts lying directly on it use --bg-text
+   (black or white, set by the app). Nothing of this exists on the alert, closed or pairing screens. */
+.bgl {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+}
+.bgl::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: var(--dim);
+}
+/* The footer lies on a plate of the header colours (the AA pair of every theme), never straight on the
+   picture. It is the last row; the strip lies over the bottom 3.2cqw. Two lines at most (120 characters). */
+.bfoot {
+  flex: none;
+  margin: 0 0 3.2cqw;
+  padding: 0.5cqw 2cqw;
+  background: var(--head);
+  color: var(--head-text);
+  font-size: 1.6cqw;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.bfoot-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.board.has-ticker.has-foot .ticker {
+  margin-bottom: 0;
+}
+
 /* Moving line (task D1): its own row above the bottom strip (the strip lies over the stage, so the
    row keeps 3.2cqw under itself). Header colours = the AA pair of every theme. */
-.board.has-ticker > .bmid > .bbody {
+.board:is(.has-ticker, .has-foot) > .bmid > .bbody {
   padding-bottom: 1.1cqw;
 }
 .ticker {
@@ -1190,10 +1232,10 @@ body {
 .board.has-embed-bottom > .bmid > .bbody {
   padding-bottom: 1.1cqw;
 }
-.board.has-ticker .bembed-right {
+.board:is(.has-ticker, .has-foot) .bembed-right {
   padding-bottom: 1.1cqw;
 }
-.board.has-ticker .bembed-bottom {
+.board:is(.has-ticker, .has-foot) .bembed-bottom {
   padding-bottom: 1.1cqw;
 }
 .bembed-box {

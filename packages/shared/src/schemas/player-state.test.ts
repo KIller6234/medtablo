@@ -141,3 +141,23 @@ describe('playerStateSchema embed (ADR 0029)', () => {
     ).toBeUndefined();
   });
 });
+
+describe('playerStateSchema board brand (P2.14)', () => {
+  const withBoard = (board: unknown) =>
+    playerStateSchema.parse({ ...base, organization: { ...base.organization, board } });
+  it('a state cached before the brand has no board; a good block is kept', () => {
+    expect(playerStateSchema.parse(base).organization.board).toBeUndefined();
+    expect(
+      withBoard({ bgColor: '#112233', footer: { uk: 'Привіт', en: 'Hi' } }).organization.board,
+    ).toEqual({
+      bgColor: '#112233',
+      footer: { uk: 'Привіт', en: 'Hi' },
+    });
+  });
+  it('a malformed block is dropped as a whole and never breaks the schedule', () => {
+    const s = withBoard({ bgColor: 'url(javascript:1)', footer: { uk: 'x' } });
+    expect(s.organization.board).toBeUndefined();
+    expect(s.doctors).toHaveLength(1);
+    expect(withBoard('nope').organization.board).toBeUndefined();
+  });
+});

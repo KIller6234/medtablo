@@ -10,6 +10,7 @@ import {
 import { playerAlertSchema } from '../alerts/player-alert.js';
 import { playerQueueSchema } from '../queue/player-queue.js';
 import { boardViewSchema } from './board-view.js';
+import { boardBrandStateSchema } from './board-brand.js';
 import { DEFAULT_THEME, ORGANIZATION_LIMITS, themeSchema } from './appearance.js';
 import { DAYS_COUNT, DOCTOR_LIMITS } from './doctor.js';
 import { FLOOR_LIMITS } from './floor.js';
@@ -101,6 +102,8 @@ export const playerStateSchema = z.object({
      * cached by an older build, or malformed (the theme colours are used then).
      */
     brandColor: z.string().regex(HEX_COLOR_RE).optional().catch(undefined),
+    /** Background and footer of the board (P2.14, ADR 0045); absent = the plain theme. Never shown during an alert. */
+    board: boardBrandStateSchema.optional().catch(undefined),
   }),
   /** The floor this screen is bound to; null = all floors. */
   floor: z

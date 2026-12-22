@@ -1,6 +1,8 @@
 import { paletteOf, paletteVars } from '@medtablo/shared';
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Board } from './board/Board.js';
+import { BoardBackdrop } from './board/Brand.js';
+import { brandVars } from './board/brand.js';
 import { OfflineBadge } from './board/OfflineBadge.js';
 import { SoundMark } from './sound/SoundMark.js';
 import { createWebAudio, type WebAudio } from './sound/audio.js';
@@ -105,7 +107,15 @@ export function App({
     alertNow.oblast !== null &&
     !isAndroidApp();
   const [pagerSlot, setPagerSlot] = useState<HTMLElement | null>(null);
-  const vars = look ? (paletteVars(paletteOf(look.theme)) as CSSProperties) : undefined;
+  // The background and footer of the clinic belong to the schedule only: an alert, the closed screen
+  // and the pairing screen never see them (P2.14).
+  const brand =
+    snap.phase === 'board' && !closed && alertView === 'none'
+      ? snap.state?.organization.board
+      : undefined;
+  const vars = look
+    ? ({ ...paletteVars(paletteOf(look.theme)), ...brandVars(brand) } as CSSProperties)
+    : undefined;
   return (
     <I18nProvider value={i18n}>
       <div
@@ -134,16 +144,19 @@ export function App({
               />
             </RenderGuard>
           ) : (
-            <RenderGuard key="board" recover={recover}>
-              <Board
-                state={snap.state}
-                now={boardNow}
-                pagerSlot={pagerSlot}
-                // Only a live answer: a cached or not-live state never shows calls (stale).
-                queue={liveQueue}
-                embedLive={embedLive}
-              />
-            </RenderGuard>
+            <>
+              {brand?.bgUrl ? <BoardBackdrop url={brand.bgUrl} dim={brand.dim ?? 85} /> : null}
+              <RenderGuard key="board" recover={recover}>
+                <Board
+                  state={snap.state}
+                  now={boardNow}
+                  pagerSlot={pagerSlot}
+                  // Only a live answer: a cached or not-live state never shows calls (stale).
+                  queue={liveQueue}
+                  embedLive={embedLive}
+                />
+              </RenderGuard>
+            </>
           )
         ) : snap.phase === 'board' ? (
           <p className="boot" role="status">

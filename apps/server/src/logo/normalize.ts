@@ -103,9 +103,18 @@ async function encode(pipeline: Sharp, mime: LogoMime, maxBytes: number): Promis
   return out;
 }
 
+export interface NormalizeOptions {
+  log?: LogoLogger | undefined;
+  maxStoredBytes?: number;
+  /** Longer side of the stored picture; default `LOGO_LIMITS.maxSide`. */
+  maxSide?: number;
+  /** Only WebP is tried (photos: PNG is much bigger); default both, the smaller wins. */
+  webpOnly?: boolean;
+}
+
 export async function normalizeLogo(
   input: Buffer,
-  opts: { log?: LogoLogger | undefined; maxStoredBytes?: number } = {},
+  opts: NormalizeOptions = {},
 ): Promise<LogoResult> {
   const checked = inspectLogo(input);
   if (!checked.ok) return checked;
@@ -121,8 +130,8 @@ export async function normalizeLogo(
         .timeout({ seconds: 10 })
         .rotate() // apply EXIF orientation (the sanitiser kept only that tag), then it is gone
         .resize({
-          width: LOGO_LIMITS.maxSide,
-          height: LOGO_LIMITS.maxSide,
+          width: opts.maxSide ?? LOGO_LIMITS.maxSide,
+          height: opts.maxSide ?? LOGO_LIMITS.maxSide,
           fit: 'inside',
           withoutEnlargement: true,
         })
@@ -131,7 +140,7 @@ export async function normalizeLogo(
       const candidates = (
         await Promise.all([
           encode(pipeline, 'image/webp', maxBytes),
-          encode(pipeline, 'image/png', maxBytes),
+          ...(opts.webpOnly ? [] : [encode(pipeline, 'image/png', maxBytes)]),
         ])
       )
         .filter((c) => c.data.length <= maxBytes)
