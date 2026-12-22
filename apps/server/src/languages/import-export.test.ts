@@ -456,6 +456,18 @@ describe('built-in languages', () => {
     expect((await stored('en'))!).toMatchObject({ builtin: true, name: 'English' });
   });
 
+  it('regression for the USER_GUIDE promise "a language can be returned to files by importing the folder": en folder in replace mode clears every override', async () => {
+    await seedBuiltins();
+    await commit('admin', {
+      files: { 'locales/en/board.json': j({ cab: 'Office', doctor: 'Specialty' }) },
+    });
+    expect((await stored('en'))!.strings).toEqual({ cab: 'Office', doctor: 'Specialty' });
+    const files = buildLocaleFiles('en', 'English', {});
+    const r = (await commit('admin', { files, mode: 'replace' })).json() as LocaleImportCommit;
+    expect(r).toMatchObject({ added: 0 });
+    expect((await stored('en'))!.strings).toEqual({});
+  });
+
   it('a missing en row is created as a built-in named English', async () => {
     const files = { 'en/board.json': j({ cab: 'Office' }) };
     expect((await commit('admin', { files })).statusCode).toBe(200);

@@ -583,3 +583,16 @@
   color: var(--muted);
   font-size: 0.9rem;
 }
+
+.changedMark {
+  align-self: flex-start;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: #8a4107;
+  overflow-wrap: anywhere;
+}
+
+.inputRow > button {
+  flex: none;
+  white-space: nowrap;
+}

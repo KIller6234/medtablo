@@ -29,6 +29,12 @@ const field = (key: string) =>
 const allFields = () => document.querySelectorAll('input[data-key]');
 const save = () => screen.getByRole('button', { name: /^Зберегти/ });
 
+/** The live region is filled on a later tick (so a repeated text is read again). */
+const announced = (re: RegExp) =>
+  waitFor(() =>
+    expect(screen.getAllByRole('status').some((e) => re.test(e.textContent ?? ''))).toBe(true),
+  );
+
 describe('StringsEditor', () => {
   it('lists every key with the Ukrainian source (lang=uk) and an editable column (lang=<code>)', async () => {
     setup();
@@ -367,6 +373,115 @@ describe('StringsEditor', () => {
       expect(api.mutations()[0]?.body).toEqual({ strings: { doctor: 'Doctors' } }),
     );
     expect(ukKey('doctor')).not.toBe('Doctor');
+  });
+
+  describe('return to files (P5.5)', () => {
+    const revert = (key: string) =>
+      document.querySelector<HTMLButtonElement>(`button[data-revert="${key}"]`);
+
+    it('built-in: a row differing from the file is marked and can be returned to the file', async () => {
+      const { api } = setup({ strings: { en: { doctor: 'Specialty' } } }, true, 'en');
+      const user = userEvent.setup();
+      await screen.findByRole('table');
+      expect(screen.getAllByText('змінено відносно файлу')).toHaveLength(1);
+      expect(revert('name')).toBeNull(); // equal to the file: nothing to return
+      const btn = revert('doctor')!;
+      expect(btn.getAttribute('aria-label')).toContain('Повернути до файлу');
+      await user.click(btn);
+      expect(document.activeElement).toBe(field('doctor')); // focus goes to the row's field
+      await announced(/Рядок doctor буде повернено до файлу/);
+      expect(field('doctor').value).toBe('');
+      expect(screen.getByText(/З файлу: Doctor/)).toBeTruthy();
+      await user.click(save());
+      await waitFor(() => expect(api.mutations()[0]?.body).toEqual({ strings: { doctor: '' } }));
+      await waitFor(() => expect(field('doctor').value).toBe('Doctor'));
+      expect(screen.queryByText('змінено відносно файлу')).toBeNull();
+    });
+
+    it('an added language has no file: the row action is "Очистити" and there is no file mark', async () => {
+      const { api } = setup({ strings: { de: { doctor: 'Fach' } } });
+      const user = userEvent.setup();
+      await screen.findByRole('table');
+      expect(screen.queryByText('змінено відносно файлу')).toBeNull();
+      expect(revert('name')).toBeNull();
+      expect(revert('doctor')!.getAttribute('aria-label')).toContain('Очистити');
+      await user.click(revert('doctor')!);
+      await announced(/Переклад рядка doctor буде очищено/);
+      await user.click(save());
+      await waitFor(() => expect(api.mutations()[0]?.body).toEqual({ strings: { doctor: '' } }));
+    });
+
+    it('"Лише змінені" shows only the rows that differ from the file (built-in only)', async () => {
+      setup({ strings: { en: { doctor: 'Specialty', name: 'Full name' } } }, true, 'en');
+      const user = userEvent.setup();
+      await screen.findByRole('table');
+      await user.click(screen.getByRole('checkbox', { name: 'Лише змінені відносно файлу' }));
+      expect(allFields().length).toBe(2);
+      expect(field('doctor')).toBeTruthy();
+    });
+
+    it('no "Лише змінені" filter for an added language', async () => {
+      setup();
+      await screen.findByRole('table');
+      expect(screen.queryByRole('checkbox', { name: /Лише змінені/ })).toBeNull();
+    });
+
+    it('the whole language: confirmation first, cancel changes nothing, confirm drafts every row', async () => {
+      const { api } = setup(
+        { strings: { en: { doctor: 'Specialty', name: 'Full name' } } },
+        true,
+        'en',
+      );
+      const user = userEvent.setup();
+      await screen.findByRole('table');
+      const open = screen.getByRole('button', { name: 'Повернути всю мову до файлів' });
+      await user.click(open);
+      const dlg = screen.getByRole('alertdialog');
+      expect(within(dlg).getByRole('button', { name: 'Скасувати' })).toBe(document.activeElement);
+      expect(dlg.textContent).toContain('2');
+      await user.click(within(dlg).getByRole('button', { name: 'Скасувати' }));
+      expect(save().textContent).toBe('Зберегти');
+      expect(document.activeElement).toBe(open);
+      await user.click(open);
+      await user.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', {
+          name: 'Повернути до файлів',
+        }),
+      );
+      expect(document.activeElement).toBe(open);
+      expect(save().textContent).toBe('Зберегти (змін: 2)');
+      await announced(/Рядків повернуто до файлів: 2/);
+      expect(api.mutations()).toEqual([]); // nothing is saved until "Зберегти"
+      await user.click(save());
+      await waitFor(() =>
+        expect(api.mutations()[0]?.body).toEqual({ strings: { doctor: '', name: '' } }),
+      );
+    });
+
+    it('the whole-language button is inert when nothing differs, and absent when read-only', async () => {
+      setup({}, true, 'en');
+      await screen.findByRole('table');
+      expect(
+        screen
+          .getByRole('button', { name: 'Повернути всю мову до файлів' })
+          .getAttribute('aria-disabled'),
+      ).toBe('true');
+      cleanup();
+      setup({}, false, 'en');
+      await screen.findByRole('table');
+      expect(screen.queryByRole('button', { name: /до файлів|Очистити/ })).toBeNull();
+    });
+
+    it('an added language: the whole-language action is "Очистити всі переклади"', async () => {
+      setup({ strings: { de: { doctor: 'Fach' } } });
+      await screen.findByRole('table');
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Очистити всі переклади' }));
+      await user.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Очистити все' }),
+      );
+      await announced(/Рядків очищено: 1/);
+    });
   });
 
   it('a failed load offers a retry', async () => {

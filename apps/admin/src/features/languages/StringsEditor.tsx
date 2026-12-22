@@ -10,6 +10,7 @@ import {
 } from '@medtablo/shared';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { getStrings, patchStrings } from '../../api/languages.js';
+import { ConfirmDialog } from '../../ui/ConfirmDialog.js';
 import { useAsync } from '../../app/hooks/useAsync.js';
 import schedule from '../schedule/Schedule.module.css';
 import { diffStrings, dropSentStrings, normText } from './drafts.js';
@@ -48,6 +49,9 @@ export function StringsEditor({ code, canEdit, onDirty }: Props) {
   const { flow, errors, setErrors, clearError, focusKey } = tab;
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(new Map());
   const [only, setOnly] = useState(false);
+  const [onlyChanged, setOnlyChanged] = useState(false);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const revertAllRef = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState('');
   const inputs = useRef(new Map<string, HTMLInputElement>());
   const defaults = useMemo(() => builtinDefaults(code), [code]);
@@ -89,10 +93,21 @@ export function StringsEditor({ code, canEdit, onDirty }: Props) {
     );
   }
 
+  // Saved state only (like the other filters): the row does not vanish while it is typed into.
+  function changedFromFile(key: string): boolean {
+    return defaults !== undefined && current(key) !== fallback(key);
+  }
+  // What the language would hold now (saved + drafts) and differs from its files (or, with no file, is filled).
+  const differing = STRING_KEYS.filter((k) => {
+    const typed = normText(drafts.get(k) ?? current(k));
+    return (typed === '' ? fallback(k) : typed) !== fallback(k);
+  });
+  const differingSet = new Set<string>(differing);
   const needle = query.trim().toLowerCase();
   const matches = (key: StringKey): boolean => {
     // The server state decides (not the draft), so a row never vanishes while it is typed into.
     if (only && current(key) !== '') return false;
+    if (onlyChanged && !changedFromFile(key)) return false;
     if (!needle) return true;
     return [key, view.base[key] ?? '', current(key)].some((s) => s.toLowerCase().includes(needle));
   };
@@ -102,6 +117,28 @@ export function StringsEditor({ code, canEdit, onDirty }: Props) {
   function setDraft(key: string, value: string) {
     setDrafts((prev) => new Map(prev).set(key, value));
     clearError(key);
+  }
+
+  function revertKeys(keys: readonly string[]) {
+    setDrafts((prev) => {
+      const next = new Map(prev);
+      for (const k of keys) next.set(k, '');
+      return next;
+    });
+    for (const k of keys) clearError(k);
+  }
+
+  function revertRow(key: StringKey) {
+    revertKeys([key]);
+    focusKey.current = key;
+    flow.announce(ltf(defaults ? 'strings.rowReverted' : 'strings.rowCleared', { name: key }));
+  }
+
+  function revertAll() {
+    const n = differing.length;
+    revertKeys(differing);
+    setConfirmAll(false);
+    flow.announce(ltf(defaults ? 'strings.allReverted' : 'strings.allCleared', { n }));
   }
 
   function showErrors(found: Map<string, string>) {
@@ -166,6 +203,33 @@ export function StringsEditor({ code, canEdit, onDirty }: Props) {
         total={STRING_KEYS.length}
         result={ltf('strings.count', { shown: shownKeys.length, total: STRING_KEYS.length })}
         searchPlaceholder={lt('strings.searchPlaceholder')}
+        after={
+          <>
+            {defaults ? (
+              <label className={styles.checkLabel}>
+                <input
+                  type="checkbox"
+                  checked={onlyChanged}
+                  onChange={(e) => setOnlyChanged(e.target.checked)}
+                />
+                {lt('strings.onlyChanged')}
+              </label>
+            ) : null}
+            {canEdit ? (
+              <button
+                type="button"
+                ref={revertAllRef}
+                className={schedule.btn}
+                aria-disabled={differing.length === 0}
+                onClick={() => {
+                  if (differing.length > 0) setConfirmAll(true);
+                }}
+              >
+                {lt(defaults ? 'strings.revertAll' : 'strings.clearAll')}
+              </button>
+            ) : null}
+          </>
+        }
       />
       <div className={styles.tableWrap}>
         <table className={styles.table}>
@@ -195,6 +259,10 @@ export function StringsEditor({ code, canEdit, onDirty }: Props) {
                   source={view.base[key] ?? ''}
                   value={drafts.get(key) ?? current(key)}
                   dirty={Object.hasOwn(diff, key)}
+                  fileValue={defaults ? fallback(key) : null}
+                  changed={changedFromFile(key)}
+                  revertable={differingSet.has(key)}
+                  onRevert={() => revertRow(key)}
                   error={errors.get(key)}
                   canEdit={canEdit}
                   setInput={(el) => {
@@ -208,6 +276,18 @@ export function StringsEditor({ code, canEdit, onDirty }: Props) {
           ))}
         </table>
       </div>
+      {confirmAll ? (
+        <ConfirmDialog
+          title={lt(defaults ? 'strings.revertAllTitle' : 'strings.clearAllTitle')}
+          text={ltf(defaults ? 'strings.revertAllText' : 'strings.clearAllText', {
+            n: differing.length,
+            code,
+          })}
+          confirmLabel={lt(defaults ? 'strings.revertAllConfirm' : 'strings.clearAllConfirm')}
+          onConfirm={revertAll}
+          onCancel={() => setConfirmAll(false)}
+        />
+      ) : null}
       {shownKeys.length === 0 ? <p className={schedule.muted}>{lt('filter.nothing')}</p> : null}
       {canEdit ? (
         <SaveBar
@@ -238,6 +318,13 @@ interface RowProps {
   source: string;
   value: string;
   dirty: boolean;
+  /** Value from the built-in file (null = the language has no file). */
+  fileValue: string | null;
+  /** The saved value differs from the file. */
+  changed: boolean;
+  /** There is something to return to the file (or to clear). */
+  revertable: boolean;
+  onRevert: () => void;
   error: string | undefined;
   canEdit: boolean;
   setInput: (el: HTMLInputElement | null) => void;
@@ -257,6 +344,10 @@ function StringRow({
   source,
   value,
   dirty,
+  fileValue,
+  changed,
+  revertable,
+  onRevert,
   error,
   canEdit,
   setInput,
@@ -272,8 +363,15 @@ function StringRow({
   // The server counts code points after NFC; the counter does the same.
   const length = [...normText(value)].length;
   const hint = hintOf(name);
+  const fromFileId = `${id}-f`;
+  const blankFromFile = fileValue !== null && value.trim() === '' && fileValue !== '';
   const near = length >= Math.floor(max * 0.8);
-  const describedBy = [hint ? hintId : '', near ? countId : '', error ? errId : '']
+  const describedBy = [
+    hint ? hintId : '',
+    blankFromFile ? fromFileId : '',
+    near ? countId : '',
+    error ? errId : '',
+  ]
     .filter(Boolean)
     .join(' ');
   return (
@@ -308,7 +406,29 @@ function StringRow({
                 onKeyDown={leaveFieldOnEscape}
               />
               {dirty ? <UnsavedDot /> : null}
+              {revertable ? (
+                <button
+                  type="button"
+                  data-revert={name}
+                  className={schedule.btn}
+                  aria-label={ltf(
+                    fileValue !== null ? 'strings.rowRevertLabel' : 'strings.rowClearLabel',
+                    { name },
+                  )}
+                  onClick={onRevert}
+                >
+                  {lt(fileValue !== null ? 'strings.rowRevert' : 'strings.rowClear')}
+                </button>
+              ) : null}
             </span>
+            {changed ? (
+              <span className={styles.changedMark}>{lt('strings.changedMark')}</span>
+            ) : null}
+            {blankFromFile ? (
+              <span id={fromFileId} className={styles.hint}>
+                {ltf('strings.fromFile', { text: fileValue })}
+              </span>
+            ) : null}
             {hint ? (
               <span id={hintId} className={styles.hint}>
                 {hint}
