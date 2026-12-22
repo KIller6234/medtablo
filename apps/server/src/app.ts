@@ -21,6 +21,8 @@ import { registerUserRoutes } from './users/routes.js';
 import { createRecipientLimiter, type RecipientLimiter } from './users/invitation-limits.js';
 import { registerInvitationRoutes } from './users/invitation-routes.js';
 import { registerAccessNotices, type AccessNotifier } from './jobs/access-notices.js';
+import { registerOfflineNotices } from './jobs/offline-notices.js';
+import { registerOfflineNotifyRoutes } from './jobs/offline-notify-routes.js';
 import {
   createMailTransport,
   createRetryingTransport,
@@ -532,6 +534,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await registerDoctorRoutes(app, db);
   // The schedule widget for a clinic's own website (ADR 0040).
   const widgetEntitlements = createEntitlements({ db, clock: opts.clock ?? Date.now });
+  // Letters about screens that went offline (КК-5, ADR 0046).
+  registerOfflineNotifyRoutes(app, { db, mailConfigured: config.smtp !== undefined });
+  registerOfflineNotices(app, {
+    config,
+    db,
+    transport: mailTransport,
+    entitlements: widgetEntitlements,
+    clock: opts.clock ?? Date.now,
+    cabinetUrl: config.publicUrl ? `${config.publicUrl}${config.cabinetBasePath}/` : undefined,
+  });
   const widgets = createWidgetService({
     db,
     entitlements: widgetEntitlements,

@@ -35,6 +35,9 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'ApiKey',
   // P2.13 (ADR 0044): own texts of the mails of the organization.
   'MailTemplate',
+  // КК-5 (ADR 0046): the letters about offline screens; the job reads them per organization.
+  'OfflineNotifySettings',
+  'ScreenOfflineNotice',
 ]);
 export { PLATFORM_ONLY_MODELS };
 /** Organization columns only the platform writes: the row identity, its addresses and its caps. */
@@ -86,6 +89,9 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'ApiKey',
   // Mail texts are never shown on a board.
   'MailTemplate',
+  // Settings and state of the offline letters are never shown on a board.
+  'OfflineNotifySettings',
+  'ScreenOfflineNotice',
   // Group names are a tool of the cabinet; the boards never show them.
   'ScreenGroup',
   'Invitation',

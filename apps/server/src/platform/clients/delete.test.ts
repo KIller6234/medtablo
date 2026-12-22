@@ -430,6 +430,30 @@ describe('POST /clients/:id/delete', () => {
     expect(await c.k.db.mailTemplate.count({ where: { organizationId: b.id } })).toBe(1);
   });
 
+  it('removes the offline-letter settings and state of the client only (ADR 0046)', async () => {
+    const a = await clinic('Офлайн-А');
+    const b = await clinic('Офлайн-Б');
+    for (const id of [a.id, b.id]) {
+      await c.k.db.offlineNotifySettings.create({
+        data: { organizationId: id, enabled: true, updatedBy: 'x' },
+      });
+      const screen = await c.k.db.screen.create({ data: { organizationId: id, name: 'Екран' } });
+      await c.k.db.screenOfflineNotice.create({
+        data: { organizationId: id, screenId: screen.id, episodeSeenAt: new Date() },
+      });
+    }
+    expect((await remove(a.id)).statusCode).toBe(200);
+    for (const [id, left] of [
+      [a.id, 0],
+      [b.id, 1],
+    ] as const) {
+      expect(await c.k.db.offlineNotifySettings.count({ where: { organizationId: id } })).toBe(
+        left,
+      );
+      expect(await c.k.db.screenOfflineNotice.count({ where: { organizationId: id } })).toBe(left);
+    }
+  });
+
   it('keeps the address taken', async () => {
     const a = await clinic('Дельта');
     await remove(a.id);

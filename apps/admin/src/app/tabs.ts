@@ -16,6 +16,7 @@ export const TAB_IDS = [
   'widget',
   'api',
   'mailTemplates',
+  'offlineNotify',
   'users',
   'audit',
 ] as const;
@@ -105,6 +106,13 @@ export const TABS: readonly TabDef[] = [
     // Administrator only, reading included (ADR 0044).
     roles: ADMIN,
     component: lazyTab(() => import('../features/mail-templates/MailTemplatesTab.js')),
+  },
+  {
+    id: 'offlineNotify',
+    labelKey: 'tabs.offlineNotify',
+    // Administrator only, reading included (ADR 0046).
+    roles: ADMIN,
+    component: lazyTab(() => import('../features/offline-notify/OfflineNotifyTab.js')),
   },
   {
     id: 'users',

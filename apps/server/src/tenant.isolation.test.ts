@@ -129,6 +129,12 @@ beforeAll(async () => {
       updatedBy: user.id,
     },
   });
+  const offlineSettings = await db.offlineNotifySettings.create({
+    data: { organizationId, enabled: true, updatedBy: user.id },
+  });
+  const offlineNotice = await db.screenOfflineNotice.create({
+    data: { organizationId, screenId: screen.id, episodeSeenAt: new Date() },
+  });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -149,6 +155,12 @@ beforeAll(async () => {
   row('WidgetKey', { id: widgetKey.id }, { label: 'hacked' });
   row('ApiKey', { id: apiKey.id }, { label: 'hacked' });
   row('MailTemplate', { id: mailTemplate.id }, { subject: 'hacked' });
+  row(
+    'OfflineNotifySettings',
+    { organizationId: offlineSettings.organizationId },
+    { enabled: false },
+  );
+  row('ScreenOfflineNotice', { id: offlineNotice.id }, { failures: 2 });
   row('PasswordResetToken', { id: reset.id }, { usedAt: new Date('2030-01-01T00:00:00Z') });
 });
 
@@ -158,6 +170,8 @@ afterAll(async () => {
   await db.widgetKey.deleteMany({ where });
   await db.apiKey.deleteMany({ where });
   await db.mailTemplate.deleteMany({ where });
+  await db.screenOfflineNotice.deleteMany({ where });
+  await db.offlineNotifySettings.deleteMany({ where });
   await db.screen.deleteMany({ where });
   await db.screenGroup.deleteMany({ where });
   await db.entitlement.deleteMany({ where });

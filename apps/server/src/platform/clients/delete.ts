@@ -61,6 +61,9 @@ export async function deleteClient(
     });
     // Own mail texts of the client are removed with it (ADR 0044).
     await tx.mailTemplate.deleteMany({ where });
+    // The letters about offline screens stop with the client (ADR 0046).
+    await tx.screenOfflineNotice.deleteMany({ where });
+    await tx.offlineNotifySettings.deleteMany({ where });
     // The board background picture is removed with the client (ADR 0045); its address answers 404 at once.
     await tx.organizationBackground.deleteMany({ where });
     const users = await tx.user.updateMany({

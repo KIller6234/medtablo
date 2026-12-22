@@ -32,3 +32,4 @@ export * from './alerts/index.js';
 export * from './queue/index.js';
 export * from './schemas/mail-template.js';
 export * from './schemas/contact.js';
+export * from './schemas/offline-notify.js';

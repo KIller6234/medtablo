@@ -50,3 +50,4 @@
 | [0043](0043-public-api-read-only-key.md) | read-only API key of an organization: `/api/public/v1/schedule`, table `ApiKey` (hash only), rotation, limits (P6.7) |
 | [0044](0044-editable-mail-templates.md) | own texts of the invitation, reset and confirmation mails per clinic, uk/en, whitelist placeholders, table `MailTemplate` (P2.13) |
 | [0045](0045-board-brand-background-footer.md) | full branding of the board: background colour or picture (veil kept AA by computation) and a plain-text footer; `branding` option enforced for the new routes (P2.14) |
+| [0046](0046-offline-screen-notices.md) | letters about an offline screen (КК-5): opt-in per clinic, mail only, one letter per episode and pass, recovery letter, hourly cap, tables `OfflineNotifySettings` and `ScreenOfflineNotice` |

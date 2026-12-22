@@ -29,6 +29,7 @@ const ACTIONS: Record<string, MessageKey> = {
   'widget.key.regenerate': 'audit.actions.widgetRegenerate',
   'mailtemplate.update': 'audit.actions.mailTemplateUpdate',
   'mailtemplate.reset': 'audit.actions.mailTemplateReset',
+  'offlinenotify.update': 'audit.actions.offlineNotifyUpdate',
   'apikey.create': 'audit.actions.apiKeyCreate',
   'apikey.regenerate': 'audit.actions.apiKeyRegenerate',
   'apikey.revoke': 'audit.actions.apiKeyRevoke',
@@ -77,6 +78,7 @@ const ENTITIES: Record<string, MessageKey> = {
   widget: 'audit.entities.widget',
   'api-key': 'audit.entities.apiKey',
   'mail-template': 'audit.entities.mailTemplate',
+  'offline-notify': 'audit.entities.offlineNotify',
 };
 
 export function actionLabel({ action, entity }: AuditItem): string {
@@ -123,6 +125,13 @@ export function detailsText({ details, entity }: AuditItem): string {
   }
   if (entity === 'mail-template' && typeof d.kind === 'string') {
     out.push(`${d.kind}/${String(d.lang)}`);
+  }
+  if (entity === 'offline-notify' && typeof d.thresholdMin === 'number') {
+    out.push(
+      d.enabled === true
+        ? tf('audit.offlineNotifyOn', { n: d.thresholdMin })
+        : t('audit.offlineNotifyOff'),
+    );
   }
   if (entity === 'api-key' && typeof d.prefix === 'string') {
     out.push(typeof d.oldPrefix === 'string' ? `${d.oldPrefix}… → ${d.prefix}…` : `${d.prefix}…`);

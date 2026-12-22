@@ -17,10 +17,13 @@ export {
   EMAIL_VERIFY_TTL_MS,
   emailVerificationMail,
   invitationMail,
+  offlineScreensMail,
   oneLine,
+  onlineScreensMail,
   passwordResetMail,
   platformSetupMail,
   RESET_TTL_MS,
+  type ScreenLine,
 } from './templates.js';
 
 /**

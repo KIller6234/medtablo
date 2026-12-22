@@ -207,3 +207,90 @@ export function accessStatusMail(p: {
     ].join('\n'),
   };
 }
+
+/** КК-5 (ADR 0046): a screen is offline for long, or is back. Built-in uk/en, not editable. */
+export interface ScreenLine {
+  name: string;
+  /** Minutes without a heartbeat when the letter was made (offline letters only). */
+  minutes?: number;
+}
+
+const LISTED_SCREENS_MAX = 20;
+const minutesText = (m: number, en: boolean): string => {
+  if (m < 120) return en ? `${m} min` : `${m} хв`;
+  const h = Math.floor(m / 60);
+  return en ? `${h} h` : `${h} год`;
+};
+
+/** A typed name in a letter from the platform: dots and the at sign become look-alikes, so it is no link. */
+const lookalike = (value: string): string =>
+  plain(value).replace(/\./g, '\u2024').replace(/@/g, '\uFF20');
+
+function screenLines(screens: readonly ScreenLine[], en: boolean): string[] {
+  const shown = screens.slice(0, LISTED_SCREENS_MAX).map((s) => {
+    const since = s.minutes === undefined ? '' : ` (${minutesText(s.minutes, en)})`;
+    const name = lookalike(s.name);
+    return `- ${name}${since}`;
+  });
+  const more = screens.length - shown.length;
+  if (more > 0) shown.push(en ? `- and ${more} more` : `- та ще ${more}`);
+  return shown;
+}
+
+const screenFooter = (cabinetUrl: string | undefined, en: boolean): string[] => [
+  '',
+  ...(cabinetUrl ? [`${en ? 'Clinic cabinet' : 'Кабінет закладу'}: ${cabinetUrl}`] : []),
+  en
+    ? 'You get this letter because screen notices are on in the cabinet (the "Notices" tab).'
+    : 'Ви отримуєте цей лист, бо в кабінеті ввімкнено сповіщення про екрани (вкладка «Сповіщення»).',
+];
+
+export function offlineScreensMail(p: {
+  clinic: string;
+  screens: readonly ScreenLine[];
+  en?: boolean;
+  cabinetUrl?: string | undefined;
+}): Omit<MailMessage, 'to'> {
+  const en = p.en === true;
+  const clinic = lookalike(p.clinic);
+  const n = p.screens.length;
+  return {
+    kind: 'screen_offline',
+    subject: en
+      ? `MedTablo: ${n === 1 ? 'a screen is' : `${n} screens are`} offline (${clinic})`
+      : `МедТабло: ${n === 1 ? 'екран офлайн' : `екранів офлайн: ${n}`} (${clinic})`,
+    text: [
+      en
+        ? `The screens of "${clinic}" have sent no signal for a long time:`
+        : `Екрани закладу «${clinic}» давно не виходили на зв’язок:`,
+      ...screenLines(p.screens, en),
+      '',
+      en
+        ? 'Check the power, the network and the browser or the app on the device.'
+        : 'Перевірте живлення, мережу та браузер чи застосунок на пристрої.',
+      ...screenFooter(p.cabinetUrl, en),
+    ].join('\n'),
+  };
+}
+
+export function onlineScreensMail(p: {
+  clinic: string;
+  screens: readonly ScreenLine[];
+  en?: boolean;
+  cabinetUrl?: string | undefined;
+}): Omit<MailMessage, 'to'> {
+  const en = p.en === true;
+  const clinic = lookalike(p.clinic);
+  const n = p.screens.length;
+  return {
+    kind: 'screen_offline',
+    subject: en
+      ? `MedTablo: ${n === 1 ? 'a screen is' : `${n} screens are`} online again (${clinic})`
+      : `МедТабло: ${n === 1 ? 'екран знову онлайн' : `екранів знову онлайн: ${n}`} (${clinic})`,
+    text: [
+      en ? `Online again, "${clinic}":` : `Знову на зв’язку, заклад «${clinic}»:`,
+      ...screenLines(p.screens, en),
+      ...screenFooter(p.cabinetUrl, en),
+    ].join('\n'),
+  };
+}

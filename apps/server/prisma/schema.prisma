@@ -131,6 +131,8 @@ model Organization {
   widgetKeys          WidgetKey[]
   apiKeys             ApiKey[]
   mailTemplates       MailTemplate[]
+  offlineNotify       OfflineNotifySettings?
+  offlineNotices      ScreenOfflineNotice[]
 
   @@index([name])
   @@index([edrpou])
@@ -294,6 +296,7 @@ model Screen {
   updatedAt      DateTime  @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
+  offlineNotice ScreenOfflineNotice?
   group        ScreenGroup? @relation(fields: [groupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: Restrict)
   branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
@@ -765,4 +768,43 @@ model MailTemplate {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, kind, lang])
+}
+
+/// КК-5 (ADR 0046): the clinic's choice of the "screen is offline" letters. No row = off.
+model OfflineNotifySettings {
+  organizationId String   @id
+  enabled        Boolean  @default(false)
+  /// Minutes without a heartbeat before a screen counts as offline: 15..240 (CHECK).
+  thresholdMin   Int      @default(30)
+  /// User ids that get the letters; empty = the confirmed addresses of the owners. No foreign key on an
+  /// array: an id that no longer exists (or has no confirmed address) gives nothing.
+  recipientIds   String[] @default([])
+  updatedBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+/// КК-5 (ADR 0046): what was already mailed about one screen, so a restart never repeats a letter and an
+/// episode of being offline gives one letter. Written by the job only; one row per screen.
+model ScreenOfflineNotice {
+  id             String    @id @default(cuid())
+  organizationId String
+  screenId       String    @unique
+  /// Screen.lastSeenAt of the episode: the identity of "this time offline".
+  episodeSeenAt  DateTime
+  /// When the offline letter was claimed (the claim is written BEFORE the mail); null = released after a failure.
+  offlineSentAt  DateTime?
+  /// When the "online again" letter was claimed.
+  recoverySentAt DateTime?
+  /// Failed deliveries of the offline letter of this episode (the job gives up after 3).
+  failures       Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  screen       Screen       @relation(fields: [screenId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
 }

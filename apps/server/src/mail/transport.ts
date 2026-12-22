@@ -4,7 +4,12 @@ import nodemailer from 'nodemailer';
 import type { Config, SmtpConfig } from '../config.js';
 
 export type MailKind =
-  'invitation' | 'password_reset' | 'email_verification' | 'access_expiry' | 'platform_setup';
+  | 'invitation'
+  | 'password_reset'
+  | 'email_verification'
+  | 'access_expiry'
+  | 'platform_setup'
+  | 'screen_offline';
 
 /** A mail that may be sent again later: only when what it says (its link) stays valid. */
 export interface MailRetry {
