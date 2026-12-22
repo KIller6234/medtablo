@@ -115,6 +115,26 @@ export function platformSetupMail(p: { link: string; name: string }): Omit<MailM
   };
 }
 
+/** To every owner of the platform when the requisites of the seller or the payment settings change (ADR 0048). */
+export function platformSettingsChangedMail(p: {
+  actor: string;
+  group: 'seller' | 'payment';
+  keys: readonly string[];
+}): Omit<MailMessage, 'to'> {
+  const what = p.group === 'seller' ? 'реквізити продавця' : 'налаштування платіжного сервісу';
+  return {
+    kind: 'platform_notice',
+    subject: `МедТабло: змінено ${what}`,
+    text: [
+      `У суперадмінці МедТабло змінено ${what}.`,
+      `Хто: ${plain(p.actor)}.`,
+      `Що: ${p.keys.map((k) => plain(k)).join(', ')}.`,
+      '',
+      'Самих значень у листі немає. Якщо ви цього не чекали, негайно змініть пароль і завершіть всі сеанси в суперадмінці та перевірте журнал.',
+    ].join('\n'),
+  };
+}
+
 export interface SupportLines {
   email?: string | undefined;
   phone?: string | undefined;

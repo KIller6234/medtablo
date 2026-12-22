@@ -1363,3 +1363,41 @@ describe('end of an alert, rate limits and snapshot age (security audit of U.1-U
     expect((await alertOf(orgs.a)).level).toBe('none');
   });
 });
+
+describe('a new key of the provider (СА-12, ADR 0048)', () => {
+  it('clears the failure state and polls at once, instead of waiting for the slow retry', async () => {
+    await setSettings(orgs.a, {
+      oblast: KHARKIV,
+      regionId: '',
+      partialAsYellow: true,
+      siren: true,
+    });
+    up.state.alerts = withOblast({ [KHARKIV]: 'R' });
+    let token = 'wrong-token-0123456789';
+    make({
+      client: () => createAlertsClient({ baseUrl: up.url, token, deadlineMs: 300 }),
+    });
+    await svc.start({ firstDelayMs: 600_000 });
+    expect(svc.loopRunning()).toBe(true);
+    const delay = await svc.runCycle();
+    expect(svc.health()).toMatchObject({ status: 'no_data', consecutiveErrors: 1 });
+    expect(delay).toBeGreaterThan(0);
+    expect(svc.health().nextAttemptAt).not.toBeNull();
+    const before = up.requests.length;
+
+    token = up.state.token;
+    svc.tokenChanged();
+    await svc.runCycle();
+    expect(up.requests.length).toBe(before + 1);
+    expect(up.requests.at(-1)?.authorization).toBe(up.state.token);
+    expect(svc.health()).toMatchObject({ status: 'ok', consecutiveErrors: 0, lastError: null });
+    expect((await alertOf(orgs.a)).level).toBe('red');
+  });
+
+  it('does nothing before the loop has started', async () => {
+    make();
+    svc.tokenChanged();
+    expect(up.requests).toHaveLength(0);
+    expect(svc.loopRunning()).toBe(false);
+  });
+});

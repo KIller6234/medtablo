@@ -361,13 +361,17 @@ export async function runOfflineNoticeJob(o: OfflineNoticeOptions): Promise<Offl
 /** The loop, once a minute. Off in production without SMTP (a letter would only fail) and in tests. */
 export function registerOfflineNotices(
   app: FastifyInstance,
-  deps: { config: Config; run?: typeof runOfflineNoticeJob } & Omit<
-    OfflineNoticeOptions,
-    'onError' | 'onSkip' | 'organizationIds' | 'signal'
-  >,
+  deps: {
+    config: Config;
+    /** Asked at every run (the mail may be set while the server runs); default: SMTP_*. */
+    smtpAvailable?: () => boolean;
+    run?: typeof runOfflineNoticeJob;
+  } & Omit<OfflineNoticeOptions, 'onError' | 'onSkip' | 'organizationIds' | 'signal'>,
 ): void {
-  const { config, run = runOfflineNoticeJob, ...rest } = deps;
-  if ((config.isProduction && !config.smtp) || config.nodeEnv === 'test') return;
+  const { config, run = runOfflineNoticeJob, smtpAvailable, ...rest } = deps;
+  if (config.nodeEnv === 'test') return;
+  const canSend = () =>
+    !config.isProduction || (smtpAvailable ?? (() => config.smtp !== undefined))();
   const stop = new AbortController();
   const options: OfflineNoticeOptions = {
     ...rest,
@@ -385,6 +389,7 @@ export function registerOfflineNotices(
     minDelayMs: 1_000,
     onCrash: (err) => app.log.error({ err: (err as Error).name }, 'offline notice job crashed'),
     run: async () => {
+      if (!canSend()) return INTERVAL_MS;
       const result = await run(options);
       if (result.offline || result.online || result.failed || result.limited) {
         app.log.info(result, 'offline notice job');

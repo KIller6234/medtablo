@@ -1,8 +1,9 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import { compileCidrMatcher, parseAddress } from './cidr.js';
+import { parseMasterKey } from './platform/settings/secret-box.js';
 
 const MIN_SECRET_LENGTH = 32;
 
@@ -68,6 +69,13 @@ const boolEnv = z
   .transform((v) => v.trim().toLowerCase())
   .pipe(z.enum(['', 'true', 'false'], { message: 'must be "true" or "false"' }))
   .transform((v) => v === 'true');
+
+/** A master key of the platform settings: base64 of 32 bytes. The error never repeats the value. */
+const masterKey = (name: string) =>
+  z
+    .string()
+    .refine((v) => parseMasterKey(v) !== null, `${name} must be base64 of 32 bytes (value hidden)`)
+    .optional();
 
 /** An encryption secret: long enough, and not the `<...>` placeholder copied from the instruction. */
 const strongSecret = (name: string) =>
@@ -310,6 +318,11 @@ const schema = z.object({
   // Size of the database connection pool of this process (R1.4d).
   DB_POOL_MAX: z.coerce.number().int().min(2).max(50).default(10),
   PLATFORM_KEY_SECRET: strongSecret('PLATFORM_KEY_SECRET'),
+  // ADR 0048: the master key of the platform settings (secrets at rest), base64 of 32 bytes. Not
+  // PLATFORM_KEY_SECRET: rotating one must not destroy the other. The PREVIOUS value only opens
+  // what a rotation (`platform:rotate-secrets`) has not yet re-sealed.
+  PLATFORM_SECRETS_KEY: masterKey('PLATFORM_SECRETS_KEY'),
+  PLATFORM_SECRETS_KEY_PREVIOUS: masterKey('PLATFORM_SECRETS_KEY_PREVIOUS'),
   PLATFORM_ORIGINS: z
     .string()
     .default('')
@@ -381,6 +394,16 @@ export interface Config {
   platformKeySecret: string | undefined;
   /** The key is the random per-process session secret: nothing encrypted with it survives. */
   platformKeyIsEphemeral: boolean;
+  /**
+   * Master key of the platform settings (ADR 0048). In production only from PLATFORM_SECRETS_KEY
+   * (undefined = secrets cannot be saved); elsewhere a key derived from PLATFORM_KEY_SECRET, so a
+   * developer needs no setup (a restart with a random session secret loses them, like any dev data).
+   */
+  platformSecretsKey: Buffer | undefined;
+  /** True when the key above is the development one derived from PLATFORM_KEY_SECRET (never in production). */
+  platformSecretsKeyDerived: boolean;
+  /** The key before a rotation, for opening values not yet re-sealed. */
+  platformSecretsKeyPrevious: Buffer | undefined;
   platformOrigins: string[];
   /** Outgoing mail; undefined = no SMTP (the console transport). */
   smtp: SmtpConfig | undefined;
@@ -558,6 +581,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       !isProduction || Boolean(e.PLATFORM_KEY_SECRET && e.PLATFORM_ORIGINS.length > 0),
     platformKeySecret: e.PLATFORM_KEY_SECRET ?? (isProduction ? undefined : sessionSecret),
     platformKeyIsEphemeral: !e.PLATFORM_KEY_SECRET && !isProduction && !e.SESSION_SECRET,
+    platformSecretsKey: e.PLATFORM_SECRETS_KEY
+      ? (parseMasterKey(e.PLATFORM_SECRETS_KEY) ?? undefined)
+      : isProduction
+        ? undefined
+        : createHash('sha256')
+            .update('medtablo-dev-secrets-key')
+            .update(e.PLATFORM_KEY_SECRET ?? sessionSecret)
+            .digest(),
+    platformSecretsKeyDerived: !e.PLATFORM_SECRETS_KEY && !isProduction,
+    platformSecretsKeyPrevious: e.PLATFORM_SECRETS_KEY_PREVIOUS
+      ? (parseMasterKey(e.PLATFORM_SECRETS_KEY_PREVIOUS) ?? undefined)
+      : undefined,
     platformOrigins:
       e.PLATFORM_ORIGINS.length > 0 || isProduction ? e.PLATFORM_ORIGINS : DEV_PLATFORM_ORIGINS,
     smtp:

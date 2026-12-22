@@ -33,6 +33,7 @@
     "db:generate": "node scripts/prisma.mjs generate",
     "db:seed": "node --env-file-if-exists=.env --import tsx apps/server/src/seed-cli.ts",
     "platform:create-user": "npm run platform:create-user -w @medtablo/server --",
+    "platform:rotate-secrets": "npm run platform:rotate-secrets -w @medtablo/server --",
     "platform:reset-user": "npm run platform:reset-user -w @medtablo/server --",
     "platform:disable-user": "npm run platform:disable-user -w @medtablo/server --",
     "create-superadmin": "npm run create-superadmin -w @medtablo/server --",

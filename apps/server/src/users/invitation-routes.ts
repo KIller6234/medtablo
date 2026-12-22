@@ -10,7 +10,7 @@ import type { PrismaClient } from '../db.js';
 import { AppError, validate } from '../http-errors.js';
 import {
   cabinetLink,
-  ConsoleTransport,
+  isConsoleTransport,
   customizeMail,
   invitationMail,
   maskEmail,
@@ -43,7 +43,7 @@ export interface InvitationDeps {
 
 /** The link may be shown to the person who asked for it only on a development machine. */
 export const devLinkAllowed = (config: Config, transport: MailTransport): boolean =>
-  !config.isProduction && transport instanceof ConsoleTransport;
+  !config.isProduction && isConsoleTransport(transport);
 
 /** The repeat of an invitation mail: dropped once it is used, revoked or expired. */
 export const invitationRetry = (

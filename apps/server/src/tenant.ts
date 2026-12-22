@@ -103,6 +103,8 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'SupportAttachment',
   'SupportNote',
   'KbArticle',
+  // Settings of the platform are never shown on a board.
+  'PlatformSetting',
   // Group names are a tool of the cabinet; the boards never show them.
   'ScreenGroup',
   'Invitation',

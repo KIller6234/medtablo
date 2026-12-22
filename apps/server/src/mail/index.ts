@@ -10,6 +10,7 @@ export {
   type MailRetry,
   type MailTransport,
 } from './transport.js';
+export { isConsoleTransport, ReloadableMailTransport, retireTransport } from './reloadable.js';
 export { createRetryingTransport, type RetryingTransport } from './queue.js';
 export {
   accessExpiryMail,
@@ -22,6 +23,7 @@ export {
   onlineScreensMail,
   passwordResetMail,
   platformSetupMail,
+  platformSettingsChangedMail,
   RESET_TTL_MS,
   supportReplyMail,
   type ScreenLine,

@@ -447,6 +447,27 @@ describe('the schedule', () => {
     await app.close();
   });
 
+  it('picks up an SMTP server that is set while it runs (СА-12), without a restart', async () => {
+    const run = vi.fn(async () => OK);
+    let available = false;
+    const app = Fastify();
+    const config = { nodeEnv: 'production', isProduction: true } as unknown as Config;
+    registerAccessNotices(app, {
+      config,
+      db,
+      transport: outbox().transport,
+      run,
+      smtpAvailable: () => available,
+    });
+    await app.ready();
+    await vi.advanceTimersByTimeAsync(26 * 3_600_000);
+    expect(run).not.toHaveBeenCalled();
+    available = true;
+    await vi.advanceTimersByTimeAsync(26 * 3_600_000);
+    expect(run).toHaveBeenCalled();
+    await app.close();
+  });
+
   it('runs after the start, again an hour after a temporary failure, and stops with the app', async () => {
     const results = [{ ...OK, failed: 1, retryable: true }];
     const signals: AbortSignal[] = [];

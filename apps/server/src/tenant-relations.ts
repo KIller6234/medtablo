@@ -50,6 +50,7 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
   },
   SupportNote: {},
   KbArticle: {},
+  PlatformSetting: {},
   Invitation: { organization: 'Organization' },
   PasswordResetToken: { organization: 'Organization', user: 'User' },
   PlatformSetupToken: { platformUser: 'PlatformUser' },
@@ -104,6 +105,8 @@ export const PLATFORM_ONLY_MODELS: ReadonlySet<string> = new Set([
   // КК-7, СА-8 (ADR 0047): internal notes of the team and the knowledge base (no organization).
   'SupportNote',
   'KbArticle',
+  // СА-12 (ADR 0048): settings of the platform, secrets sealed; no organization.
+  'PlatformSetting',
   // R2.2 (ADR 0039): the last known air-raid state of a provider REGION, shared by every clinic of
   // it. No organizationId on purpose; only the alerts poller (alerts/state-store.ts, plain client)
   // reads and writes it.

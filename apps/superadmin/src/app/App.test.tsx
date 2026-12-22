@@ -152,6 +152,7 @@ describe('shell', () => {
       'База знань',
       'Android',
       'Моніторинг',
+      'Налаштування',
       'Команда',
       'Журнал',
     ]);
@@ -179,6 +180,7 @@ describe('shell', () => {
       'База знань',
       'Android',
       'Моніторинг',
+      'Налаштування',
     ]);
     await waitFor(() => expect(window.location.hash).toBe('#/dashboard'));
   });

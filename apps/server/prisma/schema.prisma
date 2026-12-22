@@ -921,3 +921,16 @@ model KbArticle {
 
   @@index([published, category, sortOrder])
 }
+
+/// СА-12 (ADR 0048): the settings of the platform (requisites, mail, payment, keys of external services).
+/// Platform-only: no organization, refused by the tenant client. A secret row holds only
+/// `s1.<key id>.<nonce>.<ciphertext+tag>` (AES-256-GCM, the key name is the associated data);
+/// the CHECK in the migration refuses a secret in plain text.
+model PlatformSetting {
+  key       String   @id
+  value     String
+  secret    Boolean
+  /// Email of the owner who saved it last.
+  updatedBy String
+  updatedAt DateTime @updatedAt
+}

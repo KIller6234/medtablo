@@ -5,7 +5,7 @@ import { UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from '@medtablo/shared';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { validate } from '../../http-errors.js';
-import { ConsoleTransport, platformSetupMail } from '../../mail/index.js';
+import { isConsoleTransport, platformSetupMail } from '../../mail/index.js';
 import { reasonSchema } from '../audit.js';
 import { platformGuard, requireStepUp } from '../guard.js';
 import type { PlatformModule } from '../modules.js';
@@ -74,7 +74,7 @@ export const teamModule: PlatformModule = (scope, { config, db, clock, clientIp 
     const link = setupLink(page, ticket.token);
     const issued = { user, expiresAt: ticket.expiresAt.toISOString() };
     // Without SMTP the console transport would write the link into the log.
-    if (scope.mailTransport instanceof ConsoleTransport) {
+    if (isConsoleTransport(scope.mailTransport)) {
       return { ...issued, link, delivery: 'not_configured' as const };
     }
     try {

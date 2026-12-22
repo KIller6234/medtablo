@@ -26,9 +26,17 @@ import { registerOfflineNotifyRoutes } from './jobs/offline-notify-routes.js';
 import {
   createMailTransport,
   createRetryingTransport,
+  MailDeliveryError,
+  ReloadableMailTransport,
+  retireTransport,
   SmtpTransport,
   type MailTransport,
+  type RetryingTransport,
 } from './mail/index.js';
+import { resolveSmtp } from './platform/settings/consumers.js';
+import { createSecretBoxFor } from './platform/settings/factory.js';
+import type { SecretBox } from './platform/settings/secret-box.js';
+import { createPlatformSettings } from './platform/settings/store.js';
 import { isGuard, registerAuth, type AuthOptions } from './auth/index.js';
 import { registerDoctorImportRoutes } from './doctors/import-routes.js';
 import type { ImportRateLimit } from './user-limiter.js';
@@ -199,6 +207,8 @@ export interface BuildAppOptions {
   };
   /** Alerts service (6.1): client / autostart seams for tests. */
   alerts?: AlertsOptions;
+  /** Test seam (ADR 0048): the box of the platform settings; null = production without a master key. */
+  settingsBox?: SecretBox | null;
   /** Queue integration (7.x): fetcher / policy / autostart seams for tests. */
   queue?: QueueOptions;
   /** Superadmin API: limits and extra route modules (tests). */
@@ -213,6 +223,8 @@ export interface BuildAppOptions {
   mail?: {
     transport?: MailTransport;
     resetMinMs?: number;
+    /** How long a replaced SMTP retry queue lives on (tests). */
+    oldTransportStopMs?: number;
     /** Limit of the saves and previews of mail texts per clinic (tests). */
     templateRate?: { max: number; windowMs: number };
   };
@@ -378,18 +390,105 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   ]);
   registerAudit(app, { writer: audit, clientIp });
   // Before the screens module: the player state reads the alert block from it.
-  registerAlerts(app, { config, db, audit, ...(opts.alerts ? { options: opts.alerts } : {}) });
+  // СА-12 (ADR 0048): settings of the platform. Loaded before the consumers start; a database that
+  // cannot be read now leaves the environment in charge (the cache is refreshed on the next change).
+  const platformSettings = createPlatformSettings({
+    db,
+    box: opts.settingsBox !== undefined ? opts.settingsBox : createSecretBoxFor(config),
+    log: app.log,
+  });
+  if (config.platformSecretsKeyDerived) {
+    // Once per start: the secrets of the settings are sealed with a key made from a development secret.
+    app.log.warn(
+      'PLATFORM_SECRETS_KEY is not set: a development key derived from PLATFORM_KEY_SECRET is used (never in production)',
+    );
+  }
+  await platformSettings.load().catch((err: unknown) => {
+    app.log.warn({ err: (err as Error).name }, 'platform settings could not be read at start');
+  });
+  registerAlerts(app, {
+    config,
+    db,
+    audit,
+    settings: platformSettings,
+    ...(opts.alerts ? { options: opts.alerts } : {}),
+  });
   // Before the screens module too: the player state reads the queue block from it.
   registerQueue(app, { config, db, ...(opts.queue ? { options: opts.queue } : {}) });
 
   const baseTransport = opts.mail?.transport ?? createMailTransport(config, app.log);
   // Real mail only: repeats of temporary failures. Registered before auth, so on close it runs
   // after the background reset work (onClose hooks run in reverse order).
-  let mailTransport = baseTransport;
-  if (baseTransport instanceof SmtpTransport) {
-    const retrying = createRetryingTransport(baseTransport, { log: app.log });
-    app.addHook('onClose', async () => retrying.stop());
-    mailTransport = retrying;
+  const retryings: RetryingTransport[] = [];
+  const withRetries = (base: MailTransport): MailTransport => {
+    if (!(base instanceof SmtpTransport)) return base;
+    const retrying = createRetryingTransport(base, { log: app.log });
+    retryings.push(retrying);
+    return retrying;
+  };
+  app.addHook('onClose', async () => {
+    await Promise.all(retryings.map((r) => r.stop()));
+  });
+  const envTransport = withRetries(baseTransport);
+  let mailTransport: MailTransport = envTransport;
+  if (!opts.mail?.transport) {
+    // СА-12: the SMTP server of the superadmin settings wins over SMTP_* and is picked up live,
+    // but only after it has been tried (connect and sign in): a refused one never replaces a
+    // working one, and the page says why.
+    const reloadable = new ReloadableMailTransport(envTransport);
+    let active = '';
+    let activeRetrying: RetryingTransport | null = null;
+    const retireAfterMs = opts.mail?.oldTransportStopMs ?? 35 * 60_000;
+    const reload = async (): Promise<void> => {
+      const platformSmtp = resolveSmtp(platformSettings, undefined, (key) =>
+        app.log.warn(
+          { key },
+          'platform settings: a stored secret does not open, SMTP_* stays in use',
+        ),
+      );
+      const key = platformSmtp ? JSON.stringify(platformSmtp) : '';
+      if (key === active && platformSettings.mailStatus.state !== 'failed') return;
+      if (!platformSmtp) {
+        if (activeRetrying) retireTransport(retryings, activeRetrying, retireAfterMs);
+        activeRetrying = null;
+        active = '';
+        reloadable.swap(envTransport);
+        platformSettings.mailStatus = { state: 'env' };
+        return;
+      }
+      if (key === active) {
+        platformSettings.mailStatus = { state: 'platform' };
+        return;
+      }
+      const candidate = new SmtpTransport(platformSmtp, { isProduction: config.isProduction });
+      try {
+        await candidate.verify();
+      } catch (err) {
+        candidate.close();
+        const code = err instanceof MailDeliveryError ? err.code : 'EUNKNOWN';
+        platformSettings.mailStatus = { state: 'failed', code };
+        app.log.warn(
+          { code },
+          'platform settings: the saved SMTP server was refused, the previous one stays',
+        );
+        return;
+      }
+      const next = withRetries(candidate);
+      if (activeRetrying) retireTransport(retryings, activeRetrying, retireAfterMs);
+      activeRetrying = next as RetryingTransport;
+      active = key;
+      reloadable.swap(next);
+      platformSettings.mailStatus = { state: 'platform' };
+    };
+    // One at a time, in the order of the changes.
+    let chain: Promise<void> = Promise.resolve();
+    const schedule = (): Promise<void> =>
+      (chain = chain.then(reload).catch((err: unknown) => {
+        app.log.warn({ err: (err as Error).name }, 'platform settings: mail reload failed');
+      }));
+    void schedule();
+    platformSettings.onChange(schedule);
+    mailTransport = reloadable;
   }
   app.decorate('mailTransport', mailTransport);
   app.decorate('invitationRecipients', createRecipientLimiter(opts.clock ?? Date.now));
@@ -430,11 +529,14 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
           ...(config.supportPhone ? { phone: config.supportPhone } : {}),
         }
       : undefined;
+  // The mail may be set in the superadmin while the server runs: the jobs ask at every run.
+  const smtpAvailable = () => resolveSmtp(platformSettings, config.smtp) !== undefined;
   // Before the platform routes: a manual change of an access status writes to the clinic.
   app.decorate(
     'accessNotifier',
     registerAccessNotices(app, {
       config,
+      smtpAvailable,
       db,
       transport: mailTransport,
       clock: opts.clock ?? Date.now,
@@ -453,6 +555,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
     clock: opts.clock ?? Date.now,
     clientIp: (req) => clientIp(req),
     purgeOnStart: !(opts.checkDb && !opts.db),
+    settings: platformSettings,
     ...(opts.platform ? { options: opts.platform } : {}),
   });
 
@@ -537,12 +640,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // The schedule widget for a clinic's own website (ADR 0040).
   const widgetEntitlements = createEntitlements({ db, clock: opts.clock ?? Date.now });
   // Letters about screens that went offline (КК-5, ADR 0046).
-  registerOfflineNotifyRoutes(app, { db, mailConfigured: config.smtp !== undefined });
+  registerOfflineNotifyRoutes(app, {
+    db,
+    mailConfigured: smtpAvailable,
+  });
   // Support requests and the help of the cabinet (КК-7, ADR 0047).
   registerSupportRoutes(app, { db, clock: opts.clock ?? Date.now });
   registerHelpRoutes(app, { db });
   registerOfflineNotices(app, {
     config,
+    smtpAvailable,
     db,
     transport: mailTransport,
     entitlements: widgetEntitlements,

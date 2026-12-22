@@ -6,7 +6,25 @@ import type { PrismaClient } from '../db.js';
 import { createRequestBudget, type RequestBudget } from './budget.js';
 import { createAlertsService, type AlertsService } from './service.js';
 import { createPrismaAlertStateStore } from './state-store.js';
+import { resolveAlertsToken } from '../platform/settings/consumers.js';
+import type { PlatformSettings } from '../platform/settings/store.js';
 import { createAlertsClient, type AlertsClient } from './upstream.js';
+
+/** One client per key: a change of the key makes a new client at the next request, nothing else does. */
+export function tokenClientSource(
+  config: Pick<Config, 'alertsToken' | 'alertsApiBase'>,
+  settings: Pick<PlatformSettings, 'peek'>,
+): () => AlertsClient | null {
+  let last: { token: string; client: AlertsClient } | null = null;
+  return () => {
+    const token = resolveAlertsToken(settings, config.alertsToken);
+    if (!token) return null;
+    if (last?.token !== token) {
+      last = { token, client: createAlertsClient({ baseUrl: config.alertsApiBase, token }) };
+    }
+    return last.client;
+  };
+}
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -36,16 +54,25 @@ export interface AlertsOptions {
 
 export function registerAlerts(
   app: FastifyInstance,
-  deps: { config: Config; db: PrismaClient; audit: AuditWriter; options?: AlertsOptions },
+  deps: {
+    config: Config;
+    db: PrismaClient;
+    audit: AuditWriter;
+    options?: AlertsOptions;
+    /** СА-12 (ADR 0048): a key set in the superadmin wins over UKRAINEALARM_TOKEN. */
+    settings?: Pick<PlatformSettings, 'peek'> & Partial<Pick<PlatformSettings, 'onChange'>>;
+  },
 ): AlertsService {
   const { config, db, audit } = deps;
   const o = deps.options ?? {};
   const client =
     o.client !== undefined
       ? o.client
-      : config.alertsToken
-        ? createAlertsClient({ baseUrl: config.alertsApiBase, token: config.alertsToken })
-        : null;
+      : deps.settings
+        ? tokenClientSource(config, deps.settings)
+        : config.alertsToken
+          ? createAlertsClient({ baseUrl: config.alertsApiBase, token: config.alertsToken })
+          : null;
   if (config.alertsTokenMalformed) {
     // The value is never printed.
     app.log.warn('UKRAINEALARM_TOKEN is set but is not a valid key (ignored): alerts are disabled');
@@ -79,6 +106,17 @@ export function registerAlerts(
     budget: o.budget ?? createRequestBudget({ max: config.alertsMaxReqPerMin }),
   });
   app.decorate('alerts', service);
+  // СА-12: a key changed in the superadmin is polled with at once.
+  if (deps.settings?.onChange && o.client === undefined) {
+    const settings = deps.settings;
+    let known = resolveAlertsToken(settings, config.alertsToken);
+    settings.onChange?.(() => {
+      const now = resolveAlertsToken(settings, config.alertsToken);
+      if (now === known) return;
+      known = now;
+      service.tokenChanged();
+    });
+  }
   const autoStart = o.autoStart ?? config.nodeEnv !== 'test';
   if (autoStart) {
     app.addHook('onReady', async () => {

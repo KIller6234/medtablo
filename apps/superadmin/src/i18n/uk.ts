@@ -40,6 +40,7 @@ export const uk = {
     kb: 'База знань',
     apk: 'Android',
     monitoring: 'Моніторинг',
+    settings: 'Налаштування',
     team: 'Команда',
     journal: 'Журнал',
   },

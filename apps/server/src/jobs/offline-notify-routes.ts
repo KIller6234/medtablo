@@ -14,7 +14,7 @@ import { withConflictRetry } from '../tx-errors.js';
 
 export function registerOfflineNotifyRoutes(
   app: FastifyInstance,
-  deps: { db: PrismaClient; mailConfigured: boolean },
+  deps: { db: PrismaClient; mailConfigured: boolean | (() => boolean) },
 ): void {
   const { db } = deps;
   const admin = { onRequest: guard('admin') };
@@ -40,7 +40,8 @@ export function registerOfflineNotifyRoutes(
         recipientIds: (row?.recipientIds ?? []).filter((id) => ids.has(id)),
       },
       candidates,
-      mailConfigured: deps.mailConfigured,
+      mailConfigured:
+        typeof deps.mailConfigured === 'function' ? deps.mailConfigured() : deps.mailConfigured,
     };
   });
 

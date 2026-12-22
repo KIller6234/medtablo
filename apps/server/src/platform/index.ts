@@ -11,6 +11,8 @@ import { isStepUpHook, platformGuardRoles } from './guard.js';
 import { SETUP_PUBLIC_ROUTES, setupRoutes } from './setup/routes.js';
 import { PLATFORM_MODULES, type PlatformDeps, type PlatformModule } from './modules.js';
 import { createPlatformAuth } from './service.js';
+import { createSecretBoxFor } from './settings/factory.js';
+import { createPlatformSettings } from './settings/store.js';
 import { createTotpVault } from './vault.js';
 
 declare module 'fastify' {
@@ -40,7 +42,11 @@ const MINUTE = 60_000;
 /** Register after the cookie parser (registerAuth) and before the global API rate limit. */
 export async function registerPlatform(
   app: FastifyInstance,
-  deps: PlatformDeps & { options?: PlatformOptions; purgeOnStart: boolean },
+  deps: Omit<PlatformDeps, 'settings'> & {
+    settings?: PlatformDeps['settings'];
+    options?: PlatformOptions;
+    purgeOnStart: boolean;
+  },
 ): Promise<void> {
   const { config, db, clock, options = {} } = deps;
   if (!config.platformEnabled || !config.platformKeySecret) {
@@ -131,7 +137,10 @@ export async function registerPlatform(
         ...PLATFORM_MODULES,
         ...(options.modules ?? []),
       ];
-      const moduleDeps: PlatformDeps = { config, db, clock, clientIp: deps.clientIp };
+      const settings =
+        deps.settings ??
+        createPlatformSettings({ db, box: createSecretBoxFor(config), log: app.log });
+      const moduleDeps: PlatformDeps = { config, db, clock, clientIp: deps.clientIp, settings };
       if (options.bulkRateLimit) moduleDeps.bulkRateLimit = options.bulkRateLimit;
       if (options.dashboardRateLimit) moduleDeps.dashboardRateLimit = options.dashboardRateLimit;
       for (const register of modules) await register(scope, moduleDeps);

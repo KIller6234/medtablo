@@ -8,6 +8,7 @@ import { KbPage } from '../features/support/KbPage.js';
 import { MonitoringPage } from '../features/monitoring/MonitoringPage.js';
 import { ProductsPage } from '../features/products/ProductsPage.js';
 import { ScreensPage } from '../features/screens/ScreensPage.js';
+import { SettingsPage } from '../features/settings/SettingsPage.js';
 import { SupportPage } from '../features/support/SupportPage.js';
 import { TeamPage } from '../features/team/TeamPage.js';
 import type { MessageKey } from '../i18n/uk.js';
@@ -22,6 +23,7 @@ export interface Section {
     | 'kb'
     | 'apk'
     | 'monitoring'
+    | 'settings'
     | 'team'
     | 'journal';
   labelKey: MessageKey;
@@ -41,6 +43,7 @@ const SECTIONS: readonly Section[] = [
   { id: 'kb', labelKey: 'sections.kb', roles: ALL, component: KbPage },
   { id: 'apk', labelKey: 'sections.apk', roles: ALL, component: ApkPage },
   { id: 'monitoring', labelKey: 'sections.monitoring', roles: ALL, component: MonitoringPage },
+  { id: 'settings', labelKey: 'sections.settings', roles: ALL, component: SettingsPage },
   { id: 'team', labelKey: 'sections.team', roles: ['owner'], component: TeamPage },
   { id: 'journal', labelKey: 'sections.journal', roles: ['owner'], component: JournalPage },
 ];

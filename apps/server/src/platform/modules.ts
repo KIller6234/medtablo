@@ -19,6 +19,8 @@ import { journalModule } from './journal/routes.js';
 import { kbModule } from './kb/routes.js';
 import { monitoringModule } from '../monitoring/routes.js';
 import { productsModule } from './products/routes.js';
+import { settingsModule } from './settings/routes.js';
+import type { PlatformSettings } from './settings/store.js';
 import { screensModule } from './screens/routes.js';
 import { statusModule } from './status/routes.js';
 import { supportModule } from './support/routes.js';
@@ -28,6 +30,8 @@ export interface PlatformDeps {
   config: Config;
   db: PrismaClient;
   clock: () => number;
+  /** The platform settings (СА-12): secrets sealed, a cache that consumers read. */
+  settings: PlatformSettings;
   /** The attributed client IP (behind Cloudflare too), for the journal. */
   clientIp: (req: FastifyRequest) => string;
   /** Limit of the bulk routes per IP; the default is set by the route. */
@@ -52,4 +56,5 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   teamModule,
   supportModule,
   kbModule,
+  settingsModule,
 ];

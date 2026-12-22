@@ -18,7 +18,7 @@ import { z } from 'zod';
 import {
   oneLine,
   supportReplyMail,
-  ConsoleTransport,
+  isConsoleTransport,
   type MailTransport,
 } from '../../mail/index.js';
 import { AppError, validate } from '../../http-errors.js';
@@ -100,7 +100,7 @@ export const supportModule: PlatformModule = (scope, { config, db, clock, client
   async function tell(req: FastifyRequest, r: Replied): Promise<'sent' | 'none' | 'failed'> {
     const mail = transport();
     // Without SMTP the console transport only prints to the log: nothing was delivered.
-    if (mail instanceof ConsoleTransport && config.isProduction) return 'none';
+    if (isConsoleTransport(mail) && config.isProduction) return 'none';
     try {
       const to = await recipients(db, r);
       if (to.length === 0) return 'none';

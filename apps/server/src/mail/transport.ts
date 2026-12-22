@@ -10,7 +10,8 @@ export type MailKind =
   | 'access_expiry'
   | 'platform_setup'
   | 'screen_offline'
-  | 'support_reply';
+  | 'support_reply'
+  | 'platform_notice';
 
 /** A mail that may be sent again later: only when what it says (its link) stays valid. */
 export interface MailRetry {
@@ -172,6 +173,19 @@ export class SmtpTransport implements MailTransport {
   ) {
     const { isProduction = true, ...overrides } = opts;
     this.mailer = nodemailer.createTransport(smtpOptions(config, isProduction, overrides));
+  }
+
+  /** Connects and signs in without sending a letter; throws only the delivery code (СА-12, ADR 0048). */
+  async verify(): Promise<void> {
+    try {
+      await this.mailer.verify();
+    } catch (err) {
+      throw MailDeliveryError.from(err);
+    }
+  }
+
+  close(): void {
+    this.mailer.close();
   }
 
   async send(message: MailMessage): Promise<void> {

@@ -128,8 +128,12 @@ type Logger = {
 
 export interface AlertsServiceOptions {
   db: PrismaClient;
-  /** null = no key (UKRAINEALARM_TOKEN unset): nothing is requested, status `no_token`. */
-  client: AlertsClient | null;
+  /**
+   * null = no key (UKRAINEALARM_TOKEN unset): nothing is requested, status `no_token`. A function is
+   * asked every time (СА-12, ADR 0048: the key may be changed in the superadmin while running); the
+   * loop then runs even without a key at the start, and says `no_token` until one appears.
+   */
+  client: AlertsClient | null | (() => AlertsClient | null);
   changes: { touch(organizationId: string): void };
   audit: Pick<AuditWriter, 'write'>;
   now?: () => number;
@@ -211,7 +215,11 @@ export function createAlertsService(o: AlertsServiceOptions) {
   const baseIntervalMs = Math.min(MAX_INTERVAL_MS, o.intervalMs ?? DEFAULT_INTERVAL_MS);
   const holdMaxMs = o.holdMaxMs ?? HOLD_MAX_MS;
   const budget = o.budget ?? createRequestBudget({ now });
-  const client = o.client;
+  const clientSource = o.client;
+  const dynamicClient = typeof clientSource === 'function';
+  /** The key of this moment; every use below asks again. */
+  const currentClient = (): AlertsClient | null =>
+    typeof clientSource === 'function' ? clientSource() : clientSource;
 
   const keeper: AlertStateKeeper | null = o.stateStore
     ? createAlertStateKeeper({
@@ -321,7 +329,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
     !authFailed();
 
   function status(): AlertsStatus {
-    if (!client) return 'no_token';
+    if (!currentClient()) return 'no_token';
     if (!attempted) return 'starting';
     if (!anyActive) return 'idle';
     if (!lastPollFailed) return 'ok';
@@ -341,7 +349,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
     const s = status();
     return {
       status: s,
-      hasData: client !== null && (s === 'ok' || s === 'degraded') && hasData(),
+      hasData: currentClient() !== null && (s === 'ok' || s === 'degraded') && hasData(),
       consecutiveErrors: failures,
       lastError,
       lastSuccessAt: lastSuccessAt === null ? null : new Date(lastSuccessAt).toISOString(),
@@ -647,7 +655,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
   function activated(now_: boolean): void {
     const was = anyActive;
     anyActive = now_;
-    if (now_ && !was && loop && client) void runCycle().catch(() => undefined);
+    if (now_ && !was && loop && currentClient()) void runCycle().catch(() => undefined);
   }
 
   async function loadConfigs(): Promise<void> {
@@ -763,7 +771,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
    */
   async function restoreState(): Promise<ReadonlyMap<string, RestoredRegion>> {
     const none = new Map<string, RestoredRegion>();
-    if (!keeper || !client) return none;
+    if (!keeper || !currentClient()) return none;
     const { fresh, stale } = await keeper.restore();
     if (fresh.length > 0) {
       restored = new Map(fresh.map((r) => [r.regionId, r]));
@@ -837,6 +845,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
       // The database is down: keep the configs we have, the boards keep what they show.
       log.warn({ err: (err as Error).name }, 'alerts: could not read the organization settings');
     }
+    const client = currentClient();
     if (!client || !anyActive) {
       evaluateAll();
       logStatusChange();
@@ -928,7 +937,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
         log.warn({ err: (err as Error).name }, 'alerts: could not read the organization settings');
       }
       logStatusChange();
-      if (!client || opts.loop === false || loop) return;
+      if ((!dynamicClient && !currentClient()) || opts.loop === false || loop) return;
       loop = createLoop({
         // A short pause after boot, so a restart loop cannot hammer the API.
         firstDelayMs: opts.firstDelayMs ?? 2_000 + Math.floor(Math.random() * 3_000),
@@ -938,6 +947,22 @@ export function createAlertsService(o: AlertsServiceOptions) {
       loop.start();
     },
     loopRunning: () => loop !== null,
+    /**
+     * The key of the provider was replaced (СА-12): what the old key earned is forgotten (an
+     * authorisation failure, a slow mode, the waiting time) and a poll is made now, so the owner
+     * sees the result of the new key in seconds, not after the slow retry of the old failure.
+     */
+    tokenChanged(): void {
+      failures = 0;
+      rateLimited = 0;
+      lastPollFailed = false;
+      lastFailure = null;
+      lastError = null;
+      slowMode = false;
+      okInSlowMode = 0;
+      nextAttemptAt = null;
+      if (loop && currentClient()) void runCycle().catch(() => undefined);
+    },
     async stop(): Promise<void> {
       for (const id of [...testTimers.keys()]) clearTestTimer(id);
       await loop?.stop();
@@ -962,7 +987,7 @@ export function createAlertsService(o: AlertsServiceOptions) {
       if (!cfg || cfg.oblast === null) {
         // Nothing of this organization is polled: say nothing about the service's requests.
         return {
-          status: (client ? 'idle' : 'no_token') as AlertsStatus,
+          status: (currentClient() ? 'idle' : 'no_token') as AlertsStatus,
           hasData: false,
           consecutiveErrors: 0,
           lastError: null,

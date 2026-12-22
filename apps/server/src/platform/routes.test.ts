@@ -110,6 +110,13 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'POST /api/platform/kb/articles': ['owner', 'manager'],
   'PUT /api/platform/kb/articles/:id': ['owner', 'manager'],
   'DELETE /api/platform/kb/articles/:id': ['owner', 'manager'],
+  // settings/ (СА-12, ADR 0048): both read, the owner changes
+  'GET /api/platform/settings': ['owner', 'manager'],
+  'HEAD /api/platform/settings': ['owner', 'manager'],
+  'PATCH /api/platform/settings': ['owner'],
+  'PUT /api/platform/settings/:key': ['owner'],
+  'DELETE /api/platform/settings/:key': ['owner'],
+  'POST /api/platform/settings/test-mail': ['owner'],
   // clients/ (СА-2, ДП-2, ДП-3, ДП-8)
   'GET /api/platform/clients': ['owner', 'manager'],
   'HEAD /api/platform/clients': ['owner', 'manager'],
@@ -146,7 +153,11 @@ let k: PlatformKit;
 const cookies: Record<string, string> = {};
 let owner: TestUser;
 beforeAll(async () => {
-  k = await makePlatformKit({ prefix: 'proutes', app: { platform: { modules: [probe] } } });
+  k = await makePlatformKit({
+    prefix: 'proutes',
+    // Four routes of the settings share the per-address write limit; the table calls each one many times.
+    app: { platform: { modules: [probe], bulkRateLimit: { max: 1000, timeWindowMs: 60_000 } } },
+  });
   owner = await k.user('owner', 'owner');
   cookies.owner = await k.session(owner);
   cookies.manager = await k.session(await k.user('manager', 'manager'));

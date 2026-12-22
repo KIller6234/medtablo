@@ -344,6 +344,8 @@ describe('every mutation of the platform', () => {
       'daily support work, nothing destructive (ADR 0047)',
     'PATCH /api/platform/support/tickets/:id': 'daily support work, status only (ADR 0047)',
     'POST /api/platform/support/tickets/:id/notes': 'internal note, nothing destructive (ADR 0047)',
+    'POST /api/platform/settings/test-mail':
+      'a letter to the own address of the signed-in owner, nothing is saved (ADR 0048)',
     'POST /api/platform/kb/articles': 'article of the knowledge base, text only (ADR 0047)',
     'PUT /api/platform/kb/articles/:id': 'article of the knowledge base, text only (ADR 0047)',
     'DELETE /api/platform/kb/articles/:id':

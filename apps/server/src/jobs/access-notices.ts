@@ -398,15 +398,17 @@ export function msUntilNoticeRun(now: number): number {
  */
 export function registerAccessNotices(
   app: FastifyInstance,
-  deps: { config: Config; run?: typeof runAccessNoticeJob } & Omit<
-    AccessNoticeOptions,
-    'onError' | 'onSkip' | 'organizationIds' | 'signal'
-  >,
+  deps: {
+    config: Config;
+    /** Asked at every run and letter (the mail may be set while the server runs); default: SMTP_*. */
+    smtpAvailable?: () => boolean;
+    run?: typeof runAccessNoticeJob;
+  } & Omit<AccessNoticeOptions, 'onError' | 'onSkip' | 'organizationIds' | 'signal'>,
 ): AccessNotifier {
-  const { config, run = runAccessNoticeJob, ...rest } = deps;
-  if (config.isProduction && !config.smtp) {
-    return { statusChanged: () => undefined, idle: async () => undefined };
-  }
+  const { config, run = runAccessNoticeJob, smtpAvailable, ...rest } = deps;
+  // Production without any SMTP: every letter would only fill the journal with failures.
+  const canSend = () =>
+    !config.isProduction || (smtpAvailable ?? (() => config.smtp !== undefined))();
   const stop = new AbortController();
   const options: AccessNoticeOptions = {
     ...rest,
@@ -421,7 +423,13 @@ export function registerAccessNotices(
   };
   const clock = options.clock ?? Date.now;
   // A letter of a manual change is not cut by the signal: the close below waits a bounded time.
-  const notifier = createAccessNotifier(options);
+  const inner = createAccessNotifier(options);
+  const notifier: AccessNotifier = {
+    statusChanged: (organizationId, entitlementId) => {
+      if (canSend()) inner.statusChanged(organizationId, entitlementId);
+    },
+    idle: () => inner.idle(),
+  };
   const loop =
     config.nodeEnv === 'test'
       ? null
@@ -431,6 +439,7 @@ export function registerAccessNotices(
           onCrash: (err) =>
             app.log.error({ err: (err as Error).name }, 'access notice job crashed'),
           run: async () => {
+            if (!canSend()) return msUntilNoticeRun(clock());
             const result = await run(options);
             if (result.sent || result.failed || result.skipped) {
               app.log.info(result, 'access notice job');

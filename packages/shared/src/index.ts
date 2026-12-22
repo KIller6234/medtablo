@@ -36,3 +36,4 @@ export * from './schemas/offline-notify.js';
 export * from './schemas/support.js';
 export * from './schemas/kb.js';
 export * from './schemas/kb-render.js';
+export * from './schemas/platform-settings.js';
