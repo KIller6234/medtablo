@@ -64,6 +64,12 @@ export async function deleteClient(
     // The letters about offline screens stop with the client (ADR 0046).
     await tx.screenOfflineNotice.deleteMany({ where });
     await tx.offlineNotifySettings.deleteMany({ where });
+    // Requests of the client to support, with their messages and files, and the internal notes of the
+    // team about them (ADR 0047). The notes have no foreign key: they are removed by name.
+    await tx.supportNote.deleteMany({ where });
+    await tx.supportAttachment.deleteMany({ where });
+    await tx.supportMessage.deleteMany({ where });
+    await tx.supportTicket.deleteMany({ where });
     // The board background picture is removed with the client (ADR 0045); its address answers 404 at once.
     await tx.organizationBackground.deleteMany({ where });
     const users = await tx.user.updateMany({

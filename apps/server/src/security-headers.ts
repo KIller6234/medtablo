@@ -115,6 +115,12 @@ export function allowFraming(reply: FastifyReply, csp: string): void {
 export function registerZoneHeaders(app: FastifyInstance, config: Config): void {
   app.addHook('onSend', async (req, reply) => {
     const zone = zoneOf(pathnameOf(req.url), config);
+    // A route that locked its own response down (a downloaded file of a user) keeps that policy in
+    // every zone: the superadmin's own policy would allow what the lock forbids.
+    if (zone !== 'other' && reply.getHeader('content-security-policy') === LOCKED_RESPONSE_CSP) {
+      reply.header('x-robots-tag', NOINDEX);
+      return;
+    }
     if (zone === 'other') {
       // A route that locked its own response down (exactly `LOCKED_RESPONSE_CSP`, the user-uploaded
       // logo) keeps that policy; every other response gets the board one instead of helmet's default

@@ -135,6 +135,31 @@ beforeAll(async () => {
   const offlineNotice = await db.screenOfflineNotice.create({
     data: { organizationId, screenId: screen.id, episodeSeenAt: new Date() },
   });
+  const ticket = await db.supportTicket.create({
+    data: { organizationId, subject: 'Тема', createdBy: user.id, createdByName: 'U' },
+  });
+  const supportMessage = await db.supportMessage.create({
+    data: {
+      organizationId,
+      ticketId: ticket.id,
+      author: 'client',
+      authorId: user.id,
+      authorName: 'U',
+      body: 'x',
+    },
+  });
+  const supportFile = await db.supportAttachment.create({
+    data: {
+      organizationId,
+      ticketId: ticket.id,
+      messageId: supportMessage.id,
+      name: 'a.png',
+      mime: 'image/png',
+      bytes: 3,
+      sha256: 'x',
+      data: Buffer.from([1, 2, 3]),
+    },
+  });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -161,6 +186,9 @@ beforeAll(async () => {
     { enabled: false },
   );
   row('ScreenOfflineNotice', { id: offlineNotice.id }, { failures: 2 });
+  row('SupportTicket', { id: ticket.id }, { subject: 'hacked' });
+  row('SupportMessage', { id: supportMessage.id }, { body: 'hacked' });
+  row('SupportAttachment', { id: supportFile.id }, { name: 'hacked.png' });
   row('PasswordResetToken', { id: reset.id }, { usedAt: new Date('2030-01-01T00:00:00Z') });
 });
 
@@ -171,6 +199,7 @@ afterAll(async () => {
   await db.apiKey.deleteMany({ where });
   await db.mailTemplate.deleteMany({ where });
   await db.screenOfflineNotice.deleteMany({ where });
+  await db.supportTicket.deleteMany({ where });
   await db.offlineNotifySettings.deleteMany({ where });
   await db.screen.deleteMany({ where });
   await db.screenGroup.deleteMany({ where });

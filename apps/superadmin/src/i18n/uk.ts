@@ -7,6 +7,7 @@ import { products } from './products.js';
 import { screenList } from './screens.js';
 import { setup } from './setup.js';
 import { stepUp } from './stepUp.js';
+import { kb, support } from './support.js';
 import { team } from './team.js';
 
 /** The only dictionary of the superadmin UI. No string literals in JSX. */
@@ -15,11 +16,13 @@ export const uk = {
   clients,
   dashboard,
   journal,
+  kb,
   monitoring,
   products,
   screenList,
   setup,
   stepUp,
+  support,
   team,
   app: {
     title: 'МедТабло',
@@ -33,6 +36,8 @@ export const uk = {
     clients: 'Клієнти',
     products: 'Продукти',
     screens: 'Екрани',
+    support: 'Підтримка',
+    kb: 'База знань',
     apk: 'Android',
     monitoring: 'Моніторинг',
     team: 'Команда',

@@ -123,6 +123,9 @@ model Organization {
   settings  Settings?
   logo       OrganizationLogo?
   background OrganizationBackground?
+  supportTickets     SupportTicket[]
+  supportMessages    SupportMessage[]
+  supportAttachments SupportAttachment[]
 
   entitlements        Entitlement[]
   branches            Branch[]
@@ -807,4 +810,114 @@ model ScreenOfflineNotice {
   screen       Screen       @relation(fields: [screenId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
+}
+
+/// КК-7 (ADR 0047): a request of a clinic to the platform team. Created and read by the administrators of
+/// the clinic; the team sees all clinics in the superadmin. Statuses and categories are CHECKed.
+model SupportTicket {
+  id             String   @id @default(cuid())
+  organizationId String
+  subject        String
+  /// screens | schedule | access | account | other (CHECK).
+  category       String   @default("other")
+  /// new | in_progress | waiting_client | resolved (CHECK).
+  status         String   @default("new")
+  /// User id of the author (no foreign key: a deleted user keeps the request) and the name at that time.
+  createdBy      String
+  createdByName  String
+  lastMessageAt  DateTime @default(now())
+  /// client | team (CHECK).
+  lastMessageBy  String   @default("client")
+  messageCount   Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  messages     SupportMessage[]
+  attachments  SupportAttachment[]
+
+  @@index([organizationId, lastMessageAt])
+  @@index([status, lastMessageAt])
+}
+
+/// КК-7 (ADR 0047): one message of a request, from the clinic or from the team. A text, never HTML.
+model SupportMessage {
+  id             String   @id @default(cuid())
+  organizationId String
+  ticketId       String
+  /// client | team (CHECK).
+  author         String
+  /// User id or PlatformUser id (no foreign key) and the name at that time.
+  authorId       String
+  authorName     String
+  body           String
+  createdAt      DateTime @default(now())
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ticket       SupportTicket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  attachments  SupportAttachment[]
+
+  @@index([ticketId, createdAt])
+  @@index([organizationId, createdAt])
+}
+
+/// КК-7 (ADR 0047): a file of a message, kept in the database like the logo (no file system). The type is
+/// decided from the first bytes when it is stored. Read with the bytes only by the download route.
+model SupportAttachment {
+  id             String   @id @default(cuid())
+  organizationId String
+  ticketId       String
+  messageId      String
+  /// A cleaned name whose extension matches the detected type.
+  name           String
+  /// image/png | image/jpeg | image/webp | application/pdf (CHECK).
+  mime           String
+  bytes          Int
+  sha256         String
+  data           Bytes
+  createdAt      DateTime @default(now())
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ticket       SupportTicket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  message      SupportMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@index([organizationId])
+}
+
+/// СА-8 (ADR 0047): a note of the team about a request, never shown to the clinic. A platform table: the
+/// tenant client refuses it. No relations on purpose, so no query of a clinic can reach it through one.
+model SupportNote {
+  id             String   @id @default(cuid())
+  organizationId String
+  ticketId       String
+  /// PlatformUser id (no foreign key) and the name at that time.
+  authorId       String
+  authorName     String
+  body           String
+  createdAt      DateTime @default(now())
+
+  @@index([ticketId, createdAt])
+  @@index([organizationId])
+}
+
+/// КК-7, СА-8 (ADR 0047): an article of the knowledge base. A platform table with no organization: every
+/// clinic reads the published ones through one route; only the team writes.
+model KbArticle {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  /// start | screens | schedule | account | support | other (CHECK). "screens" = instructions for screens.
+  category  String
+  title     String
+  body      String
+  titleEn   String?
+  bodyEn    String?
+  published Boolean  @default(false)
+  sortOrder Int      @default(100)
+  /// Email of the team member who saved it last.
+  updatedBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([published, category, sortOrder])
 }

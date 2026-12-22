@@ -30,6 +30,8 @@ const ACTIONS: Record<string, MessageKey> = {
   'mailtemplate.update': 'audit.actions.mailTemplateUpdate',
   'mailtemplate.reset': 'audit.actions.mailTemplateReset',
   'offlinenotify.update': 'audit.actions.offlineNotifyUpdate',
+  'support.ticket_create': 'audit.actions.supportTicketCreate',
+  'support.message': 'audit.actions.supportMessage',
   'apikey.create': 'audit.actions.apiKeyCreate',
   'apikey.regenerate': 'audit.actions.apiKeyRegenerate',
   'apikey.revoke': 'audit.actions.apiKeyRevoke',

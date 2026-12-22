@@ -17,6 +17,8 @@ export const TAB_IDS = [
   'api',
   'mailTemplates',
   'offlineNotify',
+  'support',
+  'help',
   'users',
   'audit',
 ] as const;
@@ -113,6 +115,20 @@ export const TABS: readonly TabDef[] = [
     // Administrator only, reading included (ADR 0046).
     roles: ADMIN,
     component: lazyTab(() => import('../features/offline-notify/OfflineNotifyTab.js')),
+  },
+  {
+    id: 'support',
+    labelKey: 'tabs.support',
+    // Administrator only, reading included (ADR 0047).
+    roles: ADMIN,
+    component: lazyTab(() => import('../features/support/SupportTab.js')),
+  },
+  {
+    id: 'help',
+    labelKey: 'tabs.help',
+    // Every role reads the same published articles (ADR 0047).
+    roles: ALL,
+    component: lazyTab(() => import('../features/help/HelpTab.js')),
   },
   {
     id: 'users',

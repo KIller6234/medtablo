@@ -430,6 +430,59 @@ describe('POST /clients/:id/delete', () => {
     expect(await c.k.db.mailTemplate.count({ where: { organizationId: b.id } })).toBe(1);
   });
 
+  it('removes the support requests, messages, files and team notes of the client only (ADR 0047)', async () => {
+    const a = await clinic('Підтримка-А');
+    const b = await clinic('Підтримка-Б');
+    for (const id of [a.id, b.id]) {
+      const ticket = await c.k.db.supportTicket.create({
+        data: { organizationId: id, subject: 'Тема', createdBy: 'u', createdByName: 'U' },
+      });
+      const message = await c.k.db.supportMessage.create({
+        data: {
+          organizationId: id,
+          ticketId: ticket.id,
+          author: 'client',
+          authorId: 'u',
+          authorName: 'U',
+          body: 'x',
+        },
+      });
+      await c.k.db.supportAttachment.create({
+        data: {
+          organizationId: id,
+          ticketId: ticket.id,
+          messageId: message.id,
+          name: 'a.png',
+          mime: 'image/png',
+          bytes: 3,
+          sha256: 'x',
+          data: Buffer.from([1, 2, 3]),
+        },
+      });
+      await c.k.db.supportNote.create({
+        data: {
+          organizationId: id,
+          ticketId: ticket.id,
+          authorId: 'p',
+          authorName: 'P',
+          body: 'n',
+        },
+      });
+    }
+    expect((await remove(a.id)).statusCode).toBe(200);
+    for (const [id, left] of [
+      [a.id, 0],
+      [b.id, 1],
+    ] as const) {
+      const where = { organizationId: id };
+      expect(await c.k.db.supportTicket.count({ where })).toBe(left);
+      expect(await c.k.db.supportMessage.count({ where })).toBe(left);
+      expect(await c.k.db.supportAttachment.count({ where })).toBe(left);
+      expect(await c.k.db.supportNote.count({ where })).toBe(left);
+    }
+    await c.k.db.supportNote.deleteMany({ where: { organizationId: b.id } });
+  });
+
   it('removes the offline-letter settings and state of the client only (ADR 0046)', async () => {
     const a = await clinic('Офлайн-А');
     const b = await clinic('Офлайн-Б');

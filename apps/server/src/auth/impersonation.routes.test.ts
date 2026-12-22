@@ -33,6 +33,14 @@ const call = (r: { method: string; url: string }, body = '{"broken": ') =>
     headers: { 'content-type': 'application/json', origin: 'https://admin.example.org', cookie },
   });
 
+describe('the support tab in a support session', () => {
+  it('can be read, but says canWrite = false so the cabinet hides its forms', async () => {
+    const res = await s.client(cookie, 'GET', '/api/support/tickets');
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { canWrite: boolean }).canWrite).toBe(false);
+  });
+});
+
 describe('route table', () => {
   it('every unsafe guarded route is either allowed or forbidden in a support session', () => {
     const undecided = unsafe()

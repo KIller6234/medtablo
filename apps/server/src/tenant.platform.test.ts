@@ -159,6 +159,23 @@ describe('platform-only models', () => {
       await expect(call()).rejects.toThrow(/platform-only/);
     }
   });
+
+  it('the internal notes of the team and the knowledge base are out of reach, also through a relation (ADR 0047)', async () => {
+    const s = a();
+    for (const call of [
+      () => s.supportNote.findMany(),
+      () => s.supportNote.count(),
+      () => s.supportNote.create({ data: {} as never }),
+      () => s.supportNote.deleteMany(),
+      () => s.kbArticle.findMany(),
+      () => s.kbArticle.create({ data: {} as never }),
+      () => s.$transaction((tx) => tx.kbArticle.findMany()),
+    ]) {
+      await expect(call()).rejects.toThrow(/platform-only/);
+    }
+    // The notes have no relation at all, so no include or select can reach them from a request.
+    await expect(s.supportTicket.findMany({ include: { notes: true } as never })).rejects.toThrow();
+  });
 });
 
 describe('AuditLog through the tenant client', () => {

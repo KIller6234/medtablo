@@ -24,12 +24,32 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
     mailTemplates: 'MailTemplate',
     offlineNotify: 'OfflineNotifySettings',
     offlineNotices: 'ScreenOfflineNotice',
+    supportTickets: 'SupportTicket',
+    supportMessages: 'SupportMessage',
+    supportAttachments: 'SupportAttachment',
   },
   WidgetKey: { organization: 'Organization' },
   ApiKey: { organization: 'Organization' },
   MailTemplate: { organization: 'Organization' },
   OfflineNotifySettings: { organization: 'Organization' },
   ScreenOfflineNotice: { organization: 'Organization', screen: 'Screen' },
+  SupportTicket: {
+    organization: 'Organization',
+    messages: 'SupportMessage',
+    attachments: 'SupportAttachment',
+  },
+  SupportMessage: {
+    organization: 'Organization',
+    ticket: 'SupportTicket',
+    attachments: 'SupportAttachment',
+  },
+  SupportAttachment: {
+    organization: 'Organization',
+    ticket: 'SupportTicket',
+    message: 'SupportMessage',
+  },
+  SupportNote: {},
+  KbArticle: {},
   Invitation: { organization: 'Organization' },
   PasswordResetToken: { organization: 'Organization', user: 'User' },
   PlatformSetupToken: { platformUser: 'PlatformUser' },
@@ -81,6 +101,9 @@ export const PLATFORM_ONLY_MODELS: ReadonlySet<string> = new Set([
   'ImpersonationTicket',
   'PlatformSetupToken',
   'ApkRelease',
+  // КК-7, СА-8 (ADR 0047): internal notes of the team and the knowledge base (no organization).
+  'SupportNote',
+  'KbArticle',
   // R2.2 (ADR 0039): the last known air-raid state of a provider REGION, shared by every clinic of
   // it. No organizationId on purpose; only the alerts poller (alerts/state-store.ts, plain client)
   // reads and writes it.

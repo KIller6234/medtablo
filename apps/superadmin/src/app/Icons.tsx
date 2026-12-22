@@ -30,6 +30,18 @@ const PATHS: Record<Section['id'], ReactNode> = {
       <path d="M8 20h8M12 16v4" />
     </>
   ),
+  support: (
+    <>
+      <path d="M4 5h16v11H9l-5 4V5Z" />
+      <path d="M8 9h8M8 12h5" />
+    </>
+  ),
+  kb: (
+    <>
+      <path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Z" />
+      <path d="M5 17a3 3 0 0 1 3-3h10" />
+    </>
+  ),
   apk: (
     <>
       <path d="M12 3v12" />

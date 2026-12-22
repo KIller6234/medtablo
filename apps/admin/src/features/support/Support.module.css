@@ -1,0 +1,222 @@
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.ticket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.subject {
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--acc);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--fs-sm);
+}
+
+.status {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--mute);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status[data-status='new'] {
+  border-color: var(--acc);
+  color: var(--acc);
+}
+.status[data-status='in_progress'] {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.status[data-status='waiting_client'] {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.status[data-status='resolved'] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--fs-h2);
+  overflow-wrap: anywhere;
+}
+.heading:focus {
+  outline: none;
+}
+
+.messages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.message {
+  padding: var(--space-3) var(--space-4);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  max-width: 820px;
+}
+.message[data-author='team'] {
+  background: var(--acc2);
+  border-color: var(--acc);
+}
+
+.who {
+  margin: 0 0 var(--space-1);
+  color: var(--mute);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.files {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--mute);
+  border-radius: var(--radius-field);
+  background: var(--card);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.chip button {
+  min-width: var(--touch);
+  min-height: var(--touch);
+  border: 0;
+  background: transparent;
+  color: var(--bad);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.filesTitle {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-base);
+}
+
+.fieldError {
+  margin: 0;
+  color: var(--bad);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+/* While a message is sent the controls look inactive without fading (muted colour, dashed edge: contrast stays AA). */
+.busy {
+  color: var(--mute);
+  border-style: dashed;
+  cursor: progress;
+}
+.chip button[aria-disabled='true'] {
+  color: var(--mute);
+  cursor: progress;
+}
+
+.textarea {
+  min-height: 140px;
+  resize: vertical;
+}
+
+.article h3,
+.article h4 {
+  margin: var(--space-4) 0 var(--space-2);
+}
+.article p,
+.article ul,
+.article ol {
+  margin: 0 0 var(--space-3);
+  max-width: 820px;
+  overflow-wrap: anywhere;
+}
+.article a {
+  color: var(--acc);
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.group h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-base);
+}
+.articleLink {
+  min-height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--acc);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .ticket {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .status {
+    justify-self: start;
+  }
+}

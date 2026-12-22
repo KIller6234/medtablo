@@ -48,6 +48,9 @@ const directives = (text: string): string[] =>
 const EXPECTED_HEADS = [
   '^~ /api/',
   '^~ /api/platform/',
+  '= /api/support/tickets',
+  '^~ /api/support/tickets/',
+  '^~ /api/platform/support/tickets/',
   '^~ /api/player/logo/',
   '= /api/platform/apk/releases',
   '^~ /api/android/apk/',
@@ -75,7 +78,12 @@ const PROXY_HEADS = EXPECTED_HEADS.filter((h) => /api|ws|widget\/$/.test(h));
 /** The only locations framed by other sites: no X-Frame-Options, the backend CSP (ADR 0040). */
 const FRAMED_HEADS = ['^~ /widget/', '^~ /api/widget/'];
 /** Proxied locations where the backend CSP is the only one. */
-const BACKEND_CSP_HEADS = ['^~ /api/platform/', '= /api/platform/apk/releases', ...FRAMED_HEADS];
+const BACKEND_CSP_HEADS = [
+  '^~ /api/platform/',
+  '^~ /api/platform/support/tickets/',
+  '= /api/platform/apk/releases',
+  ...FRAMED_HEADS,
+];
 const ZONES = [
   { base: '/admin', zone: 'superadmin' as const },
   { base: '/organization', zone: 'cabinet' as const },
@@ -161,16 +169,24 @@ describe('nginx-fastpanel.conf: routes of the platform', () => {
     expect(b).toContain('proxy_send_timeout 300s;');
     // The zone is declared once, in deploy/nginx-zones.conf (http context), not here.
     expect(code(read('deploy/nginx-zones.conf'))).toContain('zone=apk_upload:1m rate=6r/m;');
-    // No other location may raise the body limit above the 5m of the API.
+    // Only the three support paths (ADR 0047) may exceed the 5m of the API, and only up to 9m.
+    const SUPPORT_HEADS = [
+      '= /api/support/tickets',
+      '^~ /api/support/tickets/',
+      '^~ /api/platform/support/tickets/',
+    ];
     for (const l of locs) {
       const m = /client_max_body_size (\d+)m;/.exec(l.body);
       if (m && l.head !== '= /api/platform/apk/releases') {
-        expect(Number(m[1]), l.head).toBeLessThanOrEqual(5);
+        expect(Number(m[1]), l.head).toBeLessThanOrEqual(SUPPORT_HEADS.includes(l.head) ? 9 : 5);
       }
     }
-    for (const head of ['^~ /api/', '^~ /api/platform/', '^~ /api/player/logo/']) {
+    for (const head of SUPPORT_HEADS)
+      expect(loc(head).body, head).toContain('client_max_body_size 9m;');
+    for (const head of ['^~ /api/', '^~ /api/platform/']) {
       expect(loc(head).body, head).toContain('client_max_body_size 5m;');
     }
+    expect(loc('^~ /api/player/logo/').body).toContain('client_max_body_size 5m;');
   });
 
   it('APK download: not buffered to disk, generous timeouts, and `^~` so a .apk name never hits the panel regex', () => {
@@ -333,7 +349,7 @@ describe('nginx-fastpanel.conf stays in step with nginx-site.conf', () => {
   // The panel variant sets the client_* limits inside the locations; the plain-nginx file sets them at server level.
   const strip = (b: string) =>
     b
-      .replace(/^\s*(client_max_body_size 5m|client_body_timeout 15s|send_timeout 30s);\n/gm, '')
+      .replace(/^\s*(client_max_body_size [59]m|client_body_timeout 15s|send_timeout 30s);\n/gm, '')
       .trim();
 
   it('the board assets and both zones are byte-identical (same CSP, caching, fallback)', () => {
@@ -348,6 +364,9 @@ describe('nginx-fastpanel.conf stays in step with nginx-site.conf', () => {
     const pairs: [string, string][] = [
       ['^~ /api/', '/api/'],
       ['^~ /api/platform/', '^~ /api/platform/'],
+      ['= /api/support/tickets', '= /api/support/tickets'],
+      ['^~ /api/support/tickets/', '^~ /api/support/tickets/'],
+      ['^~ /api/platform/support/tickets/', '^~ /api/platform/support/tickets/'],
       ['^~ /api/player/logo/', '^~ /api/player/logo/'],
       ['= /api/platform/apk/releases', '= /api/platform/apk/releases'],
       ['^~ /api/android/apk/', '^~ /api/android/apk/'],

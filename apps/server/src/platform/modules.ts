@@ -16,10 +16,12 @@ import { clientsModule } from './clients/routes.js';
 import { dashboardModule } from './dashboard/routes.js';
 import { impersonationModule } from './impersonation/routes.js';
 import { journalModule } from './journal/routes.js';
+import { kbModule } from './kb/routes.js';
 import { monitoringModule } from '../monitoring/routes.js';
 import { productsModule } from './products/routes.js';
 import { screensModule } from './screens/routes.js';
 import { statusModule } from './status/routes.js';
+import { supportModule } from './support/routes.js';
 import { teamModule } from './team/routes.js';
 
 export interface PlatformDeps {
@@ -48,4 +50,6 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   dashboardModule,
   apkModule,
   teamModule,
+  supportModule,
+  kbModule,
 ];

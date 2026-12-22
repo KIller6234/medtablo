@@ -62,6 +62,10 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   'PUT /api/mail-templates/:kind/:lang',
   'DELETE /api/mail-templates/:kind/:lang',
   'POST /api/mail-templates/preview',
+  // A request to the platform is written by the clinic's own administrator, never by the platform
+  // on the clinic's behalf (ADR 0047).
+  'POST /api/support/tickets',
+  'POST /api/support/tickets/:id/messages',
   // Who gets the letters about offline screens (ADR 0046): only the clinic's own administrator.
   'PUT /api/offline-notify',
   // The footer and the picture behind the schedule are read by every visitor of the clinic (ADR 0045):

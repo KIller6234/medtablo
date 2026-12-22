@@ -23,6 +23,11 @@ beforeAll(async () => {
   app.get('/other/_loose', async (_req, reply) =>
     reply.header('content-security-policy', "default-src 'none'; script-src *").send('x'),
   );
+  for (const zoneUrl of ['/admin', '/organization', '/api/platform', '/widget', '/api/widget']) {
+    app.get(`${zoneUrl}/_locked`, async (_req, reply) =>
+      reply.header('content-security-policy', LOCKED_RESPONSE_CSP).send('x'),
+    );
+  }
   await app.ready();
 }, 120_000);
 afterAll(async () => {
@@ -37,6 +42,13 @@ describe('zone headers on the responses', () => {
     const x = await h('/other/_locked');
     expect(x['content-security-policy']).toBe(LOCKED_RESPONSE_CSP);
   });
+  it.each(['/admin', '/organization', '/api/platform', '/widget', '/api/widget'])(
+    'the locked policy of a downloaded file survives the zone hook in %s',
+    async (zone) => {
+      const x = await h(`${zone}/_locked`);
+      expect(x['content-security-policy']).toBe(LOCKED_RESPONSE_CSP);
+    },
+  );
   it('a different policy that merely starts with default-src none is replaced by the board one', async () => {
     const x = await h('/other/_loose');
     expect(x['content-security-policy']).toBe(boardCsp());

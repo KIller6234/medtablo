@@ -294,3 +294,48 @@ export function onlineScreensMail(p: {
     ].join('\n'),
   };
 }
+
+const REPLY_STATUS = {
+  in_progress: ['The request is being worked on.', 'Звернення в роботі.'],
+  waiting_client: ['The team is waiting for your answer.', 'Підтримка чекає вашої відповіді.'],
+  resolved: ['The request is marked as resolved.', 'Звернення позначено як вирішене.'],
+} as const;
+
+/**
+ * КК-7 (ADR 0047): the platform team answered a request of the clinic. The letter only says THAT there is
+ * an answer and where to read it: the text of the answer stays in the cabinet. The subject is typed by
+ * a user, so it goes through `lookalike` (no link or address can come out of it). Built in, uk or en.
+ */
+export function supportReplyMail(p: {
+  clinic: string;
+  subject: string;
+  status: keyof typeof REPLY_STATUS;
+  en?: boolean;
+  cabinetUrl?: string | undefined;
+}): Omit<MailMessage, 'to'> {
+  const en = p.en === true;
+  const clinic = lookalike(p.clinic);
+  const [textEn, textUk] = REPLY_STATUS[p.status];
+  return {
+    kind: 'support_reply',
+    subject: en
+      ? `MedTablo: an answer from support (${clinic})`
+      : `МедТабло: відповідь підтримки (${clinic})`,
+    text: [
+      en
+        ? `The MedTablo team answered a request of "${clinic}":`
+        : `Команда МедТабло відповіла на звернення закладу «${clinic}»:`,
+      `«${lookalike(p.subject)}»`,
+      '',
+      en ? textEn : textUk,
+      en
+        ? 'Read the answer in the cabinet, the "Support" tab.'
+        : 'Відповідь дивіться в кабінеті, вкладка «Підтримка».',
+      ...(p.cabinetUrl ? [`${en ? 'Clinic cabinet' : 'Кабінет закладу'}: ${p.cabinetUrl}`] : []),
+      '',
+      en
+        ? 'You get this letter because a request was written in the cabinet of your clinic.'
+        : 'Ви отримуєте цей лист, бо в кабінеті вашого закладу написано звернення до підтримки.',
+    ].join('\n'),
+  };
+}

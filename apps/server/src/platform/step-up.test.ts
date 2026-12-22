@@ -340,6 +340,14 @@ describe('every mutation of the platform', () => {
     'PATCH /api/platform/clients/:id/branding': 'branding: owner decision, no step-up yet',
     'PUT /api/platform/clients/:id/logo': 'branding: owner decision, no step-up yet',
     'PATCH /api/platform/products/:code': 'catalogue: owner decision, no step-up yet',
+    'POST /api/platform/support/tickets/:id/reply':
+      'daily support work, nothing destructive (ADR 0047)',
+    'PATCH /api/platform/support/tickets/:id': 'daily support work, status only (ADR 0047)',
+    'POST /api/platform/support/tickets/:id/notes': 'internal note, nothing destructive (ADR 0047)',
+    'POST /api/platform/kb/articles': 'article of the knowledge base, text only (ADR 0047)',
+    'PUT /api/platform/kb/articles/:id': 'article of the knowledge base, text only (ADR 0047)',
+    'DELETE /api/platform/kb/articles/:id':
+      'article of the knowledge base, a removed article is rewritten, no client data (ADR 0047)',
   };
   const MUTATING = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 

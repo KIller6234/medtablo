@@ -76,6 +76,8 @@ import { registerMonitoring, type MonitoringOptions } from './monitoring/index.j
 import { registerZoneHeaders } from './security-headers.js';
 import { healthRoutes, type DbCheck } from './routes/health.js';
 import { registerMailTemplateRoutes } from './mail/template-routes.js';
+import { registerHelpRoutes } from './support/help-routes.js';
+import { registerSupportRoutes } from './support/routes.js';
 import { registerApiKeyRoutes } from './public-api/keys-routes.js';
 import { registerPublicApi } from './public-api/routes.js';
 import { createPublicApi } from './public-api/service.js';
@@ -536,6 +538,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   const widgetEntitlements = createEntitlements({ db, clock: opts.clock ?? Date.now });
   // Letters about screens that went offline (КК-5, ADR 0046).
   registerOfflineNotifyRoutes(app, { db, mailConfigured: config.smtp !== undefined });
+  // Support requests and the help of the cabinet (КК-7, ADR 0047).
+  registerSupportRoutes(app, { db, clock: opts.clock ?? Date.now });
+  registerHelpRoutes(app, { db });
   registerOfflineNotices(app, {
     config,
     db,

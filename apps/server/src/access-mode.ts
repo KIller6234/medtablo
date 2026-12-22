@@ -35,6 +35,10 @@ export const READ_ONLY_EXEMPT: ReadonlySet<string> = new Set([
   'POST /api/account/password',
   'DELETE /api/widget-keys/:id',
   'DELETE /api/api-keys/:id',
+  // A clinic whose access ended must still be able to ask the platform why (ADR 0047). The hourly
+  // limits and the quota of files keep this from becoming a way around the closed cabinet.
+  'POST /api/support/tickets',
+  'POST /api/support/tickets/:id/messages',
 ]);
 
 export const isReadOnlyExempt = (method: string, route: string): boolean =>

@@ -148,6 +148,8 @@ describe('shell', () => {
       'Клієнти',
       'Продукти',
       'Екрани',
+      'Підтримка',
+      'База знань',
       'Android',
       'Моніторинг',
       'Команда',
@@ -168,7 +170,16 @@ describe('shell', () => {
     mockApi(signedIn('manager'));
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'Огляд' });
-    expect(navNames()).toEqual(['Огляд', 'Клієнти', 'Продукти', 'Екрани', 'Android', 'Моніторинг']);
+    expect(navNames()).toEqual([
+      'Огляд',
+      'Клієнти',
+      'Продукти',
+      'Екрани',
+      'Підтримка',
+      'База знань',
+      'Android',
+      'Моніторинг',
+    ]);
     await waitFor(() => expect(window.location.hash).toBe('#/dashboard'));
   });
 

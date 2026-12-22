@@ -33,3 +33,6 @@ export * from './queue/index.js';
 export * from './schemas/mail-template.js';
 export * from './schemas/contact.js';
 export * from './schemas/offline-notify.js';
+export * from './schemas/support.js';
+export * from './schemas/kb.js';
+export * from './schemas/kb-render.js';

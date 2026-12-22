@@ -9,7 +9,8 @@ export type MailKind =
   | 'email_verification'
   | 'access_expiry'
   | 'platform_setup'
-  | 'screen_offline';
+  | 'screen_offline'
+  | 'support_reply';
 
 /** A mail that may be sent again later: only when what it says (its link) stays valid. */
 export interface MailRetry {

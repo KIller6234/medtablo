@@ -23,6 +23,7 @@ export {
   passwordResetMail,
   platformSetupMail,
   RESET_TTL_MS,
+  supportReplyMail,
   type ScreenLine,
 } from './templates.js';
 

@@ -38,6 +38,11 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   // КК-5 (ADR 0046): the letters about offline screens; the job reads them per organization.
   'OfflineNotifySettings',
   'ScreenOfflineNotice',
+  // КК-7 (ADR 0047): the requests of the clinic to the platform team. The notes of the team
+  // (SupportNote) and the knowledge base (KbArticle) are platform-only.
+  'SupportTicket',
+  'SupportMessage',
+  'SupportAttachment',
 ]);
 export { PLATFORM_ONLY_MODELS };
 /** Organization columns only the platform writes: the row identity, its addresses and its caps. */
@@ -92,6 +97,12 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   // Settings and state of the offline letters are never shown on a board.
   'OfflineNotifySettings',
   'ScreenOfflineNotice',
+  // Requests, notes, files and articles of the support are never shown on a board.
+  'SupportTicket',
+  'SupportMessage',
+  'SupportAttachment',
+  'SupportNote',
+  'KbArticle',
   // Group names are a tool of the cabinet; the boards never show them.
   'ScreenGroup',
   'Invitation',
