@@ -22,3 +22,4 @@ apps/server/src/generated/
 
 # Windows download markers (WSL)
 *:Zone.Identifier
+tsconfig.tsbuildinfo
