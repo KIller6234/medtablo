@@ -46,14 +46,14 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'POST /api/platform/auth/login': 'public',
   'POST /api/platform/auth/logout': 'public',
   // ADR 0038: "sign out everywhere" and the step-up code for the sensitive actions
-  'POST /api/platform/auth/logout-all': ['owner', 'manager'],
-  'POST /api/platform/auth/step-up': ['owner', 'manager'],
+  'POST /api/platform/auth/logout-all': ['owner', 'manager', 'partner'],
+  'POST /api/platform/auth/step-up': ['owner', 'manager', 'partner'],
   // Setup link of the first superadmin (ADR 0023): valid link only, no session.
   'GET /api/platform/auth/setup': 'public',
   'POST /api/platform/auth/setup/start': 'public',
   'POST /api/platform/auth/setup/complete': 'public',
-  'GET /api/platform/auth/me': ['owner', 'manager'],
-  'HEAD /api/platform/auth/me': ['owner', 'manager'],
+  'GET /api/platform/auth/me': ['owner', 'manager', 'partner'],
+  'HEAD /api/platform/auth/me': ['owner', 'manager', 'partner'],
   'GET /api/platform/probe/any': ['owner', 'manager'],
   'HEAD /api/platform/probe/any': ['owner', 'manager'],
   'POST /api/platform/probe/owner': ['owner'],
@@ -127,6 +127,49 @@ const ACCESS: Record<string, 'public' | string[]> = {
   'PUT /api/platform/settings/:key': ['owner'],
   'DELETE /api/platform/settings/:key': ['owner'],
   'POST /api/platform/settings/test-mail': ['owner'],
+  // partners/ (СА-10, ADR 0050): the platform side. Quota, scheme, assignment and accruals: the owner and
+  // the manager; suspension, logins, "paid", "cancelled" and deletion: the owner with a fresh step-up
+  'GET /api/platform/partners': ['owner', 'manager'],
+  'HEAD /api/platform/partners': ['owner', 'manager'],
+  'POST /api/platform/partners': ['owner', 'manager'],
+  'GET /api/platform/partners/options': ['owner', 'manager'],
+  'HEAD /api/platform/partners/options': ['owner', 'manager'],
+  'GET /api/platform/partners/report': ['owner', 'manager'],
+  'HEAD /api/platform/partners/report': ['owner', 'manager'],
+  'GET /api/platform/partners/:id': ['owner', 'manager'],
+  'HEAD /api/platform/partners/:id': ['owner', 'manager'],
+  'PATCH /api/platform/partners/:id': ['owner', 'manager'],
+  'POST /api/platform/partners/:id/suspend': ['owner'],
+  'POST /api/platform/partners/:id/restore': ['owner'],
+  'POST /api/platform/partners/:id/delete': ['owner'],
+  'POST /api/platform/clients/:id/partner': ['owner', 'manager'],
+  'POST /api/platform/partners/:id/users': ['owner'],
+  'POST /api/platform/partners/:id/users/:userId/disable': ['owner'],
+  'POST /api/platform/partners/:id/users/:userId/enable': ['owner'],
+  'POST /api/platform/partners/:id/users/:userId/reset': ['owner'],
+  'GET /api/platform/partners/:id/accruals': ['owner', 'manager'],
+  'HEAD /api/platform/partners/:id/accruals': ['owner', 'manager'],
+  'GET /api/platform/partners/:id/report': ['owner', 'manager'],
+  'HEAD /api/platform/partners/:id/report': ['owner', 'manager'],
+  'POST /api/platform/partners/:id/accruals': ['owner', 'manager'],
+  'POST /api/platform/partners/:id/accruals/:accrualId/paid': ['owner'],
+  'POST /api/platform/partners/:id/accruals/:accrualId/cancel': ['owner'],
+  // the partner's own cabinet: ONLY the partner (no staff role; the owner has no business there)
+  'GET /api/platform/partner/overview': ['partner'],
+  'HEAD /api/platform/partner/overview': ['partner'],
+  'GET /api/platform/partner/clients': ['partner'],
+  'HEAD /api/platform/partner/clients': ['partner'],
+  'GET /api/platform/partner/clients/options': ['partner'],
+  'HEAD /api/platform/partner/clients/options': ['partner'],
+  'GET /api/platform/partner/clients/:id': ['partner'],
+  'HEAD /api/platform/partner/clients/:id': ['partner'],
+  'POST /api/platform/partner/clients': ['partner'],
+  'POST /api/platform/partner/clients/:id/entitlements': ['partner'],
+  'POST /api/platform/partner/clients/:id/owner-invitation': ['partner'],
+  'GET /api/platform/partner/accruals': ['partner'],
+  'HEAD /api/platform/partner/accruals': ['partner'],
+  'GET /api/platform/partner/report': ['partner'],
+  'HEAD /api/platform/partner/report': ['partner'],
   // clients/ (СА-2, ДП-2, ДП-3, ДП-8)
   'GET /api/platform/clients': ['owner', 'manager'],
   'HEAD /api/platform/clients': ['owner', 'manager'],
@@ -162,6 +205,7 @@ const ACCESS: Record<string, 'public' | string[]> = {
 let k: PlatformKit;
 const cookies: Record<string, string> = {};
 let owner: TestUser;
+let partnerId = '';
 beforeAll(async () => {
   k = await makePlatformKit({
     prefix: 'proutes',
@@ -171,6 +215,8 @@ beforeAll(async () => {
   owner = await k.user('owner', 'owner');
   cookies.owner = await k.session(owner);
   cookies.manager = await k.session(await k.user('manager', 'manager'));
+  partnerId = await k.partner('table');
+  cookies.partner = await k.session(await k.user('partner', 'partner', partnerId));
   for (const role of ['tech', 'support', 'accountant'] as const) {
     // These roles cannot sign in; a session created by hand must still open nothing.
     const user = await k.user(role, 'owner');
@@ -222,7 +268,7 @@ describe('platform route table', () => {
       const [method, url] = route.split(' ') as [string, string];
       const body = method === 'POST' || method === 'PATCH' ? '{"broken": ' : undefined;
       expect([route, (await call(method, url, undefined, body)).statusCode]).toEqual([route, 401]);
-      for (const who of ['owner', 'manager', 'tech', 'support', 'accountant']) {
+      for (const who of ['owner', 'manager', 'partner', 'tech', 'support', 'accountant']) {
         // A manager passes the role check and is refused by the permission (impersonation.test.ts).
         if (who === 'manager' && url.endsWith('/impersonate')) continue;
         const allowed = roles.includes(who);

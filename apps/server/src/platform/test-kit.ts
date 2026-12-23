@@ -35,7 +35,18 @@ export interface PlatformKit {
   logs: string[];
   now(): number;
   advance(ms: number): void;
-  user(name: string, role?: PlatformRole): Promise<TestUser>;
+  user(name: string, role?: PlatformRole, partnerId?: string): Promise<TestUser>;
+  /** A partner made directly in the database (removed by close()); the quota is zero unless given. */
+  partner(
+    name: string,
+    over?: Partial<{
+      maxClients: number;
+      maxAccesses: number;
+      rateBp: number;
+      rateKind: 'discount' | 'commission';
+      status: 'active' | 'suspended';
+    }>,
+  ): Promise<string>;
   email(name: string): string;
   code(user: TestUser, stepOffset?: number): string;
   login(
@@ -85,6 +96,7 @@ export async function makePlatformKit(o: PlatformKitOptions): Promise<PlatformKi
   await app.ready();
   const vault = createTotpVault(KEY_SECRET);
   const emails: string[] = [];
+  const partnerIds: string[] = [];
   const email = (name: string) => {
     const value = `${o.prefix}-${name}@platform.test`;
     if (!emails.includes(value)) emails.push(value);
@@ -99,7 +111,21 @@ export async function makePlatformKit(o: PlatformKitOptions): Promise<PlatformKi
     now: () => now,
     advance: (ms) => void (now += ms),
     email,
-    async user(name, role = 'owner') {
+    async partner(name, over = {}) {
+      const id = randomUUID();
+      await db.partner.create({
+        data: {
+          id,
+          name: `${o.prefix}-${name}-${id.slice(0, 6)}`,
+          createdBy: 'test',
+          ...over,
+          ...(over.status === 'suspended' ? { suspendedAt: new Date() } : {}),
+        },
+      });
+      partnerIds.push(id);
+      return id;
+    },
+    async user(name, role = 'owner', partnerId) {
       const id = randomUUID();
       const secret = Buffer.from(randomUUID().replaceAll('-', ''), 'hex');
       passwordHash ??= await hashPassword(PASSWORD);
@@ -110,6 +136,7 @@ export async function makePlatformKit(o: PlatformKitOptions): Promise<PlatformKi
           name,
           role,
           canImpersonate: role === 'owner',
+          ...(partnerId ? { partnerId } : {}),
           passwordHash,
           totpSecretEnc: vault.encrypt(id, secret),
         },
@@ -154,6 +181,7 @@ export async function makePlatformKit(o: PlatformKitOptions): Promise<PlatformKi
       await app.close();
       await purgeAuditLog(db, [], emails);
       await db.platformUser.deleteMany({ where: { email: { in: emails } } });
+      await db.partner.deleteMany({ where: { id: { in: partnerIds } } });
       await db.$disconnect();
     },
   };

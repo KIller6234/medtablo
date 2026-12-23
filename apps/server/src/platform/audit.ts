@@ -24,6 +24,8 @@ function isUnsafeReason(reason: string): boolean {
 export interface PlatformAuditEntry {
   actor: PlatformActor;
   ip: string | null;
+  /** `partner` for the acts of a partner login (ADR 0050); the journal of a clinic never shows either. */
+  actorType?: 'platform' | 'partner';
   /** e.g. `entitlement.extend`. */
   action: string;
   entity: string;
@@ -63,7 +65,7 @@ export async function writePlatformAudit(
   if (isUnsafeReason(reason)) throw new AppError(400, 'reason_unsafe', UNSAFE_TEXT_ERROR);
   await tx.auditLog.create({
     data: {
-      actorType: 'platform',
+      actorType: entry.actorType ?? 'platform',
       actor: entry.actor.email,
       userId: entry.actor.id || null,
       ip: entry.ip,

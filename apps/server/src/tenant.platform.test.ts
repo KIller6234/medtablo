@@ -107,7 +107,7 @@ describe('Entitlement through the tenant client', () => {
 });
 
 describe('platform-only columns of Organization', () => {
-  it.each(['uuid', 'slug', 'maxBranches', 'maxScreens', 'maxUsers'])(
+  it.each(['uuid', 'slug', 'maxBranches', 'maxScreens', 'maxUsers', 'partnerId'])(
     '%s cannot be written by a client',
     async (column) => {
       const data = { [column]: column.startsWith('max') ? 1000 : 'taken-over' };

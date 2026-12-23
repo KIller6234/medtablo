@@ -29,12 +29,15 @@ import { formatDay, formatInstant, formatMoney } from './format.js';
 import { HistorySection } from './HistorySection.js';
 import { useHeadingFocus, useLoad, usePageTitle } from './hooks.js';
 import { LoadState, TableBox } from './parts.js';
+import { ClientPartnerDialog } from '../partners/dialogs.js';
+import { usePartnerOptions } from '../partners/usePartnerOptions.js';
 
 type Open =
   | { kind: 'extend' | 'status'; access: Access }
   | { kind: 'limits' }
   | { kind: 'impersonate' }
   | { kind: 'delete' }
+  | { kind: 'partner' }
   | { kind: 'inviteOwner' }
   | { kind: 'revokeInvite' }
   | { kind: 'branch'; branch: Branch | null }
@@ -81,6 +84,8 @@ function Card({
   loadError: string | undefined;
 }) {
   const { client } = card;
+  const partners = usePartnerOptions();
+  const partnerName = partners.find((p) => p.id === client.partnerId)?.name;
   const canImpersonate = useCanImpersonate();
   const isOwner = useIsOwner();
   const openAccess = card.accesses.some((a) => a.status !== 'closed');
@@ -131,6 +136,19 @@ function Card({
           <dd>{contacts || t('clients.field.notSet')}</dd>
           <dt>{t('clients.field.created')}</dt>
           <dd>{formatInstant(client.createdAt)}</dd>
+          <dt>{t('clients.field.partner')}</dt>
+          <dd>
+            {client.partnerId
+              ? (partnerName ?? t('clients.field.notSet'))
+              : t('clients.list.noPartner')}{' '}
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => show({ kind: 'partner' })}
+            >
+              {t('clients.card.changePartner')}
+            </button>
+          </dd>
         </dl>
       </div>
 
@@ -358,6 +376,15 @@ function Card({
         />
       ) : null}
       {open?.kind === 'delete' ? <DeleteClientDialog client={client} onClose={close} /> : null}
+      {open?.kind === 'partner' ? (
+        <ClientPartnerDialog
+          client={client}
+          current={client.partnerId ?? null}
+          partners={partners}
+          onClose={close}
+          onDone={() => done(t('partners.done.assigned'))}
+        />
+      ) : null}
       {open?.kind === 'impersonate' ? (
         <ImpersonateDialog client={client} onDone={done} onClose={close} />
       ) : null}

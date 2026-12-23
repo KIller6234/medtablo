@@ -29,6 +29,8 @@ const listSchema = z.object({
       name: z.string(),
       edrpou: z.string().nullable(),
       region: z.number(),
+      /** The seller of the client (ADR 0050); null = the platform itself. */
+      partner: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
       screens: z.number(),
       accesses: z.array(
         z.object({
@@ -98,6 +100,7 @@ const cardSchema = z.object({
     maxBranches: z.number().nullable(),
     maxScreens: z.number().nullable(),
     maxUsers: z.number().nullable(),
+    partnerId: z.string().nullable().optional(),
   }),
   addresses: z.object({ uuid: z.string().nullable(), slug: z.string().nullable() }),
   accesses: z.array(accessSchema),

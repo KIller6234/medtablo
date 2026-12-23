@@ -28,7 +28,11 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
     supportMessages: 'SupportMessage',
     supportAttachments: 'SupportAttachment',
     customFields: 'CustomField',
+    partner: 'Partner',
+    partnerAccruals: 'PartnerAccrual',
   },
+  Partner: { organizations: 'Organization', users: 'PlatformUser', accruals: 'PartnerAccrual' },
+  PartnerAccrual: { partner: 'Partner', organization: 'Organization' },
   WidgetKey: { organization: 'Organization' },
   ApiKey: { organization: 'Organization' },
   MailTemplate: { organization: 'Organization' },
@@ -89,6 +93,7 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
     sessions: 'PlatformSession',
     impersonationTickets: 'ImpersonationTicket',
     setupTokens: 'PlatformSetupToken',
+    partner: 'Partner',
   },
   ImpersonationTicket: { platformUser: 'PlatformUser' },
   PlatformSession: { user: 'PlatformUser' },
@@ -118,6 +123,9 @@ export const PLATFORM_ONLY_MODELS: ReadonlySet<string> = new Set([
   // it. No organizationId on purpose; only the alerts poller (alerts/state-store.ts, plain client)
   // reads and writes it.
   'AlertState',
+  // P6.3, P6.4 (ADR 0050): the partners and what is accrued to them. Never a clinic's own data.
+  'Partner',
+  'PartnerAccrual',
 ]);
 
 const relationTarget = (model: string, key: string): string | undefined => {

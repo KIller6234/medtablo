@@ -399,7 +399,13 @@ function ChangeDialog({
 }
 
 /** The link, when the letter did not take it, exists only here: closing the dialog forgets it. */
-function LinkDialog({ issued, onClose }: { issued: IssuedLink; onClose: () => void }) {
+export function LinkDialog({
+  issued,
+  onClose,
+}: {
+  issued: Pick<IssuedLink, 'link' | 'expiresAt' | 'delivery'> & { user: { email: string } };
+  onClose: () => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const close = useRef<HTMLButtonElement>(null);

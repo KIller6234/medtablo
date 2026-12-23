@@ -34,6 +34,7 @@ export async function listClients(db: PrismaClient, q: ListQuery) {
   const where: Prisma.OrganizationWhereInput = {
     deletedAt: null,
     ...(q.region === undefined ? {} : { region: q.region }),
+    ...(q.partner === undefined ? {} : { partnerId: q.partner === 'none' ? null : q.partner }),
     ...(q.product || q.status ? { entitlements: { some: { ...product, status } } } : {}),
     ...(q.search
       ? {
@@ -56,6 +57,7 @@ export async function listClients(db: PrismaClient, q: ListQuery) {
         name: true,
         edrpou: true,
         region: true,
+        partner: { select: { id: true, name: true } },
         // Unpaired screens (no token) do not use the screen limit.
         _count: { select: { screens: { where: { tokenHash: { not: null } } } } },
         entitlements: {
@@ -147,7 +149,13 @@ const slugTaken = () => conflict('slug_taken', 'Така адреса вже з�
  * database's default. A short address exists only when the operator typed one. Floors, users and
  * screens are added by the clinic.
  */
-export async function createClient(db: PrismaClient, change: Change, body: CreateBody) {
+export async function createClient(
+  db: PrismaClient,
+  change: Change,
+  body: CreateBody,
+  /** A partner's own client (ADR 0050): the owner of the row and a check run inside the transaction. */
+  partner?: { id: string; inTx: (tx: Prisma.TransactionClient) => Promise<void> },
+) {
   const contacts = Object.fromEntries(Object.entries(body.contacts).filter(([, v]) => v));
   const data = {
     name: body.name,
@@ -155,9 +163,11 @@ export async function createClient(db: PrismaClient, change: Change, body: Creat
     region: body.region,
     contacts,
     ...(body.slug ? { slug: body.slug } : {}),
+    ...(partner ? { partnerId: partner.id } : {}),
   };
   try {
     return await db.$transaction(async (tx) => {
+      await partner?.inTx(tx);
       const { id } = await tx.organization.create({ data, select: { id: true } });
       await initOrganization(tx, id, body.region);
       await writePlatformAudit(tx, {
@@ -229,6 +239,7 @@ export async function clientCard(
       maxBranches: org.maxBranches,
       maxScreens: org.maxScreens,
       maxUsers: org.maxUsers,
+      partnerId: org.partnerId,
     },
     addresses: { uuid: address(org.uuid), slug: address(org.slug) },
     accesses: entitlements.map((e) => ({
@@ -261,7 +272,7 @@ export async function clientHistory(db: PrismaClient, id: string, page: number) 
   await findClient(db, id);
   const where: Prisma.AuditLogWhereInput = {
     organizationId: id,
-    actorType: 'platform',
+    actorType: { in: ['platform', 'partner'] },
     OR: [{ action: { startsWith: 'entitlement.' } }, { action: { in: HISTORY_ACTIONS } }],
   };
   const [total, rows] = await Promise.all([

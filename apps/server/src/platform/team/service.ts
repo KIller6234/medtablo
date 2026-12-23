@@ -101,7 +101,12 @@ async function view(db: Tx, rows: Row[], now: Date): Promise<TeamUser[]> {
 }
 
 export async function listTeam(db: PrismaClient, now: Date): Promise<TeamUser[]> {
-  const rows = await db.platformUser.findMany({ select: SELECT, orderBy: { email: 'asc' } });
+  // The partner logins are managed on the partner card, not here (ADR 0050).
+  const rows = await db.platformUser.findMany({
+    where: { role: { not: 'partner' } },
+    select: SELECT,
+    orderBy: { email: 'asc' },
+  });
   return view(db, rows, now);
 }
 
@@ -142,7 +147,9 @@ export function teamTransaction<T>(
 
 async function findTarget(tx: Tx, id: string): Promise<Row> {
   const row = await tx.platformUser.findUnique({ where: { id }, select: SELECT });
-  if (!row) throw new AppError(404, 'not_found', 'Співробітника не знайдено');
+  if (!row || row.role === 'partner') {
+    throw new AppError(404, 'not_found', 'Співробітника не знайдено');
+  }
   return row;
 }
 
@@ -158,13 +165,13 @@ async function keepAnOwner(tx: Tx, target: Row): Promise<void> {
 }
 
 /** Open links stop working. Before the user row is changed: a setup in flight locks in this order. */
-const spendLinks = (tx: Tx, userId: string, now: Date) =>
+export const spendLinks = (tx: Tx, userId: string, now: Date) =>
   tx.platformSetupToken.updateMany({
     where: { platformUserId: userId, usedAt: null },
     data: { usedAt: now },
   });
 
-async function issueLink(tx: Tx, userId: string, now: Date): Promise<SetupTicket> {
+export async function issueLink(tx: Tx, userId: string, now: Date): Promise<SetupTicket> {
   const token = newSetupToken();
   const expiresAt = new Date(now.getTime() + SETUP_TOKEN_TTL_MS);
   const row = await tx.platformSetupToken.create({
@@ -180,7 +187,11 @@ async function issueLink(tx: Tx, userId: string, now: Date): Promise<SetupTicket
 }
 
 /** Platform sessions, support sessions in client cabinets and their tickets. */
-async function endAccess(tx: Tx, user: Pick<Row, 'id' | 'email'>, ip: string): Promise<void> {
+export async function endAccess(
+  tx: Tx,
+  user: Pick<Row, 'id' | 'email'>,
+  ip: string,
+): Promise<void> {
   await tx.platformSession.deleteMany({ where: { userId: user.id } });
   await revokeSupportAccess(tx, user, ip);
 }

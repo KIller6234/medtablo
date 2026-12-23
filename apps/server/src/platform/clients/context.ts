@@ -7,6 +7,8 @@ export interface Change {
   actor: PlatformActor;
   ip: string;
   reason: string;
+  /** `partner` when a partner login acts (ADR 0050); the journal row says so. */
+  actorType?: 'platform' | 'partner';
 }
 
 export const notFound = (what = 'Клієнта не знайдено') => new AppError(404, 'not_found', what);

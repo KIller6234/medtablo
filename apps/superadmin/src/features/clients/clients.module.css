@@ -195,6 +195,11 @@
 }
 
 .filters label,
+.field > label[data-required]::after {
+  content: ' *';
+  color: var(--danger);
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -314,6 +319,16 @@
 
 .error {
   margin: 0;
+  color: var(--danger);
+  font-weight: var(--fw-bold);
+}
+
+.warning {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-bg);
   color: var(--danger);
   font-weight: var(--fw-bold);
 }
@@ -915,6 +930,46 @@
 
   .cardsTable .nowrap {
     white-space: normal;
+  }
+
+  /* The totals row is a card of its own, with the same printed column titles. */
+  .cardsTable tfoot {
+    display: block;
+  }
+
+  .cardsTable tfoot tr {
+    display: block;
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    box-shadow: var(--shadow-1);
+  }
+
+  .cardsTable tfoot th,
+  .cardsTable tfoot td {
+    display: block;
+    min-width: 0;
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+
+  .cardsTable tfoot td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 34%) minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: start;
+  }
+
+  .cardsTable tfoot td[data-label]::before {
+    content: attr(data-label);
+    padding-top: 2px;
+    color: var(--mute);
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-bold);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
   }
 
   .actionsColumn {

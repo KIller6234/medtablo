@@ -16,6 +16,8 @@ export function useLoad<T>(key: string, load: (signal: AbortSignal) => Promise<T
   const [attempt, setAttempt] = useState(0);
   const loader = useRef(load);
   loader.current = load;
+  /** The last data of ANY key: shown (marked busy) while a new key loads, so a page turn or a filter does not blank the screen. */
+  const last = useRef<T | undefined>(undefined);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -33,7 +35,15 @@ export function useLoad<T>(key: string, load: (signal: AbortSignal) => Promise<T
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const current = state.key === key ? state : { key };
-  return { data: current.data, error: current.error, reload };
+  if (current.data !== undefined) last.current = current.data;
+  return {
+    data: current.data,
+    error: current.error,
+    reload,
+    /** The data of the key that was shown before, until the new one arrives. */
+    previous: current.data === undefined ? last.current : undefined,
+    loading: current.data === undefined && current.error === undefined,
+  };
 }
 
 /**
@@ -53,13 +63,27 @@ export function usePageTitle(title: string): void {
 }
 
 /** After a navigation inside the section the focused link is gone: focus the heading. */
-export function useHeadingFocus(active: boolean) {
+export function useHeadingFocus(active: boolean, ready = true) {
   const ref = useRef<HTMLHeadingElement>(null);
   const wanted = useRef(active);
   useEffect(() => {
-    if (wanted.current) ref.current?.focus();
-  }, []);
+    // `ready`: the heading exists only once the data is there; focus it then, once.
+    if (wanted.current && ready && ref.current) {
+      ref.current.focus();
+      wanted.current = false;
+    }
+  }, [ready]);
   return ref;
+}
+
+/** The value after it stopped changing for `ms`: a live region fed by typing is read once, not per key. */
+export function useDebounced<T>(value: T, ms = 500): T {
+  const [shown, setShown] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setShown(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return shown;
 }
 
 /**

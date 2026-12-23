@@ -4,6 +4,7 @@ import { dashboard } from './dashboard.js';
 import { fieldSchemas } from './fieldSchemas.js';
 import { journal } from './journal.js';
 import { monitoring } from './monitoring.js';
+import { partners } from './partners.js';
 import { products } from './products.js';
 import { screenList } from './screens.js';
 import { setup } from './setup.js';
@@ -20,6 +21,7 @@ export const uk = {
   journal,
   kb,
   monitoring,
+  partners,
   products,
   screenList,
   setup,
@@ -46,10 +48,14 @@ export const uk = {
     settings: 'Налаштування',
     team: 'Команда',
     journal: 'Журнал',
+    partners: 'Партнери',
+    myClients: 'Мої клієнти',
+    mySales: 'Мої продажі',
   },
   roles: {
     owner: 'Власник',
     manager: 'Менеджер',
+    partner: 'Партнер',
   },
   shell: {
     skipLink: 'Перейти до вмісту',

@@ -1,7 +1,7 @@
 // Access of a client to a product (ДП-2, ДП-3, ДП-8, СА-15, СА-16): grant, status, extension. Each
 // change and its journal row are one transaction; the entitlement cache is dropped after the commit.
 import type { PrismaClient } from '../../db.js';
-import type { Entitlement } from '../../generated/prisma/client.js';
+import type { Entitlement, Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../http-errors.js';
 import { isUniqueViolation } from '../../tx-errors.js';
 import { writePlatformAudit } from '../audit.js';
@@ -47,6 +47,8 @@ export async function grantAccess(
   change: Change,
   organizationId: string,
   body: GrantBody,
+  /** Runs inside the transaction before the row is made (the quota of a partner, ADR 0050). */
+  inTx?: (tx: Prisma.TransactionClient) => Promise<void>,
 ) {
   if (body.endsOn !== null && body.endsOn < kyivDay(clock())) {
     throw new AppError(400, 'end_in_past', 'Дата кінця вже минула');
@@ -56,6 +58,7 @@ export async function grantAccess(
   try {
     id = await db.$transaction(async (tx) => {
       await findClient(tx, organizationId);
+      await inTx?.(tx);
       const product = await tx.product.findUnique({ where: { code: body.productCode } });
       if (product?.status !== 'on_sale') {
         throw conflict('product_not_on_sale', 'Цей продукт не продається');

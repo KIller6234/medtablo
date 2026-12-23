@@ -146,6 +146,7 @@ describe('shell', () => {
     expect(navNames()).toEqual([
       'Огляд',
       'Клієнти',
+      'Партнери',
       'Продукти',
       'Схеми й шаблони',
       'Екрани',
@@ -167,6 +168,34 @@ describe('shell', () => {
     }
   });
 
+  it('a partner sees only its two sections; every platform address leads back to them', async () => {
+    window.location.hash = '#/clients';
+    mockApi({
+      'GET /api/platform/auth/me': () => json(200, { user: makeUser('partner') }),
+      'GET /api/platform/partner/clients?': () =>
+        json(200, { total: 0, page: 1, pageSize: 50, items: [] }),
+      'GET /api/platform/partner/overview': () =>
+        json(200, {
+          partner: {
+            id: 'p',
+            name: 'Партнер',
+            quota: { maxClients: 2, maxAccesses: 2 },
+            used: { clients: 0, accesses: 0 },
+            scheme: { kind: 'commission', rateBp: 1000, text: '10 %' },
+          },
+        }),
+    });
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'Мої клієнти' });
+    expect(navNames()).toEqual(['Мої клієнти', 'Мої продажі']);
+    expect(screen.getByText('Партнер', { selector: 'span' })).toBeTruthy();
+    await waitFor(() => expect(window.location.hash).toBe('#/my-clients'));
+    for (const hash of ['#/team', '#/journal', '#/partners', '#/settings']) {
+      window.location.hash = hash;
+      await waitFor(() => expect(window.location.hash).toBe('#/my-clients'));
+    }
+  });
+
   it('manager has no journal, not even by its address', async () => {
     window.location.hash = '#/journal';
     mockApi(signedIn('manager'));
@@ -175,6 +204,7 @@ describe('shell', () => {
     expect(navNames()).toEqual([
       'Огляд',
       'Клієнти',
+      'Партнери',
       'Продукти',
       'Схеми й шаблони',
       'Екрани',

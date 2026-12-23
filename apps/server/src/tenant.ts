@@ -55,6 +55,8 @@ const PLATFORM_ORGANIZATION_COLUMNS = [
   'maxBranches',
   'maxScreens',
   'maxUsers',
+  // The seller of the client (ADR 0050): the platform decides it, the clinic never.
+  'partnerId',
 ];
 /** The only journal rows a client may see or write: platform staff and partners stay hidden. */
 const CLIENT_ACTOR_TYPES = ['client', 'system'] as const;
@@ -111,6 +113,9 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'CustomField',
   // Settings of the platform are never shown on a board.
   'PlatformSetting',
+  // Partners and their accruals are platform business (ADR 0050).
+  'Partner',
+  'PartnerAccrual',
   // Group names are a tool of the cabinet; the boards never show them.
   'ScreenGroup',
   'Invitation',

@@ -5,7 +5,7 @@ export const json = (status: number, body: unknown) =>
 
 export const errBody = (code: string, message: string) => ({ error: { code, message } });
 
-export const makeUser = (role: 'owner' | 'manager') => ({
+export const makeUser = (role: 'owner' | 'manager' | 'partner') => ({
   id: `id-${role}`,
   email: `${role}@example.org`,
   name: `Оператор ${role}`,

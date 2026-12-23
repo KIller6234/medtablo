@@ -10,7 +10,7 @@ import type { PrismaClient } from '../../db.js';
 import { AppError } from '../../http-errors.js';
 import { writePlatformAudit } from '../audit.js';
 import { PLATFORM_PASSWORD_MIN } from '../create-user.js';
-import { isMvpRole } from '../roles.js';
+import { isSignInRole } from '../roles.js';
 import { base32Decode, base32Encode, generateTotpSecret, otpauthUri, verifyTotp } from '../totp.js';
 import type { TotpVault } from '../vault.js';
 import {
@@ -82,7 +82,7 @@ export function createSetupService(deps: SetupDeps) {
     const user = row.platformUser;
     // Only a user still awaiting the setup: a finished or disabled account cannot be taken over.
     if (user.passwordHash !== SETUP_PENDING_MARKER || user.disabledAt === null) return null;
-    if (!isMvpRole(user.role)) return null;
+    if (!isSignInRole(user.role)) return null;
     return { id: row.id, user };
   };
 

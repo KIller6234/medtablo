@@ -59,6 +59,24 @@ enum PlatformRole {
   tech
   support
   accountant
+  /// A sales partner (ADR 0050): works only in its own clients and sales, bound to a Partner.
+  partner
+}
+
+enum PartnerStatus {
+  active
+  suspended
+}
+
+enum PartnerRateKind {
+  discount
+  commission
+}
+
+enum PartnerAccrualStatus {
+  accrued
+  paid
+  cancelled
 }
 
 enum AuditActorType {
@@ -112,21 +130,27 @@ model Organization {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  floors    Floor[]
-  doctors   Doctor[]
-  languages Language[]
-  screens   Screen[]
-  screenGroups ScreenGroup[]
-  users     User[]
-  sessions  Session[]
-  auditLogs AuditLog[]
-  settings  Settings?
-  logo       OrganizationLogo?
-  background OrganizationBackground?
+  floors             Floor[]
+  doctors            Doctor[]
+  languages          Language[]
+  screens            Screen[]
+  screenGroups       ScreenGroup[]
+  users              User[]
+  sessions           Session[]
+  auditLogs          AuditLog[]
+  settings           Settings?
+  logo               OrganizationLogo?
+  background         OrganizationBackground?
   supportTickets     SupportTicket[]
   supportMessages    SupportMessage[]
   supportAttachments SupportAttachment[]
   customFields       CustomField[]
+
+  /// Partner that sells to this client (ADR 0050); null = a client of the platform itself.
+  /// Platform-only column (tenant.ts).
+  partnerId       String?
+  partner         Partner?         @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  partnerAccruals PartnerAccrual[]
 
   entitlements        Entitlement[]
   branches            Branch[]
@@ -140,6 +164,7 @@ model Organization {
 
   @@index([name])
   @@index([edrpou])
+  @@index([partnerId])
 }
 
 /// Board logo (task A.1, ADR 0016): the sanitised image itself, one per organization. Kept out of the
@@ -299,18 +324,18 @@ model Screen {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id])
+  organization  Organization         @relation(fields: [organizationId], references: [id])
   offlineNotice ScreenOfflineNotice?
-  group        ScreenGroup? @relation(fields: [groupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
-  floor        Floor?       @relation(fields: [floorId], references: [id], onDelete: Restrict)
-  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  group         ScreenGroup?         @relation(fields: [groupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  floor         Floor?               @relation(fields: [floorId], references: [id], onDelete: Restrict)
+  branch        Branch?              @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  // No index on lastSeenAt: it is rewritten every ~120 s per screen (an indexed column blocks HOT
+  // updates and bloats the table), and the online/offline filters scan a table of hundreds of rows.
 
   @@index([organizationId])
   @@index([organizationId, floorId])
   @@index([branchId])
   @@index([groupId])
-  // No index on lastSeenAt: it is rewritten every ~120 s per screen (an indexed column blocks HOT
-  // updates and bloats the table), and the online/offline filters scan a table of hundreds of rows.
 }
 
 /// A named set of screens of one clinic (P3.9): a filter of the list and a target of bulk actions.
@@ -416,6 +441,8 @@ model AuditLog {
 
   /// Restrict, not SetNull: nulling the column would be an update of an immutable platform row.
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  // Raw SQL only (migration 20261215150000): partial index ("impersonatedBy", "createdAt")
+  // WHERE "impersonatedBy" IS NOT NULL; Prisma cannot express it and ignores it in `migrate diff`.
 
   @@index([createdAt])
   @@index([actorType, createdAt])
@@ -425,8 +452,6 @@ model AuditLog {
   @@index([organizationId, createdAt])
   @@index([organizationId, userId, createdAt])
   @@index([organizationId, action, createdAt])
-  // Raw SQL only (migration 20261215150000): partial index ("impersonatedBy", "createdAt")
-  // WHERE "impersonatedBy" IS NOT NULL; Prisma cannot express it and ignores it in `migrate diff`.
 }
 
 /// One row per organization. the alerts key (UKRAINEALARM_TOKEN) is NOT stored here; the queue API key is stored ONLY encrypted (queue.keyEnc, ADR 0014).
@@ -540,12 +565,17 @@ model PlatformUser {
   disabledAt     DateTime?
   /// May open a client cabinet (ADR 0019); the platform owner always may, whatever this says.
   canImpersonate Boolean      @default(false)
+  /// Set exactly when role = partner (CHECK, ADR 0050).
+  partnerId      String?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
+  partner              Partner?              @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   sessions             PlatformSession[]
   impersonationTickets ImpersonationTicket[]
   setupTokens          PlatformSetupToken[]
+
+  @@index([partnerId])
 }
 
 model PlatformSession {
@@ -991,4 +1021,70 @@ model CustomField {
 
   @@unique([organizationId, productCode, key])
   @@index([organizationId, productCode])
+}
+
+/// A sales partner (СА-10, ДП-10, ADR 0050): a company that creates its own clients and grants them
+/// access within a quota. One discount or commission scheme per partner, a percentage.
+model Partner {
+  id           String          @id @default(cuid())
+  name         String
+  contactEmail String          @default("")
+  note         String          @default("")
+  status       PartnerStatus   @default(active)
+  /// Quota: most live clients and most open (not closed) accesses the partner may make itself.
+  /// Zero (the default) = nothing yet; the platform sets it (CHECK >= 0).
+  maxClients   Int             @default(0)
+  maxAccesses  Int             @default(0)
+  rateKind     PartnerRateKind @default(commission)
+  /// Hundredths of a percent: 0..10000 = 0..100 % (CHECK).
+  rateBp       Int             @default(0)
+  suspendedAt  DateTime?
+  /// PlatformUser id. Plain column: no relation reachable from client queries.
+  createdBy    String
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  organizations Organization[]
+  users         PlatformUser[]
+  accruals      PartnerAccrual[]
+}
+
+/// A discount or commission accrued to a partner (P6.4, ADR 0050). Money is whole kopiykas. The base
+/// is typed by the platform owner for now (there is no payment register yet): `paymentId` is the
+/// place for its future link, without a foreign key.
+model PartnerAccrual {
+  id             String               @id @default(cuid())
+  partnerId      String
+  organizationId String
+  /// The access the sale is about, when known. Plain columns: the access is history and may be closed.
+  entitlementId  String?
+  productCode    String?
+  baseKop        Int
+  /// The scheme of the partner at the moment of the accrual (a later change of the rate does not move it).
+  rateKind       PartnerRateKind
+  rateBp         Int
+  /// round_half_up(baseKop * rateBp / 10000); the CHECK of the migration recomputes it.
+  amountKop      Int
+  currency       String               @default("UAH")
+  status         PartnerAccrualStatus @default(accrued)
+  /// manual | payment (the second one is for the future register).
+  source         String               @default("manual")
+  paymentId      String?
+  /// The Kyiv day the sale belongs to (the report filters by it).
+  accruedOn      DateTime             @db.Date
+  reason         String
+  createdBy      String
+  createdAt      DateTime             @default(now())
+  paidAt         DateTime?
+  paidBy         String?
+  cancelledAt    DateTime?
+  cancelledBy    String?
+  updatedAt      DateTime             @updatedAt
+
+  partner      Partner      @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@index([partnerId, accruedOn])
+  @@index([organizationId])
+  @@index([paymentId])
 }

@@ -1,9 +1,10 @@
 // THE way to protect a platform route: `{ onRequest: platformGuard('owner') }`. It runs before the
-// body is read. Without roles = every MVP role; any other role of the data model is always 403.
+// body is read. Without roles it means every MVP role (owner, manager). A partner is let in only by
+// a route that names it (ADR 0050); any other role of the data model is always 403.
 import type { FastifyRequest } from 'fastify';
 import { AppError } from '../http-errors.js';
 import { platformCookieName } from './cookies.js';
-import { PLATFORM_MVP_ROLES, type PlatformMvpRole, type PlatformUserView } from './roles.js';
+import { PLATFORM_MVP_ROLES, type PlatformSignInRole, type PlatformUserView } from './roles.js';
 import type { PlatformAuth } from './service.js';
 
 declare module 'fastify' {
@@ -16,14 +17,14 @@ declare module 'fastify' {
   }
 }
 
-const GUARDS = new WeakMap<object, readonly PlatformMvpRole[]>();
+const GUARDS = new WeakMap<object, readonly PlatformSignInRole[]>();
 
 /** The roles of a hook made by platformGuard(), or undefined (the route table and its test). */
-export const platformGuardRoles = (hook: unknown): readonly PlatformMvpRole[] | undefined =>
+export const platformGuardRoles = (hook: unknown): readonly PlatformSignInRole[] | undefined =>
   typeof hook === 'function' ? GUARDS.get(hook) : undefined;
 
-export function platformGuard(...roles: PlatformMvpRole[]) {
-  const allowed = roles.length > 0 ? roles : PLATFORM_MVP_ROLES;
+export function platformGuard(...roles: PlatformSignInRole[]) {
+  const allowed: readonly PlatformSignInRole[] = roles.length > 0 ? roles : PLATFORM_MVP_ROLES;
   const hook = async (req: FastifyRequest): Promise<void> => {
     const token = req.cookies[platformCookieName(req.server.authConfig)];
     const found = token

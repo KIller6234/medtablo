@@ -6,6 +6,7 @@ import type { InvitationIssued } from '@medtablo/shared';
 import type { FastifyRequest } from 'fastify';
 import type { Config } from '../../config.js';
 import type { PrismaClient } from '../../db.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { maskEmail, type MailTransport } from '../../mail/index.js';
 import { isUniqueViolation, withConflictRetry } from '../../tx-errors.js';
 import { AppError } from '../../http-errors.js';
@@ -31,6 +32,13 @@ export async function inviteOwner(
   change: Change,
   organizationId: string,
   email: string,
+  by?: {
+    /** Who the mail says invites; the platform when absent. */
+    inviter: string;
+    inviterEn: string;
+    /** Runs in the invitation's transaction, after the client is locked: a refusal throws. */
+    inTx?: (tx: Prisma.TransactionClient) => Promise<void>;
+  },
 ): Promise<InvitationIssued> {
   const { db, config, transport, log, recipients } = deps;
   recipients.checkPlatform(organizationId);
@@ -40,6 +48,7 @@ export async function inviteOwner(
       db.$transaction(
         async (tx) => {
           if (!(await lockLiveClient(tx, organizationId))) throw notFound();
+          await by?.inTx?.(tx);
           const client = await findClient(tx, organizationId);
           const issued = await issueInvitationIn(tx, {
             organizationId,
@@ -79,8 +88,8 @@ export async function inviteOwner(
     token: made.token,
     clinic: made.clinic,
     role: 'owner',
-    inviter: 'Адміністрація платформи МедТабло',
-    inviterEn: 'MedTablo platform administration',
+    inviter: by?.inviter ?? 'Адміністрація платформи МедТабло',
+    inviterEn: by?.inviterEn ?? 'MedTablo platform administration',
     retry: invitationRetry(db, made.row.id, organizationId, () => Date.now()),
   });
   return {

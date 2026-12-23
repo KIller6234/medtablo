@@ -354,6 +354,10 @@ describe('every mutation of the platform', () => {
     'POST /api/platform/support/tickets/:id/notes': 'internal note, nothing destructive (ADR 0047)',
     'POST /api/platform/settings/test-mail':
       'a letter to the own address of the signed-in owner, nothing is saved (ADR 0048)',
+    'POST /api/platform/partner/clients':
+      'the daily work of a partner, within its quota (ADR 0050)',
+    'POST /api/platform/partner/clients/:id/entitlements':
+      'the daily work of a partner, by plan and within its quota (ADR 0050)',
     'POST /api/platform/kb/articles': 'article of the knowledge base, text only (ADR 0047)',
     'PUT /api/platform/kb/articles/:id': 'article of the knowledge base, text only (ADR 0047)',
     'DELETE /api/platform/kb/articles/:id':

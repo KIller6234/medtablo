@@ -31,6 +31,10 @@ export function isDay(value: string): boolean {
   return !Number.isNaN(at) && toDay(at) === value;
 }
 
+/** `day` moved by `days` whole days (Kyiv calendar days: no clock-change issue, the day is a date). */
+export const addDays = (day: string, days: number): string =>
+  toDay(fromDay(day) + days * 24 * 3_600_000);
+
 export const nextDay = (day: string): string => toDay(fromDay(day) + 24 * 3_600_000);
 
 /** Kyiv midnight never falls into a clock change (they happen at 3 and 4 o'clock). */

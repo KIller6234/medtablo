@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AppError, validate } from '../http-errors.js';
 import { clearPlatformCookie, platformCookieName, setPlatformCookie } from './cookies.js';
 import { platformGuard } from './guard.js';
+import type { PlatformUserView } from './roles.js';
 import { PLATFORM_STEP_UP_TTL_MS } from './service.js';
 import type { PlatformModule } from './modules.js';
 
@@ -12,6 +13,14 @@ export const PLATFORM_PUBLIC_ROUTES: ReadonlySet<string> = new Set([
 ]);
 
 const BODY_LIMIT = 4 * 1024;
+/** What every session needs, a partner's too (ADR 0050): who am I, sign out everywhere, step-up. */
+const SESSION_ROLES = ['owner', 'manager', 'partner'] as const;
+
+/** The partner id stays on the server: the screens need the role only (ADR 0050). */
+const publicUser = ({ partnerId: _partnerId, ...user }: PlatformUserView) => {
+  void _partnerId;
+  return user;
+};
 
 const loginBody = z.object({
   email: z
@@ -42,7 +51,7 @@ export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): P
           req.cookies[platformCookieName(config)],
         );
         setPlatformCookie(reply, config, token);
-        return { user };
+        return { user: publicUser(user) };
       },
     );
 
@@ -56,7 +65,7 @@ export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): P
     // "Sign out everywhere": every session of this user, the current one included.
     scope.post(
       '/auth/logout-all',
-      { onRequest: platformGuard(), bodyLimit: BODY_LIMIT },
+      { onRequest: platformGuard(...SESSION_ROLES), bodyLimit: BODY_LIMIT },
       async (req, reply) => {
         await scope.platformAuth.logoutAll(req.platform!.user, clientIp(req));
         clearPlatformCookie(reply, config);
@@ -68,7 +77,7 @@ export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): P
     scope.post(
       '/auth/step-up',
       {
-        onRequest: platformGuard(),
+        onRequest: platformGuard(...SESSION_ROLES),
         bodyLimit: BODY_LIMIT,
         config: { rateLimit: { max: loginLimit.max, timeWindow: loginLimit.timeWindowMs } },
       },
@@ -84,7 +93,7 @@ export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): P
       },
     );
 
-    scope.get('/auth/me', { onRequest: platformGuard() }, async (req) => {
+    scope.get('/auth/me', { onRequest: platformGuard(...SESSION_ROLES) }, async (req) => {
       if (!req.platform) throw new AppError(401, 'unauthorized', 'Потрібна авторизація');
       const row = await db.platformUser.findUnique({
         where: { id: req.platform.user.id },
@@ -92,7 +101,7 @@ export function authRoutes(loginLimit: { max: number; timeWindowMs: number }): P
       });
       const until = scope.platformAuth.stepUpUntil(req.platform.sessionId);
       return {
-        user: { ...req.platform.user, canImpersonate: row?.canImpersonate ?? false },
+        user: { ...publicUser(req.platform.user), canImpersonate: row?.canImpersonate ?? false },
         stepUpUntil: until === null ? null : new Date(until).toISOString(),
       };
     });

@@ -116,6 +116,10 @@ export const impersonationModule: PlatformModule = (scope, { config, db, clock, 
           select: { id: true, email: true, role: true, canImpersonate: true },
         });
         if (!user) throw new AppError(404, 'not_found', 'Співробітника не знайдено');
+        // A partner never enters a client's cabinet, whatever the flag says (ADR 0050).
+        if (user.role === 'partner') {
+          throw new AppError(404, 'not_found', 'Співробітника не знайдено');
+        }
         if (user.role === 'owner' && !canImpersonate) {
           throw new AppError(
             409,

@@ -74,6 +74,23 @@ const PATHS: Record<Section['id'], ReactNode> = {
       <path d="M3 12h4l3-8 4 16 3-8h4" />
     </>
   ),
+  partners: (
+    <>
+      <path d="M3 12l4-4 4 3 4-3 6 6-5 5-5-3-3 2-5-6Z" />
+      <path d="M7 8 3 12M17 8l4 4" />
+    </>
+  ),
+  'my-clients': (
+    <>
+      <path d="M3 21V7l7-4 7 4v14" />
+      <path d="M7 9h2M7 13h2M7 17h2M12 9h2M12 13h2M12 17h2" />
+    </>
+  ),
+  'my-sales': (
+    <>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </>
+  ),
   journal: (
     <>
       <path d="M6 3h9l3 3v15H6V3Z" />

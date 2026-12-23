@@ -31,6 +31,8 @@ import { createPrisma } from '../apps/server/src/db.js';
 import { base32Decode, totpCode, totpStep } from '../apps/server/src/platform/totp.js';
 import { adminApi, pairingCode, type AdminApi } from './support/admin-api.js';
 import { loginGate } from './support/login-gate.js';
+import { createStaff, STAFF_PASSWORD } from './support/platform-session.js';
+import { stepUpViaApi } from './support/step-up.js';
 import {
   createSecondOrg,
   ORG2_LOGIN,
@@ -1235,4 +1237,278 @@ test.describe('cabinet', () => {
         await page.context().close();
       }
     });
+});
+
+// ---------------------------------------------------------------------------------------------
+// 4. Partners: the platform's screens and the partner's own cabinet (ADR 0050), at 360/768/900/1280
+// ---------------------------------------------------------------------------------------------
+
+const P_WIDTHS = [360, 768, 900, 1280] as const;
+const P_OWNER = `a11y-partners-owner-${RUN}@platform.example`;
+const P_LOGIN = `a11y-partner-${RUN}@partner.example`;
+const P_NAME = `Партнер доступності ${RUN}`;
+const P_CLIENT =
+  'Обласний спеціалізований медичний центр кардіології імені академіка Миколи Амосова (партнер)';
+const P_OWNER_STATE = path.join(tmpdir(), `medtablo-a11y-partners-owner-${RUN}.json`);
+const P_PARTNER_STATE = path.join(tmpdir(), `medtablo-a11y-partners-login-${RUN}.json`);
+let partnerId = '';
+let partnersReady = false;
+
+async function statePage(browser: Browser, state: string, width: number): Promise<Page> {
+  const context = await browser.newContext({
+    locale: 'uk-UA',
+    storageState: state,
+    viewport: { width, height: 900 },
+  });
+  return context.newPage();
+}
+
+async function preparePartners(browser: Browser): Promise<void> {
+  if (partnersReady) return;
+  const base = process.env.E2E_PLATFORM_URL!;
+  const secret = createStaff(P_OWNER, 'owner');
+  const db = createPrisma(process.env.E2E_DATABASE_URL!);
+  const plan = await db.plan.create({
+    data: {
+      name: `План доступності ${RUN}`,
+      productCodes: ['medical'],
+      priceKind: 'per_screen',
+      priceKop: 49_000,
+      period: 'month',
+      limits: { screens: 4, branches: 2, users: 6 },
+      defaultOptions: ['queue'],
+    },
+  });
+  await db.$disconnect();
+  const ownerContext = await browser.newContext({ locale: 'uk-UA' });
+  const owner = await ownerContext.newPage();
+  const personContext = await browser.newContext({ locale: 'uk-UA' });
+  const person = await personContext.newPage();
+  try {
+    await owner.goto(base);
+    await owner.getByLabel('Email').fill(P_OWNER);
+    await owner.getByLabel('Пароль').fill(STAFF_PASSWORD);
+    await owner
+      .getByLabel('Код із застосунку')
+      .fill(totpCode(base32Decode(secret), totpStep(Date.now())));
+    await loginGate();
+    await owner.keyboard.press('Enter');
+    await expect(owner.getByRole('heading', { level: 1, name: 'Огляд' })).toBeVisible();
+    await stepUpViaApi(owner, secret);
+
+    const made = await platformApi(owner, 'POST', '/api/platform/partners', {
+      name: P_NAME,
+      maxClients: 5,
+      maxAccesses: 5,
+      rateKind: 'commission',
+      rateBp: 1250,
+      reason: 'a11y',
+    });
+    expect(made.status).toBe(201);
+    partnerId = made.body.id!;
+    const invited = await platformApi(owner, 'POST', `/api/platform/partners/${partnerId}/users`, {
+      email: P_LOGIN,
+      name: 'Керівник партнера',
+      reason: 'a11y',
+    });
+    expect(invited.status).toBe(201);
+
+    await person.goto(invited.body.link!);
+    await person.getByLabel('Пароль', { exact: true }).fill(STAFF_PASSWORD);
+    await person.getByLabel('Повторіть пароль').fill(STAFF_PASSWORD);
+    await person.keyboard.press('Enter');
+    const key = base32Decode(
+      (await person.getByLabel('Ключ для ручного введення').innerText()).replaceAll(/\s/g, ''),
+    );
+    await person.getByLabel('Код із застосунку').fill(totpCode(key, totpStep(Date.now()) - 1));
+    await loginGate();
+    await person.keyboard.press('Enter');
+    await expect(person.getByRole('heading', { name: 'Доступ активовано' })).toBeVisible();
+    await person.goto(base);
+    await person.getByLabel('Email').fill(P_LOGIN);
+    await person.getByLabel('Пароль').fill(STAFF_PASSWORD);
+    await person.getByLabel('Код із застосунку').fill(totpCode(key, totpStep(Date.now())));
+    await loginGate();
+    await person.keyboard.press('Enter');
+    await expect(person.getByRole('heading', { level: 1, name: 'Мої клієнти' })).toBeVisible();
+
+    const client = await platformApi(person, 'POST', '/api/platform/partner/clients', {
+      name: P_CLIENT,
+      edrpou: '40123456',
+      region: 10,
+      contacts: { person: 'Іван Петренко' },
+      reason: 'a11y',
+    });
+    expect(client.status).toBe(201);
+    const today = new Date().toISOString().slice(0, 10);
+    const end = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+    const grant = await platformApi(
+      person,
+      'POST',
+      `/api/platform/partner/clients/${client.body.id}/entitlements`,
+      {
+        productCode: 'medical',
+        planId: plan.id,
+        status: 'trial',
+        startsOn: today,
+        endsOn: end,
+        note: 'Пробний період',
+        reason: 'a11y',
+      },
+    );
+    expect(grant.status).toBe(201);
+    const accrual = await platformApi(
+      owner,
+      'POST',
+      `/api/platform/partners/${partnerId}/accruals`,
+      {
+        clientId: client.body.id,
+        baseKop: 123_456,
+        reason: 'a11y',
+      },
+    );
+    expect(accrual.status).toBe(201);
+    await ownerContext.storageState({ path: P_OWNER_STATE });
+    await personContext.storageState({ path: P_PARTNER_STATE });
+  } finally {
+    await ownerContext.close();
+    await personContext.close();
+  }
+  partnersReady = true;
+}
+
+test.describe('partners', () => {
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(240_000);
+    await preparePartners(browser);
+  });
+
+  for (const width of P_WIDTHS) {
+    const screens: {
+      name: string;
+      state: string;
+      hash: () => string;
+      heading: string;
+      level?: number;
+    }[] = [
+      { name: 'partner list', state: P_OWNER_STATE, hash: () => 'partners', heading: 'Партнери' },
+      {
+        name: 'partner report',
+        state: P_OWNER_STATE,
+        hash: () => 'partners/report',
+        heading: 'Звіт по партнерах',
+        level: 2,
+      },
+      {
+        name: 'partner card',
+        state: P_OWNER_STATE,
+        hash: () => `partners/${partnerId}`,
+        heading: P_NAME,
+        level: 2,
+      },
+      {
+        name: 'my clients',
+        state: P_PARTNER_STATE,
+        hash: () => 'my-clients',
+        heading: 'Мої клієнти',
+      },
+      { name: 'my sales', state: P_PARTNER_STATE, hash: () => 'my-sales', heading: 'Мої продажі' },
+    ];
+    for (const s of screens)
+      test(`partners ${width}: ${s.name}`, async ({ browser }) => {
+        const page = await statePage(browser, s.state, width);
+        try {
+          await goSection(page, s.hash(), s.heading, s.level ?? 1);
+          await expectClean(page, `${s.name} at ${width}`);
+          await expectNoSidewaysScroll(page, `${s.name} at ${width}`);
+        } finally {
+          await page.context().close();
+        }
+      });
+
+    test(`partners ${width}: the client card of a partner, its dialogs and the focus after Esc`, async ({
+      browser,
+    }) => {
+      const page = await statePage(browser, P_PARTNER_STATE, width);
+      try {
+        await goSection(page, 'my-clients', 'Мої клієнти');
+        await page.getByRole('link', { name: P_CLIENT }).click();
+        await expect(page.getByRole('heading', { level: 2, name: P_CLIENT })).toBeFocused();
+        await expectClean(page, `my client card at ${width}`);
+        await expectNoSidewaysScroll(page, `my client card at ${width}`);
+        for (const [opener, title, submit] of [
+          ['Видати доступ', 'Видати доступ', 'Видати'],
+          ['Запросити власника закладу', 'Запросити власника закладу', 'Надіслати запрошення'],
+        ] as const) {
+          const button = page.getByRole('button', { name: opener });
+          if (opener === 'Видати доступ') {
+            // Unavailable (aria-disabled) until the plans are loaded.
+            await expect(button).toHaveAttribute('aria-disabled', 'false');
+          }
+          await button.click();
+          const dialog = page.getByRole('dialog', { name: title });
+          await expect(dialog).toBeVisible();
+          await dialog.getByRole('button', { name: submit }).click();
+          // The error state: the reason (and the first required field) is named.
+          await expect(dialog.getByRole('alert').first()).toBeVisible();
+          await expectClean(page, `${title} dialog at ${width}`);
+          await expectNoSidewaysScroll(page, `${title} dialog at ${width}`);
+          await page.keyboard.press('Escape');
+          await expect(dialog).toBeHidden();
+          await expect(button, `focus returns to "${opener}"`).toBeFocused();
+        }
+        await goSection(page, 'my-clients', 'Мої клієнти');
+        const add = page.getByRole('button', { name: 'Новий клієнт' });
+        await add.click();
+        const dialog = page.getByRole('dialog', { name: 'Новий клієнт' });
+        await dialog.getByRole('button', { name: 'Створити' }).click();
+        await expect(dialog.getByRole('alert').first()).toBeVisible();
+        await expectClean(page, `new client dialog at ${width}`);
+        await expectNoSidewaysScroll(page, `new client dialog at ${width}`);
+        await page.keyboard.press('Escape');
+        await expect(add).toBeFocused();
+      } finally {
+        await page.context().close();
+      }
+    });
+
+    test(`partners ${width}: the platform's dialogs (new partner, accrual, assign) and the focus after Esc`, async ({
+      browser,
+    }) => {
+      const page = await statePage(browser, P_OWNER_STATE, width);
+      try {
+        await goSection(page, 'partners', 'Партнери');
+        const add = page.getByRole('button', { name: 'Новий партнер' });
+        await add.click();
+        const form = page.getByRole('dialog', { name: 'Новий партнер' });
+        await form.getByLabel('Причина').fill('перевірка');
+        await form.getByRole('button', { name: 'Створити' }).click();
+        await expect(form.getByText('Вкажіть назву')).toBeVisible();
+        await expectClean(page, `new partner dialog at ${width}`);
+        await expectNoSidewaysScroll(page, `new partner dialog at ${width}`);
+        await page.keyboard.press('Escape');
+        await expect(add).toBeFocused();
+
+        await goSection(page, `partners/${partnerId}`, P_NAME, 2);
+        for (const [opener, title, submit] of [
+          ['Нарахувати', 'Нарахування партнеру', 'Нарахувати'],
+          ['Призначити клієнта', 'Призначити клієнта партнеру', 'Призначити'],
+        ] as const) {
+          const button = page.getByRole('button', { name: opener, exact: true });
+          await button.click();
+          const dialog = page.getByRole('dialog', { name: new RegExp(title) });
+          await expect(dialog).toBeVisible();
+          await dialog.getByRole('button', { name: submit, exact: true }).click();
+          await expect(dialog.getByRole('alert').first()).toBeVisible();
+          await expectClean(page, `${title} dialog at ${width}`);
+          await expectNoSidewaysScroll(page, `${title} dialog at ${width}`);
+          await page.keyboard.press('Escape');
+          await expect(dialog).toBeHidden();
+          await expect(button, `focus returns to "${opener}"`).toBeFocused();
+        }
+      } finally {
+        await page.context().close();
+      }
+    });
+  }
 });

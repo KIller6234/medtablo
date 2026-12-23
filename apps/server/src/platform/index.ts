@@ -9,6 +9,7 @@ import { authRoutes, PLATFORM_PUBLIC_ROUTES } from './auth-routes.js';
 import { PLATFORM_PREFIX, platformOriginGuard } from './csrf.js';
 import { isStepUpHook, platformGuardRoles } from './guard.js';
 import { SETUP_PUBLIC_ROUTES, setupRoutes } from './setup/routes.js';
+import type { PartnerLimits } from './partners/access.js';
 import { PLATFORM_MODULES, type PlatformDeps, type PlatformModule } from './modules.js';
 import { createPlatformAuth } from './service.js';
 import { createSecretBoxFor } from './settings/factory.js';
@@ -31,6 +32,8 @@ export interface PlatformOptions {
   bulkRateLimit?: { max: number; timeWindowMs: number };
   /** Dashboard reads per IP and per user (default 30 per minute). */
   dashboardRateLimit?: { max: number; timeWindowMs: number };
+  /** Partner routes per partner login (default 120 reads and 20 changes per minute). */
+  partnerRateLimit?: PartnerLimits;
   /** Minimum duration of a refused sign-in (tests); default PLATFORM_MIN_FAILURE_MS. */
   minFailureMs?: number;
   /** Additional route modules (tests). */
@@ -143,6 +146,7 @@ export async function registerPlatform(
       const moduleDeps: PlatformDeps = { config, db, clock, clientIp: deps.clientIp, settings };
       if (options.bulkRateLimit) moduleDeps.bulkRateLimit = options.bulkRateLimit;
       if (options.dashboardRateLimit) moduleDeps.dashboardRateLimit = options.dashboardRateLimit;
+      if (options.partnerRateLimit) moduleDeps.partnerRateLimit = options.partnerRateLimit;
       for (const register of modules) await register(scope, moduleDeps);
     },
     { prefix: PLATFORM_PREFIX },

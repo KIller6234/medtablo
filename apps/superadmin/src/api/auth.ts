@@ -6,7 +6,7 @@ const userSchema = z.object({
   id: z.string(),
   email: z.string(),
   name: z.string(),
-  role: z.enum(['owner', 'manager']),
+  role: z.enum(['owner', 'manager', 'partner']),
   /** The right to sign in to a clinic cabinet; the platform owner always has it. */
   canImpersonate: z.boolean().optional(),
 });

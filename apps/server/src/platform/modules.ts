@@ -19,6 +19,8 @@ import { impersonationModule } from './impersonation/routes.js';
 import { journalModule } from './journal/routes.js';
 import { kbModule } from './kb/routes.js';
 import { monitoringModule } from '../monitoring/routes.js';
+import type { PartnerLimits } from './partners/access.js';
+import { partnersModule } from './partners/routes.js';
 import { productsModule } from './products/routes.js';
 import { settingsModule } from './settings/routes.js';
 import type { PlatformSettings } from './settings/store.js';
@@ -39,6 +41,8 @@ export interface PlatformDeps {
   bulkRateLimit?: { max: number; timeWindowMs: number };
   /** Limit of the dashboard per IP and per user; the default is set by the route. */
   dashboardRateLimit?: { max: number; timeWindowMs: number };
+  /** Limits of the partner routes per partner login (ADR 0050); the default is set by the route. */
+  partnerRateLimit?: PartnerLimits;
 }
 
 export type PlatformModule = (scope: FastifyInstance, deps: PlatformDeps) => void | Promise<void>;
@@ -59,4 +63,5 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   kbModule,
   settingsModule,
   fieldSchemasModule,
+  partnersModule,
 ];

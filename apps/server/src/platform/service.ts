@@ -12,7 +12,7 @@ import { ipBucketKey } from '../client-ip.js';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
 import { writeSessionEvent, type SessionAction } from './audit.js';
-import { isMvpRole, type PlatformUserView } from './roles.js';
+import { isSignInRole, type PlatformUserView } from './roles.js';
 import { verifyTotp } from './totp.js';
 import type { TotpVault } from './vault.js';
 
@@ -175,10 +175,19 @@ export function createPlatformAuth(deps: PlatformAuthDeps) {
   ): Promise<{ token: string; user: PlatformUserView }> => {
     const nowMs = clock();
     const now = new Date(nowMs);
-    const user = await db.platformUser.findUnique({ where: { email: input.email } });
+    const user = await db.platformUser.findUnique({
+      where: { email: input.email },
+      include: { partner: { select: { status: true } } },
+    });
 
     const key = pairKey(input.email, ip);
-    if (!user || user.disabledAt || !isMvpRole(user.role)) {
+    // A suspended partner is an unusable account, like a disabled one (ADR 0050).
+    if (
+      !user ||
+      user.disabledAt ||
+      !isSignInRole(user.role) ||
+      (user.role === 'partner' && user.partner?.status !== 'active')
+    ) {
       const state = reservePassword(key, nowMs);
       if (state !== 'locked') await burnPasswordTime(input.password);
       // No email in the log: it may be a password typed into the wrong box.
@@ -251,7 +260,13 @@ export function createPlatformAuth(deps: PlatformAuthDeps) {
     }
     return {
       token,
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        partnerId: user.partnerId,
+      },
     };
   };
 
@@ -277,7 +292,7 @@ export function createPlatformAuth(deps: PlatformAuthDeps) {
     async authenticate(token: string): Promise<SessionLookup> {
       const session = await db.platformSession.findUnique({
         where: { tokenHash: hashToken(token) },
-        include: { user: true },
+        include: { user: { include: { partner: { select: { status: true } } } } },
       });
       if (!session) return { status: 'none' };
       const now = clock();
@@ -285,14 +300,16 @@ export function createPlatformAuth(deps: PlatformAuthDeps) {
       if (
         session.expiresAt.getTime() <= now ||
         absoluteEnd <= now ||
-        session.user.disabledAt !== null
+        session.user.disabledAt !== null ||
+        // A suspended partner loses its sessions at once (ADR 0050).
+        (session.user.role === 'partner' && session.user.partner?.status !== 'active')
       ) {
         await db.platformSession.deleteMany({ where: { id: session.id } });
         forgetSessions([session.id]);
         return { status: 'none' };
       }
-      const { id, email, name, role } = session.user;
-      if (!isMvpRole(role)) return { status: 'forbidden' };
+      const { id, email, name, role, partnerId } = session.user;
+      if (!isSignInRole(role)) return { status: 'forbidden' };
       const slid = Math.min(now + idleMs, absoluteEnd);
       if (slid - session.expiresAt.getTime() > SLIDE_MIN_GAIN_MS) {
         // Best effort: a failed write must not sign the user out of a valid session.
@@ -300,7 +317,11 @@ export function createPlatformAuth(deps: PlatformAuthDeps) {
           .updateMany({ where: { id: session.id }, data: { expiresAt: new Date(slid) } })
           .catch((err: unknown) => log.error({ err }, 'platform session slide failed'));
       }
-      return { status: 'ok', user: { id, email, name, role }, sessionId: session.id };
+      return {
+        status: 'ok',
+        user: { id, email, name, role, partnerId },
+        sessionId: session.id,
+      };
     },
 
     /** True while this session has a fresh step-up (ADR 0038). */

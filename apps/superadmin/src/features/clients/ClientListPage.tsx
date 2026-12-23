@@ -17,8 +17,9 @@ import { LoadState, TableBox } from './parts.js';
 import { useCanImpersonate, useIsOwner } from '../../app/AuthProvider.js';
 import { BulkExtendDialog } from './BulkExtend.js';
 import { PageButtons } from '../../ui/Pager.js';
+import { usePartnerOptions } from '../partners/usePartnerOptions.js';
 
-const FILTERS = ['search', 'product', 'status', 'region'] as const;
+const FILTERS = ['search', 'product', 'status', 'region', 'partner'] as const;
 type Filters = Record<(typeof FILTERS)[number], string>;
 
 const hashFor = (params: URLSearchParams) => {
@@ -92,6 +93,7 @@ export function ClientListPage({ query, focus }: { query: string; focus: boolean
 type Options = Awaited<ReturnType<typeof formOptions>>;
 
 function FilterForm({ initial, options }: { initial: URLSearchParams; options: Options }) {
+  const partners = usePartnerOptions();
   const [values, setValues] = useState<Filters>(
     () => Object.fromEntries(FILTERS.map((k) => [k, initial.get(k) ?? ''])) as Filters,
   );
@@ -140,6 +142,18 @@ function FilterForm({ initial, options }: { initial: URLSearchParams; options: O
           {options.regions.map((name, i) => (
             <option key={name} value={i}>
               {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t('clients.list.partner')}
+        <select value={values.partner} onChange={set('partner')}>
+          <option value="">{t('clients.list.any')}</option>
+          <option value="none">{t('clients.list.noPartner')}</option>
+          {partners.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
             </option>
           ))}
         </select>
@@ -265,11 +279,13 @@ function Results({
                   </label>
                 </th>
               ) : null}
-              {(['name', 'edrpou', 'region', 'screens', 'accesses'] as const).map((key) => (
-                <th key={key} scope="col">
-                  {t(`clients.field.${key}`)}
-                </th>
-              ))}
+              {(['name', 'edrpou', 'region', 'partner', 'screens', 'accesses'] as const).map(
+                (key) => (
+                  <th key={key} scope="col">
+                    {t(`clients.field.${key}`)}
+                  </th>
+                ),
+              )}
               {canImpersonate ? <th scope="col">{t('clients.field.actions')}</th> : null}
             </tr>
           </thead>
@@ -301,6 +317,7 @@ function Results({
                 </th>
                 <td className={styles.nowrap}>{c.edrpou ?? t('clients.field.notSet')}</td>
                 <td>{options.regions[c.region]}</td>
+                <td>{c.partner?.name ?? t('clients.field.notSet')}</td>
                 <td>{c.screens}</td>
                 <td>
                   {c.accesses.length === 0 ? (

@@ -56,6 +56,8 @@ export const listQuery = z
     product: code(32).optional(),
     status: z.enum(STATUSES).optional(),
     region: z.coerce.number().int().min(0).max(26).optional(),
+    /** A partner id, or `none` for the clients of the platform itself (ADR 0050). */
+    partner: z.union([z.literal('none'), id]).optional(),
     page,
     pageSize: z.coerce.number().int().min(1).max(100).default(50),
   })

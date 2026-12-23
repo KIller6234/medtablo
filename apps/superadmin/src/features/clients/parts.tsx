@@ -17,11 +17,20 @@ export function Field({
   label,
   error,
   hint,
+  required = false,
+  invalid = false,
+  alert = false,
   children,
 }: {
   label: string;
   error?: string | undefined;
   hint?: string;
+  /** Marks the label with a star (drawn by the stylesheet, so the name of the control stays the label). */
+  required?: boolean;
+  /** The control is wrong although the message is shown at another field. */
+  invalid?: boolean;
+  /** The error is announced as soon as it appears (a result of pressing a button). */
+  alert?: boolean;
   /** Gets the attributes the control needs. */
   children: (attrs: {
     id: string;
@@ -33,10 +42,12 @@ export function Field({
   const described = [error ? `${id}-error` : '', hint ? `${id}-hint` : ''].join(' ').trim();
   return (
     <div className={styles.field}>
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} {...(required ? { 'data-required': '' } : {})}>
+        {label}
+      </label>
       {children({
         id,
-        ...(error ? { 'aria-invalid': true as const } : {}),
+        ...(error || invalid ? { 'aria-invalid': true as const } : {}),
         ...(described ? { 'aria-describedby': described } : {}),
       })}
       {hint ? (
@@ -45,7 +56,7 @@ export function Field({
         </span>
       ) : null}
       {error ? (
-        <span id={`${id}-error`} className={styles.error}>
+        <span id={`${id}-error`} className={styles.error} {...(alert ? { role: 'alert' } : {})}>
           {error}
         </span>
       ) : null}
@@ -121,7 +132,10 @@ export function ActionDialog({
     const previous = opener.current;
     return () => {
       if (typeof dialog.close === 'function') dialog.close();
-      if (previous instanceof HTMLElement) previous.focus();
+      // The control that opened the dialog may be gone by now (a row that changed state): the
+      // heading of the page is the next best place, never the document.
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      else document.querySelector<HTMLElement>('main h2[tabindex="-1"], h1')?.focus();
     };
   }, []);
 
@@ -216,10 +230,14 @@ export function TableBox({
     const titles = [...table.current.querySelectorAll('thead th')].map((th) =>
       th.hasAttribute('data-tick') ? '' : (th.textContent?.trim() ?? ''),
     );
-    for (const row of table.current.querySelectorAll('tbody tr')) {
-      [...row.children].forEach((cell, i) => {
-        if (cell.tagName === 'TD' && titles[i]) cell.setAttribute('data-label', titles[i]!);
-      });
+    for (const row of table.current.querySelectorAll('tbody tr, tfoot tr')) {
+      // A cell that spans columns (the "Total" header of a footer) moves the next ones along.
+      let column = 0;
+      for (const cell of row.children) {
+        if (cell.tagName === 'TD' && titles[column])
+          cell.setAttribute('data-label', titles[column]!);
+        column += Number(cell.getAttribute('colspan') ?? 1);
+      }
     }
   });
   return (
