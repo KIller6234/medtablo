@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -9,9 +10,14 @@ const base = process.env.SUPERADMIN_BASE ?? '/admin/';
 const PORT = Number(process.env.SUPERADMIN_PORT || 5175);
 const API_ORIGIN = process.env.MEDTABLO_API_ORIGIN ?? 'http://localhost:3000';
 
+// `fflate` (used by write-excel-file) is replaced by the synchronous drop-in of the cabinet: its async
+// zip would start blob: Web Workers, which the production CSP blocks (ADR 0004 section 1, ADR 0049).
+const FFLATE_SYNC = fileURLToPath(new URL('../admin/src/lib/zip/fflate-sync.ts', import.meta.url));
+
 export default defineConfig({
   base,
   plugins: [react()],
+  resolve: { alias: [{ find: /^fflate$/, replacement: FFLATE_SYNC }] },
   server: {
     port: PORT,
     strictPort: true,

@@ -483,6 +483,26 @@ describe('POST /clients/:id/delete', () => {
     await c.k.db.supportNote.deleteMany({ where: { organizationId: b.id } });
   });
 
+  it('removes the own fields of the client only (ADR 0049)', async () => {
+    const a = await clinic('Поля-А');
+    const b = await clinic('Поля-Б');
+    for (const id of [a.id, b.id]) {
+      await c.k.db.customField.create({
+        data: {
+          organizationId: id,
+          productCode: 'medical',
+          key: 'x_a',
+          definition: {},
+          sortOrder: 0,
+        },
+      });
+    }
+    expect((await remove(a.id)).statusCode).toBe(200);
+    expect(await c.k.db.customField.count({ where: { organizationId: a.id } })).toBe(0);
+    expect(await c.k.db.customField.count({ where: { organizationId: b.id } })).toBe(1);
+    await c.k.db.customField.deleteMany({ where: { organizationId: b.id } });
+  });
+
   it('removes the offline-letter settings and state of the client only (ADR 0046)', async () => {
     const a = await clinic('Офлайн-А');
     const b = await clinic('Офлайн-Б');

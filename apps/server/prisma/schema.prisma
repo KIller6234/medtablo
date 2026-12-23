@@ -126,6 +126,7 @@ model Organization {
   supportTickets     SupportTicket[]
   supportMessages    SupportMessage[]
   supportAttachments SupportAttachment[]
+  customFields       CustomField[]
 
   entitlements        Entitlement[]
   branches            Branch[]
@@ -459,6 +460,7 @@ model Product {
   updatedAt   DateTime      @updatedAt
 
   entitlements Entitlement[]
+  fieldSchemas FieldSchema[]
 }
 
 /// Tariff (СА-4). Editing a plan never changes entitlements already granted: they copy its values.
@@ -933,4 +935,60 @@ model PlatformSetting {
   /// Email of the owner who saved it last.
   updatedBy String
   updatedAt DateTime @updatedAt
+}
+
+/// СФ-1, СА-9 (ADR 0049): the field schema of a product (the fields of a schedule record). A platform table
+/// with no organization: the tenant client refuses it. `doc` is the shared `fieldSchemaDocSchema`.
+model FieldSchema {
+  id          String   @id @default(cuid())
+  productCode String
+  /// A short name of the schema inside the product, e.g. `schedule` (CHECK).
+  code        String
+  name        String
+  doc         Json
+  /// The current revision, from 1; every save adds one (compare-and-set).
+  version     Int      @default(1)
+  /// Email of the team member who saved it last.
+  updatedBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  product   Product               @relation(fields: [productCode], references: [code])
+  revisions FieldSchemaRevision[]
+
+  @@unique([productCode, code])
+}
+
+/// ADR 0049: one row per saved version of a schema; the last 20 are kept.
+model FieldSchemaRevision {
+  id        String   @id @default(cuid())
+  schemaId  String
+  version   Int
+  doc       Json
+  reason    String
+  updatedBy String
+  createdAt DateTime @default(now())
+
+  schema FieldSchema @relation(fields: [schemaId], references: [id], onDelete: Cascade)
+
+  @@unique([schemaId, version])
+}
+
+/// СФ-1 (ADR 0049): an own field of a clinic for a product (`x_` key, never required). A tenant table.
+/// `productCode` has no foreign key on purpose: a clinic table must not point into the platform catalogue.
+model CustomField {
+  id             String   @id @default(cuid())
+  organizationId String
+  productCode    String
+  key            String
+  /// The shared `customFieldSchema`.
+  definition     Json
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, productCode, key])
+  @@index([organizationId, productCode])
 }

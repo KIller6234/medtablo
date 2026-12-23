@@ -160,6 +160,14 @@ beforeAll(async () => {
       data: Buffer.from([1, 2, 3]),
     },
   });
+  const customField = await db.customField.create({
+    data: {
+      organizationId,
+      productCode: 'education',
+      key: 'x_note',
+      definition: { key: 'x_note', type: 'text', label: { uk: 'Н', en: 'N' } },
+    },
+  });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -186,6 +194,7 @@ beforeAll(async () => {
     { enabled: false },
   );
   row('ScreenOfflineNotice', { id: offlineNotice.id }, { failures: 2 });
+  row('CustomField', { id: customField.id }, { sortOrder: 99 });
   row('SupportTicket', { id: ticket.id }, { subject: 'hacked' });
   row('SupportMessage', { id: supportMessage.id }, { body: 'hacked' });
   row('SupportAttachment', { id: supportFile.id }, { name: 'hacked.png' });
@@ -197,6 +206,7 @@ afterAll(async () => {
   await purgeAuditLog(db, [orgs.a, orgs.b]);
   await db.widgetKey.deleteMany({ where });
   await db.apiKey.deleteMany({ where });
+  await db.customField.deleteMany({ where });
   await db.mailTemplate.deleteMany({ where });
   await db.screenOfflineNotice.deleteMany({ where });
   await db.supportTicket.deleteMany({ where });

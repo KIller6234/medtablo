@@ -66,6 +66,8 @@ export const SUPPORT_FORBIDDEN: ReadonlySet<string> = new Set([
   // on the clinic's behalf (ADR 0047).
   'POST /api/support/tickets',
   'POST /api/support/tickets/:id/messages',
+  // The own fields of a clinic (ADR 0049): the clinic's own administrator.
+  'PUT /api/field-schemas/:productCode/custom-fields',
   // Who gets the letters about offline screens (ADR 0046): only the clinic's own administrator.
   'PUT /api/offline-notify',
   // The footer and the picture behind the schedule are read by every visitor of the clinic (ADR 0045):

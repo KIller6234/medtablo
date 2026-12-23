@@ -1,6 +1,7 @@
 import { apk } from './apk.js';
 import { clients } from './clients.js';
 import { dashboard } from './dashboard.js';
+import { fieldSchemas } from './fieldSchemas.js';
 import { journal } from './journal.js';
 import { monitoring } from './monitoring.js';
 import { products } from './products.js';
@@ -15,6 +16,7 @@ export const uk = {
   apk,
   clients,
   dashboard,
+  fieldSchemas,
   journal,
   kb,
   monitoring,
@@ -35,6 +37,7 @@ export const uk = {
     dashboard: 'Огляд',
     clients: 'Клієнти',
     products: 'Продукти',
+    schemas: 'Схеми й шаблони',
     screens: 'Екрани',
     support: 'Підтримка',
     kb: 'База знань',

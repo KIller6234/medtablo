@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import type { PlatformRole } from '../api/auth.js';
 import { ApkPage } from '../features/apk/ApkPage.js';
+import { FieldSchemasPage } from '../features/field-schemas/FieldSchemasPage.js';
 import { DashboardPage } from '../features/dashboard/DashboardPage.js';
 import { ClientsPage } from '../features/clients/ClientsPage.js';
 import { JournalPage } from '../features/journal/JournalPage.js';
@@ -18,6 +19,7 @@ export interface Section {
     | 'dashboard'
     | 'clients'
     | 'products'
+    | 'schemas'
     | 'screens'
     | 'support'
     | 'kb'
@@ -38,6 +40,7 @@ const SECTIONS: readonly Section[] = [
   { id: 'dashboard', labelKey: 'sections.dashboard', roles: ALL, component: DashboardPage },
   { id: 'clients', labelKey: 'sections.clients', roles: ALL, component: ClientsPage },
   { id: 'products', labelKey: 'sections.products', roles: ALL, component: ProductsPage },
+  { id: 'schemas', labelKey: 'sections.schemas', roles: ALL, component: FieldSchemasPage },
   { id: 'screens', labelKey: 'sections.screens', roles: ALL, component: ScreensPage },
   { id: 'support', labelKey: 'sections.support', roles: ALL, component: SupportPage },
   { id: 'kb', labelKey: 'sections.kb', roles: ALL, component: KbPage },

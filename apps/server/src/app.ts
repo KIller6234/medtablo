@@ -86,6 +86,7 @@ import { healthRoutes, type DbCheck } from './routes/health.js';
 import { registerMailTemplateRoutes } from './mail/template-routes.js';
 import { registerHelpRoutes } from './support/help-routes.js';
 import { registerSupportRoutes } from './support/routes.js';
+import { registerFieldSchemaRoutes } from './field-schemas/routes.js';
 import { registerApiKeyRoutes } from './public-api/keys-routes.js';
 import { registerPublicApi } from './public-api/routes.js';
 import { createPublicApi } from './public-api/service.js';
@@ -647,6 +648,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // Support requests and the help of the cabinet (КК-7, ADR 0047).
   registerSupportRoutes(app, { db, clock: opts.clock ?? Date.now });
   registerHelpRoutes(app, { db });
+  // Field schemas of the products and the own fields of the clinic (СФ-1, ADR 0049).
+  registerFieldSchemaRoutes(app, { db });
   registerOfflineNotices(app, {
     config,
     smtpAvailable,

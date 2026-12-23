@@ -125,6 +125,8 @@ const ADMIN_ONLY = new Set([
   // Requests to support (ADR 0047): the administrator of the clinic only, reading included.
   'POST /api/support/tickets',
   'POST /api/support/tickets/:id/messages',
+  // Own fields of the clinic (ADR 0049): the administrator of the clinic only.
+  'PUT /api/field-schemas/:productCode/custom-fields',
 ]);
 /** Mutating routes every role (the viewer too) may call: it only changes the caller's own account. */
 const ANY_ROLE = new Set([

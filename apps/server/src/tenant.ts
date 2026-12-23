@@ -43,6 +43,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'SupportTicket',
   'SupportMessage',
   'SupportAttachment',
+  // СФ-1 (ADR 0049): the own fields of the clinic. The platform schemas are platform-only.
+  'CustomField',
 ]);
 export { PLATFORM_ONLY_MODELS };
 /** Organization columns only the platform writes: the row identity, its addresses and its caps. */
@@ -103,6 +105,10 @@ export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'SupportAttachment',
   'SupportNote',
   'KbArticle',
+  // Field schemas and own fields are a tool of the cabinet and the superadmin; no board shows them (yet).
+  'FieldSchema',
+  'FieldSchemaRevision',
+  'CustomField',
   // Settings of the platform are never shown on a board.
   'PlatformSetting',
   // Group names are a tool of the cabinet; the boards never show them.

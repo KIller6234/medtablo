@@ -340,6 +340,14 @@ describe('every mutation of the platform', () => {
     'PATCH /api/platform/clients/:id/branding': 'branding: owner decision, no step-up yet',
     'PUT /api/platform/clients/:id/logo': 'branding: owner decision, no step-up yet',
     'PATCH /api/platform/products/:code': 'catalogue: owner decision, no step-up yet',
+    'POST /api/platform/field-schemas':
+      'catalogue like products and plans: owner decision, no step-up yet; versioned, reason and expectedVersion (ADR 0049)',
+    'PUT /api/platform/field-schemas/:id':
+      'catalogue like products and plans (also with confirmWarnings): owner decision, no step-up yet; versioned (ADR 0049)',
+    'POST /api/platform/field-schemas/:id/excel-template':
+      'saves nothing, only builds the cells of a template (ADR 0049)',
+    'POST /api/platform/field-schemas/:id/excel-validate':
+      'saves nothing, only checks a parsed matrix (ADR 0049)',
     'POST /api/platform/support/tickets/:id/reply':
       'daily support work, nothing destructive (ADR 0047)',
     'PATCH /api/platform/support/tickets/:id': 'daily support work, status only (ADR 0047)',

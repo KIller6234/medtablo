@@ -27,6 +27,7 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
     supportTickets: 'SupportTicket',
     supportMessages: 'SupportMessage',
     supportAttachments: 'SupportAttachment',
+    customFields: 'CustomField',
   },
   WidgetKey: { organization: 'Organization' },
   ApiKey: { organization: 'Organization' },
@@ -48,6 +49,9 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
     ticket: 'SupportTicket',
     message: 'SupportMessage',
   },
+  CustomField: { organization: 'Organization' },
+  FieldSchema: { product: 'Product', revisions: 'FieldSchemaRevision' },
+  FieldSchemaRevision: { schema: 'FieldSchema' },
   SupportNote: {},
   KbArticle: {},
   PlatformSetting: {},
@@ -78,7 +82,7 @@ export const RELATIONS: Readonly<Record<string, Readonly<Record<string, string>>
   Session: { organization: 'Organization', user: 'User' },
   AuditLog: { organization: 'Organization' },
   Settings: { organization: 'Organization' },
-  Product: { entitlements: 'Entitlement' },
+  Product: { entitlements: 'Entitlement', fieldSchemas: 'FieldSchema' },
   Plan: { entitlements: 'Entitlement' },
   Entitlement: { organization: 'Organization', product: 'Product', plan: 'Plan' },
   PlatformUser: {
@@ -107,6 +111,9 @@ export const PLATFORM_ONLY_MODELS: ReadonlySet<string> = new Set([
   'KbArticle',
   // СА-12 (ADR 0048): settings of the platform, secrets sealed; no organization.
   'PlatformSetting',
+  // СФ-1, СА-9 (ADR 0049): the field schemas of the products and their revisions (no organization).
+  'FieldSchema',
+  'FieldSchemaRevision',
   // R2.2 (ADR 0039): the last known air-raid state of a provider REGION, shared by every clinic of
   // it. No organizationId on purpose; only the alerts poller (alerts/state-store.ts, plain client)
   // reads and writes it.

@@ -24,6 +24,12 @@ const PATHS: Record<Section['id'], ReactNode> = {
       <path d="M12 12v9" />
     </>
   ),
+  schemas: (
+    <>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M8 8h8M8 12h8M8 16h5" />
+    </>
+  ),
   screens: (
     <>
       <rect x="3" y="4" width="18" height="12" rx="2" />

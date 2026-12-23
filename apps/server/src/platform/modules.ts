@@ -14,6 +14,7 @@ import { apkModule } from './apk/routes.js';
 import { brandingModule } from './branding/routes.js';
 import { clientsModule } from './clients/routes.js';
 import { dashboardModule } from './dashboard/routes.js';
+import { fieldSchemasModule } from './field-schemas/routes.js';
 import { impersonationModule } from './impersonation/routes.js';
 import { journalModule } from './journal/routes.js';
 import { kbModule } from './kb/routes.js';
@@ -57,4 +58,5 @@ export const PLATFORM_MODULES: readonly PlatformModule[] = [
   supportModule,
   kbModule,
   settingsModule,
+  fieldSchemasModule,
 ];

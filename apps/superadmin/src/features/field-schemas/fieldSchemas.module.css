@@ -1,0 +1,121 @@
+.fieldBox {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.fieldBox legend {
+  padding: 0 var(--space-2);
+  font-weight: var(--fw-bold);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-3);
+}
+
+.checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  accent-color: var(--acc);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.layout > .preview {
+  position: sticky;
+  top: var(--space-3);
+}
+
+@media (max-width: 1100px) {
+  .layout > .preview {
+    position: static;
+  }
+
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.list {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.star {
+  color: var(--danger);
+}
+
+/* The inputs of the editor and of the preview look like those of the forms of the clients section. */
+.controls input:not([type='checkbox'], [type='radio']),
+.controls select,
+.controls textarea {
+  min-height: var(--control);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  font-weight: var(--fw-regular);
+}
+
+.controls input:focus-visible,
+.controls select:focus-visible,
+.controls textarea:focus-visible {
+  outline: 2px solid transparent;
+  border-color: var(--focus);
+  box-shadow:
+    0 0 0 3px var(--acc2),
+    0 0 0 4px var(--focus);
+}
+
+.controls [aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.history tbody th {
+  min-width: 0;
+}
+
+.heading {
+  margin: 0;
+}
+
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

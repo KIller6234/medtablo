@@ -70,6 +70,8 @@ export async function deleteClient(
     await tx.supportAttachment.deleteMany({ where });
     await tx.supportMessage.deleteMany({ where });
     await tx.supportTicket.deleteMany({ where });
+    // Own fields of the client (ADR 0049): the client is soft-deleted, so the CASCADE does not fire.
+    await tx.customField.deleteMany({ where });
     // The board background picture is removed with the client (ADR 0045); its address answers 404 at once.
     await tx.organizationBackground.deleteMany({ where });
     const users = await tx.user.updateMany({
