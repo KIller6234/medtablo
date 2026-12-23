@@ -1,0 +1,14 @@
+/* The sport tab shares the look of the education tab (Education.module.css); only what is its own is here. */
+.times {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.ageRow {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.off {
+  text-decoration: line-through;
+}

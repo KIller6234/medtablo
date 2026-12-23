@@ -17,32 +17,18 @@ import {
   type PlayerState,
   type Timetable,
 } from '@medtablo/shared';
-import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useMemo } from 'react';
 import { PAGE_SECONDS } from '../config.js';
 import { useI18n } from '../i18n.js';
-import { Header } from '../board/Header.js';
-import { BoardFooter } from '../board/Brand.js';
+import { SectorPager } from '../sector/Pager.js';
+import { SectorFrame } from '../sector/SectorFrame.js';
+import { useMoment } from '../sector/useMoment.js';
 import { fixedCounts, pageSlice } from '../board/paginate.js';
 import { usePage } from '../board/usePage.js';
 import { dateText, CLINIC_TZ } from '../board/schedule.js';
-import { Ticker, tickerSegments, useTickerActive } from '../ticker/Ticker.js';
-import { footerOf } from '../board/brand.js';
 import './edu.css';
 
-const TICK_MS = 10_000;
 const GROUP_ROWS = 8;
-
-function useMoment(now: () => Date): number {
-  const [ms, setMs] = useState(() => now().getTime());
-  useEffect(() => {
-    const tick = () => setMs(now().getTime());
-    tick();
-    const id = setInterval(tick, TICK_MS);
-    return () => clearInterval(id);
-  }, [now]);
-  return ms;
-}
 
 type Texts = (key: EduBoardKey, n?: number) => string;
 
@@ -298,7 +284,7 @@ function AllGroupsView({
   rows: number;
   seconds: number;
 }) {
-  const { field, t } = useI18n();
+  const { field } = useI18n();
   const date = kyivMoment(ms).date;
   const total = edu.groups.length;
   const counts = useMemo(() => fixedCounts(total, rows), [total, rows]);
@@ -314,7 +300,6 @@ function AllGroupsView({
   const shown = holiday
     ? []
     : shownIds.map((i) => ({ g: edu.groups[i]!, id: String(i), day: groupDay(tt, String(i), ms) }));
-  const pager = <footer className="pager">{t('page', { p: (page % pages) + 1, n: pages })}</footer>;
   if (total === 0) return <p className="edu-status">{tx('noGroups')}</p>;
   if (holiday) return <HolidayMessage tt={tt} date={date} tx={tx} />;
   const cell = (e: DayEntry | null) =>
@@ -365,7 +350,7 @@ function AllGroupsView({
           })}
         </tbody>
       </table>
-      {pagerSlot ? createPortal(pager, pagerSlot) : pager}
+      <SectorPager page={page} pages={pages} slot={pagerSlot} />
     </>
   );
 }
@@ -393,44 +378,31 @@ export default function EduBoard({
     : own
       ? field(own.tr, 'name', own.name).text
       : tx('allGroups');
-  const tickerOn = useTickerActive(state.ticker, clock);
-  const ticker =
-    tickerOn && state.ticker && tickerSegments(state.ticker, state.langRotation.langs).length > 0
-      ? state.ticker
-      : null;
-  const footerOn = footerOf(state.organization.board, code) !== null;
-  const textLang = code === 'en' ? 'en' : 'uk';
   return (
-    <div
-      className={['board', 'edu', ticker ? 'has-ticker' : '', footerOn ? 'has-foot' : '']
-        .filter(Boolean)
-        .join(' ')}
-      lang={code === textLang ? undefined : textLang}
+    <SectorFrame
+      kind="edu"
+      state={state}
+      now={clock}
+      place={place}
+      subtitleFallback={tx('timetable')}
     >
-      <Header state={state} now={clock} place={place} subtitleFallback={tx('timetable')} />
-      <div className="bmid">
-        <main className="bbody edu-body">
-          {!edu || !tt ? (
-            <p className="edu-status" role="status">
-              {tx(missing ? 'noAccess' : 'noData')}
-            </p>
-          ) : edu.own !== null ? (
-            <GroupView tt={tt} groupId={String(edu.own)} ms={ms} tx={tx} locale={locale} />
-          ) : (
-            <AllGroupsView
-              edu={edu}
-              tt={tt}
-              ms={ms}
-              tx={tx}
-              pagerSlot={pagerSlot}
-              rows={state.boardView?.rowsPerPage ?? GROUP_ROWS}
-              seconds={state.boardView?.pageSeconds ?? PAGE_SECONDS}
-            />
-          )}
-        </main>
-      </div>
-      {ticker ? <Ticker ticker={ticker} langs={state.langRotation.langs} /> : null}
-      <BoardFooter board={state.organization.board} />
-    </div>
+      {!edu || !tt ? (
+        <p className="edu-status" role="status">
+          {tx(missing ? 'noAccess' : 'noData')}
+        </p>
+      ) : edu.own !== null ? (
+        <GroupView tt={tt} groupId={String(edu.own)} ms={ms} tx={tx} locale={locale} />
+      ) : (
+        <AllGroupsView
+          edu={edu}
+          tt={tt}
+          ms={ms}
+          tx={tx}
+          pagerSlot={pagerSlot}
+          rows={state.boardView?.rowsPerPage ?? GROUP_ROWS}
+          seconds={state.boardView?.pageSeconds ?? PAGE_SECONDS}
+        />
+      )}
+    </SectorFrame>
   );
 }

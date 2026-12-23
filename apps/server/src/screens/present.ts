@@ -13,6 +13,7 @@ export const SCREEN_SELECT = {
   groupId: true,
   template: true,
   eduGroupId: true,
+  sportVenueId: true,
   createdAt: true,
 } as const;
 
@@ -28,6 +29,7 @@ interface Row {
   groupId: string | null;
   template?: string;
   eduGroupId?: string | null;
+  sportVenueId?: string | null;
   createdAt: Date;
 }
 
@@ -56,7 +58,9 @@ export function presentScreen(row: Row, liveness: Liveness, now: number): Screen
     groupId: row.groupId,
     ...(row.template === 'education'
       ? { template: 'education' as const, eduGroupId: row.eduGroupId ?? null }
-      : {}),
+      : row.template === 'sport'
+        ? { template: 'sport' as const, sportVenueId: row.sportVenueId ?? null }
+        : {}),
     createdAt: row.createdAt.toISOString(),
   };
 }

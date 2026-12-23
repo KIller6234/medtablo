@@ -40,3 +40,4 @@ export * from './schemas/platform-settings.js';
 export * from './fields/index.js';
 export * from './partner-money.js';
 export * from './products/education/index.js';
+export * from './products/sport/index.js';

@@ -34,20 +34,28 @@ import { rotationOf, useRotation } from './rotation.js';
 import { QueueUnavailableBadge } from './queue/QueueUnavailableBadge.js';
 import { queueUnavailable } from './queue/view.js';
 
-// The timetable board of the product `education` is its own chunk (ADR 0051): a clinic never loads it. A
+// A sector board (product `education`, `sport`) is its own chunk (ADR 0051, 0052): a clinic never loads it. A
 // failed download (the network is down on the first load) is tried again with a growing pause.
-const EDU_RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000] as const;
-function EduBoardLoader(props: EduProps) {
+const BOARD_RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000] as const;
+interface SectorProps {
+  state: SessionSnapshot['state'] & object;
+  now: () => Date;
+  pagerSlot: HTMLElement | null;
+}
+function SectorBoardLoader({
+  load,
+  ...props
+}: SectorProps & { load: () => Promise<{ default: ComponentType<SectorProps> }> }) {
   const { t } = useI18n();
-  const [Loaded, setLoaded] = useState<ComponentType<EduProps> | null>(null);
+  const [Loaded, setLoaded] = useState<ComponentType<SectorProps> | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    import('./education/EduBoard.js').then(
+    load().then(
       (m) => alive && setLoaded(() => m.default),
       () => {
-        const wait = EDU_RETRY_MS[Math.min(attempt, EDU_RETRY_MS.length - 1)]!;
+        const wait = BOARD_RETRY_MS[Math.min(attempt, BOARD_RETRY_MS.length - 1)]!;
         if (alive) timer = setTimeout(() => setAttempt((n) => n + 1), wait);
       },
     );
@@ -55,7 +63,7 @@ function EduBoardLoader(props: EduProps) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [attempt]);
+  }, [attempt, load]);
   return Loaded ? (
     <Loaded {...props} />
   ) : (
@@ -64,11 +72,9 @@ function EduBoardLoader(props: EduProps) {
     </p>
   );
 }
-interface EduProps {
-  state: SessionSnapshot['state'] & object;
-  now: () => Date;
-  pagerSlot: HTMLElement | null;
-}
+// Literal dynamic imports: the bundler makes one chunk of each board.
+const loadEduBoard = () => import('./education/EduBoard.js');
+const loadSportBoard = () => import('./sport/SportBoard.js');
 
 export function App({
   session: injected,
@@ -191,7 +197,19 @@ export function App({
               {brand?.bgUrl ? <BoardBackdrop url={brand.bgUrl} dim={brand.dim ?? 85} /> : null}
               <RenderGuard key="board" recover={recover}>
                 {snap.state.edu !== undefined ? (
-                  <EduBoardLoader state={snap.state} now={boardNow} pagerSlot={pagerSlot} />
+                  <SectorBoardLoader
+                    load={loadEduBoard}
+                    state={snap.state}
+                    now={boardNow}
+                    pagerSlot={pagerSlot}
+                  />
+                ) : snap.state.sport !== undefined ? (
+                  <SectorBoardLoader
+                    load={loadSportBoard}
+                    state={snap.state}
+                    now={boardNow}
+                    pagerSlot={pagerSlot}
+                  />
                 ) : (
                   <Board
                     state={snap.state}

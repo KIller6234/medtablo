@@ -2,6 +2,7 @@ import {
   screenPairPreviewSchema,
   screenPairSchema,
   screenPatchSchema,
+  SPORT_PRODUCT,
   type ScreenPatch,
 } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -14,7 +15,7 @@ import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
 import { SCREEN_SELECT, presentScreen } from './present.js';
-import { assertEduAccess } from '../education/access.js';
+import { assertEduAccess, assertProductAccess } from '../education/access.js';
 import type { Entitlements } from '../platform/entitlements/index.js';
 import { patchScreen, screenNotFound, screenWhere, unpairScreen } from './screen-service.js';
 import { userBranchScope } from '../switcher/active-branch.js';
@@ -107,6 +108,9 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
     // Binding a screen to the education board is a write of that product (no access: 403).
     if (body.template === 'education' || body.eduGroupId) {
       await assertEduAccess(d.entitlements, req, 'write');
+    }
+    if (body.template === 'sport' || body.sportVenueId) {
+      await assertProductAccess(d.entitlements, req, SPORT_PRODUCT, 'write');
     }
     const { row, floorChanged } = await patchScreen(scoped, id, body, scope);
     // Re-bound to ANOTHER floor: close (4000) so the player reconnects and refetches.

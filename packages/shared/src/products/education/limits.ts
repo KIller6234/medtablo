@@ -24,10 +24,4 @@ export const EDU_LIMITS = {
 } as const;
 
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
-export const WEEK_KINDS = ['all', 'odd', 'even'] as const;
-export type WeekKind = (typeof WEEK_KINDS)[number];
-
-/** Days between two `YYYY-MM-DD` dates (b - a). */
-export function daysBetween(a: string, b: string): number {
-  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
-}
+export { WEEK_KINDS, daysBetween, type WeekKind } from '../common/calendar.js';

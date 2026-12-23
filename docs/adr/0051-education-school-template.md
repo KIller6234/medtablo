@@ -67,3 +67,7 @@ Weeks other than ISO parity (an explicit semester calendar), a lesson spanning s
 ## Consequences
 
 One additive migration `20261230100000_education_school`: six tables, two columns of `Screen`, CHECKs, product row. Rollback: drop the tables and the two columns. New tenant models in `TENANT_MODELS`, `RELATIONS`, `REALTIME_MODELS` (a write notifies boards). Risk: all-groups boards of a big university carry up to a few thousand lessons; a size warning of the state cache already exists (40 KB gzip).
+
+## Update 2026-12-23 (ADR 0052)
+
+The whole-dist limit of the player is raised from 128 KB to 134 KB for the second sector product and the shared sector chunk (`apps/player/src/sector/`), see ADR 0052 item 6. The main limit stays 116 KB.

@@ -88,6 +88,7 @@ import { registerHelpRoutes } from './support/help-routes.js';
 import { registerSupportRoutes } from './support/routes.js';
 import { registerFieldSchemaRoutes } from './field-schemas/routes.js';
 import { registerEducationRoutes } from './education/routes.js';
+import { registerSportRoutes } from './sport/routes.js';
 import { registerApiKeyRoutes } from './public-api/keys-routes.js';
 import { registerPublicApi } from './public-api/routes.js';
 import { createPublicApi } from './public-api/service.js';
@@ -653,6 +654,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   registerFieldSchemaRoutes(app, { db });
   // The timetable of a school or a university (ADR 0051).
   registerEducationRoutes(app, {
+    db,
+    entitlements: widgetEntitlements,
+    ...(opts.importRateLimit ? { importRateLimit: opts.importRateLimit } : {}),
+  });
+  // The trainings and sections of a sports club (ADR 0052).
+  registerSportRoutes(app, {
     db,
     entitlements: widgetEntitlements,
     ...(opts.importRateLimit ? { importRateLimit: opts.importRateLimit } : {}),

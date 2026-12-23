@@ -150,6 +150,12 @@ model Organization {
   eduSubstitutions   EduSubstitution[]
   eduHolidays        EduHoliday[]
   eduSettings        EduSettings?
+  sportVenues        SportVenue[]
+  sportSections      SportSection[]
+  sportSessions      SportSession[]
+  sportChanges       SportChange[]
+  sportHolidays      SportHoliday[]
+  sportSettings      SportSettings?
   customFields       CustomField[]
 
   /// Partner that sells to this client (ADR 0050); null = a client of the platform itself.
@@ -306,6 +312,11 @@ model Branch {
   eduLessons       EduLesson[]
   eduSubstitutions EduSubstitution[]
   eduHolidays      EduHoliday[]
+  sportVenues      SportVenue[]
+  sportSections    SportSection[]
+  sportSessions    SportSession[]
+  sportChanges     SportChange[]
+  sportHolidays    SportHoliday[]
 
   /// Target of the composite foreign key: a row can only point at a branch of its own organization.
   @@unique([id, organizationId])
@@ -332,15 +343,18 @@ model Screen {
   appVersion     String?
   /// A group of the same organization only (composite foreign key).
   groupId        String?
-  /// Which board the screen draws: 'medical' (floor and doctors) or 'education' (ADR 0051). CHECK in the migration.
+  /// Which board the screen draws: 'medical' (floor and doctors), 'education' (ADR 0051) or 'sport' (ADR 0052). CHECK in the migration.
   template       String    @default("medical")
   /// The class or study group an education screen shows; null = all groups. Same organization only.
   eduGroupId     String?
+  /// The venue a sport screen shows (ADR 0052); null = all venues. Same organization only.
+  sportVenueId   String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   organization  Organization         @relation(fields: [organizationId], references: [id])
   eduGroup      EduGroup?            @relation("EduGroupScreens", fields: [eduGroupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  sportVenue    SportVenue?          @relation("SportVenueScreens", fields: [sportVenueId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   offlineNotice ScreenOfflineNotice?
   group         ScreenGroup?         @relation(fields: [groupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   floor         Floor?               @relation(fields: [floorId], references: [id], onDelete: Restrict)
@@ -353,6 +367,7 @@ model Screen {
   @@index([branchId])
   @@index([groupId])
   @@index([eduGroupId])
+  @@index([sportVenueId])
 }
 
 /// A named set of screens of one clinic (P3.9): a filter of the list and a target of bulk actions.
@@ -1227,6 +1242,153 @@ model EduHoliday {
 
 /// One row per organization: which ISO week is the numerator.
 model EduSettings {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  swapParity     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+// ---- Product `sport` (ADR 0052): trainings and sections of a sports club. Tenant models; a row of a branch
+// points at a branch of its own organization (composite foreign key, as Floor and the education tables).
+
+/// A hall, a pool, a pitch.
+model SportVenue {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  name           String
+  capacity       Int?
+  sortOrder      Int      @default(0)
+  /// { [lang]: { name } }, validated by packages/shared.
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?        @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  sessions     SportSession[]
+  changes      SportChange[]
+  screens      Screen[]       @relation("SportVenueScreens")
+
+  /// Target of the composite foreign keys of sessions, changes and screens.
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+  @@index([organizationId, branchId])
+}
+
+/// A section (a kind of sport) with the age range and level of its group.
+model SportSection {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  name           String
+  ageMin         Int?
+  ageMax         Int?
+  level          String   @default("")
+  sortOrder      Int      @default(0)
+  /// { [lang]: { name, level } }
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?        @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  sessions     SportSession[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+  @@index([organizationId, branchId])
+}
+
+/// A weekly session with its own start and end (no bell).
+model SportSession {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  sectionId      String
+  venueId        String
+  /// 1 = Monday ... 7 = Sunday
+  weekday        Int
+  /// HH:MM, startTime < endTime, same day
+  startTime      String
+  endTime        String
+  coach          String   @default("")
+  /// 'all' | 'odd' | 'even', CHECK in the migration.
+  week           String   @default("all")
+  note           String   @default("")
+  /// { [lang]: { coach, note } }
+  translations   Json     @default("{}")
+  /// Values of the own fields of the club (`x_...`).
+  extra          Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?       @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  section      SportSection  @relation(fields: [sectionId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  venue        SportVenue    @relation(fields: [venueId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  changes      SportChange[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, sectionId])
+  @@index([organizationId, venueId])
+  @@index([organizationId, branchId])
+}
+
+/// A change of one session on one date: a cancellation, a move to another venue, a new coach or a shifted time.
+model SportChange {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  sessionId      String
+  date           DateTime @db.Date
+  cancelled      Boolean  @default(false)
+  /// Another venue; null = the same.
+  venueId        String?
+  coach          String   @default("")
+  /// '' = not overridden; both or none.
+  startTime      String   @default("")
+  endTime        String   @default("")
+  note           String   @default("")
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  session      SportSession @relation(fields: [sessionId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  venue        SportVenue?  @relation(fields: [venueId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([sessionId, date])
+  @@index([organizationId, date])
+  @@index([organizationId, branchId])
+  @@index([organizationId, venueId])
+}
+
+/// Days off, holidays, competition days: no sessions from `dateFrom` to `dateTo` (both inclusive).
+model SportHoliday {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  dateFrom       DateTime @db.Date
+  dateTo         DateTime @db.Date
+  title          String
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([organizationId, dateTo])
+  @@index([organizationId, branchId])
+}
+
+/// One row per organization: which week is the odd one.
+model SportSettings {
   id             String   @id @default(cuid())
   organizationId String   @unique
   swapParity     Boolean  @default(false)

@@ -20,10 +20,15 @@ export function FieldsSection({
   fields,
   canEdit,
   onChanged,
+  save = saveCustomFields,
+  hint = t('education.fields.hint'),
 }: {
   fields: EduCustomField[];
   canEdit: boolean;
   onChanged: () => void;
+  /** The product the fields belong to (education by default, ADR 0052). */
+  save?: (fields: EduCustomField[], confirmWarnings: boolean) => Promise<unknown>;
+  hint?: string;
 }) {
   const { busy, error, message, run } = useRun();
   const [rows, setRows] = useState<EduCustomField[]>(fields);
@@ -34,7 +39,7 @@ export function FieldsSection({
   const labelOf = (i: number, lang: 'uk' | 'en', v: string) =>
     set(i, { label: { ...rows[i]!.label, [lang]: v } });
   return (
-    <Card title={t('education.fields.title')} hint={t('education.fields.hint')}>
+    <Card title={t('education.fields.title')} hint={hint}>
       {rows.length === 0 ? <p className={styles.hint}>{t('education.fields.empty')}</p> : null}
       {rows.map((f, i) => (
         <div key={i} className={styles.form}>
@@ -121,7 +126,7 @@ export function FieldsSection({
             type="button"
             aria-disabled={busy || undefined}
             onClick={async () => {
-              const done = await run(() => saveCustomFields(rows, confirm));
+              const done = await run(() => save(rows, confirm));
               if (done) {
                 setNeedConfirm(false);
                 setConfirm(false);

@@ -30,6 +30,7 @@ import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import type { QueueReader } from '../queue/service.js';
 import { asObject } from '../settings/as-object.js';
 import { buildEduBlock } from '../education/state.js';
+import { buildSportBlock } from '../sport/state.js';
 import { boardViewOf } from '../settings/board-view.js';
 import { nightReloadOf } from '../settings/night-reload.js';
 import type { ScreenIdentity } from './guards.js';
@@ -152,13 +153,15 @@ export interface AlertReader {
 
 /** What the state depends on: the organization and the floor, nothing else of the screen. */
 export type StateScope = Pick<ScreenIdentity, 'organizationId' | 'floorId'> &
-  Partial<Pick<ScreenIdentity, 'template' | 'eduGroupId' | 'branchId'>>;
+  Partial<Pick<ScreenIdentity, 'template' | 'eduGroupId' | 'sportVenueId' | 'branchId'>>;
 
 /**
  * The cache key of a body besides the organization (ADR 0051): the floor of a medical screen, or the floor
  * together with the group and branch of an education screen (their bodies differ).
  */
 export function stateScopeKey(s: StateScope): string | null {
+  if (s.template === 'sport')
+    return `S${s.floorId ?? '-'}:${s.sportVenueId ?? '*'}:${s.branchId ?? '-'}`;
   if (s.template !== 'education') return s.floorId;
   return `E${s.floorId ?? '-'}:${s.eduGroupId ?? '*'}:${s.branchId ?? '-'}`;
 }
@@ -188,6 +191,7 @@ export async function buildPlayerStateBody(
     ? alerts.accessClosed(screen.organizationId).catch(() => false)
     : null;
   const education = screen.template === 'education';
+  const sport = screen.template === 'sport';
   const [org, background, logo, floor, allRows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
       select: {
@@ -213,7 +217,7 @@ export async function buildPlayerStateBody(
         })
       : null,
     // An education screen draws no doctors (ADR 0051); its floor, if any, only supplies the shelter.
-    education
+    education || sport
       ? []
       : scoped.doctor.findMany({
           where: screen.floorId ? { floorId: screen.floorId } : {},
@@ -321,6 +325,19 @@ export async function buildPlayerStateBody(
           clock(),
         )
       : undefined;
+  const sportBlock =
+    sport && !closed
+      ? await buildSportBlock(
+          db,
+          {
+            organizationId: screen.organizationId,
+            branchId: screen.branchId ?? null,
+            sportVenueId: screen.sportVenueId ?? null,
+          },
+          trLangs,
+          clock(),
+        )
+      : undefined;
   return {
     organization: withTr(
       {
@@ -368,6 +385,8 @@ export async function buildPlayerStateBody(
     // An education screen always carries the key: `null` = no access / not placed, so the board says so
     // instead of drawing the medical one.
     ...(education && !closed ? { edu: eduBlock ?? null } : {}),
+    // The same for a sport screen (ADR 0052): `null` = no access / not placed.
+    ...(sport && !closed ? { sport: sportBlock ?? null } : {}),
     ...(nightReloadOf(settings?.langRotation) ? {} : { nightReload: false as const }),
     ...(boardView ? { boardView } : {}),
     ...(shelterRows.length > 0

@@ -10,7 +10,8 @@ import {
   type WeekKind,
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
-import { branchWhere, FIRST_BRANCH_ORDER } from '../switcher/active-branch.js';
+import { resolveSectorPlacement } from '../sectors/placement.js';
+import { trOf, type Tr } from '../sectors/translations.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 
 export interface EduScope {
@@ -19,31 +20,7 @@ export interface EduScope {
   eduGroupId: string | null;
 }
 
-type Tr = Record<string, Record<string, string>>;
-
-/** Only the rotation languages and the known fields are copied; a damaged row loses its translation, nothing more. */
-export function trOf(
-  raw: unknown,
-  langs: readonly string[],
-  fields: readonly string[],
-): Tr | undefined {
-  if (langs.length === 0 || typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return undefined;
-  }
-  const out: Tr = {};
-  for (const lang of langs) {
-    if (!Object.hasOwn(raw, lang)) continue;
-    const one = (raw as Record<string, unknown>)[lang];
-    if (typeof one !== 'object' || one === null || Array.isArray(one)) continue;
-    const picked: Record<string, string> = {};
-    for (const f of fields) {
-      const v = Object.hasOwn(one, f) ? (one as Record<string, unknown>)[f] : undefined;
-      if (typeof v === 'string' && v.trim() !== '' && v.length <= 400) picked[f] = v;
-    }
-    if (Object.keys(picked).length > 0) out[lang] = picked;
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-}
+export { trOf };
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -54,41 +31,22 @@ export async function buildEduBlock(
   nowMs: number,
 ): Promise<PlayerEdu | undefined> {
   const scoped = forOrganization(db, scope.organizationId, NOOP_HOOKS);
-  // The product must be granted and not closed (a closed client gets the closed screen before this).
-  const access = await scoped.entitlement.findFirst({
-    where: { productCode: 'education', status: { not: 'closed' } },
-    select: { startsAt: true, branchIds: true },
-  });
-  if (!access) return undefined;
-  // A returning client's access that has not started shows no timetable (as the cabinet is read-only then,
-  // access-mode.ts); the first access of a new client works before its start date (R1.3).
-  if (access.startsAt.getTime() > nowMs) {
-    const before = await scoped.entitlement.count({
-      where: { productCode: 'education', status: 'closed' },
-    });
-    if (before > 0) return undefined;
-  }
-  // Placement (ADR 0030, 0051): a group screen follows the branch of its group, any other screen its own
-  // branch; NULL is the first (oldest) branch, never "every branch".
-  let rawBranch = scope.branchId;
-  let ownGroup: { id: string } | null = null;
-  if (scope.eduGroupId) {
-    const g = await scoped.eduGroup.findFirst({
-      where: { id: scope.eduGroupId },
-      select: { id: true, branchId: true },
-    });
-    ownGroup = g;
-    if (g) rawBranch = g.branchId;
-  }
-  const first = await scoped.branch.findFirst({
-    orderBy: FIRST_BRANCH_ORDER,
-    select: { id: true },
-  });
-  const branchId = rawBranch ?? first?.id ?? null;
-  if (branchId && access.branchIds.length > 0 && !access.branchIds.includes(branchId)) {
-    return undefined;
-  }
-  const inBranch = branchWhere({ id: branchId, isFirst: branchId === (first?.id ?? null) });
+  // Placement (ADR 0030, 0051): a group screen follows the branch of its group, any other screen its own branch.
+  const placed = await resolveSectorPlacement(
+    scoped,
+    'education',
+    nowMs,
+    scope.branchId,
+    scope.eduGroupId
+      ? () =>
+          scoped.eduGroup.findFirst({
+            where: { id: scope.eduGroupId! },
+            select: { id: true, branchId: true },
+          })
+      : null,
+  );
+  if (!placed) return undefined;
+  const { inBranch, own: ownGroup } = placed;
   const today = kyivMoment(nowMs).date;
   const [groups, bells, settings, holidays] = await Promise.all([
     scope.eduGroupId && !ownGroup

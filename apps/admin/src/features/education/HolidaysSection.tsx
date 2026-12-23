@@ -11,7 +11,25 @@ import { EmptyState } from '../../ui/EmptyState.js';
 import styles from './Education.module.css';
 import { Card, dateText, Feedback, Field, focusHeading, TableWrap, useRun } from './parts.js';
 
-export function HolidaysSection({ canEdit }: { canEdit: boolean }) {
+export interface HolidaysApi {
+  list: () => Promise<EduHoliday[]>;
+  create: (body: { dateFrom: string; dateTo: string; title: string }) => Promise<unknown>;
+  remove: (id: string) => Promise<unknown>;
+}
+const EDU_HOLIDAYS: HolidaysApi = {
+  list: listHolidays,
+  create: createHoliday,
+  remove: deleteHoliday,
+};
+
+/** The days off of a sector product: the education calls by default, another product passes its own (ADR 0052). */
+export function HolidaysSection({
+  canEdit,
+  api = EDU_HOLIDAYS,
+}: {
+  canEdit: boolean;
+  api?: HolidaysApi;
+}) {
   const { busy, error, fieldError, message, run } = useRun();
   const [items, setItems] = useState<EduHoliday[]>([]);
   const [removing, setRemoving] = useState<EduHoliday | null>(null);
@@ -19,17 +37,17 @@ export function HolidaysSection({ canEdit }: { canEdit: boolean }) {
   const [form, setForm] = useState({ dateFrom: '', dateTo: '', title: '' });
   useEffect(() => {
     let live = true;
-    listHolidays().then(
+    api.list().then(
       (r) => live && setItems(r),
       () => undefined,
     );
     return () => {
       live = false;
     };
-  }, [tick]);
+  }, [tick, api]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (await run(() => createHoliday(form))) {
+    if (await run(() => api.create(form))) {
       setForm({ dateFrom: '', dateTo: '', title: '' });
       setTick((n) => n + 1);
     }
@@ -131,7 +149,7 @@ export function HolidaysSection({ canEdit }: { canEdit: boolean }) {
           error={error}
           onCancel={() => setRemoving(null)}
           onConfirm={async () => {
-            if (await run(() => deleteHoliday(removing.id), t('education.deleted'))) {
+            if (await run(() => api.remove(removing.id), t('education.deleted'))) {
               setRemoving(null);
               setTick((n) => n + 1);
               focusHeading();

@@ -2,7 +2,6 @@
 // row against the lesson schema of the core, maps the group names and writes everything in ONE
 // serializable transaction or nothing (a bad row is reported by number and nothing is written).
 import {
-  customFieldSchema,
   EDU_LIMITS,
   parseLessonMatrix,
   type ExcelIssue,
@@ -11,6 +10,7 @@ import {
 } from '@medtablo/shared';
 import type { tenantDb } from '../auth/index.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { customFieldsOf as sectorCustomFields } from '../sectors/custom-fields.js';
 import { AppError } from '../http-errors.js';
 import { inBranch, type ActiveBranch } from '../switcher/active-branch.js';
 
@@ -32,18 +32,11 @@ export interface ImportReport {
   truncated: boolean;
 }
 
-export async function customFieldsOf(db: Pick<Db, 'customField'>): Promise<FieldDefinition[]> {
-  const rows = await db.customField.findMany({
-    where: { productCode: 'education' },
-    orderBy: [{ sortOrder: 'asc' }, { key: 'asc' }],
-    take: 10,
-    select: { definition: true },
-  });
-  return rows.flatMap((r) => {
-    const p = customFieldSchema.safeParse(r.definition);
-    return p.success ? [p.data] : [];
-  });
-}
+/** Kept for the education callers: the own fields of the product `education`. */
+export const customFieldsOf = (
+  db: Pick<Db, 'customField'>,
+  productCode = 'education',
+): Promise<FieldDefinition[]> => sectorCustomFields(db, productCode);
 
 const slot = (l: LessonImportRow, groupId: string) =>
   [

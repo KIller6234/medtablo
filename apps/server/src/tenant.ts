@@ -52,6 +52,13 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'EduSubstitution',
   'EduHoliday',
   'EduSettings',
+  // Product `sport` (ADR 0052).
+  'SportVenue',
+  'SportSection',
+  'SportSession',
+  'SportChange',
+  'SportHoliday',
+  'SportSettings',
 ]);
 export { PLATFORM_ONLY_MODELS };
 /** Organization columns only the platform writes: the row identity, its addresses and its caps. */
@@ -89,6 +96,13 @@ export const REALTIME_MODELS: ReadonlySet<string> = new Set([
   'EduSubstitution',
   'EduHoliday',
   'EduSettings',
+  // The sport timetable is drawn on the boards (ADR 0052).
+  'SportVenue',
+  'SportSection',
+  'SportSession',
+  'SportChange',
+  'SportHoliday',
+  'SportSettings',
 ]);
 export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'User',

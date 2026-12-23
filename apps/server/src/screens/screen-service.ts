@@ -42,6 +42,41 @@ async function eduPatch(
   };
 }
 
+/**
+ * The sport part of a patch (ADR 0052), the same rules as the education one: a venue must be one of this
+ * organization, goes only with the sport template, and any other template clears it.
+ */
+async function sportPatch(
+  tx: Pick<ReturnType<typeof tenantDb>, 'screen' | 'sportVenue'>,
+  id: string,
+  want: { template?: ScreenPatch['template']; sportVenueId?: string | null | undefined },
+  scope: BranchScope | null,
+  data: Record<string, unknown>,
+) {
+  const { template, sportVenueId } = want;
+  if (template === undefined && sportVenueId === undefined) return data;
+  const before = await tx.screen.findFirst({ where: { id }, select: { template: true } });
+  if (!before) throw screenNotFound();
+  const next = template ?? before.template;
+  const venue = next === 'sport' ? sportVenueId : null;
+  if (sportVenueId && next !== 'sport') {
+    throw new AppError(400, 'validation_error', 'Зал потрібен лише для шаблону «Спорт»');
+  }
+  if (scope && next === 'sport' && !venue) throw allFloorsForbidden();
+  if (venue) {
+    const found = await tx.sportVenue.findFirst({
+      where: { id: venue, ...(scope ? scope.rows : {}) },
+      select: { id: true },
+    });
+    if (!found) throw new AppError(404, 'venue_not_found', 'Зал не знайдено');
+  }
+  return {
+    ...data,
+    ...(template !== undefined ? { template } : {}),
+    ...(venue !== undefined || template !== undefined ? { sportVenueId: venue ?? null } : {}),
+  };
+}
+
 export const screenNotFound = () => new AppError(404, 'not_found', 'Екран не знайдено');
 
 /** A limited account (КК-6) cannot bind a screen to "all floors": it would show foreign branches. */
@@ -104,7 +139,14 @@ export function patchScreen(
         throw screenNotFound();
       }
       if (body.floorId !== undefined) await assertScreenFloor(tx, body.floorId, scope);
-      const data = await eduPatch(tx, id, body, scope);
+      const { sportVenueId, ...withoutSport } = body;
+      const data = await sportPatch(
+        tx,
+        id,
+        { template: body.template, sportVenueId },
+        scope,
+        await eduPatch(tx, id, withoutSport, scope),
+      );
       const before =
         body.floorId !== undefined
           ? await tx.screen.findFirst({ where: { id }, select: { floorId: true } })

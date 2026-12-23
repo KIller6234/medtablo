@@ -1,141 +1,23 @@
-/* "Великі літери" (the look setting of the clinic): the sizes grow by a quarter and the lesson names are upper case. */
-.stage.upper .edu {
-  --edu-k: 1.25;
-}
+/* The education board (ADR 0051): what is its own; the shared skeleton is in ../sector/sector.css. */
 .stage.upper .edu .edu-subject,
 .stage.upper .edu .edu-group {
   text-transform: uppercase;
 }
-/* The education board (ADR 0051). Sizes are in cqw like the rest of the player, so Full HD and 4K look the
-   same; every colour comes from the palette variables, so the three themes and the contrast checks of the
-   palettes apply. Nothing is signalled by colour alone: a change is also a word. */
-.edu-body {
-  padding: 1.4cqw 2cqw;
-  gap: 1.4cqw;
-  overflow: hidden;
-}
-.edu-day {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 4fr 5fr;
-  gap: 1.8cqw;
-}
-.edu-left-col {
-  display: flex;
-  flex-direction: column;
-  gap: 1.4cqw;
-  min-height: 0;
-}
-.edu-right-col {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.edu-card {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.6cqw;
-  padding: 1.4cqw 2cqw;
-  border-radius: 1cqw;
-  background: var(--row-a);
-  border: 0.25cqw solid var(--th);
-  overflow: hidden;
-}
-.edu-card-now {
-  flex: 1.5;
-  background: var(--today);
-  border-color: var(--today-head);
-}
-.edu-card-title {
-  margin: 0;
-  font-size: calc(1.8cqw * var(--edu-k, 1));
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.1cqw;
-  color: var(--mute);
-}
-.edu-card-line {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3cqw;
-  overflow-wrap: anywhere;
-}
 .edu-subject {
-  font-size: calc(2.8cqw * var(--edu-k, 1));
+  font-size: calc(2.8cqw * var(--sec-k, 1));
   font-weight: 800;
   line-height: 1.1;
 }
 .edu-subject.edu-big {
-  font-size: calc(4.4cqw * var(--edu-k, 1));
+  font-size: calc(4.4cqw * var(--sec-k, 1));
 }
 .edu-teacher {
-  font-size: calc(2cqw * var(--edu-k, 1));
+  font-size: calc(2cqw * var(--sec-k, 1));
   color: var(--mute);
-}
-.edu-card-meta {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1.2cqw;
-  font-size: calc(2.2cqw * var(--edu-k, 1));
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.edu-note,
-.edu-left,
-.edu-status {
-  margin: 0;
-  font-size: calc(2cqw * var(--edu-k, 1));
-  color: var(--mute);
-}
-.edu-status {
-  font-weight: 700;
-}
-.edu-bar {
-  height: 0.9cqw;
-  border-radius: 0.5cqw;
-  background: var(--th);
-  overflow: hidden;
-}
-.edu-bar-fill {
-  height: 100%;
-  background: var(--head);
-}
-.edu-mark {
-  display: inline-block;
-  padding: 0.2cqw 0.9cqw;
-  border-radius: 0.6cqw;
-  font-size: calc(1.6cqw * var(--edu-k, 1));
-  font-weight: 800;
-  text-transform: uppercase;
-  background: var(--today-head);
-  color: var(--today-head-text);
 }
 .edu-mark-cancelled {
   background: var(--text);
   color: var(--bg);
-}
-.edu-list-title {
-  margin: 0 0 0.8cqw;
-  font-size: calc(1.9cqw * var(--edu-k, 1));
-  font-weight: 800;
-  color: var(--mute);
-}
-.edu-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5cqw;
-  overflow: hidden;
 }
 .edu-li {
   min-width: 0;
@@ -148,16 +30,7 @@
   padding: 0.7cqw 1.2cqw;
   border-radius: 0.8cqw;
   background: var(--row-a);
-  font-size: calc(1.9cqw * var(--edu-k, 1));
-}
-.edu-li:nth-child(even) {
-  background: var(--row-b);
-}
-.edu-li.is-now {
-  background: var(--today);
-  /* The edge is the text colour: it stands out from the row by far more than 3:1 in every theme. */
-  outline: 0.3cqw solid var(--text);
-  font-weight: 800;
+  font-size: calc(1.9cqw * var(--sec-k, 1));
 }
 .edu-now-badge {
   display: inline-block;
@@ -174,21 +47,11 @@
   font-weight: 800;
   text-align: center;
 }
-.edu-li-time {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  color: var(--mute);
-}
-.edu-li-main {
-  display: flex;
-  flex-direction: column;
-  overflow-wrap: anywhere;
-}
 .edu-li-main .edu-subject {
-  font-size: calc(2cqw * var(--edu-k, 1));
+  font-size: calc(2cqw * var(--sec-k, 1));
 }
 .edu-li-main .edu-teacher {
-  font-size: calc(1.6cqw * var(--edu-k, 1));
+  font-size: calc(1.6cqw * var(--sec-k, 1));
 }
 .edu-li-room {
   font-weight: 800;
@@ -196,68 +59,20 @@
   overflow-wrap: anywhere;
   max-width: 10cqw;
 }
-.edu-holiday {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1cqw;
-  text-align: center;
-}
-.edu-holiday-title {
-  margin: 0;
-  font-size: calc(5cqw * var(--edu-k, 1));
-  font-weight: 800;
-  overflow-wrap: anywhere;
-}
-.edu-holiday-sub {
-  margin: 0;
-  font-size: calc(2.6cqw * var(--edu-k, 1));
-  color: var(--mute);
-}
-.edu-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0 0.5cqw;
-  table-layout: fixed;
-}
-.edu-table th,
-.edu-table td {
-  text-align: left;
-  vertical-align: middle;
-  padding: 0.7cqw 1.2cqw;
-  font-size: calc(2cqw * var(--edu-k, 1));
-  overflow-wrap: anywhere;
-}
-.edu-table thead th {
-  background: var(--th);
-  font-size: calc(1.8cqw * var(--edu-k, 1));
-  text-transform: uppercase;
-}
-.edu-table tbody tr {
-  background: var(--row-a);
-}
-.edu-table tbody tr:nth-child(even) {
-  background: var(--row-b);
-}
 .edu-table thead th:first-child,
 .edu-table .edu-group {
   width: 14cqw;
-  font-size: calc(2.6cqw * var(--edu-k, 1));
+  font-size: calc(2.6cqw * var(--sec-k, 1));
   font-weight: 800;
 }
 .edu-table td .edu-subject {
   display: block;
-  font-size: calc(2.2cqw * var(--edu-k, 1));
+  font-size: calc(2.2cqw * var(--sec-k, 1));
 }
 .edu-cell-meta {
   display: inline-block;
   margin-right: 0.8cqw;
   color: var(--mute);
-  font-size: calc(1.7cqw * var(--edu-k, 1));
+  font-size: calc(1.7cqw * var(--sec-k, 1));
   font-variant-numeric: tabular-nums;
-}
-.edu-dash {
-  color: var(--mute);
 }

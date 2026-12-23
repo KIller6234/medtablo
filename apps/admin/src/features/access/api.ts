@@ -14,6 +14,8 @@ export const accessSchema = z.object({
   /** Support contact of the platform for the closed notice (R1.2); null = not configured. */
   /** The clinic has an open access to the product `education` (ADR 0051): its tab is shown. */
   education: z.boolean().catch(false).optional(),
+  /** The same for the product `sport` (ADR 0052). */
+  sport: z.boolean().catch(false).optional(),
   support: z
     .object({ email: z.string().optional(), phone: z.string().optional() })
     .nullable()

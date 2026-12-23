@@ -196,6 +196,7 @@ interface Extra {
   ticker?: object;
   closed?: true;
   edu?: object | null;
+  sport?: object | null;
   shelters?: object[];
   langs?: string[];
 }
@@ -229,6 +230,7 @@ function stateOf(look: Look, e: Extra = {}) {
     ...(e.ticker ? { ticker: e.ticker } : {}),
     ...(e.closed ? { closed: true } : {}),
     ...(e.edu !== undefined ? { edu: e.edu } : {}),
+    ...(e.sport !== undefined ? { sport: e.sport } : {}),
     ...(floor === null && e.shelters ? { shelters: e.shelters } : {}),
   };
 }
@@ -383,6 +385,113 @@ const EDU_HOLIDAY = {
   holidays: [{ from: '2026-12-14', to: '2026-12-16', title: 'Канікули' }],
 };
 const EDU_TEXT = ['.edu-subject', '.edu-li-time', '.edu-card-meta'];
+// The training board of the product `sport` (ADR 0052). FIXED is Tuesday 12:00 in Kyiv: two sessions are going on.
+const SPORT_LONG_SECTION = 'Спортивна гімнастика та акробатика для дітей молодшого шкільного віку';
+const SPORT_SESSIONS = [
+  {
+    k: 0,
+    v: 0,
+    d: 2,
+    f: '11:00',
+    e: '12:30',
+    c: 'Христофоровська-Ґжицька О. В.',
+    o: SPORT_LONG_SECTION,
+  },
+  { k: 1, v: 0, d: 2, f: '11:30', e: '13:00', c: 'Бондаренко' },
+  { k: 1, v: 0, d: 2, f: '13:30', e: '14:30' },
+  { k: 0, v: 0, d: 2, f: '15:00', e: '16:00' },
+  { k: 2, v: 0, d: 2, f: '17:00', e: '18:00', c: 'Шевченко' },
+];
+const SPORT_VENUES = [
+  { name: 'Великий спортивний зал №1 імені Героїв України', cap: 60 },
+  { name: 'Басейн' },
+];
+const SPORT_SECTIONS = [
+  { name: SPORT_LONG_SECTION, a: 6, b: 9, l: 'Початківці' },
+  { name: 'Волейбол', a: 14 },
+  { name: 'Плавання', a: 10, b: 14 },
+];
+const SPORT_VENUE = {
+  own: 0,
+  venues: SPORT_VENUES,
+  sections: SPORT_SECTIONS,
+  sessions: SPORT_SESSIONS,
+  changes: [{ i: 1, date: '2026-12-15', x: true as const }],
+  holidays: [],
+};
+const SPORT_ALL = {
+  ...SPORT_VENUE,
+  own: null,
+  venues: Array.from({ length: 10 }, (_, i) => ({ name: `Зал ${i + 1}` })),
+  sessions: Array.from({ length: 10 }, (_, v) => ({
+    k: v % 3,
+    v,
+    d: 2,
+    f: '11:00',
+    e: '12:30',
+    c: 'Тренер',
+  })),
+  changes: [],
+};
+// Ten and more sessions on one day: five of them running at 12:00, the rest later (the lists must page, not cut).
+const SPORT_MANY = {
+  ...SPORT_VENUE,
+  changes: [],
+  sessions: [
+    ...Array.from({ length: 5 }, (_, i) => ({
+      k: i % 3,
+      v: 0,
+      d: 2,
+      f: '11:00',
+      e: '12:30',
+      c: `Тренер із довгим прізвищем ${i + 1}`,
+    })),
+    ...Array.from({ length: 9 }, (_, i) => ({
+      k: i % 3,
+      v: 0,
+      d: 2,
+      f: `${13 + Math.floor(i / 3)}:${i % 3 === 0 ? '00' : i % 3 === 1 ? '20' : '40'}`,
+      e: `${13 + Math.floor(i / 3)}:${i % 3 === 0 ? '15' : i % 3 === 1 ? '35' : '55'}`,
+    })),
+  ],
+};
+const SPORT_MANY_ALL = {
+  ...SPORT_ALL,
+  venues: Array.from({ length: 25 }, (_, i) => ({
+    name: `Зал ${i + 1} з довгою назвою для перевірки`,
+  })),
+  sessions: Array.from({ length: 25 }, (_, v) => ({
+    k: v % 3,
+    v,
+    d: 2,
+    f: '11:00',
+    e: '12:30',
+    c: 'Тренер',
+  })),
+};
+/** Nothing of a sport board is cut or scrolls: cards and lists end inside their boxes. */
+async function expectSportFits(page: Page, label: string) {
+  const broken = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>(
+      '.sport-card, .sport-day, .sport-left-col',
+    )) {
+      if (el.scrollHeight > el.clientHeight + 1)
+        out.push(`${el.className} ${el.scrollHeight}>${el.clientHeight}`);
+    }
+    for (const el of document.querySelectorAll<HTMLElement>(
+      '[data-testid="sport-list"], [data-testid="sport-all"]',
+    )) {
+      const area = el.closest('.sector-area') as HTMLElement | null;
+      if (area && el.getBoundingClientRect().bottom > area.getBoundingClientRect().bottom + 1) {
+        out.push(`${el.dataset.testid} runs out of its area`);
+      }
+    }
+    return out;
+  });
+  expect(broken, label).toEqual([]);
+}
+const SPORT_TEXT = ['.sport-name', '.sport-li-time', '.sport-meta', '.sport-coach'];
 const SCHEDULE_TEXT = ['.c-name', '.c-spec'];
 const SCENARIOS: Scenario[] = [
   {
@@ -429,6 +538,84 @@ const SCENARIOS: Scenario[] = [
     name: 'education: red alert covers the timetable',
     ready: '.alert-screen',
     state: (look) => stateOf(look, { floor: null, edu: EDU_GROUP, alert: alertOf('red') }),
+  },
+  {
+    name: 'sport: a venue, long names, a cancellation',
+    ready: '[data-testid="sport-venue-view"]',
+    state: (look) => stateOf(look, { floor: null, sport: SPORT_VENUE }),
+    floor: SPORT_TEXT,
+    extra: async (page, look) => {
+      await expectNoSidewaysScroll(page, 'sport venue');
+      // "Now" is a word and aria-current, not only a colour; a cancelled session says so in words.
+      await expect(page.locator('.sport-li[aria-current="true"]').first()).toBeVisible();
+      await expect(
+        page.locator('.sport-li[aria-current="true"] .sport-now-badge').first(),
+      ).toBeVisible();
+      await expect(page.getByText('Скасовано').first()).toBeVisible();
+      const broken = await page.evaluate(() =>
+        [...document.querySelectorAll('.sport-li')].flatMap((li) => {
+          const t = li.querySelector('.sport-li-time');
+          const out: string[] = [];
+          if (li.scrollWidth > li.clientWidth + 1)
+            out.push(`row ${li.scrollWidth}>${li.clientWidth}`);
+          if (t && t.getClientRects().length > 1) out.push('time wraps');
+          return out;
+        }),
+      );
+      expect(broken, `sport venue list [${look.theme}]`).toEqual([]);
+      await expectSportFits(page, `sport venue [${look.theme}/${look.large}]`);
+    },
+  },
+  {
+    name: 'sport: ten and more sessions in one venue',
+    ready: '[data-testid="sport-venue-view"]',
+    state: (look) => stateOf(look, { floor: null, sport: SPORT_MANY }),
+    floor: SPORT_TEXT,
+    extra: async (page, look) => {
+      await expectSportFits(page, `sport many [${look.theme}/${look.large}]`);
+      // The cards say how many more there are instead of cutting them.
+      await expect(page.locator('.sport-card-now .sport-more')).toHaveText(/ще \d+/);
+    },
+  },
+  {
+    name: 'sport: 25 venues in the table',
+    ready: '[data-testid="sport-all"]',
+    state: (look) => stateOf(look, { floor: null, sport: SPORT_MANY_ALL }),
+    floor: ['.sport-name', '.sport-cell-meta'],
+    extra: async (page, look) => {
+      await expectSportFits(page, `sport all [${look.theme}/${look.large}]`);
+    },
+  },
+  {
+    name: 'sport: all venues',
+    ready: '[data-testid="sport-all"]',
+    state: (look) => stateOf(look, { floor: null, sport: SPORT_ALL }),
+    floor: ['.sport-name', '.sport-cell-meta'],
+    extra: async (page, look) => {
+      await expectSportFits(page, `sport all 10 [${look.theme}/${look.large}]`);
+    },
+  },
+  {
+    name: 'sport: holiday',
+    ready: '[data-testid="sport-holiday"]',
+    state: (look) =>
+      stateOf(look, {
+        floor: null,
+        sport: {
+          ...SPORT_VENUE,
+          holidays: [{ from: '2026-12-14', to: '2026-12-16', title: 'Змагання' }],
+        },
+      }),
+  },
+  {
+    name: 'sport: no access',
+    ready: '.sport-status',
+    state: (look) => stateOf(look, { floor: null, sport: null }),
+  },
+  {
+    name: 'sport: red alert covers the schedule',
+    ready: '.alert-screen',
+    state: (look) => stateOf(look, { floor: null, sport: SPORT_VENUE, alert: alertOf('red') }),
   },
   {
     name: 'schedule, normal data',

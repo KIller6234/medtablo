@@ -193,6 +193,35 @@ beforeAll(async () => {
     },
   });
   const eduSettings = await db.eduSettings.create({ data: { organizationId } });
+  const sportVenue = await db.sportVenue.create({ data: { organizationId, name: 'Басейн' } });
+  const sportSection = await db.sportSection.create({ data: { organizationId, name: 'Плавання' } });
+  const sportSession = await db.sportSession.create({
+    data: {
+      organizationId,
+      sectionId: sportSection.id,
+      venueId: sportVenue.id,
+      weekday: 1,
+      startTime: '10:00',
+      endTime: '11:00',
+    },
+  });
+  const sportChange = await db.sportChange.create({
+    data: {
+      organizationId,
+      sessionId: sportSession.id,
+      date: new Date('2026-12-23'),
+      cancelled: true,
+    },
+  });
+  const sportHoliday = await db.sportHoliday.create({
+    data: {
+      organizationId,
+      dateFrom: new Date('2026-12-24'),
+      dateTo: new Date('2026-12-25'),
+      title: 'Змагання',
+    },
+  });
+  const sportSettings = await db.sportSettings.create({ data: { organizationId } });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -226,6 +255,12 @@ beforeAll(async () => {
   row('EduSubstitution', { id: eduSubstitution.id }, { note: 'hacked' });
   row('EduHoliday', { id: eduHoliday.id }, { title: 'hacked' });
   row('EduSettings', { id: eduSettings.id }, { swapParity: true });
+  row('SportVenue', { id: sportVenue.id }, { name: 'hacked' });
+  row('SportSection', { id: sportSection.id }, { name: 'hacked' });
+  row('SportSession', { id: sportSession.id }, { coach: 'hacked' });
+  row('SportChange', { id: sportChange.id }, { note: 'hacked' });
+  row('SportHoliday', { id: sportHoliday.id }, { title: 'hacked' });
+  row('SportSettings', { id: sportSettings.id }, { swapParity: true });
   row('SupportTicket', { id: ticket.id }, { subject: 'hacked' });
   row('SupportMessage', { id: supportMessage.id }, { body: 'hacked' });
   row('SupportAttachment', { id: supportFile.id }, { name: 'hacked.png' });

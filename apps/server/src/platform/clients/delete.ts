@@ -77,6 +77,17 @@ export async function deleteClient(
       where: { ...where, eduGroupId: { not: null } },
       data: { eduGroupId: null },
     });
+    // The sport tables (ADR 0052): the same order, screens first (Restrict), then what points at a venue.
+    await tx.screen.updateMany({
+      where: { ...where, sportVenueId: { not: null } },
+      data: { sportVenueId: null },
+    });
+    await tx.sportChange.deleteMany({ where });
+    await tx.sportSession.deleteMany({ where });
+    await tx.sportSection.deleteMany({ where });
+    await tx.sportVenue.deleteMany({ where });
+    await tx.sportHoliday.deleteMany({ where });
+    await tx.sportSettings.deleteMany({ where });
     await tx.eduLesson.deleteMany({ where });
     await tx.eduSubstitution.deleteMany({ where });
     await tx.eduHoliday.deleteMany({ where });

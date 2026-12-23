@@ -97,9 +97,10 @@ if (PSL_MARKER === null) {
 // worker files and the html) is what every screen downloads before it draws anything: it stays near the old
 // 112 KB (measured 112.7 KB on 2026-12-23 with the education wiring, limit 116 KB). (b) The WHOLE dist, lazy chunks
 // included (what the service worker precaches): measured 118.8 KB on 2026-12-23, limit 128 KB for the education chunk
-// and the next sectors. A sector must never put its code into (a): see the marker check below.
+// and the next sectors (raised to 134 KB for sport and its shared sector chunk, ADR 0052). A sector must never put its code into (a): see the marker check below.
 const PLAYER_MAIN_BUDGET = 116 * 1024;
-const PLAYER_TOTAL_BUDGET = 128 * 1024;
+// ADR 0052 (2026-12-23): the second sector product raises the whole-dist limit to 134 KB; the main limit stays.
+const PLAYER_TOTAL_BUDGET = 134 * 1024;
 const gz = (f) => gzipSync(readFileSync(f), { level: 9 }).length;
 const playerFiles = walk(root('apps/player/dist')).filter((f) => /\.(js|html|css)$/.test(f));
 const playerGzip = playerFiles.reduce((sum, f) => sum + gz(f), 0);
@@ -121,7 +122,7 @@ if (mainGzip > PLAYER_MAIN_BUDGET) {
 }
 if (playerGzip > PLAYER_TOTAL_BUDGET) {
   overBudget++;
-  console.error(`player bundle: ${playerGzip} bytes gzip > ${PLAYER_TOTAL_BUDGET} (ADR 0051)`);
+  console.error(`player bundle: ${playerGzip} bytes gzip > ${PLAYER_TOTAL_BUDGET} (ADR 0052)`);
 }
 // A sector board stays in its own chunk: its texts and its component must not be statically reachable.
 const SECTOR_MARKERS = [
@@ -132,24 +133,39 @@ const SECTOR_MARKERS = [
   'playerEduSchema',
   'lessonsOver',
   'Заняття на сьогодні закінчилися',
+  // The sport board (ADR 0052).
+  'sport-name',
+  'sport-card',
+  'sport-table',
+  'sport-venue-view',
+  'playerSportSchema',
+  'Зараз у залі',
+  // The shared part of the sector boards (ADR 0052): the frame, the pager and the row fitting.
+  'sector-measure',
+  'sector-area',
 ];
 let sectorBad = 0;
 for (const file of mainJs) {
   const text = readFileSync(file, 'utf8');
   for (const m of SECTOR_MARKERS) {
     if (text.includes(m)) {
-      console.error(
-        `${file}: education board code ("${m}") is statically reachable from the entry`,
-      );
+      console.error(`${file}: sector board code ("${m}") is statically reachable from the entry`);
       sectorBad++;
     }
   }
 }
-if (!playerFiles.some((f) => /EduBoard-[\w-]+\.js$/.test(f))) {
-  console.error(
-    'player bundle: the lazy chunk of the education board is missing (check the script)',
-  );
-  sectorBad++;
+for (const [chunk, name] of [
+  [/EduBoard-[\w-]+\.js$/, 'education'],
+  [/SportBoard-[\w-]+\.js$/, 'sport'],
+  // The part both boards share (frame, pager, row fitting): one lazy chunk, not copied into each board.
+  [/(useMoment|SectorFrame)-[\w-]+\.js$/, 'shared sector'],
+]) {
+  if (!playerFiles.some((f) => chunk.test(f))) {
+    console.error(
+      `player bundle: the lazy chunk of the ${name} board is missing (check the script)`,
+    );
+    sectorBad++;
+  }
 }
 overBudget += sectorBad;
 
@@ -193,7 +209,7 @@ if (existsSync(join(adminDist, 'index.html'))) {
 }
 if (playerBad + adminBad + overBudget + lazyBad + pslBad > 0) process.exit(1);
 console.log(
-  `player bundle: main ${(mainGzip / 1024).toFixed(1)} KB (budget 116 KB), whole dist ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 128 KB)`,
+  `player bundle: main ${(mainGzip / 1024).toFixed(1)} KB (budget 116 KB), whole dist ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 134 KB)`,
 );
 console.log(
   'bundles: no Excel libraries in the player, no Web Workers in the admin, zip code only in lazy admin chunks',

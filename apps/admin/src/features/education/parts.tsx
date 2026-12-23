@@ -8,12 +8,22 @@ export interface FieldError {
   message: string;
 }
 
+const FIELD_OF_CODE: Readonly<Record<string, string>> = {
+  group_exists: 'name',
+  venue_exists: 'name',
+  section_exists: 'name',
+  session_not_on_date: 'date',
+};
+
 /** Which input a refused request is about: a validation path, or a known code of the product. */
 function fieldOf(e: ApiError): string | null {
-  if (e.code === 'group_exists') return 'name';
+  if (FIELD_OF_CODE[e.code]) return FIELD_OF_CODE[e.code]!;
   if (e.code === 'validation_error' && Array.isArray(e.details)) {
     const first = e.details[0] as { path?: unknown } | undefined;
-    if (first && typeof first.path === 'string') return first.path.split('.')[0] ?? null;
+    if (first && typeof first.path === 'string') {
+      // An own field keeps its whole path (`extra.x_price`): every one has its own input.
+      return first.path.startsWith('extra.') ? first.path : (first.path.split('.')[0] ?? null);
+    }
   }
   return null;
 }
@@ -28,7 +38,15 @@ export function useRun() {
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [message, setMessage] = useState('');
   useEffect(() => {
-    if (fieldError) document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    if (!fieldError) return;
+    const input = document.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (input) {
+      input.focus();
+      return;
+    }
+    // No mounted input carries this error (a field the form does not show): say it as a general error.
+    setError(fieldError.message);
+    setFieldError(null);
   }, [fieldError]);
   async function run<T>(job: () => Promise<T>, done?: string): Promise<{ value: T } | undefined> {
     if (busy) return undefined;

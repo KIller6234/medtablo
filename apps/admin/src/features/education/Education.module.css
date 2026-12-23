@@ -98,9 +98,25 @@
   position: relative;
   overflow-x: auto;
 }
-/* Narrow screens: every row is a card, the cell names come from data-label. */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 560px;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+/* Narrow screens: every row is a card, the cell names come from data-label. It stays AFTER the base rules above:
+   the same specificity, the later one wins (the base min-width used to beat this one at 360 px). */
 @media (max-width: 760px) {
-  .table {
+  /* The rows are blocks: the table and its body too, or an anonymous table cell sizes them by their widest text. */
+  .table,
+  .table tbody {
+    display: block;
     min-width: 0;
   }
   .table thead {
@@ -128,18 +144,16 @@
     color: var(--mute);
     flex: 0 0 40%;
   }
-}
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 560px;
-}
-.table th,
-.table td {
-  text-align: left;
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
+  /* A value is never wider than its card: long names and buttons wrap or shrink. */
+  .table td > * {
+    min-width: 0;
+    max-width: 60%;
+    overflow-wrap: anywhere;
+  }
+  .table td select,
+  .table td input {
+    max-width: 60%;
+  }
 }
 .status {
   margin: 0;

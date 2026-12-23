@@ -13,7 +13,10 @@ export type MatrixResult =
 const isZipLimitError = (e: unknown) => e instanceof Error && e.name === 'ZipLimitError';
 
 /** The first sheet as a matrix of strings and numbers (a date or a boolean becomes text; nothing is a formula). */
-export async function readMatrixFile(file: File): Promise<MatrixResult> {
+export async function readMatrixFile(
+  file: File,
+  options: { times?: boolean } = {},
+): Promise<MatrixResult> {
   if (!/\.xlsx$/i.test(file.name)) return { ok: false, code: 'wrong_extension' };
   if (file.size === 0) return { ok: false, code: 'file_empty' };
   if (file.size > IMPORT_LIMITS.fileBytes) return { ok: false, code: 'file_too_large' };
@@ -25,7 +28,14 @@ export async function readMatrixFile(file: File): Promise<MatrixResult> {
     const matrix = sheet.map((row) =>
       row.map((cell): unknown => {
         if (cell === null || cell === undefined) return null;
-        if (cell instanceof Date) return cell.toISOString();
+        if (cell instanceof Date) {
+          // A cell Excel stored as a time of day (the date part is 1899/1900) is `HH:MM`, for the product that has times (ADR 0052).
+          if (options.times && cell.getUTCFullYear() < 1901) {
+            const p = (n: number) => String(n).padStart(2, '0');
+            return `${p(cell.getUTCHours())}:${p(cell.getUTCMinutes())}`;
+          }
+          return cell.toISOString();
+        }
         return typeof cell === 'string' || typeof cell === 'number' ? cell : String(cell);
       }),
     );

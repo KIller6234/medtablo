@@ -375,6 +375,15 @@ test('the board in three themes at Full HD and 4K, and the cabinet at 360 and 12
           : [],
       );
       expect(wide, `cabinet ${name} ${w}`).toEqual([]);
+      // Below 760 px a table is a stack of cards: no table scrolls sideways inside its wrapper.
+      if (w <= 760) {
+        const sideways = await admin.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>('[role="region"]')]
+            .filter((el) => el.scrollWidth > el.clientWidth + 1)
+            .map((el) => `${el.getAttribute('aria-label')} ${el.scrollWidth}>${el.clientWidth}`),
+        );
+        expect(sideways, `table scrolls sideways: ${name} ${w}`).toEqual([]);
+      }
       const axe = await new AxeBuilder({ page: admin }).analyze();
       expect(
         axe.violations

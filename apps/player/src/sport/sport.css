@@ -1,0 +1,192 @@
+/* The sport board (ADR 0052): what is its own; the shared skeleton is in ../sector/sector.css. */
+.stage.upper .sport .sport-name,
+.stage.upper .sport .sport-venue {
+  text-transform: uppercase;
+}
+.sport-stack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1cqw;
+}
+.sport-run,
+.sport-up {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4cqw;
+}
+.sport-name {
+  font-size: calc(2.8cqw * var(--sec-k, 1));
+  font-weight: 800;
+  line-height: 1.1;
+}
+.sport-name.sport-big {
+  font-size: calc(4cqw * var(--sec-k, 1));
+}
+.sport-meta,
+.sport-coach {
+  font-size: calc(1.9cqw * var(--sec-k, 1));
+  color: var(--mute);
+}
+.sport-mark-cancelled,
+.sport-mark-moved {
+  background: var(--text);
+  color: var(--bg);
+}
+.sport-li {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(12cqw, max-content) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1cqw;
+  padding: 0.7cqw 1.2cqw;
+  border-radius: 0.8cqw;
+  background: var(--row-a);
+  font-size: calc(1.9cqw * var(--sec-k, 1));
+}
+.sport-now-badge {
+  display: block;
+  padding: 0.1cqw 0.8cqw;
+  margin-bottom: 0.3cqw;
+  border-radius: 0.6cqw;
+  background: var(--text);
+  color: var(--bg);
+  white-space: nowrap;
+  width: max-content;
+}
+.sport-li.is-off .sport-li-main,
+.sport-up.is-off .sport-name,
+.sport-cell .is-off .sport-name {
+  text-decoration: line-through;
+}
+.sport-li.is-now .sport-li-time {
+  color: inherit;
+}
+.sport-li-main .sport-name {
+  font-size: calc(2cqw * var(--sec-k, 1));
+}
+.sport-li-main .sport-meta,
+.sport-li-main .sport-coach {
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+}
+.sport-table thead th:first-child,
+.sport-table .sport-venue {
+  width: 16cqw;
+  font-size: calc(2.6cqw * var(--sec-k, 1));
+  font-weight: 800;
+}
+.sport-cell {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5cqw;
+}
+.sport-cell .sport-name {
+  display: block;
+  font-size: calc(2.2cqw * var(--sec-k, 1));
+}
+.sport-cell-meta {
+  display: inline-block;
+  margin-right: 0.8cqw;
+  color: var(--mute);
+  font-size: calc(1.7cqw * var(--sec-k, 1));
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.sport-venue .sport-cell-meta {
+  display: block;
+}
+.sport-more {
+  font-weight: 800;
+  color: var(--mute);
+}
+/* Several running sessions share the card: compact, so none of them is cut. */
+.sport-run.is-compact {
+  gap: 0.2cqw;
+}
+.sport-run.is-compact .sport-card-meta {
+  font-size: calc(1.9cqw * var(--sec-k, 1));
+}
+.sport-run.is-compact .sport-bar {
+  height: 0.5cqw;
+}
+.sport-more {
+  list-style: none;
+  font-size: calc(1.9cqw * var(--sec-k, 1));
+}
+/* The text of a cell never runs into the next one: every part is its own line. */
+.sport-cell .sport-meta,
+.sport-cell .sport-coach,
+.sport-cell .sport-cell-meta,
+.sport-venue .sport-cell-meta {
+  display: block;
+}
+.sport-li.is-off .sport-li-time {
+  text-decoration: line-through;
+}
+.sport-right-col .sector-area {
+  display: flex;
+  flex-direction: column;
+}
+.sport-right-col .sport-list {
+  margin: 0;
+}
+.sport-venue {
+  overflow-wrap: anywhere;
+}
+/* A card that could not hold even one entry at the normal size: smaller type, no progress bar. */
+.sport-card.is-tight .sport-name,
+.sport-card.is-tight .sport-name.sport-big {
+  font-size: calc(2.2cqw * var(--sec-k, 1));
+}
+.sport-card.is-tight .sport-meta,
+.sport-card.is-tight .sport-coach,
+.sport-card.is-tight .sport-card-meta,
+.sport-card.is-tight .sport-left,
+.sport-card.is-tight .sport-note {
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+}
+.sport-card.is-tight .sport-bar {
+  display: none;
+}
+.sport-run.is-compact .sport-name {
+  font-size: calc(2.4cqw * var(--sec-k, 1));
+}
+/* The cards take the height their entries need and give way to each other (the entries are fitted in the board). */
+.sport .sport-card {
+  flex: 1 1 auto;
+}
+.sport .sport-card-now {
+  flex: 1.5 1 auto;
+}
+/* In the tightest case a long name or note shows its first lines; the whole text is in the day list. */
+.sport .sport-card.is-tight .sport-name,
+.sport .sport-card.is-tight .sport-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.sport .sport-card.is-tight {
+  padding: 0.6cqw 1.4cqw;
+  gap: 0.2cqw;
+}
+.sport .sport-card.is-tight .sport-note,
+.sport .sport-card.is-tight .sport-coach,
+.sport .sport-card.is-tight .sport-meta {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sport .sport-card.is-tight .sport-stack,
+.sport .sport-card.is-tight .sport-run,
+.sport .sport-card.is-tight .sport-up {
+  gap: 0.2cqw;
+}
