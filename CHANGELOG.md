@@ -8,6 +8,13 @@ The first release is `0.3-mvp`.
 
 Changes since `v0.5`: the platform superadmin, access modes, branches, one domain with separate paths, and many board and operations improvements. Nothing of this has been deployed to the production server yet. The update is described step by step in `docs/UPGRADE_PLATFORM.md`.
 
+### v1.3.0 (since v1.2.0)
+
+Upgrade steps: `docs/UPGRADE_v1.3.0.md`.
+
+- Added: partners (role, quotas, partner cabinet, manual accruals), field schemas and template editor, platform settings with encrypted secrets, support tickets and knowledge base, offline notices, board brand, API key, mail templates, screens and groups.
+- Changed: nginx request body limits; new environment variable `PLATFORM_SECRETS_KEY`.
+
 ### Breaking changes
 
 - **ATTENTION for clinic staff (reception): the address of the cabinet changes.** The cabinet moves from `…/admin/` to `…/organization/login` (the clinic's own page is `…/organization/<clinic id>`). There is **no automatic redirect**, because `/admin/` now belongs to the superadmin. Bookmarks and old invitation or password-reset links stop working (ask the platform team to send new ones), and **everyone has to sign in again once** (same login and password). The boards on the screens are not affected. A ready text for the clinic is in `docs/UPGRADE_PLATFORM.md`.
