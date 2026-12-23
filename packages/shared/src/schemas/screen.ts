@@ -95,6 +95,9 @@ export const screenSchema = z.object({
   client: clientKindSchema.nullable(),
   appVersion: z.string().nullable(),
   groupId: z.string().nullable(),
+  /** Which board the screen draws and, for an education screen, its group (ADR 0051). Absent = medical. */
+  template: z.enum(['medical', 'education']).optional(),
+  eduGroupId: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type Screen = z.infer<typeof screenSchema>;
@@ -121,7 +124,12 @@ export const screenPairSchema = z
 export type ScreenPair = z.input<typeof screenPairSchema>;
 
 export const screenPatchSchema = z
-  .object({ name: screenNameSchema, floorId })
+  .object({
+    name: screenNameSchema,
+    floorId,
+    template: z.enum(['medical', 'education']),
+    eduGroupId: z.string().min(1).max(64).nullable(),
+  })
   .partial()
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: 'Немає полів для зміни' });

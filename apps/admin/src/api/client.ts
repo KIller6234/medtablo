@@ -33,7 +33,7 @@ let activeBranchId: string | null = null;
 export function setActiveBranch(id: string | null): void {
   activeBranchId = id;
 }
-const BRANCH_SCOPED = /^\/api\/(floors|doctors)(?:[/?]|$)/;
+const BRANCH_SCOPED = /^\/api\/(floors|doctors|education)(?:[/?]|$)/;
 
 type Listener = () => void;
 const unauthorizedListeners = new Set<Listener>();

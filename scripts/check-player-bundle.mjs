@@ -92,13 +92,66 @@ if (PSL_MARKER === null) {
 // whole player (js + css + html) stays within 112 KB gzip (100 -> 104 KB for the alert screen, map,
 // siren, shell and queue block; 104 -> 112 KB for the ticker, shelter list, pairing and clock; measured
 // 106.9 KB on 2026-12-15, so about 5 KB of headroom).
-const PLAYER_BUDGET = 112 * 1024;
-const playerGzip = walk(root('apps/player/dist'))
-  .filter((f) => /\.(js|html|css)$/.test(f))
-  .reduce((sum, f) => sum + gzipSync(readFileSync(f), { level: 9 }).length, 0);
-const overBudget = playerGzip > PLAYER_BUDGET ? 1 : 0;
-if (overBudget)
-  console.error(`player bundle: ${playerGzip} bytes gzip > ${PLAYER_BUDGET} (ADR 0006/0012)`);
+// ADR 0051 (owner decision 2026-12-23): sector boards are lazy chunks (dynamic `import()`), so there are two
+// budgets. (a) The MAIN part (everything reachable from index.html by static imports and links, the service
+// worker files and the html) is what every screen downloads before it draws anything: it stays near the old
+// 112 KB (measured 112.7 KB on 2026-12-23 with the education wiring, limit 116 KB). (b) The WHOLE dist, lazy chunks
+// included (what the service worker precaches): measured 118.8 KB on 2026-12-23, limit 128 KB for the education chunk
+// and the next sectors. A sector must never put its code into (a): see the marker check below.
+const PLAYER_MAIN_BUDGET = 116 * 1024;
+const PLAYER_TOTAL_BUDGET = 128 * 1024;
+const gz = (f) => gzipSync(readFileSync(f), { level: 9 }).length;
+const playerFiles = walk(root('apps/player/dist')).filter((f) => /\.(js|html|css)$/.test(f));
+const playerGzip = playerFiles.reduce((sum, f) => sum + gz(f), 0);
+// Main part: the static closure of index.html, the css it links, index.html itself and the worker files.
+const playerDist = root('apps/player/dist');
+const mainJs = new Set(staticClosure(playerDist));
+const html = readFileSync(join(playerDist, 'index.html'), 'utf8');
+const linkedCss = [...html.matchAll(/href="([^"]+\.css)"/g)].map((m) =>
+  join(playerDist, m[1].replace(/^(\.\/|\/)/, '')),
+);
+const mainFiles = playerFiles.filter(
+  (f) => mainJs.has(f) || linkedCss.includes(f) || /(index\.html|sw(-kill)?\.js)$/.test(f),
+);
+const mainGzip = mainFiles.reduce((sum, f) => sum + gz(f), 0);
+let overBudget = 0;
+if (mainGzip > PLAYER_MAIN_BUDGET) {
+  overBudget++;
+  console.error(`player main bundle: ${mainGzip} bytes gzip > ${PLAYER_MAIN_BUDGET} (ADR 0051)`);
+}
+if (playerGzip > PLAYER_TOTAL_BUDGET) {
+  overBudget++;
+  console.error(`player bundle: ${playerGzip} bytes gzip > ${PLAYER_TOTAL_BUDGET} (ADR 0051)`);
+}
+// A sector board stays in its own chunk: its texts and its component must not be statically reachable.
+const SECTOR_MARKERS = [
+  'edu-subject',
+  'edu-card',
+  'edu-table',
+  'edu-group-view',
+  'playerEduSchema',
+  'lessonsOver',
+  'Заняття на сьогодні закінчилися',
+];
+let sectorBad = 0;
+for (const file of mainJs) {
+  const text = readFileSync(file, 'utf8');
+  for (const m of SECTOR_MARKERS) {
+    if (text.includes(m)) {
+      console.error(
+        `${file}: education board code ("${m}") is statically reachable from the entry`,
+      );
+      sectorBad++;
+    }
+  }
+}
+if (!playerFiles.some((f) => /EduBoard-[\w-]+\.js$/.test(f))) {
+  console.error(
+    'player bundle: the lazy chunk of the education board is missing (check the script)',
+  );
+  sectorBad++;
+}
+overBudget += sectorBad;
 
 // 3. The zip code (fflate, used by the Excel and languages tabs) must stay in lazy chunks: nothing
 // reachable from index.html by STATIC imports (entry script, modulepreload links, `from"./x.js"`,
@@ -139,7 +192,9 @@ if (existsSync(join(adminDist, 'index.html'))) {
   }
 }
 if (playerBad + adminBad + overBudget + lazyBad + pslBad > 0) process.exit(1);
-console.log(`player bundle: ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 112 KB)`);
+console.log(
+  `player bundle: main ${(mainGzip / 1024).toFixed(1)} KB (budget 116 KB), whole dist ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 128 KB)`,
+);
 console.log(
   'bundles: no Excel libraries in the player, no Web Workers in the admin, zip code only in lazy admin chunks',
 );

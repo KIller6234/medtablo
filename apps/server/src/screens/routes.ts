@@ -14,6 +14,8 @@ import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
 import { SCREEN_SELECT, presentScreen } from './present.js';
+import { assertEduAccess } from '../education/access.js';
+import type { Entitlements } from '../platform/entitlements/index.js';
 import { patchScreen, screenNotFound, screenWhere, unpairScreen } from './screen-service.js';
 import { userBranchScope } from '../switcher/active-branch.js';
 
@@ -27,6 +29,8 @@ export interface AdminRouteDeps {
   clientIp: ClientIpResolver;
   /** Hashes of tokens seen succeed: a deleted screen's token counts as unknown again. */
   known: KnownTokens;
+  /** Access of the product `education`: binding a screen to its board needs it (ADR 0051). */
+  entitlements: Entitlements;
 }
 
 /**
@@ -100,6 +104,10 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
     const body: ScreenPatch = validate(req).body(screenPatchSchema);
     const scoped = tenantDb(req, d.db);
     const scope = await userBranchScope(req, scoped);
+    // Binding a screen to the education board is a write of that product (no access: 403).
+    if (body.template === 'education' || body.eduGroupId) {
+      await assertEduAccess(d.entitlements, req, 'write');
+    }
     const { row, floorChanged } = await patchScreen(scoped, id, body, scope);
     // Re-bound to ANOTHER floor: close (4000) so the player reconnects and refetches.
     if (floorChanged) req.server.realtime.closeScreenForRebind(id);

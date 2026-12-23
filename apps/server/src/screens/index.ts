@@ -135,7 +135,15 @@ export async function registerScreens(
     scope.addHook('onSend', async (_req, reply) => {
       reply.header('cache-control', 'no-store');
     });
-    const adminDeps = { db, service, liveness, clock, clientIp, known };
+    const adminDeps = {
+      db,
+      service,
+      liveness,
+      clock,
+      clientIp,
+      known,
+      entitlements: createEntitlements({ db, clock }),
+    };
     registerScreenAdminRoutes(scope, adminDeps);
     registerScreenGroupRoutes(scope, adminDeps);
     registerPlayerRoutes(scope, {

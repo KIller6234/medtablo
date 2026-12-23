@@ -167,6 +167,12 @@ export const playerStateSchema = z.object({
    * absent or anything else = on.
    */
   nightReload: z.literal(false).optional().catch(undefined),
+  /**
+   * Timetable of the education board (ADR 0051). Present only on a screen with `template = education`;
+   * it is checked by `playerEduSchema` inside the lazy chunk of the education board, so the main bundle carries no
+   * schema of it; a malformed block shows a short message there, never the medical board.
+   */
+  edu: z.unknown().optional(),
   /** Rows per page and flip period (R1.7). Present only when the admin saved it (even 7 / 10): then it is the cap. */
   boardView: boardViewSchema.optional().catch(undefined),
   /**

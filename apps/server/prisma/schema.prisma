@@ -144,6 +144,12 @@ model Organization {
   supportTickets     SupportTicket[]
   supportMessages    SupportMessage[]
   supportAttachments SupportAttachment[]
+  eduGroups          EduGroup[]
+  eduBells           EduBell[]
+  eduLessons         EduLesson[]
+  eduSubstitutions   EduSubstitution[]
+  eduHolidays        EduHoliday[]
+  eduSettings        EduSettings?
   customFields       CustomField[]
 
   /// Partner that sells to this client (ADR 0050); null = a client of the platform itself.
@@ -291,10 +297,15 @@ model Branch {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id])
-  screens      Screen[]
-  floors       Floor[]
-  doctors      Doctor[]
+  organization     Organization      @relation(fields: [organizationId], references: [id])
+  screens          Screen[]
+  floors           Floor[]
+  doctors          Doctor[]
+  eduGroups        EduGroup[]
+  eduBells         EduBell[]
+  eduLessons       EduLesson[]
+  eduSubstitutions EduSubstitution[]
+  eduHolidays      EduHoliday[]
 
   /// Target of the composite foreign key: a row can only point at a branch of its own organization.
   @@unique([id, organizationId])
@@ -321,10 +332,15 @@ model Screen {
   appVersion     String?
   /// A group of the same organization only (composite foreign key).
   groupId        String?
+  /// Which board the screen draws: 'medical' (floor and doctors) or 'education' (ADR 0051). CHECK in the migration.
+  template       String    @default("medical")
+  /// The class or study group an education screen shows; null = all groups. Same organization only.
+  eduGroupId     String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   organization  Organization         @relation(fields: [organizationId], references: [id])
+  eduGroup      EduGroup?            @relation("EduGroupScreens", fields: [eduGroupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   offlineNotice ScreenOfflineNotice?
   group         ScreenGroup?         @relation(fields: [groupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   floor         Floor?               @relation(fields: [floorId], references: [id], onDelete: Restrict)
@@ -336,6 +352,7 @@ model Screen {
   @@index([organizationId, floorId])
   @@index([branchId])
   @@index([groupId])
+  @@index([eduGroupId])
 }
 
 /// A named set of screens of one clinic (P3.9): a filter of the list and a target of bulk actions.
@@ -1087,4 +1104,134 @@ model PartnerAccrual {
   @@index([partnerId, accruedOn])
   @@index([organizationId])
   @@index([paymentId])
+}
+
+// ---- Product `education` (ADR 0051): the timetable of a school or a university. Tenant models; a row of a
+// branch points at a branch of its own organization (composite foreign key, as Floor).
+
+/// A class or a study group.
+model EduGroup {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  name           String
+  sortOrder      Int      @default(0)
+  /// { [lang]: { name } }, validated by packages/shared.
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch        Branch?           @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  lessons       EduLesson[]
+  substitutions EduSubstitution[]
+  screens       Screen[]          @relation("EduGroupScreens")
+
+  /// Target of the composite foreign keys of the lessons, substitutions and screens.
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+  @@index([organizationId, branchId])
+}
+
+/// The bell schedule: the time of lesson number N (a lesson has no time of its own).
+model EduBell {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  number         Int
+  /// HH:MM
+  startTime      String
+  endTime        String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, branchId, number])
+  @@index([organizationId, branchId])
+}
+
+model EduLesson {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  groupId        String
+  /// 1 = Monday ... 7 = Sunday
+  weekday        Int
+  lessonNumber   Int
+  subject        String
+  teacher        String   @default("")
+  room           String   @default("")
+  /// 'all' | 'odd' (numerator) | 'even' (denominator), CHECK in the migration.
+  week           String   @default("all")
+  /// { [lang]: { subject, teacher } }
+  translations   Json     @default("{}")
+  /// Values of the own fields of the clinic (`x_...`).
+  extra          Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  group        EduGroup     @relation(fields: [groupId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([organizationId, groupId])
+  @@index([organizationId, branchId])
+}
+
+/// A change of one lesson slot of one group on one date: a replacement or a cancellation.
+model EduSubstitution {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  groupId        String
+  date           DateTime @db.Date
+  lessonNumber   Int
+  cancelled      Boolean  @default(false)
+  subject        String   @default("")
+  teacher        String   @default("")
+  room           String   @default("")
+  note           String   @default("")
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  group        EduGroup     @relation(fields: [groupId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([groupId, date, lessonNumber])
+  @@index([organizationId, date])
+  @@index([organizationId, branchId])
+}
+
+/// Holidays and days off: no lessons from `dateFrom` to `dateTo` (both inclusive).
+model EduHoliday {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  dateFrom       DateTime @db.Date
+  dateTo         DateTime @db.Date
+  title          String
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([organizationId, dateTo])
+  @@index([organizationId, branchId])
+}
+
+/// One row per organization: which ISO week is the numerator.
+model EduSettings {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  swapParity     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }

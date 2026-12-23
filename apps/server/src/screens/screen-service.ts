@@ -5,6 +5,43 @@ import { AppError } from '../http-errors.js';
 import type { BranchScope } from '../switcher/active-branch.js';
 import { SCREEN_SELECT } from './present.js';
 
+/**
+ * The education part of a patch (ADR 0051): a group must be one of this organization, and a group only
+ * goes with the education template (the database also checks it). Going back to the medical board clears it.
+ */
+async function eduPatch(
+  tx: Pick<ReturnType<typeof tenantDb>, 'screen' | 'eduGroup'>,
+  id: string,
+  body: ScreenPatch,
+  scope: BranchScope | null,
+) {
+  const { template, eduGroupId, ...rest } = body;
+  if (template === undefined && eduGroupId === undefined) return rest;
+  const before = await tx.screen.findFirst({ where: { id }, select: { template: true } });
+  if (!before) throw screenNotFound();
+  const next = template ?? before.template;
+  const group = next === 'education' ? eduGroupId : null;
+  if (eduGroupId && next !== 'education') {
+    throw new AppError(400, 'validation_error', 'Група потрібна лише для шаблону «Освіта»');
+  }
+  // A limited account (КК-6) never binds "all groups": it would show the groups of foreign branches.
+  if (scope && next === 'education' && !group) throw allFloorsForbidden();
+  if (group) {
+    // A group of a foreign branch is "not found", the same as a missing one (like a floor).
+    const found = await tx.eduGroup.findFirst({
+      where: { id: group, ...(scope ? scope.rows : {}) },
+      select: { id: true },
+    });
+    if (!found) throw new AppError(404, 'group_not_found', 'Групу не знайдено');
+  }
+  return {
+    ...rest,
+    ...(template !== undefined ? { template } : {}),
+    // A change of the template without a group resets the group; a group alone keeps the template.
+    ...(group !== undefined || template !== undefined ? { eduGroupId: group ?? null } : {}),
+  };
+}
+
 export const screenNotFound = () => new AppError(404, 'not_found', 'Екран не знайдено');
 
 /** A limited account (КК-6) cannot bind a screen to "all floors": it would show foreign branches. */
@@ -67,12 +104,13 @@ export function patchScreen(
         throw screenNotFound();
       }
       if (body.floorId !== undefined) await assertScreenFloor(tx, body.floorId, scope);
+      const data = await eduPatch(tx, id, body, scope);
       const before =
         body.floorId !== undefined
           ? await tx.screen.findFirst({ where: { id }, select: { floorId: true } })
           : null;
       // A DELETE that commits between the lookup and the write leaves nothing to update.
-      const { count } = await tx.screen.updateMany({ where: { id, ...own }, data: body });
+      const { count } = await tx.screen.updateMany({ where: { id, ...own }, data });
       if (count === 0) throw screenNotFound();
       const row = await tx.screen.findFirstOrThrow({ where: { id }, select: SCREEN_SELECT });
       return { row, floorChanged: before !== null && before.floorId !== row.floorId };

@@ -137,6 +137,7 @@ export function createStateCache(o: StateCacheOptions) {
      */
     async get(
       organizationId: string,
+      /** What the body depends on besides the organization: a floor id, `null` (all floors) or an education scope. */
       floorId: string | null,
       produce: () => Promise<unknown>,
     ): Promise<CachedState> {

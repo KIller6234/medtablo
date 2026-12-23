@@ -195,6 +195,7 @@ interface Extra {
   queue?: object;
   ticker?: object;
   closed?: true;
+  edu?: object | null;
   shelters?: object[];
   langs?: string[];
 }
@@ -227,6 +228,7 @@ function stateOf(look: Look, e: Extra = {}) {
     ...(e.queue ? { queue: e.queue } : {}),
     ...(e.ticker ? { ticker: e.ticker } : {}),
     ...(e.closed ? { closed: true } : {}),
+    ...(e.edu !== undefined ? { edu: e.edu } : {}),
     ...(floor === null && e.shelters ? { shelters: e.shelters } : {}),
   };
 }
@@ -339,8 +341,95 @@ interface Scenario {
   extra?: (page: Page, look: Look) => Promise<void>;
 }
 
+// The timetable board of the product `education` (ADR 0051). FIXED is Tuesday 12:00 in Kyiv: lesson 4 is going on.
+const EDU_LONG_SUBJECT =
+  'Інтегрований курс «Захист України» з основами домедичної допомоги та цивільного захисту';
+const EDU_BELLS = [
+  { n: 1, from: '08:30', to: '09:15' },
+  { n: 2, from: '09:25', to: '10:10' },
+  { n: 3, from: '10:20', to: '11:05' },
+  { n: 4, from: '11:30', to: '12:15' },
+  { n: 5, from: '12:30', to: '13:15' },
+  { n: 6, from: '13:25', to: '14:10' },
+];
+const eduLessons = (group: number) =>
+  EDU_BELLS.map((b, i) => ({
+    g: group,
+    d: 2,
+    n: b.n,
+    s:
+      i === 3 ? EDU_LONG_SUBJECT : ['Математика', 'Фізика', 'Хімія', 'Історія', 'Біологія'][i % 5]!,
+    t: 'Христофоровська-Ґжицька О. В.',
+    r: i === 3 ? '12б-довга' : String(10 + i),
+  }));
+const EDU_GROUP = {
+  own: 0,
+  groups: [{ name: '11-А' }],
+  bells: EDU_BELLS,
+  lessons: eduLessons(0),
+  subs: [{ g: 0, date: '2026-12-15', n: 5, x: true as const }],
+  holidays: [],
+};
+const EDU_ALL = {
+  own: null,
+  groups: Array.from({ length: 12 }, (_, i) => ({ name: `${5 + (i % 7)}-${'АБВГ'[i % 4]}` })),
+  bells: EDU_BELLS,
+  lessons: Array.from({ length: 12 }, (_, g) => eduLessons(g)).flat(),
+  subs: [],
+  holidays: [],
+};
+const EDU_HOLIDAY = {
+  ...EDU_GROUP,
+  holidays: [{ from: '2026-12-14', to: '2026-12-16', title: 'Канікули' }],
+};
+const EDU_TEXT = ['.edu-subject', '.edu-li-time', '.edu-card-meta'];
 const SCHEDULE_TEXT = ['.c-name', '.c-spec'];
 const SCENARIOS: Scenario[] = [
+  {
+    name: 'education: a group, long subject and room',
+    ready: '[data-testid="edu-group-view"]',
+    state: (look) => stateOf(look, { floor: null, edu: EDU_GROUP }),
+    floor: EDU_TEXT,
+    extra: async (page, look) => {
+      await expectNoSidewaysScroll(page, 'education group');
+      // The marker of the current lesson is a word and aria-current, not only a colour.
+      await expect(page.locator('.edu-li[aria-current="true"]')).toHaveCount(1);
+      await expect(page.locator('.edu-li[aria-current="true"] .edu-now-badge')).toBeVisible();
+      // Time and room are never cut or wrapped; nothing in the list overflows its row.
+      const broken = await page.evaluate(() =>
+        [...document.querySelectorAll('.edu-li')].flatMap((li) => {
+          const t = li.querySelector('.edu-li-time');
+          const out: string[] = [];
+          if (li.scrollWidth > li.clientWidth + 1)
+            out.push(`row ${li.scrollWidth}>${li.clientWidth}`);
+          if (t && t.getClientRects().length > 1) out.push('time wraps');
+          return out;
+        }),
+      );
+      expect(broken, `education group list [${look.theme}]`).toEqual([]);
+    },
+  },
+  {
+    name: 'education: all groups',
+    ready: '[data-testid="edu-all"]',
+    state: (look) => stateOf(look, { floor: null, edu: EDU_ALL }),
+    floor: ['.edu-subject', '.edu-cell-meta'],
+  },
+  {
+    name: 'education: holiday',
+    ready: '[data-testid="edu-holiday"]',
+    state: (look) => stateOf(look, { floor: null, edu: EDU_HOLIDAY }),
+  },
+  {
+    name: 'education: no access',
+    ready: '.edu-status',
+    state: (look) => stateOf(look, { floor: null, edu: null }),
+  },
+  {
+    name: 'education: red alert covers the timetable',
+    ready: '.alert-screen',
+    state: (look) => stateOf(look, { floor: null, edu: EDU_GROUP, alert: alertOf('red') }),
+  },
   {
     name: 'schedule, normal data',
     ready: 'table.sched:not(.measure)',

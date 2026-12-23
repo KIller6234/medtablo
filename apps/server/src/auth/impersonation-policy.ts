@@ -113,6 +113,21 @@ export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([
   'POST /api/screens/bulk/floor',
   'POST /api/screens/bulk/group',
   'POST /api/screens/bulk/unpair',
+  // The timetable of the product `education` (ADR 0051): the same changes as to doctors and floors.
+  'POST /api/education/groups',
+  'PATCH /api/education/groups/:id',
+  'DELETE /api/education/groups/:id',
+  'PUT /api/education/bells',
+  'POST /api/education/lessons',
+  'PATCH /api/education/lessons/:id',
+  'DELETE /api/education/lessons/:id',
+  'POST /api/education/lessons/import/preview',
+  'POST /api/education/lessons/import',
+  'POST /api/education/substitutions',
+  'DELETE /api/education/substitutions/:id',
+  'POST /api/education/holidays',
+  'DELETE /api/education/holidays/:id',
+  'PUT /api/education/settings',
 ]);
 
 export type SupportVerdict = 'allowed' | 'forbidden';

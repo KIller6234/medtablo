@@ -9,6 +9,10 @@ export interface ScreenIdentity {
   id: string;
   organizationId: string;
   floorId: string | null;
+  /** The board the screen draws and, for an education screen, its group (null = all) and branch (ADR 0051). */
+  template?: string;
+  eduGroupId?: string | null;
+  branchId?: string | null;
   name: string;
 }
 
@@ -65,10 +69,15 @@ export function createResolveScreen(db: PrismaClient, known: KnownTokens) {
       return null;
     }
     known.add(hash);
+    // Only an education board is placed by branch (ADR 0051); the medical one never reads branches.
+    const branchId = row.template === 'education' ? await repo.findScreenBranch(row.id) : undefined;
     return {
       id: row.id,
       organizationId: row.organizationId,
       floorId: row.floorId,
+      template: row.template,
+      eduGroupId: row.eduGroupId,
+      ...(branchId !== undefined ? { branchId } : {}),
       name: row.name,
     };
   };

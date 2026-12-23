@@ -45,6 +45,13 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'SupportAttachment',
   // СФ-1 (ADR 0049): the own fields of the clinic. The platform schemas are platform-only.
   'CustomField',
+  // Product `education` (ADR 0051): the timetable of a school or a university.
+  'EduGroup',
+  'EduBell',
+  'EduLesson',
+  'EduSubstitution',
+  'EduHoliday',
+  'EduSettings',
 ]);
 export { PLATFORM_ONLY_MODELS };
 /** Organization columns only the platform writes: the row identity, its addresses and its caps. */
@@ -75,6 +82,13 @@ export const REALTIME_MODELS: ReadonlySet<string> = new Set([
   'Screen',
   'OrganizationLogo',
   'OrganizationBackground',
+  // The education timetable is drawn on the boards (ADR 0051).
+  'EduGroup',
+  'EduBell',
+  'EduLesson',
+  'EduSubstitution',
+  'EduHoliday',
+  'EduSettings',
 ]);
 export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'User',

@@ -19,7 +19,7 @@ import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
 import type { QueueReader } from '../queue/service.js';
-import { buildPlayerStateBody, type AlertReader } from './player-state.js';
+import { buildPlayerStateBody, stateScopeKey, type AlertReader } from './player-state.js';
 import { etagMatches, spliceState, type StateCache } from './state-cache.js';
 import type { Receipt, UnknownThrottle } from './unknown-throttle.js';
 import { WindowLimiter } from './window-limiter.js';
@@ -157,8 +157,16 @@ export function registerPlayerRoutes(app: FastifyInstance, d: PlayerRouteDeps): 
     // A successful read is also a sign of life (ADR 0005 section 3), a 304 included.
     await d.liveness.touch(s.id, s.organizationId, null);
     // Organization and floor come from the screen row read on THIS request; they are the cache key.
-    const cached = await d.stateCache.get(s.organizationId, s.floorId, () =>
-      buildPlayerStateBody(d.db, s, (msg) => req.log.warn(msg), d.alerts, d.queue, d.embedOwn),
+    const cached = await d.stateCache.get(s.organizationId, stateScopeKey(s), () =>
+      buildPlayerStateBody(
+        d.db,
+        s,
+        (msg) => req.log.warn(msg),
+        d.alerts,
+        d.queue,
+        d.embedOwn,
+        clock,
+      ),
     );
     reply.header('etag', cached.etag);
     // The answer depends on the Bearer token (and only through it on the organization/floor).

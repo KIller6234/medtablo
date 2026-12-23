@@ -1,5 +1,12 @@
 import { paletteOf, paletteVars } from '@medtablo/shared';
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+  type CSSProperties,
+} from 'react';
 import { Board } from './board/Board.js';
 import { BoardBackdrop } from './board/Brand.js';
 import { brandVars } from './board/brand.js';
@@ -22,10 +29,46 @@ import {
   type SessionSnapshot,
 } from './session/session.js';
 import { createTokenStore } from './session/storage.js';
-import { I18nProvider, i18nOf } from './i18n.js';
+import { I18nProvider, i18nOf, useI18n } from './i18n.js';
 import { rotationOf, useRotation } from './rotation.js';
 import { QueueUnavailableBadge } from './queue/QueueUnavailableBadge.js';
 import { queueUnavailable } from './queue/view.js';
+
+// The timetable board of the product `education` is its own chunk (ADR 0051): a clinic never loads it. A
+// failed download (the network is down on the first load) is tried again with a growing pause.
+const EDU_RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000] as const;
+function EduBoardLoader(props: EduProps) {
+  const { t } = useI18n();
+  const [Loaded, setLoaded] = useState<ComponentType<EduProps> | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    import('./education/EduBoard.js').then(
+      (m) => alive && setLoaded(() => m.default),
+      () => {
+        const wait = EDU_RETRY_MS[Math.min(attempt, EDU_RETRY_MS.length - 1)]!;
+        if (alive) timer = setTimeout(() => setAttempt((n) => n + 1), wait);
+      },
+    );
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [attempt]);
+  return Loaded ? (
+    <Loaded {...props} />
+  ) : (
+    <p className="boot" role="status">
+      {t('loading')}
+    </p>
+  );
+}
+interface EduProps {
+  state: SessionSnapshot['state'] & object;
+  now: () => Date;
+  pagerSlot: HTMLElement | null;
+}
 
 export function App({
   session: injected,
@@ -147,14 +190,18 @@ export function App({
             <>
               {brand?.bgUrl ? <BoardBackdrop url={brand.bgUrl} dim={brand.dim ?? 85} /> : null}
               <RenderGuard key="board" recover={recover}>
-                <Board
-                  state={snap.state}
-                  now={boardNow}
-                  pagerSlot={pagerSlot}
-                  // Only a live answer: a cached or not-live state never shows calls (stale).
-                  queue={liveQueue}
-                  embedLive={embedLive}
-                />
+                {snap.state.edu !== undefined ? (
+                  <EduBoardLoader state={snap.state} now={boardNow} pagerSlot={pagerSlot} />
+                ) : (
+                  <Board
+                    state={snap.state}
+                    now={boardNow}
+                    pagerSlot={pagerSlot}
+                    // Only a live answer: a cached or not-live state never shows calls (stale).
+                    queue={liveQueue}
+                    embedLive={embedLive}
+                  />
+                )}
               </RenderGuard>
             </>
           )

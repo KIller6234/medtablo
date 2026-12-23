@@ -11,6 +11,8 @@ export const SCREEN_SELECT = {
   clientKind: true,
   appVersion: true,
   groupId: true,
+  template: true,
+  eduGroupId: true,
   createdAt: true,
 } as const;
 
@@ -24,6 +26,8 @@ interface Row {
   clientKind: string | null;
   appVersion: string | null;
   groupId: string | null;
+  template?: string;
+  eduGroupId?: string | null;
   createdAt: Date;
 }
 
@@ -50,6 +54,9 @@ export function presentScreen(row: Row, liveness: Liveness, now: number): Screen
     client: paired ? (live?.beat?.client ?? (row.clientKind as ClientKind | null)) : null,
     appVersion: paired ? row.appVersion : null,
     groupId: row.groupId,
+    ...(row.template === 'education'
+      ? { template: 'education' as const, eduGroupId: row.eduGroupId ?? null }
+      : {}),
     createdAt: row.createdAt.toISOString(),
   };
 }

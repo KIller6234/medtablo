@@ -72,6 +72,17 @@ export async function deleteClient(
     await tx.supportTicket.deleteMany({ where });
     // Own fields of the client (ADR 0049): the client is soft-deleted, so the CASCADE does not fire.
     await tx.customField.deleteMany({ where });
+    // The timetable of the product `education` (ADR 0051): the screens let go of their group first (Restrict).
+    await tx.screen.updateMany({
+      where: { ...where, eduGroupId: { not: null } },
+      data: { eduGroupId: null },
+    });
+    await tx.eduLesson.deleteMany({ where });
+    await tx.eduSubstitution.deleteMany({ where });
+    await tx.eduHoliday.deleteMany({ where });
+    await tx.eduBell.deleteMany({ where });
+    await tx.eduGroup.deleteMany({ where });
+    await tx.eduSettings.deleteMany({ where });
     // The board background picture is removed with the client (ADR 0045); its address answers 404 at once.
     await tx.organizationBackground.deleteMany({ where });
     const users = await tx.user.updateMany({

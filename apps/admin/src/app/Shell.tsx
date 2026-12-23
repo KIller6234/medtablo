@@ -11,7 +11,7 @@ import { t } from '../i18n/uk.js';
 import { useAuth, useImpersonation } from './AuthProvider.js';
 import { useAnnouncer } from './hooks/useAnnouncer.js';
 import { useRoute } from './router.js';
-import { isOptionOff, tabsFor } from './tabs.js';
+import { isOptionOff, isProductOff, tabsFor } from './tabs.js';
 import { Logo } from '../ui/Logo.js';
 import styles from './Shell.module.css';
 
@@ -33,11 +33,15 @@ export function Shell(props: ShellProps) {
 
 function ShellView({ user, focusTitleOnMount = false }: ShellProps) {
   const { logout } = useAuth();
-  const options = useAccess()?.options ?? null;
+  const access = useAccess();
+  const options = access?.options ?? null;
   const support = useImpersonation() !== null;
   // A new branch is a new set of floors and doctors: the tab is mounted again and loads them.
   const branchKey = useSwitcher()?.info.selected.branchId ?? '';
-  const tabs = useMemo(() => tabsFor(user.role), [user.role]);
+  const tabs = useMemo(
+    () => tabsFor(user.role).filter((tab) => !isProductOff(tab, access)),
+    [user.role, access],
+  );
   const current = useRoute(tabs.map((tab) => tab.id));
   const active = tabs.find((tab) => tab.id === current) ?? tabs[0];
   // A switched-off option leaves the menu; the address still opens a notice, not a broken tab.

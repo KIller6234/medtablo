@@ -99,10 +99,17 @@ export function unscopedAuthRepo(db: PrismaClient) {
           id: true,
           organizationId: true,
           floorId: true,
+          template: true,
+          eduGroupId: true,
           name: true,
           organization: { select: { deletedAt: true } },
         },
       });
+    },
+    /** The branch of an education screen: read only for those (a medical board never touches branches). */
+    async findScreenBranch(id: string): Promise<string | null> {
+      const row = await db.screen.findUnique({ where: { id }, select: { branchId: true } });
+      return row?.branchId ?? null;
     },
     /** Hashes of all paired screens of live organizations (warms `KnownTokens` at start). */
     async listScreenTokenHashes(limit: number): Promise<string[]> {

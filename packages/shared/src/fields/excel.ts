@@ -152,7 +152,12 @@ const norm = (v: string) => {
 type Matrix = readonly (readonly unknown[])[];
 
 /** Finds the header among the first rows by field label (uk or en) or key; checks every row below. */
-export function parseExcelRows(schema: FieldSchemaDoc, matrix: Matrix): ExcelParseResult {
+export function parseExcelRows(
+  schema: FieldSchemaDoc,
+  matrix: Matrix,
+  options: { maxRows?: number } = {},
+): ExcelParseResult {
+  const maxRows = options.maxRows ?? FIELD_EXCEL_LIMITS.rows;
   const out: ExcelParseResult = { records: [], rowCount: 0, errors: [], truncated: false };
   const push = (e: ExcelIssue) => {
     if (out.errors.length >= FIELD_EXCEL_LIMITS.issues) out.truncated = true;
@@ -162,7 +167,7 @@ export function parseExcelRows(schema: FieldSchemaDoc, matrix: Matrix): ExcelPar
     push({ row: 0, key: null, code: 'empty_file' });
     return out;
   }
-  if (matrix.length > FIELD_EXCEL_LIMITS.rows + FIELD_EXCEL_LIMITS.headerScan) {
+  if (matrix.length > maxRows + FIELD_EXCEL_LIMITS.headerScan) {
     push({ row: 0, key: null, code: 'too_many_rows' });
     return out;
   }
@@ -227,7 +232,8 @@ export function parseExcelRows(schema: FieldSchemaDoc, matrix: Matrix): ExcelPar
         values[f.key] = f.type === 'select' ? optionValue(f, cell) : cell;
       } else if (typeof cell === 'number' && Number.isFinite(cell)) {
         any = true;
-        values[f.key] = cell;
+        // A number typed into a list column (a weekday as 3) is the text of the option value.
+        values[f.key] = f.type === 'select' ? optionValue(f, String(cell)) : cell;
       } else {
         push({ row: r + 1, key: f.key, code: 'invalid_cell' });
         broken = true;
@@ -236,7 +242,7 @@ export function parseExcelRows(schema: FieldSchemaDoc, matrix: Matrix): ExcelPar
     }
     if (!any) continue;
     out.rowCount++;
-    if (out.rowCount > FIELD_EXCEL_LIMITS.rows) {
+    if (out.rowCount > maxRows) {
       push({ row: r + 1, key: null, code: 'too_many_rows' });
       break;
     }

@@ -20,7 +20,19 @@ function Cross() {
 const frag = ({ text, attrs }: LocalField) =>
   Object.keys(attrs).length > 0 ? <span {...attrs}>{text}</span> : text;
 
-export function Header({ state, now }: { state: PlayerState; now: () => Date }) {
+export function Header({
+  state,
+  now,
+  place,
+  subtitleFallback,
+}: {
+  state: PlayerState;
+  now: () => Date;
+  /** Replaces the floor line (the education board names its group there, ADR 0051). */
+  place?: string;
+  /** Shown when the organization has no subtitle of its own (the education board, ADR 0051). */
+  subtitleFallback?: string;
+}) {
   const { t, field } = useI18n();
   const { organization: org, floor } = state;
   // The address that failed to load (a new address, the network coming back or a pause retries).
@@ -45,8 +57,10 @@ export function Header({ state, now }: { state: PlayerState; now: () => Date }) 
   const showFloorName = floorName && floorName.text && floorName.text !== String(floor?.number);
   // Each fragment carries its own language (a Ukrainian fallback inside English text stays uk).
   const parts = [
-    subtitle.text ? frag(subtitle) : null,
-    showFloorName ? (
+    subtitle.text ? frag(subtitle) : (subtitleFallback ?? null),
+    place !== undefined ? (
+      place
+    ) : showFloorName ? (
       <>
         {where} · {frag(floorName)}
       </>

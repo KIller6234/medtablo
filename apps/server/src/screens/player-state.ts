@@ -29,6 +29,7 @@ import { AppError } from '../http-errors.js';
 import { forOrganization, NOOP_HOOKS } from '../tenant.js';
 import type { QueueReader } from '../queue/service.js';
 import { asObject } from '../settings/as-object.js';
+import { buildEduBlock } from '../education/state.js';
 import { boardViewOf } from '../settings/board-view.js';
 import { nightReloadOf } from '../settings/night-reload.js';
 import type { ScreenIdentity } from './guards.js';
@@ -129,7 +130,7 @@ export async function buildPlayerState(
   // `serverTime` first, as it always was on the wire.
   return {
     serverTime: new Date(now).toISOString(),
-    ...(await buildPlayerStateBody(db, screen, warn, alerts, queue, embedOwn)),
+    ...(await buildPlayerStateBody(db, screen, warn, alerts, queue, embedOwn, () => now)),
   };
 }
 
@@ -150,7 +151,17 @@ export interface AlertReader {
 }
 
 /** What the state depends on: the organization and the floor, nothing else of the screen. */
-export type StateScope = Pick<ScreenIdentity, 'organizationId' | 'floorId'>;
+export type StateScope = Pick<ScreenIdentity, 'organizationId' | 'floorId'> &
+  Partial<Pick<ScreenIdentity, 'template' | 'eduGroupId' | 'branchId'>>;
+
+/**
+ * The cache key of a body besides the organization (ADR 0051): the floor of a medical screen, or the floor
+ * together with the group and branch of an education screen (their bodies differ).
+ */
+export function stateScopeKey(s: StateScope): string | null {
+  if (s.template !== 'education') return s.floorId;
+  return `E${s.floorId ?? '-'}:${s.eduGroupId ?? '*'}:${s.branchId ?? '-'}`;
+}
 
 /**
  * Everything of the state except `serverTime`: a pure function of the data of one
@@ -165,6 +176,7 @@ export async function buildPlayerStateBody(
   queue?: QueueReader,
   /** Hostnames that must never be framed (ADR 0029): our own, from the configuration. */
   embedOwn: readonly string[] = [],
+  clock: () => number = Date.now,
 ): Promise<Omit<PlayerState, 'serverTime'>> {
   const scoped = forOrganization(db, screen.organizationId, NOOP_HOOKS);
   // Read in parallel with the queries; the alerts service never throws (and a failure here must
@@ -175,6 +187,7 @@ export async function buildPlayerStateBody(
   const closedPromise = alerts?.accessClosed
     ? alerts.accessClosed(screen.organizationId).catch(() => false)
     : null;
+  const education = screen.template === 'education';
   const [org, background, logo, floor, allRows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
       select: {
@@ -199,21 +212,24 @@ export async function buildPlayerStateBody(
           select: { number: true, name: true, shelter: true, translations: true },
         })
       : null,
-    scoped.doctor.findMany({
-      where: screen.floorId ? { floorId: screen.floorId } : {},
-      orderBy: [{ floor: { number: 'asc' } }, { sortOrder: 'asc' }, { id: 'asc' }],
-      select: {
-        id: true,
-        spec: true,
-        name: true,
-        cabinet: true,
-        hours: true,
-        note: true,
-        isOff: true,
-        translations: true,
-        floor: { select: { number: true } },
-      },
-    }),
+    // An education screen draws no doctors (ADR 0051); its floor, if any, only supplies the shelter.
+    education
+      ? []
+      : scoped.doctor.findMany({
+          where: screen.floorId ? { floorId: screen.floorId } : {},
+          orderBy: [{ floor: { number: 'asc' } }, { sortOrder: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            spec: true,
+            name: true,
+            cabinet: true,
+            hours: true,
+            note: true,
+            isOff: true,
+            translations: true,
+            floor: { select: { number: true } },
+          },
+        }),
     // Ukrainian is fetched on its own (never cut off by `take`); its row is shown even if disabled.
     scoped.language.findFirst({
       where: { code: FALLBACK_LANG },
@@ -292,6 +308,19 @@ export async function buildPlayerStateBody(
         })
       : [];
   const boardView = boardViewOf(settings?.langRotation);
+  const eduBlock =
+    education && !closed
+      ? await buildEduBlock(
+          db,
+          {
+            organizationId: screen.organizationId,
+            branchId: screen.branchId ?? null,
+            eduGroupId: screen.eduGroupId ?? null,
+          },
+          trLangs,
+          clock(),
+        )
+      : undefined;
   return {
     organization: withTr(
       {
@@ -336,6 +365,9 @@ export async function buildPlayerStateBody(
     ...(queueBlock ? { queue: queueBlock } : {}),
     ...(tickerBlock ? { ticker: tickerBlock } : {}),
     ...(embedBlock ? { embed: embedBlock } : {}),
+    // An education screen always carries the key: `null` = no access / not placed, so the board says so
+    // instead of drawing the medical one.
+    ...(education && !closed ? { edu: eduBlock ?? null } : {}),
     ...(nightReloadOf(settings?.langRotation) ? {} : { nightReload: false as const }),
     ...(boardView ? { boardView } : {}),
     ...(shelterRows.length > 0

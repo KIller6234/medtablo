@@ -19,6 +19,7 @@ export const TAB_IDS = [
   'offlineNotify',
   'support',
   'help',
+  'education',
   'users',
   'audit',
 ] as const;
@@ -32,6 +33,8 @@ export interface TabDef {
   component: LazyExoticComponent<ComponentType>;
   /** The tab is hidden, and opens a notice, when the access has no such option. */
   option?: TabOption;
+  /** The tab belongs to a product the clinic has to have an open access to (ADR 0051). */
+  product?: 'education';
 }
 
 const ADMIN: readonly Role[] = ['owner', 'admin'];
@@ -131,6 +134,14 @@ export const TABS: readonly TabDef[] = [
     component: lazyTab(() => import('../features/help/HelpTab.js')),
   },
   {
+    id: 'education',
+    labelKey: 'tabs.education',
+    // Shown only to a clinic that has the product; the server enforces access and roles (ADR 0051).
+    product: 'education',
+    roles: ALL,
+    component: lazyTab(() => import('../features/education/EducationTab.js')),
+  },
+  {
     id: 'users',
     labelKey: 'tabs.users',
     roles: ADMIN,
@@ -143,6 +154,12 @@ export const TABS: readonly TabDef[] = [
     component: lazyTab(() => import('../features/audit/AuditTab.js')),
   },
 ];
+
+/** A product tab stays out of the menu until the access says the clinic has the product. */
+export const isProductOff = (
+  tab: TabDef,
+  access: { education?: boolean | undefined } | null,
+): boolean => tab.product === 'education' && access?.education !== true;
 
 export const tabsFor = (role: Role): TabDef[] => TABS.filter((tab) => tab.roles.includes(role));
 

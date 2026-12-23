@@ -12,6 +12,8 @@ export const accessSchema = z.object({
   /** Start of an access that has not started yet after a closed one; null otherwise (R1.3). */
   startsAt: z.string().nullable().catch(null),
   /** Support contact of the platform for the closed notice (R1.2); null = not configured. */
+  /** The clinic has an open access to the product `education` (ADR 0051): its tab is shown. */
+  education: z.boolean().catch(false).optional(),
   support: z
     .object({ email: z.string().optional(), phone: z.string().optional() })
     .nullable()

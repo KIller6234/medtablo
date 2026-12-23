@@ -1,0 +1,163 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tabBtn {
+  min-height: var(--touch);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--mute);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+}
+.tabBtn[aria-current='true'] {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--on-acc);
+  font-weight: 700;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.card h2 {
+  margin: 0;
+  font-size: var(--fs-h2);
+}
+.hint {
+  margin: 0;
+  color: var(--mute);
+}
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.field input,
+.field select {
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--mute);
+  border-radius: var(--radius-field);
+  background: #fff;
+}
+.btn {
+  min-height: var(--touch);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--acc);
+  border-radius: var(--radius-btn);
+  background: var(--acc);
+  color: var(--on-acc);
+  font-weight: 600;
+}
+.btn:disabled,
+.btn[aria-disabled='true'] {
+  border-style: dashed;
+  border-color: var(--mute);
+  background: var(--card);
+  color: var(--mute);
+  cursor: not-allowed;
+}
+.ghost {
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--mute);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+}
+.danger {
+  min-height: var(--touch);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius-btn);
+  background: var(--card);
+  color: var(--bad-dark);
+}
+.tableWrap {
+  /* The containing block of the hidden (sr-only) header texts, so they scroll with the table. */
+  position: relative;
+  overflow-x: auto;
+}
+/* Narrow screens: every row is a card, the cell names come from data-label. */
+@media (max-width: 760px) {
+  .table {
+    min-width: 0;
+  }
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table tr {
+    display: block;
+    margin-bottom: var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-field);
+  }
+  .table td {
+    display: flex;
+    gap: var(--space-3);
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+  }
+  .table td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--mute);
+    flex: 0 0 40%;
+  }
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 560px;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.status {
+  margin: 0;
+  font-weight: 600;
+}
+.error {
+  margin: 0;
+  color: var(--bad-dark);
+  font-weight: 600;
+}
+.problems {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--bad-dark);
+}
+.row {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  align-items: center;
+}

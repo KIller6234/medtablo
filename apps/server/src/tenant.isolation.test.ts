@@ -168,6 +168,31 @@ beforeAll(async () => {
       definition: { key: 'x_note', type: 'text', label: { uk: 'Н', en: 'N' } },
     },
   });
+  const eduGroup = await db.eduGroup.create({ data: { organizationId, name: '5-А' } });
+  const eduBell = await db.eduBell.create({
+    data: { organizationId, number: 1, startTime: '08:30', endTime: '09:15' },
+  });
+  const eduLesson = await db.eduLesson.create({
+    data: { organizationId, groupId: eduGroup.id, weekday: 1, lessonNumber: 1, subject: 'М' },
+  });
+  const eduSubstitution = await db.eduSubstitution.create({
+    data: {
+      organizationId,
+      groupId: eduGroup.id,
+      date: new Date('2026-12-23'),
+      lessonNumber: 1,
+      cancelled: true,
+    },
+  });
+  const eduHoliday = await db.eduHoliday.create({
+    data: {
+      organizationId,
+      dateFrom: new Date('2026-12-24'),
+      dateTo: new Date('2026-12-25'),
+      title: 'Свято',
+    },
+  });
+  const eduSettings = await db.eduSettings.create({ data: { organizationId } });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -195,6 +220,12 @@ beforeAll(async () => {
   );
   row('ScreenOfflineNotice', { id: offlineNotice.id }, { failures: 2 });
   row('CustomField', { id: customField.id }, { sortOrder: 99 });
+  row('EduGroup', { id: eduGroup.id }, { name: 'hacked' });
+  row('EduBell', { id: eduBell.id }, { endTime: '23:00' });
+  row('EduLesson', { id: eduLesson.id }, { subject: 'hacked' });
+  row('EduSubstitution', { id: eduSubstitution.id }, { note: 'hacked' });
+  row('EduHoliday', { id: eduHoliday.id }, { title: 'hacked' });
+  row('EduSettings', { id: eduSettings.id }, { swapParity: true });
   row('SupportTicket', { id: ticket.id }, { subject: 'hacked' });
   row('SupportMessage', { id: supportMessage.id }, { body: 'hacked' });
   row('SupportAttachment', { id: supportFile.id }, { name: 'hacked.png' });

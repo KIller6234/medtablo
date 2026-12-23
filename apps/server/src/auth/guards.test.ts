@@ -225,7 +225,12 @@ describe('auth runs before the body is read (every mutating route)', () => {
       const url = r.url.replace(/:\w+/g, 'de');
       expect((await k.app.inject({ method: 'GET', url })).statusCode).toBe(401);
       const v = await k.app.inject({ method: 'GET', url, headers: { cookie } });
-      expect([key(r), v.statusCode === 403]).toEqual([key(r), ADMIN_ONLY_GET.has(key(r))]);
+      // A product that the test clinic has no access to answers 403 `product_not_available` (education):
+      // that is not the role guard, which answers `forbidden`.
+      const byRole =
+        v.statusCode === 403 &&
+        (v.json() as { error: { code: string } }).error.code === 'forbidden';
+      expect([key(r), byRole]).toEqual([key(r), ADMIN_ONLY_GET.has(key(r))]);
     }
   });
 

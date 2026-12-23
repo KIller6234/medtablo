@@ -87,6 +87,7 @@ import { registerMailTemplateRoutes } from './mail/template-routes.js';
 import { registerHelpRoutes } from './support/help-routes.js';
 import { registerSupportRoutes } from './support/routes.js';
 import { registerFieldSchemaRoutes } from './field-schemas/routes.js';
+import { registerEducationRoutes } from './education/routes.js';
 import { registerApiKeyRoutes } from './public-api/keys-routes.js';
 import { registerPublicApi } from './public-api/routes.js';
 import { createPublicApi } from './public-api/service.js';
@@ -650,6 +651,12 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   registerHelpRoutes(app, { db });
   // Field schemas of the products and the own fields of the clinic (СФ-1, ADR 0049).
   registerFieldSchemaRoutes(app, { db });
+  // The timetable of a school or a university (ADR 0051).
+  registerEducationRoutes(app, {
+    db,
+    entitlements: widgetEntitlements,
+    ...(opts.importRateLimit ? { importRateLimit: opts.importRateLimit } : {}),
+  });
   registerOfflineNotices(app, {
     config,
     smtpAvailable,
