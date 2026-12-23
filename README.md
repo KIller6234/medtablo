@@ -62,7 +62,7 @@ npm run dev              # сервер, кабінет, суперадмінк�
 | план і стан робіт            | `docs/PLAN.md`, `docs/platform/PLAN-PLATFORM.md`, `docs/PROGRESS.md`, `docs/QUESTIONS.md` |
 | зміни за версіями            | `CHANGELOG.md`                                                                            |
 
-Правила роботи над проєктом (стек, команда агентів, доменні правила): `CLAUDE.md`. Як запустити роботу з Claude Code: `START.md`. Історія пакета «Платформа»: `docs/platform/PACKAGE.md`.
+Правила роботи над проєктом (стек, команда агентів, доменні правила): `CLAUDE.md`. Як запустити роботу з Claude Code: `START.md`.
 
 ## Безпека
 

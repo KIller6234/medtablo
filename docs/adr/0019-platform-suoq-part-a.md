@@ -1,6 +1,6 @@
 # ADR 0019: impersonation, limits, extension and branding (part А)
 
-Date: 2026-12-08. Status: accepted; confirmed by the owner (QUESTIONS items 1-5) the same day. Source: `docs/PROMPT-suoq-features.md` part А; builds on ADR 0017, 0018.
+Date: 2026-12-08. Status: accepted; confirmed by the owner (QUESTIONS items 1-5) the same day. Source: the SuoQ-inspired feature brief (part А, file removed); builds on ADR 0017, 0018.
 Where the task and the older platform documents differ, the newer task wins; see `docs/QUESTIONS.md`.
 
 ## Data (one additive migration)
