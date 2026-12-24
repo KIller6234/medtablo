@@ -25,6 +25,19 @@ describe('manifestOf', () => {
       '/assets/index-BBB.css',
     ]);
   });
+  it('the preview chunk is lazy: not precached, but listed apart (ADR 0055)', () => {
+    const withPreview = [
+      ...files,
+      { fileName: 'assets/previewEntry-PPP.js' },
+      { fileName: 'assets/previewEntry-QQQ.css' },
+    ];
+    const m = manifestOf(withPreview);
+    expect(m.precache).toEqual(['/index.html', '/assets/index-AAA.js', '/assets/index-BBB.css']);
+    expect(m.lazy).toEqual(['/assets/previewEntry-PPP.js', '/assets/previewEntry-QQQ.css']);
+    // It still changes the build id: the worker is a new one when the chunk changes.
+    expect(manifestOf(withPreview).buildId).not.toBe(manifestOf(files).buildId);
+    expect(manifestOf(files).lazy).toEqual([]);
+  });
   it('the build id follows the content: other asset, other html or other worker = other id', () => {
     const id = (f: typeof files, w = 'w') => manifestOf(f, '/', w).buildId;
     expect(id(files)).toMatch(/^[0-9a-f]{10}$/);
@@ -107,6 +120,7 @@ describe('vite build', () => {
     const cfg = JSON.parse(/installWorker\(self, (\{.*\})\);\s*$/.exec(text)![1]!) as {
       buildId: string;
       precache: string[];
+      lazy: string[];
       foreign: string[];
       kill?: boolean;
     };
@@ -114,7 +128,9 @@ describe('vite build', () => {
     expect(cfg.kill).toBeUndefined();
     expect(cfg.foreign).toEqual(['/admin', '/organization', '/widget']);
     expect(cfg.buildId).toMatch(/^[0-9a-f]{10}$/);
-    expect(cfg.precache.sort()).toEqual(['/index.html', ...assets].sort());
+    expect([...cfg.precache, ...cfg.lazy].sort()).toEqual(['/index.html', ...assets].sort());
+    expect(cfg.lazy.length).toBeGreaterThan(0);
+    expect(cfg.precache.some((p) => p.includes('previewEntry'))).toBe(false);
     expect(cfg.precache.some((p) => /\/assets\/index-[\w-]+\.js$/.test(p))).toBe(true);
   });
 

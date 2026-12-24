@@ -32,7 +32,7 @@ interface Props {
 /** The table of screens: offline first, then never connected, then online. */
 export function ScreensTable(p: Props) {
   const captionId = useId();
-  const colSpan = p.canEdit ? 6 : 5;
+  const colSpan = p.canEdit ? 7 : 6;
   return (
     <div
       className={`${schedule.scroll} ${styles.scroll}`}
@@ -49,6 +49,7 @@ export function ScreensTable(p: Props) {
           <tr>
             <th scope="col">{t('screens.colName')}</th>
             <th scope="col">{t('screens.colFloor')}</th>
+            <th scope="col">{t('screens.colTemplate')}</th>
             <th scope="col">{t('screens.colStatus')}</th>
             <th scope="col">{t('screens.colMode')}</th>
             <th scope="col">{t('screens.colVersion')}</th>

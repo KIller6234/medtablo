@@ -5,6 +5,8 @@ import { deleteScreen, unpairScreen, updateScreen } from '../../api/screens.js';
 import { t, tf } from '../../i18n/uk.js';
 import type { EditFailure, EditValues } from './ScreenEditRow.js';
 import { apiFailure } from './pairErrors.js';
+import { TARGET_ALL } from './TemplateFields.js';
+import { isSector, SECTORS, targetOf, templateOf } from './templates.js';
 
 const isNotFound = (e: unknown) => e instanceof ApiError && e.status === 404;
 
@@ -58,6 +60,19 @@ export function useScreenActions({ items, reload, announce, focusAfter }: Deps) 
     const patch: ScreenPatch = {};
     if (v.name.trim() !== s.name) patch.name = v.name;
     if (v.floorId !== s.floorId) patch.floorId = v.floorId;
+    const before = templateOf(s);
+    if (isSector(v.template)) {
+      const sector = SECTORS[v.template];
+      const next = v.target === TARGET_ALL ? null : v.target;
+      // The template is sent with its target when either changed; the other targets are cleared by the server in
+      // the same write. A target alone would skip the access check of "all" (null), so the template goes along.
+      if (v.template !== before || next !== targetOf(s, v.template)) {
+        patch.template = v.template;
+        patch[sector.field] = next;
+      }
+    } else if (v.template !== before) {
+      patch.template = v.template;
+    }
     try {
       if (Object.keys(patch).length > 0) {
         await updateScreen(s.id, patch);
@@ -71,7 +86,12 @@ export function useScreenActions({ items, reload, announce, focusAfter }: Deps) 
     } catch (e) {
       if (isNotFound(e)) reload();
       const f = apiFailure(e);
-      return { message: f.message, ...(f.kind === 'floor' ? { field: 'floor' as const } : {}) };
+      return {
+        message: f.message,
+        ...(f.kind === 'floor' || f.kind === 'template' || f.kind === 'target'
+          ? { field: f.kind }
+          : {}),
+      };
     }
   }
 

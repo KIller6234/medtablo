@@ -38,6 +38,50 @@ export const PREVIEW: ScreenPairPreview = {
   sameNetwork: false,
 };
 
+export type SectorKey = 'education' | 'sport' | 'culture' | 'transport';
+type Named = { id: string; name: string };
+
+const empty = { customFields: [], translations: {} };
+/** The overview answer of a sector product, as little as the cabinet's schema accepts. */
+function overviewOf(product: SectorKey, items: Named[]): unknown {
+  const rows = items.map((o, i) => ({ ...o, sortOrder: i, translations: {} }));
+  if (product === 'education') {
+    return {
+      groups: rows,
+      bells: [],
+      settings: { swapParity: false },
+      customFields: empty.customFields,
+      limits: { lessons: 1, groups: 1, importRows: 1 },
+    };
+  }
+  const limits = { sessions: 1, venues: 1, sections: 1, importRows: 1 };
+  if (product === 'sport') {
+    return {
+      venues: rows.map((r) => ({ ...r, capacity: null })),
+      sections: [],
+      settings: { swapParity: false },
+      customFields: empty.customFields,
+      limits,
+    };
+  }
+  if (product === 'culture') {
+    return {
+      venues: rows.map((r) => ({ ...r, capacity: null })),
+      events: [],
+      settings: { horizonDays: 3 },
+      customFields: empty.customFields,
+      limits: { shows: 1, venues: 1, events: 1, importRows: 1 },
+    };
+  }
+  return {
+    stops: rows.map((r) => ({ ...r, platforms: null })),
+    routes: [],
+    settings: { pageSize: 10, soonMin: 10, horizonHours: 6, groupBy: 'time' },
+    customFields: empty.customFields,
+    limits: { departures: 1, stops: 1, routes: 1, importRows: 1 },
+  };
+}
+
 export interface Call {
   method: string;
   url: string;
@@ -50,6 +94,8 @@ export interface Api {
   floors: Floor[];
   groups: ScreenGroup[];
   canManageGroups: boolean;
+  /** Groups, halls and stops that the overview of each sector product lists. */
+  targets: Partial<Record<SectorKey, Named[]>>;
   /** `false` = the account is limited to branches (КК-6). */
   allFloorsAllowed?: boolean;
   /** `METHOD url` -> forced response. */
@@ -67,6 +113,7 @@ export function installApi(
     floors: init.floors ?? [],
     groups: init.groups ?? [],
     canManageGroups: init.canManageGroups ?? true,
+    targets: {},
     fail: {},
     mutations: () => api.calls.filter((c) => c.method !== 'GET'),
   };
@@ -83,6 +130,11 @@ export function installApi(
           items: api.floors,
           ...(api.allFloorsAllowed === false ? { allFloorsAllowed: false } : {}),
         });
+      const ov = /^\/api\/(education|sport|culture|transport)\/overview$/.exec(url);
+      if (ov && method === 'GET') {
+        const key = ov[1] as SectorKey;
+        return json(200, overviewOf(key, api.targets[key] ?? []));
+      }
       if (method === 'GET' && url === '/api/screens') {
         return json(200, { items: api.screens, serverTime: NOW });
       }

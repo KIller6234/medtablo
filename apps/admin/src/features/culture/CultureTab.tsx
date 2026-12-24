@@ -15,7 +15,7 @@ import styles from '../education/Education.module.css';
 import { FieldsSection } from '../education/FieldsSection.js';
 import { HolidaysSection, type HolidaysApi } from '../education/HolidaysSection.js';
 import { EventsSection } from './EventsSection.js';
-import { ScreensSection } from './ScreensSection.js';
+import { ScreensMoved } from '../screens/ScreensMoved.js';
 import { SettingsSection } from './SettingsSection.js';
 import { ShowsSection } from './ShowsSection.js';
 import { VenuesSection } from './VenuesSection.js';
@@ -122,7 +122,7 @@ export function CulturePanel({ role }: { role: Role }) {
         />
       ) : null}
       {section === 'holidays' ? <HolidaysSection canEdit={canEdit} api={HOLIDAYS} /> : null}
-      {section === 'screens' ? <ScreensSection venues={data.venues} canEdit={canEdit} /> : null}
+      {section === 'screens' ? <ScreensMoved /> : null}
       {section === 'settings' ? (
         <SettingsSection
           horizonDays={data.settings.horizonDays}

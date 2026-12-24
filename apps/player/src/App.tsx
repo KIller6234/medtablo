@@ -1,13 +1,13 @@
 import { paletteOf, paletteVars } from '@medtablo/shared';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ComponentType,
-  type CSSProperties,
-} from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Board } from './board/Board.js';
+import {
+  SectorBoardLoader,
+  loadCultureBoard,
+  loadEduBoard,
+  loadSportBoard,
+  loadTransportBoard,
+} from './board/SectorBoardLoader.js';
 import { BoardBackdrop } from './board/Brand.js';
 import { brandVars } from './board/brand.js';
 import { OfflineBadge } from './board/OfflineBadge.js';
@@ -29,54 +29,10 @@ import {
   type SessionSnapshot,
 } from './session/session.js';
 import { createTokenStore } from './session/storage.js';
-import { I18nProvider, i18nOf, useI18n } from './i18n.js';
+import { I18nProvider, i18nOf } from './i18n.js';
 import { rotationOf, useRotation } from './rotation.js';
 import { QueueUnavailableBadge } from './queue/QueueUnavailableBadge.js';
 import { queueUnavailable } from './queue/view.js';
-
-// A sector board (product `education`, `sport`, `culture`, `transport`) is its own chunk (ADR 0051, 0052, 0053, 0054): a clinic never loads it. A
-// failed download (the network is down on the first load) is tried again with a growing pause.
-const BOARD_RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000] as const;
-interface SectorProps {
-  state: SessionSnapshot['state'] & object;
-  now: () => Date;
-  pagerSlot: HTMLElement | null;
-}
-function SectorBoardLoader({
-  load,
-  ...props
-}: SectorProps & { load: () => Promise<{ default: ComponentType<SectorProps> }> }) {
-  const { t } = useI18n();
-  const [Loaded, setLoaded] = useState<ComponentType<SectorProps> | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    load().then(
-      (m) => alive && setLoaded(() => m.default),
-      () => {
-        const wait = BOARD_RETRY_MS[Math.min(attempt, BOARD_RETRY_MS.length - 1)]!;
-        if (alive) timer = setTimeout(() => setAttempt((n) => n + 1), wait);
-      },
-    );
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [attempt, load]);
-  return Loaded ? (
-    <Loaded {...props} />
-  ) : (
-    <p className="boot" role="status">
-      {t('loading')}
-    </p>
-  );
-}
-// Literal dynamic imports: the bundler makes one chunk of each board.
-const loadEduBoard = () => import('./education/EduBoard.js');
-const loadSportBoard = () => import('./sport/SportBoard.js');
-const loadCultureBoard = () => import('./culture/CultureBoard.js');
-const loadTransportBoard = () => import('./transport/TransportBoard.js');
 
 export function App({
   session: injected,

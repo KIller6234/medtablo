@@ -13,8 +13,14 @@ export const stripExports = (js: string): string => js.replace(/^export\s+/gm, '
 
 export interface SwBuild {
   buildId: string;
+  /** Downloaded when the worker installs: the shell and everything a screen needs. */
   precache: string[];
+  /** Known to the worker but not downloaded at install: cached when first asked for (cache first after). */
+  lazy: string[];
 }
+
+/** Chunks only the cabinet's template preview loads (ADR 0055): a real screen never needs them. */
+const LAZY_ASSET = /^assets\/previewEntry-[\w-]+\.(js|css)$/;
 
 const DEFAULT_FOREIGN = ['/admin', '/organization', '/widget'];
 
@@ -52,7 +58,11 @@ export function manifestOf(
   const prefix = base.endsWith('/') ? base : `${base}/`;
   return {
     buildId: hash.digest('hex').slice(0, 10),
-    precache: [`${prefix}index.html`, ...names.map((n) => `${prefix}${n}`)],
+    precache: [
+      `${prefix}index.html`,
+      ...names.filter((n) => !LAZY_ASSET.test(n)).map((n) => `${prefix}${n}`),
+    ],
+    lazy: names.filter((n) => LAZY_ASSET.test(n)).map((n) => `${prefix}${n}`),
   };
 }
 

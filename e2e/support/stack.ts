@@ -200,7 +200,13 @@ export async function startStack(): Promise<Stack> {
         ],
         {
           cwd: path.join(root, 'apps', app),
-          env: { ...baseEnv, MEDTABLO_API_ORIGIN: apiUrl, VITE_CABINET_ORIGIN: adminUrl },
+          env: {
+            ...baseEnv,
+            MEDTABLO_API_ORIGIN: apiUrl,
+            VITE_CABINET_ORIGIN: adminUrl,
+            // The template preview of the cabinet opens the board, which has its own port here (ADR 0055).
+            VITE_PLAYER_ORIGIN: playerUrl,
+          },
           stdio: ['ignore', 'ignore', 'inherit'],
         },
       );

@@ -68,6 +68,7 @@ describe('ScreensPanel: view', () => {
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
       'Назва',
       'Поверх',
+      'Табло',
       'Статус',
       'Режим',
       'Версія',
@@ -152,7 +153,10 @@ describe('ScreensPanel: edit', () => {
     renderPanel();
     await screen.findByRole('table');
     await userEvent.click(screen.getByRole('button', { name: 'Перенести: Реєстратура' }));
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'Усі поверхи');
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: /Поверх екрана/ }),
+      'Усі поверхи',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
     await waitFor(() => expect(api.mutations()).toHaveLength(1));
     expect(api.mutations()[0]!.body).toEqual({ floorId: null });
@@ -173,7 +177,9 @@ describe('ScreensPanel: edit', () => {
     expect(document.activeElement).toBe(name);
     expect(api.mutations()).toHaveLength(0);
     await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('group')).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: /Редагування екрана/ })).toBeNull(),
+    );
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByRole('button', { name: 'Перенести: Реєстратура' }),
@@ -186,9 +192,12 @@ describe('ScreensPanel: edit', () => {
     await screen.findByRole('table');
     await userEvent.click(screen.getByRole('button', { name: 'Перенести: Реєстратура' }));
     api.fail['PATCH /api/screens/a'] = () => json(400, errBody('floor_not_found', 'x'));
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'Поверх 2');
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: /Поверх екрана/ }),
+      'Поверх 2',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
-    const select = await screen.findByRole('combobox');
+    const select = await screen.findByRole('combobox', { name: /Поверх екрана/ });
     await waitFor(() => expect(select.getAttribute('aria-invalid')).toBe('true'));
     expect(document.activeElement).toBe(select);
   });
@@ -312,10 +321,12 @@ describe('ScreensPanel: a screen removed by someone else', () => {
     renderPanel();
     await screen.findByRole('table');
     await userEvent.click(screen.getByRole('button', { name: 'Перенести: Реєстратура' }));
-    expect(screen.getByRole('group')).toBeTruthy();
+    expect(screen.getByRole('group', { name: /Редагування екрана/ })).toBeTruthy();
     api.screens = api.screens.filter((s) => s.id !== 'a');
     await poll();
-    await waitFor(() => expect(screen.queryByRole('group')).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: /Редагування екрана/ })).toBeNull(),
+    );
     expect(await screen.findByText('Екран був видалений іншим користувачем')).toBeTruthy();
     const connect = screen.getByRole('button', { name: 'Підключити екран' });
     expect(connect.hasAttribute('disabled')).toBe(false);

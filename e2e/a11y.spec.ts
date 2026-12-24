@@ -1727,6 +1727,87 @@ test.describe('cabinet', () => {
     }
   });
 
+  // ADR 0055: the board constructor in the edit panel of a screen (template, target, view-only templates, the
+  // note of a closed product, the preview controls), clean for axe and without sideways scroll.
+  for (const width of CAB_WIDTHS)
+    test(`cabinet ${width}: the screen constructor panel (open, view-only and closed products)`, async ({
+      browser,
+    }) => {
+      test.setTimeout(150_000);
+      const suffix = `_a11ytpl${width}${RUN}`;
+      const org = await createSecondOrg(3, suffix);
+      const page = await cabinetPage(browser, width);
+      try {
+        await withDb(async (db) => {
+          const base = {
+            organizationId: org.id,
+            limits: { screens: 5, branches: 5, users: 5 },
+            startsAt: new Date(Date.now() - 60 * DAY),
+            createdBy: 'system',
+          };
+          const endsAt = new Date(Date.now() + 60 * DAY);
+          await db.entitlement.create({
+            data: { ...base, productCode: 'medical', status: 'active', endsAt },
+          });
+          await db.entitlement.create({
+            data: { ...base, productCode: 'sport', status: 'active', endsAt },
+          });
+          await db.entitlement.create({
+            data: {
+              ...base,
+              productCode: 'transport',
+              status: 'closed',
+              endsAt: new Date(Date.now() - 3 * DAY),
+            },
+          });
+          await db.sportVenue.create({ data: { organizationId: org.id, name: 'Басейн' } });
+          await db.screen.createMany({
+            data: [
+              { organizationId: org.id, name: 'Вхід' },
+              { organizationId: org.id, name: 'Вокзал', template: 'transport' },
+            ],
+          });
+        });
+        await signIn(page, 'active', `${ORG2_LOGIN}${suffix}`);
+        await page.evaluate(() => {
+          location.hash = '#/screens';
+        });
+        const edit = (name: string) => page.getByRole('button', { name: `Перенести: ${name}` });
+        await edit('Вхід').click();
+        const panel = page.getByRole('group', { name: 'Редагування екрана Вхід' });
+        await expectClean(page, `constructor: medical at ${width}`);
+        await panel.getByLabel('Шаблон табло екрана Вхід').selectOption('sport');
+        await expect(panel.getByLabel('Зал екрана Вхід')).toBeEnabled();
+        await expectClean(page, `constructor: a target to choose at ${width}`);
+        // A blocked Save names the problem on the field and moves the focus there.
+        // `aria-disabled` is "disabled" for Playwright's actionability checks: the click is forced on purpose.
+        await panel.getByRole('button', { name: 'Зберегти' }).click({ force: true });
+        await expect(panel.getByLabel('Зал екрана Вхід')).toBeFocused();
+        await expect(panel.getByText('Оберіть зал')).toBeVisible();
+        await expectClean(page, `constructor: a blocked Save at ${width}`);
+        await expectNoSidewaysScroll(page, `constructor: sport at ${width}`);
+        await panel.getByLabel('Шаблон табло екрана Вхід').selectOption('transport');
+        await expect(panel.getByText(/Немає доступу до цього продукту/)).toBeVisible();
+        await expectClean(page, `constructor: a view-only template at ${width}`);
+        // The focus was on the target list that the template change removed: back to the template field.
+        await panel.getByLabel('Шаблон табло екрана Вхід').focus();
+        await page.keyboard.press('Escape');
+        await expect(panel).toBeHidden();
+        await expect(edit('Вхід'), 'focus returns to the opener after Esc').toBeFocused();
+        await edit('Вокзал').click();
+        await expect(page.getByText(/Доступ до продукту завершено/)).toBeVisible();
+        await expectClean(page, `constructor: a closed product at ${width}`);
+        await expectNoSidewaysScroll(page, `constructor: a closed product at ${width}`);
+      } finally {
+        await page.context().close();
+        await withDb(async (db) => {
+          await db.entitlement.deleteMany({ where: { organizationId: org.id } });
+          await db.sportVenue.deleteMany({ where: { organizationId: org.id } });
+        });
+        await org.remove().catch(() => undefined);
+      }
+    });
+
   for (const access of ['suspended', 'closed', 'not_started'] as const)
     for (const width of CAB_WIDTHS)
       test(`cabinet ${width}: access banner "${access}"`, async ({ browser }) => {

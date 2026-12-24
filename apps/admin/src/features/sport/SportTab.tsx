@@ -9,7 +9,7 @@ import { FieldsSection } from '../education/FieldsSection.js';
 import { HolidaysSection, type HolidaysApi } from '../education/HolidaysSection.js';
 import { createHoliday, deleteHoliday, listHolidays } from '../../api/sport.js';
 import { ChangesSection } from './ChangesSection.js';
-import { ScreensSection } from './ScreensSection.js';
+import { ScreensMoved } from '../screens/ScreensMoved.js';
 import { SectionsSection } from './SectionsSection.js';
 import { SessionsSection } from './SessionsSection.js';
 import { SettingsSection } from './SettingsSection.js';
@@ -119,7 +119,7 @@ export function SportPanel({ role }: { role: Role }) {
       ) : null}
       {section === 'changes' ? <ChangesSection venues={data.venues} canEdit={canEdit} /> : null}
       {section === 'holidays' ? <HolidaysSection canEdit={canEdit} api={HOLIDAYS} /> : null}
-      {section === 'screens' ? <ScreensSection venues={data.venues} canEdit={canEdit} /> : null}
+      {section === 'screens' ? <ScreensMoved /> : null}
       {section === 'settings' ? (
         <SettingsSection swapParity={data.settings.swapParity} canEdit={canEdit} onChanged={load} />
       ) : null}

@@ -15,6 +15,8 @@ export interface SwConfig {
   buildId: string;
   /** Same-origin paths: `/index.html` and the hashed assets. */
   precache: string[];
+  /** Same-origin assets the worker serves and caches when first asked for, but does not download at install. */
+  lazy?: string[];
   /** The kill variant: no caching at all, wipes everything and unregisters itself. */
   kill?: boolean;
   /** How long a navigation waits for the network before the cached shell is served (ms). */
@@ -203,7 +205,7 @@ export function installWorker(scope: SwScope, cfg: SwConfig): void {
   }
 
   const name = cacheName(cfg.buildId);
-  const assets = new Set(cfg.precache.filter((p) => p !== SHELL_PATH));
+  const assets = new Set([...cfg.precache.filter((p) => p !== SHELL_PATH), ...(cfg.lazy ?? [])]);
   const foreign = cfg.foreign ?? FOREIGN_PREFIXES;
   const navTimeout = cfg.navTimeoutMs ?? NAV_TIMEOUT_MS;
 

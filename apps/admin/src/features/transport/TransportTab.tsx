@@ -17,7 +17,7 @@ import { HolidaysSection, type HolidaysApi } from '../education/HolidaysSection.
 import { ChangesSection } from './ChangesSection.js';
 import { DeparturesSection } from './DeparturesSection.js';
 import { RoutesSection } from './RoutesSection.js';
-import { ScreensSection } from './ScreensSection.js';
+import { ScreensMoved } from '../screens/ScreensMoved.js';
 import { SettingsSection } from './SettingsSection.js';
 import { StopsSection } from './StopsSection.js';
 
@@ -131,7 +131,7 @@ export function TransportPanel({ role }: { role: Role }) {
       ) : null}
       {section === 'changes' ? <ChangesSection canEdit={canEdit} /> : null}
       {section === 'holidays' ? <HolidaysSection canEdit={canEdit} api={HOLIDAYS} /> : null}
-      {section === 'screens' ? <ScreensSection stops={data.stops} canEdit={canEdit} /> : null}
+      {section === 'screens' ? <ScreensMoved /> : null}
       {section === 'settings' ? (
         <SettingsSection settings={data.settings} canEdit={canEdit} onChanged={load} />
       ) : null}

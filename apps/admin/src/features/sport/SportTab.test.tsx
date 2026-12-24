@@ -243,35 +243,14 @@ describe('sport cabinet: failures and the import result', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Некоректне поле');
   });
 
-  it('the screens table names the save button by its screen', async () => {
-    mockApi({
-      'GET /api/sport/overview': () => json(200, overview),
-      'GET /api/screens': () =>
-        json(200, {
-          items: [
-            {
-              id: 'sc1',
-              name: 'Басейн-вхід',
-              floorId: null,
-              groupId: null,
-              paired: true,
-              status: 'online',
-              lastSeenAt: null,
-              mode: null,
-              playerVersion: null,
-              client: null,
-              appVersion: null,
-              createdAt: '2026-12-01T00:00:00Z',
-              template: 'sport',
-              sportVenueId: null,
-            },
-          ],
-          serverTime: '2026-12-23T10:00:00Z',
-        }),
-    });
+  it('the section "Екрани" is a link to the common tab, the choice of the template is there (ADR 0055)', async () => {
+    const fetchMock = mockApi({ 'GET /api/sport/overview': () => json(200, overview) });
     render(<SportPanel role="admin" />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Екрани' }));
-    expect(await screen.findByRole('button', { name: 'Зберегти: Басейн-вхід' })).toBeTruthy();
+    const link = await screen.findByRole('link', { name: 'Перейти до екранів' });
+    expect(link.getAttribute('href')).toBe('#/screens');
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('/api/screens');
   });
 });

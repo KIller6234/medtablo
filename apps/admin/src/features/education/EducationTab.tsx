@@ -10,7 +10,7 @@ import { FieldsSection } from './FieldsSection.js';
 import { GroupsSection } from './GroupsSection.js';
 import { HolidaysSection } from './HolidaysSection.js';
 import { LessonsSection } from './LessonsSection.js';
-import { ScreensSection } from './ScreensSection.js';
+import { ScreensMoved } from '../screens/ScreensMoved.js';
 import { SettingsSection } from './SettingsSection.js';
 import { SubstitutionsSection } from './SubstitutionsSection.js';
 
@@ -108,7 +108,7 @@ export function EducationPanel({ role }: { role: Role }) {
         <SubstitutionsSection groups={data.groups} canEdit={canEdit} />
       ) : null}
       {section === 'holidays' ? <HolidaysSection canEdit={canEdit} /> : null}
-      {section === 'screens' ? <ScreensSection groups={data.groups} canEdit={canEdit} /> : null}
+      {section === 'screens' ? <ScreensMoved /> : null}
       {section === 'settings' ? (
         <SettingsSection swapParity={data.settings.swapParity} canEdit={canEdit} onChanged={load} />
       ) : null}

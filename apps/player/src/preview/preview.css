@@ -1,0 +1,17 @@
+/* The banner of the template preview (ADR 0055): a part of the bottom strip, so it never covers the header or the
+   table of the board whatever the language or the name of the organization. Lazy chunk only. */
+.preview-banner {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0.2cqw 1.2cqw;
+  border-radius: 1cqw;
+  background: #111;
+  color: #fff;
+  border: 0.2cqw solid #ffd400;
+  font-size: max(1.4cqw, 12px);
+  font-weight: 700;
+  letter-spacing: 0.05cqw;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}

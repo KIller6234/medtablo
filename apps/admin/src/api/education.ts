@@ -136,13 +136,3 @@ export const saveCustomFields = (fields: EduCustomField[], confirmWarnings: bool
   request('PUT', '/api/field-schemas/education/custom-fields', {
     body: { fields, confirmWarnings },
   });
-export const bindScreen = (
-  screenId: string,
-  body: {
-    template: 'medical' | 'education' | 'sport' | 'culture' | 'transport';
-    eduGroupId?: string | null;
-    sportVenueId?: string | null;
-    cultureVenueId?: string | null;
-    transportStopId?: string | null;
-  },
-) => request('PATCH', `/api/screens/${id(screenId)}`, { body });

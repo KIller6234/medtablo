@@ -101,10 +101,22 @@ if (PSL_MARKER === null) {
 const PLAYER_MAIN_BUDGET = 116 * 1024;
 // ADR 0052 (2026-12-23): the second sector product raises the whole-dist limit to 134 KB; the main limit stays.
 // ADR 0054 (2026-12-24): the fourth sector (transport) raises it to 142 KB (it was 132.8 KB with culture, ADR 0053); the main limit stays.
-const PLAYER_TOTAL_BUDGET = 142 * 1024;
+// ADR 0055 (2026-12-24): the template preview of the cabinet (demo data of the five templates, its banner and the
+// builder) is one lazy chunk that a real screen never downloads: the service worker does NOT precache it (`lazy` in
+// sw.js). So the budgets are three: the precached part of the dist (everything but the preview chunk), 144 KB
+// (it was 142 KB before; the shared files grew by the split of the sector loader), and the preview chunk on its own,
+// 7 KB gzip (measured about 5.6 KB with its css). The main limit above stays.
+const PLAYER_TOTAL_BUDGET = 144 * 1024;
+const PREVIEW_BUDGET = 7 * 1024;
+const PREVIEW_CHUNK = /previewEntry-[\w-]+\.(js|css)$/;
 const gz = (f) => gzipSync(readFileSync(f), { level: 9 }).length;
 const playerFiles = walk(root('apps/player/dist')).filter((f) => /\.(js|html|css)$/.test(f));
-const playerGzip = playerFiles.reduce((sum, f) => sum + gz(f), 0);
+const previewFiles = playerFiles.filter((f) => PREVIEW_CHUNK.test(f));
+const previewGzip = previewFiles.reduce((sum, f) => sum + gz(f), 0);
+// What sw.js downloads at install (and what the old whole-dist limit meant): everything but the preview chunk.
+const playerGzip = playerFiles
+  .filter((f) => !PREVIEW_CHUNK.test(f))
+  .reduce((sum, f) => sum + gz(f), 0);
 // Main part: the static closure of index.html, the css it links, index.html itself and the worker files.
 const playerDist = root('apps/player/dist');
 const mainJs = new Set(staticClosure(playerDist));
@@ -123,7 +135,30 @@ if (mainGzip > PLAYER_MAIN_BUDGET) {
 }
 if (playerGzip > PLAYER_TOTAL_BUDGET) {
   overBudget++;
-  console.error(`player bundle: ${playerGzip} bytes gzip > ${PLAYER_TOTAL_BUDGET} (ADR 0052)`);
+  console.error(`player bundle: ${playerGzip} bytes gzip > ${PLAYER_TOTAL_BUDGET} (ADR 0055)`);
+}
+if (previewFiles.length === 0) {
+  overBudget++;
+  console.error('player bundle: the preview chunk (previewEntry-*) is missing (check the script)');
+}
+if (previewGzip > PREVIEW_BUDGET) {
+  overBudget++;
+  console.error(`player preview chunk: ${previewGzip} bytes gzip > ${PREVIEW_BUDGET} (ADR 0055)`);
+}
+// The worker must not precache the preview chunk, and must know it as lazy.
+for (const swFile of ['sw.js', 'sw-kill.js']) {
+  const sw = readFileSync(join(playerDist, swFile), 'utf8');
+  const cfg = JSON.parse(/installWorker\(self, (\{.*\})\);\s*$/.exec(sw)?.[1] ?? 'null');
+  if (
+    !cfg ||
+    cfg.precache.some((p) => /previewEntry-/.test(p)) ||
+    !cfg.lazy?.some((p) => /previewEntry-/.test(p))
+  ) {
+    overBudget++;
+    console.error(
+      `${swFile}: the preview chunk must be in "lazy" and not in "precache" (ADR 0055)`,
+    );
+  }
 }
 // A sector board stays in its own chunk: its texts and its component must not be statically reachable.
 const SECTOR_MARKERS = [
@@ -183,6 +218,27 @@ for (const [chunk, name] of [
     sectorBad++;
   }
 }
+// The template preview of the cabinet (ADR 0055): its demo data and banner are a lazy chunk, never part of the
+// entry a real screen downloads. Every marker must also be found somewhere in the dist, or it proves nothing.
+const PREVIEW_MARKERS = [
+  'Калинічев Станіслав',
+  'Автовокзал «Центральний»',
+  'Кіт у чоботях',
+  'Карате',
+  'ПЕРЕГЛЯД — демо-дані',
+];
+for (const m of PREVIEW_MARKERS) {
+  if (!playerFiles.some((f) => readFileSync(f, 'utf8').includes(m))) {
+    console.error(`player bundle: the preview marker "${m}" is not in the dist (check the script)`);
+    sectorBad++;
+  }
+  for (const file of mainJs) {
+    if (readFileSync(file, 'utf8').includes(m)) {
+      console.error(`${file}: preview demo data ("${m}") is statically reachable from the entry`);
+      sectorBad++;
+    }
+  }
+}
 overBudget += sectorBad;
 
 // 3. The zip code (fflate, used by the Excel and languages tabs) must stay in lazy chunks: nothing
@@ -225,7 +281,7 @@ if (existsSync(join(adminDist, 'index.html'))) {
 }
 if (playerBad + adminBad + overBudget + lazyBad + pslBad > 0) process.exit(1);
 console.log(
-  `player bundle: main ${(mainGzip / 1024).toFixed(1)} KB (budget 116 KB), whole dist ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 142 KB)`,
+  `player bundle: main ${(mainGzip / 1024).toFixed(1)} KB (budget 116 KB), precached dist ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 144 KB), preview chunk ${(previewGzip / 1024).toFixed(1)} KB (budget 7 KB)`,
 );
 console.log(
   'bundles: no Excel libraries in the player, no Web Workers in the admin, zip code only in lazy admin chunks',

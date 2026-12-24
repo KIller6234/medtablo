@@ -3,6 +3,7 @@ import {
   screenPairSchema,
   screenPatchSchema,
   CULTURE_PRODUCT,
+  EDU_PRODUCT,
   SPORT_PRODUCT,
   TRANSPORT_PRODUCT,
   type ScreenPatch,
@@ -17,10 +18,37 @@ import type { KnownTokens } from './known-tokens.js';
 import type { Liveness } from './liveness.js';
 import type { PairService } from './pair-service.js';
 import { SCREEN_SELECT, presentScreen } from './present.js';
-import { assertEduAccess, assertProductAccess } from '../education/access.js';
+import { assertProductAccess } from '../education/access.js';
 import type { Entitlements } from '../platform/entitlements/index.js';
 import { patchScreen, screenNotFound, screenWhere, unpairScreen } from './screen-service.js';
-import { userBranchScope } from '../switcher/active-branch.js';
+import { FIRST_BRANCH_ORDER, userBranchScope } from '../switcher/active-branch.js';
+
+const SECTOR_TARGETS = [
+  { template: 'education', field: 'eduGroupId', product: EDU_PRODUCT },
+  { template: 'sport', field: 'sportVenueId', product: SPORT_PRODUCT },
+  { template: 'culture', field: 'cultureVenueId', product: CULTURE_PRODUCT },
+  { template: 'transport', field: 'transportStopId', product: TRANSPORT_PRODUCT },
+] as const;
+
+/** The branch of the row a screen is bound to; null when the row is not found (the write answers 404 itself). */
+function targetBranch(
+  scoped: ReturnType<typeof tenantDb>,
+  template: (typeof SECTOR_TARGETS)[number]['template'],
+  id: string,
+): Promise<{ branchId: string | null } | null> {
+  const where = { id };
+  const select = { branchId: true } as const;
+  switch (template) {
+    case 'education':
+      return scoped.eduGroup.findFirst({ where, select });
+    case 'sport':
+      return scoped.sportVenue.findFirst({ where, select });
+    case 'culture':
+      return scoped.cultureVenue.findFirst({ where, select });
+    case 'transport':
+      return scoped.transportStop.findFirst({ where, select });
+  }
+}
 
 const idParam = z.object({ id: z.string().min(1).max(64) });
 
@@ -107,18 +135,29 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
     const body: ScreenPatch = validate(req).body(screenPatchSchema);
     const scoped = tenantDb(req, d.db);
     const scope = await userBranchScope(req, scoped);
-    // Binding a screen to the education board is a write of that product (no access: 403).
-    if (body.template === 'education' || body.eduGroupId) {
-      await assertEduAccess(d.entitlements, req, 'write');
-    }
-    if (body.template === 'sport' || body.sportVenueId) {
-      await assertProductAccess(d.entitlements, req, SPORT_PRODUCT, 'write');
-    }
-    if (body.template === 'culture' || body.cultureVenueId) {
-      await assertProductAccess(d.entitlements, req, CULTURE_PRODUCT, 'write');
-    }
-    if (body.template === 'transport' || body.transportStopId) {
-      await assertProductAccess(d.entitlements, req, TRANSPORT_PRODUCT, 'write');
+    // Binding a screen to a sector board is a write of that product (no access: 403), and the tariff may cover
+    // only some branches: the screen's own branch (NULL = the first one) and the branch of the row it is bound
+    // to must both be inside it (ADR 0055).
+    const wanted = SECTOR_TARGETS.filter(
+      (p) =>
+        body.template === p.template || (body[p.field] !== undefined && body[p.field] !== null),
+    );
+    if (wanted.length > 0) {
+      const [own, first] = await Promise.all([
+        scoped.screen.findFirst({ where: { id }, select: { branchId: true } }),
+        scoped.branch.findFirst({ orderBy: FIRST_BRANCH_ORDER, select: { id: true } }),
+      ]);
+      for (const p of wanted) {
+        const targetId = body[p.field];
+        const target = targetId ? await targetBranch(scoped, p.template, targetId) : null;
+        const branches = new Set([own?.branchId ?? first?.id ?? null, target?.branchId ?? null]);
+        if (target && target.branchId === null) branches.add(first?.id ?? null);
+        branches.delete(null);
+        await assertProductAccess(d.entitlements, req, p.product, 'write');
+        for (const branchId of branches) {
+          await assertProductAccess(d.entitlements, req, p.product, 'write', branchId);
+        }
+      }
     }
     const { row, floorChanged } = await patchScreen(scoped, id, body, scope);
     // Re-bound to ANOTHER floor: close (4000) so the player reconnects and refetches.

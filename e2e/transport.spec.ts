@@ -13,6 +13,7 @@ import writeExcelFile from 'write-excel-file/node';
 import { createPrisma } from '../apps/server/src/db.js';
 import { DEMO_ORG_ID } from '../apps/server/src/seed.js';
 import { adminApi, pairingCode, type AdminApi } from './support/admin-api.js';
+import { bindScreen } from './support/bind-screen.js';
 import { loginGate } from './support/login-gate.js';
 import { expectDistinctPictures, expectTheme, setTheme } from './support/theme.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
@@ -201,12 +202,7 @@ test('the cabinet builds a timetable and the board shows it', async ({ browser }
   await board.goto(playerUrl());
   const code = await pairingCode(board);
   screens.push(await api.pair(code, 'Екран зупинки e2e', null));
-  await section(admin, 'Екрани');
-  const row = admin.getByRole('row', { name: /Екран зупинки e2e/ });
-  await row.getByLabel(/Табло/).selectOption('transport');
-  await row.getByLabel(/^Зупинка:/).selectOption({ label: STOP });
-  await row.getByRole('button', { name: 'Зберегти' }).click();
-  await expect(admin.getByText('Екран Екран зупинки e2e збережено')).toBeVisible();
+  await bindScreen(admin, 'Екран зупинки e2e', 'Відправлення (транспорт)', STOP, 'Транспорт');
 
   // The board: the next departure is the one of this stop; the one of the other stop is not here.
   await expect(board.getByTestId('transport-view')).toBeVisible({ timeout: 30_000 });

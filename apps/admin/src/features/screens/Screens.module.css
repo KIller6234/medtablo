@@ -61,6 +61,59 @@
   font-weight: 400;
 }
 
+.tplBox {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.tplBox legend {
+  font-weight: 700;
+  padding: 0 var(--space-1);
+}
+
+.previewRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.previewRow label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--fs-sm);
+}
+
+.previewRow select {
+  min-width: 9rem;
+  min-height: var(--touch);
+  font: inherit;
+  border: 1px solid var(--mute);
+  background: var(--card);
+  border-radius: var(--radius-field);
+  padding: var(--space-1) 9px;
+}
+
+.previewLink {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+}
+
+/* The sticky Save/Cancel bar must not cover the field that has the focus (as the schedule panel does). */
+.editGrid :is(input, select),
+.previewRow :is(select, a) {
+  scroll-margin-bottom: 96px;
+}
+
 .editGrid {
   display: grid;
   grid-template-columns: minmax(220px, 1.5fr) minmax(180px, 1fr);
@@ -141,4 +194,23 @@
 .filterRow label.pick {
   flex-direction: row;
   align-items: center;
+}
+
+.moved {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.moved h2 {
+  margin: 0;
+  font-size: var(--fs-h2);
+}
+
+.moved p {
+  margin: 0;
 }

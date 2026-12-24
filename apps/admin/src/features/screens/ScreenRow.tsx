@@ -6,6 +6,7 @@ import schedule from '../schedule/Schedule.module.css';
 import { floorText, formatSeen, modeLabel, seenJustNow, versionText } from './labels.js';
 import { StatusBadge } from './StatusBadge.js';
 import styles from './Screens.module.css';
+import { TEMPLATE_LABEL, templateOf } from './templates.js';
 
 export interface RowActions {
   /** Another row is being edited. */
@@ -66,6 +67,7 @@ export function ScreenRow({ screen: s, floors, group, selection, nowIso, actions
           ) : null}
         </div>
       </td>
+      <td data-label={t('screens.colTemplate')}>{t(TEMPLATE_LABEL[templateOf(s)])}</td>
       <td data-label={t('screens.colStatus')}>
         <div className={styles.statusBox}>
           <StatusBadge screen={s} nowIso={nowIso} />

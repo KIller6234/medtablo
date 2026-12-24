@@ -22,6 +22,10 @@ export type ApiFailure =
   /** The code is wrong, used or expired: back to the code field. */
   | { kind: 'code'; message: string }
   | { kind: 'floor'; message: string }
+  /** The access to the product of the template refuses the write: shown beside the template field. */
+  | { kind: 'template'; message: string }
+  /** The group, hall or stop is gone (or foreign): shown beside the target field. */
+  | { kind: 'target'; message: string }
   | { kind: 'general'; message: string };
 
 const waitMinutes = (e: ApiError): number => {
@@ -40,6 +44,21 @@ export function apiFailure(e: unknown): ApiFailure {
     if (e.code === 'floor_not_found') return { kind: 'floor', message: t('screens.floorMissing') };
     if (e.code === 'branch_forbidden')
       return { kind: 'floor', message: t('screens.floorRequired') };
+    if (
+      e.code === 'access_not_started' ||
+      e.code === 'access_suspended' ||
+      e.code === 'access_closed' ||
+      e.code === 'product_not_available'
+    ) {
+      return { kind: 'template', message: e.message };
+    }
+    if (
+      e.code === 'group_not_found' ||
+      e.code === 'venue_not_found' ||
+      e.code === 'stop_not_found'
+    ) {
+      return { kind: 'target', message: e.message };
+    }
     if (e.code === 'screen_limit') return { kind: 'general', message: t('screens.limit') };
     return { kind: 'general', message: e.message };
   }

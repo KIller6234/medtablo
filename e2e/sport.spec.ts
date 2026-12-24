@@ -14,6 +14,7 @@ import { createPrisma } from '../apps/server/src/db.js';
 import { seedSportDemo } from '../apps/server/src/sport/demo-seed.js';
 import { DEMO_ORG_ID } from '../apps/server/src/seed.js';
 import { adminApi, pairingCode, type AdminApi } from './support/admin-api.js';
+import { bindScreen } from './support/bind-screen.js';
 import { loginGate } from './support/login-gate.js';
 import { expectDistinctPictures, expectTheme, setTheme } from './support/theme.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
@@ -185,12 +186,7 @@ test('the cabinet builds a schedule and the board shows it', async ({ browser })
   await board.goto(playerUrl());
   const code = await pairingCode(board);
   screens.push(await api.pair(code, 'Екран клубу e2e', null));
-  await section(admin, 'Екрани');
-  const row = admin.getByRole('row', { name: /Екран клубу e2e/ });
-  await row.getByLabel(/Табло/).selectOption('sport');
-  await row.getByLabel(/^Зал:/).selectOption({ label: HALL });
-  await row.getByRole('button', { name: 'Зберегти' }).click();
-  await expect(admin.getByText('Екран Екран клубу e2e збережено')).toBeVisible();
+  await bindScreen(admin, 'Екран клубу e2e', 'Тренування (спорт)', HALL, 'Спорт');
 
   // The board: Now is the session of the hall; the one of the other hall is not here.
   await expect(board.getByTestId('sport-venue-view')).toBeVisible({ timeout: 30_000 });

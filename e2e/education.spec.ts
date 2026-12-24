@@ -14,6 +14,7 @@ import { createPrisma } from '../apps/server/src/db.js';
 import { seedEducationDemo } from '../apps/server/src/education/demo-seed.js';
 import { DEMO_ORG_ID } from '../apps/server/src/seed.js';
 import { adminApi, pairingCode, type AdminApi } from './support/admin-api.js';
+import { bindScreen } from './support/bind-screen.js';
 import { loginGate } from './support/login-gate.js';
 import { expectDistinctPictures, expectTheme, setTheme } from './support/theme.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
@@ -201,12 +202,7 @@ test('the cabinet builds a timetable and the board shows it', async ({ browser }
   await board.goto(playerUrl());
   const code = await pairingCode(board);
   screens.push(await api.pair(code, 'Школа e2e', null));
-  await section(admin, 'Екрани');
-  const row = admin.getByRole('row', { name: /Школа e2e/ });
-  await row.getByLabel(/Табло/).selectOption('education');
-  await row.getByLabel(/Група/).selectOption({ label: GROUP });
-  await row.getByRole('button', { name: 'Зберегти' }).click();
-  await expect(admin.getByText('Екран Школа e2e збережено')).toBeVisible();
+  await bindScreen(admin, 'Школа e2e', 'Розклад занять (освіта)', GROUP, 'Освіта');
 
   // The board: Now is the lesson 1 of the group, Next is lesson 2 (no bell: "no time" is kept honest).
   await expect(board.getByTestId('edu-group-view')).toBeVisible({ timeout: 30_000 });

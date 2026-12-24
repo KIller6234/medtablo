@@ -205,6 +205,45 @@ describe('isStorable', () => {
   });
 });
 
+describe('a lazy asset (the template preview chunk, ADR 0055)', () => {
+  const LAZY = { ...CFG, lazy: ['/assets/previewEntry-PPP.js', '/assets/previewEntry-QQQ.css'] };
+
+  it('install does not download it; the worker still routes it as an asset', async () => {
+    const { scope, handlers, caches } = makeScope(goodNet);
+    installWorker(scope, LAZY);
+    await lifecycle(handlers.install!);
+    const cache = caches.all.get(cacheName('b2'))!;
+    expect([...cache.store.keys()].sort()).toEqual([...CFG.precache].sort());
+    const asked = scope.fetch.mock.calls.map(([r]) => new URL((r as Request).url).pathname);
+    expect(asked.some((p) => p.includes('previewEntry'))).toBe(false);
+    const all = new Set([...ASSETS, ...LAZY.lazy]);
+    expect(routeOf(reqOf('/assets/previewEntry-PPP.js'), ORIGIN, all)).toBe('asset');
+  });
+
+  it('is cached on its first request (cache first afterwards)', async () => {
+    const { scope, handlers, caches } = makeScope(goodNet);
+    installWorker(scope, LAZY);
+    await lifecycle(handlers.install!);
+    const cache = caches.all.get(cacheName('b2'))!;
+    const path = '/assets/previewEntry-PPP.js';
+    const first = await fetchEvent(handlers.fetch!, reqOf(path));
+    expect(await (await first.response!).text()).toBe('asset:' + path);
+    expect(cache.store.has(path)).toBe(true);
+    scope.fetch.mockClear();
+    await (
+      await fetchEvent(handlers.fetch!, reqOf(path))
+    ).response;
+    expect(scope.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a path that is neither precached nor lazy is not answered', async () => {
+    const { scope, handlers } = makeScope(goodNet);
+    installWorker(scope, LAZY);
+    await lifecycle(handlers.install!);
+    expect((await fetchEvent(handlers.fetch!, reqOf('/assets/other-ZZZ.js'))).answered).toBe(false);
+  });
+});
+
 describe('install / activate', () => {
   it('precaches the shell and every asset under a versioned name, then skips waiting', async () => {
     const { scope, handlers, caches } = makeScope(goodNet);
