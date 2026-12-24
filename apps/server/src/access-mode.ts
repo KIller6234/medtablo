@@ -60,6 +60,8 @@ export interface AccessView {
   education?: true;
   /** The same for the product `sport` (ADR 0052). */
   sport?: true;
+  /** The same for the product `culture` (ADR 0053). */
+  culture?: true;
 }
 
 type ReadOnlyReason = 'suspended' | 'closed' | 'not_started';
@@ -132,12 +134,13 @@ export function registerAccessMode(
 
   app.get('/api/access', { onRequest: guard() }, async (req): Promise<AccessView> => {
     const organizationId = req.auth!.user.organizationId;
-    const [state, reason, options, education, sport] = await Promise.all([
+    const [state, reason, options, education, sport, culture] = await Promise.all([
       entitlements.state(organizationId, CLIENT_PRODUCT),
       readOnlyReason(entitlements, organizationId),
       entitlements.options(organizationId, CLIENT_PRODUCT),
       entitlements.state(organizationId, 'education'),
       entitlements.state(organizationId, 'sport'),
+      entitlements.state(organizationId, 'culture'),
     ]);
     const lapsing = ['trial', 'active', 'past_due'].includes(state.status);
     return {
@@ -154,6 +157,7 @@ export function registerAccessMode(
       // The cabinet offers the tab of the product `education` only to a clinic that has an open access to it (ADR 0051).
       ...(education.status !== 'none' && education.status !== 'closed' ? { education: true } : {}),
       ...(sport.status !== 'none' && sport.status !== 'closed' ? { sport: true } : {}),
+      ...(culture.status !== 'none' && culture.status !== 'closed' ? { culture: true } : {}),
     };
   });
 }

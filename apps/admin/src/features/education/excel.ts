@@ -15,7 +15,7 @@ const isZipLimitError = (e: unknown) => e instanceof Error && e.name === 'ZipLim
 /** The first sheet as a matrix of strings and numbers (a date or a boolean becomes text; nothing is a formula). */
 export async function readMatrixFile(
   file: File,
-  options: { times?: boolean } = {},
+  options: { times?: boolean; dates?: boolean } = {},
 ): Promise<MatrixResult> {
   if (!/\.xlsx$/i.test(file.name)) return { ok: false, code: 'wrong_extension' };
   if (file.size === 0) return { ok: false, code: 'file_empty' };
@@ -34,6 +34,8 @@ export async function readMatrixFile(
             const p = (n: number) => String(n).padStart(2, '0');
             return `${p(cell.getUTCHours())}:${p(cell.getUTCMinutes())}`;
           }
+          // A date cell is a calendar day (`YYYY-MM-DD`), for the product that has dates (ADR 0053).
+          if (options.dates) return cell.toISOString().slice(0, 10);
           return cell.toISOString();
         }
         return typeof cell === 'string' || typeof cell === 'number' ? cell : String(cell);

@@ -222,6 +222,31 @@ beforeAll(async () => {
     },
   });
   const sportSettings = await db.sportSettings.create({ data: { organizationId } });
+  const cultureVenue = await db.cultureVenue.create({
+    data: { organizationId, name: 'Велика сцена' },
+  });
+  const cultureEvent = await db.cultureEvent.create({
+    data: { organizationId, title: 'Лісова пісня' },
+  });
+  const cultureShow = await db.cultureShow.create({
+    data: {
+      organizationId,
+      eventId: cultureEvent.id,
+      venueId: cultureVenue.id,
+      date: new Date('2026-12-24'),
+      startTime: '18:00',
+      endTime: '20:00',
+    },
+  });
+  const cultureHoliday = await db.cultureHoliday.create({
+    data: {
+      organizationId,
+      dateFrom: new Date('2026-12-24'),
+      dateTo: new Date('2026-12-25'),
+      title: 'Санітарні дні',
+    },
+  });
+  const cultureSettings = await db.cultureSettings.create({ data: { organizationId } });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -261,6 +286,11 @@ beforeAll(async () => {
   row('SportChange', { id: sportChange.id }, { note: 'hacked' });
   row('SportHoliday', { id: sportHoliday.id }, { title: 'hacked' });
   row('SportSettings', { id: sportSettings.id }, { swapParity: true });
+  row('CultureVenue', { id: cultureVenue.id }, { name: 'hacked' });
+  row('CultureEvent', { id: cultureEvent.id }, { title: 'hacked' });
+  row('CultureShow', { id: cultureShow.id }, { note: 'hacked' });
+  row('CultureHoliday', { id: cultureHoliday.id }, { title: 'hacked' });
+  row('CultureSettings', { id: cultureSettings.id }, { horizonDays: 5 });
   row('SupportTicket', { id: ticket.id }, { subject: 'hacked' });
   row('SupportMessage', { id: supportMessage.id }, { body: 'hacked' });
   row('SupportAttachment', { id: supportFile.id }, { name: 'hacked.png' });

@@ -143,6 +143,13 @@ const SECTOR_MARKERS = [
   // The shared part of the sector boards (ADR 0052): the frame, the pager and the row fitting.
   'sector-measure',
   'sector-area',
+  // The culture board (ADR 0053).
+  'culture-name',
+  'culture-card',
+  'culture-view',
+  'playerCultureSchema',
+  'Зараз у залах',
+  'Квитків немає',
 ];
 let sectorBad = 0;
 for (const file of mainJs) {
@@ -157,6 +164,7 @@ for (const file of mainJs) {
 for (const [chunk, name] of [
   [/EduBoard-[\w-]+\.js$/, 'education'],
   [/SportBoard-[\w-]+\.js$/, 'sport'],
+  [/CultureBoard-[\w-]+\.js$/, 'culture'],
   // The part both boards share (frame, pager, row fitting): one lazy chunk, not copied into each board.
   [/(useMoment|SectorFrame)-[\w-]+\.js$/, 'shared sector'],
 ]) {

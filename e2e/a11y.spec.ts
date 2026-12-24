@@ -197,6 +197,7 @@ interface Extra {
   closed?: true;
   edu?: object | null;
   sport?: object | null;
+  culture?: object | null;
   shelters?: object[];
   langs?: string[];
 }
@@ -231,6 +232,7 @@ function stateOf(look: Look, e: Extra = {}) {
     ...(e.closed ? { closed: true } : {}),
     ...(e.edu !== undefined ? { edu: e.edu } : {}),
     ...(e.sport !== undefined ? { sport: e.sport } : {}),
+    ...(e.culture !== undefined ? { culture: e.culture } : {}),
     ...(floor === null && e.shelters ? { shelters: e.shelters } : {}),
   };
 }
@@ -491,6 +493,79 @@ async function expectSportFits(page: Page, label: string) {
   });
   expect(broken, label).toEqual([]);
 }
+// The poster board of the product `culture` (ADR 0053). FIXED is Tuesday 2026-12-15, 12:00 in Kyiv.
+const CULTURE_LONG_EVENT =
+  'Міжнародний фестиваль сучасного театру та хореографії імені Лесі Українки: гала-концерт';
+const CULTURE_VENUES = [
+  { name: 'Велика сцена Національного академічного театру імені Івана Франка', cap: 600 },
+  { name: 'Камерний зал' },
+];
+const CULTURE_EVENTS = [
+  { t: CULTURE_LONG_EVENT, k: 'Фестиваль', a: '12+', m: 90 },
+  { t: 'Кіт у чоботях', k: 'Вистава', a: '0+', m: 60 },
+  { t: 'Нічний показ', a: '18+' },
+];
+const CULTURE_SHOWS = [
+  { n: 0, v: 0, d: '2026-12-15', f: '11:00', e: '12:30', p: '350–1200 грн' },
+  { n: 1, v: 1, d: '2026-12-15', f: '11:30', e: '12:30', s: 4 },
+  { n: 1, v: 1, d: '2026-12-15', f: '13:00', e: '14:00', s: 1 },
+  { n: 2, v: 0, d: '2026-12-15', f: '15:00', e: '17:00', s: 2, o: 'Захворів виконавець' },
+  { n: 1, v: 1, d: '2026-12-15', f: '18:00', e: '19:00', s: 3, o: 'На 20 грудня' },
+  { n: 0, v: 0, d: '2026-12-16', f: '19:00', e: '21:00' },
+  { n: 1, v: 1, d: '2026-12-17', f: '12:00', e: '13:00' },
+];
+const CULTURE_ALL = {
+  own: null,
+  hz: 3,
+  venues: CULTURE_VENUES,
+  events: CULTURE_EVENTS,
+  shows: CULTURE_SHOWS,
+  holidays: [],
+};
+const CULTURE_HALL = { ...CULTURE_ALL, own: 0 };
+const CULTURE_TEXT = [
+  '.culture-name',
+  '.culture-li-time',
+  '.culture-meta',
+  '.culture-card-title',
+  '.culture-day-head',
+  '.culture-mark',
+  '.culture-note',
+  '.culture-age',
+];
+/** Six shows run at once with every state: the cards turn tight and the state words must stay. */
+const CULTURE_CROWD = {
+  ...CULTURE_ALL,
+  shows: [0, 1, 0, 1, 0, 1].map((v, i) => ({
+    n: i % 3,
+    v,
+    d: '2026-12-15',
+    f: '11:00',
+    e: '12:30',
+    ...([1, 4, 1, 4, 2, 3][i]! > 0 ? { s: [1, 4, 1, 4, 2, 3][i]! } : {}),
+    ...(i === 3 ? { o: 'На 20 грудня' } : {}),
+  })),
+};
+/** Nothing of a culture board is cut or scrolls: cards and lists end inside their boxes. */
+async function expectCultureFits(page: Page, label: string) {
+  const broken = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>(
+      '.culture-card, .culture-day, .culture-left-col',
+    )) {
+      if (el.scrollHeight > el.clientHeight + 1)
+        out.push(`${el.className} ${el.scrollHeight}>${el.clientHeight}`);
+    }
+    for (const el of document.querySelectorAll<HTMLElement>('[data-testid="culture-list"]')) {
+      const area = el.closest('.sector-area') as HTMLElement | null;
+      if (area && el.getBoundingClientRect().bottom > area.getBoundingClientRect().bottom + 1) {
+        out.push('culture-list runs out of its area');
+      }
+    }
+    return out;
+  });
+  expect(broken, label).toEqual([]);
+}
 const SPORT_TEXT = ['.sport-name', '.sport-li-time', '.sport-meta', '.sport-coach'];
 const SCHEDULE_TEXT = ['.c-name', '.c-spec'];
 const SCENARIOS: Scenario[] = [
@@ -616,6 +691,77 @@ const SCENARIOS: Scenario[] = [
     name: 'sport: red alert covers the schedule',
     ready: '.alert-screen',
     state: (look) => stateOf(look, { floor: null, sport: SPORT_VENUE, alert: alertOf('red') }),
+  },
+  {
+    name: 'culture: all halls, long titles, statuses as words',
+    ready: '[data-testid="culture-view"]',
+    state: (look) => stateOf(look, { floor: null, culture: CULTURE_ALL }),
+    floor: CULTURE_TEXT,
+    extra: async (page, look) => {
+      await expectNoSidewaysScroll(page, 'culture all');
+      // A state is a word, never only a colour. The poster pages by itself, so the words are looked for in the
+      // document (the measuring copy holds every row); the card "now" does not page.
+      for (const word of ['Скасовано', 'Перенесено', 'Квитків немає']) {
+        await expect(page.getByText(word).first()).toBeAttached();
+      }
+      await expect(page.locator('.culture-li[aria-current="true"]').first()).toBeAttached();
+      await expect(page.locator('.culture-card-now')).toContainText('до кінця');
+      await expect(page.locator('.culture-card-now')).toContainText('Вікове обмеження: 12+');
+      await expectCultureFits(page, `culture all [${look.theme}/${look.large}]`);
+    },
+  },
+  {
+    name: 'culture: six shows at once, tight cards keep the state words',
+    ready: '[data-testid="culture-view"]',
+    state: (look) => stateOf(look, { floor: null, culture: CULTURE_CROWD }),
+    floor: ['.culture-name', '.culture-mark', '.culture-age'],
+    extra: async (page, look) => {
+      await expectNoSidewaysScroll(page, 'culture crowd');
+      // The card "now" lists what it can hold; whatever it lists keeps its state as a word, and the rest is a count.
+      const marks = await page.locator('.culture-card-now .culture-mark').allTextContents();
+      expect(marks.length, `marks in the tight card [${look.theme}/${look.large}]`).toBeGreaterThan(
+        0,
+      );
+      for (const m of marks) expect(m.trim()).not.toBe('');
+      const struck = await page.evaluate(() =>
+        [...document.querySelectorAll('.culture-card-now .culture-up.is-off .culture-name')].every(
+          (el) => getComputedStyle(el).textDecorationLine.includes('line-through'),
+        ),
+      );
+      expect(struck).toBe(true);
+      await expectCultureFits(page, `culture crowd [${look.theme}/${look.large}]`);
+    },
+  },
+  {
+    name: 'culture: one hall',
+    ready: '[data-testid="culture-view"]',
+    state: (look) => stateOf(look, { floor: null, culture: CULTURE_HALL }),
+    floor: CULTURE_TEXT,
+    extra: async (page, look) => {
+      await expectCultureFits(page, `culture hall [${look.theme}/${look.large}]`);
+    },
+  },
+  {
+    name: 'culture: closed day',
+    ready: '[data-testid="culture-holiday"]',
+    state: (look) =>
+      stateOf(look, {
+        floor: null,
+        culture: {
+          ...CULTURE_ALL,
+          holidays: [{ from: '2026-12-14', to: '2026-12-16', title: 'Санітарний день' }],
+        },
+      }),
+  },
+  {
+    name: 'culture: no access',
+    ready: '.culture-status',
+    state: (look) => stateOf(look, { floor: null, culture: null }),
+  },
+  {
+    name: 'culture: red alert covers the poster',
+    ready: '.alert-screen',
+    state: (look) => stateOf(look, { floor: null, culture: CULTURE_ALL, alert: alertOf('red') }),
   },
   {
     name: 'schedule, normal data',

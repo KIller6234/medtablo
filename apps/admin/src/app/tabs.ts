@@ -21,6 +21,7 @@ export const TAB_IDS = [
   'help',
   'education',
   'sport',
+  'culture',
   'users',
   'audit',
 ] as const;
@@ -35,7 +36,7 @@ export interface TabDef {
   /** The tab is hidden, and opens a notice, when the access has no such option. */
   option?: TabOption;
   /** The tab belongs to a product the clinic has to have an open access to (ADR 0051). */
-  product?: 'education' | 'sport';
+  product?: 'education' | 'sport' | 'culture';
 }
 
 const ADMIN: readonly Role[] = ['owner', 'admin'];
@@ -151,6 +152,14 @@ export const TABS: readonly TabDef[] = [
     component: lazyTab(() => import('../features/sport/SportTab.js')),
   },
   {
+    id: 'culture',
+    labelKey: 'tabs.culture',
+    // Shown only to a venue that has the product; the server enforces access and roles (ADR 0053).
+    product: 'culture',
+    roles: ALL,
+    component: lazyTab(() => import('../features/culture/CultureTab.js')),
+  },
+  {
     id: 'users',
     labelKey: 'tabs.users',
     roles: ADMIN,
@@ -167,7 +176,11 @@ export const TABS: readonly TabDef[] = [
 /** A product tab stays out of the menu until the access says the clinic has the product. */
 export const isProductOff = (
   tab: TabDef,
-  access: { education?: boolean | undefined; sport?: boolean | undefined } | null,
+  access: {
+    education?: boolean | undefined;
+    sport?: boolean | undefined;
+    culture?: boolean | undefined;
+  } | null,
 ): boolean => tab.product !== undefined && access?.[tab.product] !== true;
 
 export const tabsFor = (role: Role): TabDef[] => TABS.filter((tab) => tab.roles.includes(role));

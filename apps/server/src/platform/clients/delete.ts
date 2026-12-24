@@ -88,6 +88,16 @@ export async function deleteClient(
     await tx.sportVenue.deleteMany({ where });
     await tx.sportHoliday.deleteMany({ where });
     await tx.sportSettings.deleteMany({ where });
+    // The culture tables (ADR 0053): screens first (Restrict), then shows, then what they point at.
+    await tx.screen.updateMany({
+      where: { ...where, cultureVenueId: { not: null } },
+      data: { cultureVenueId: null },
+    });
+    await tx.cultureShow.deleteMany({ where });
+    await tx.cultureEvent.deleteMany({ where });
+    await tx.cultureVenue.deleteMany({ where });
+    await tx.cultureHoliday.deleteMany({ where });
+    await tx.cultureSettings.deleteMany({ where });
     await tx.eduLesson.deleteMany({ where });
     await tx.eduSubstitution.deleteMany({ where });
     await tx.eduHoliday.deleteMany({ where });

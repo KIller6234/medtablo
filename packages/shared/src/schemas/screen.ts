@@ -96,10 +96,12 @@ export const screenSchema = z.object({
   appVersion: z.string().nullable(),
   groupId: z.string().nullable(),
   /** Which board the screen draws and, for an education screen, its group (ADR 0051). Absent = medical. */
-  template: z.enum(['medical', 'education', 'sport']).optional(),
+  template: z.enum(['medical', 'education', 'sport', 'culture']).optional(),
   eduGroupId: z.string().nullable().optional(),
   /** The venue of a sport screen (ADR 0052); null = all venues. */
   sportVenueId: z.string().nullable().optional(),
+  /** The hall of a culture screen (ADR 0053); null = all halls. */
+  cultureVenueId: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type Screen = z.infer<typeof screenSchema>;
@@ -129,9 +131,10 @@ export const screenPatchSchema = z
   .object({
     name: screenNameSchema,
     floorId,
-    template: z.enum(['medical', 'education', 'sport']),
+    template: z.enum(['medical', 'education', 'sport', 'culture']),
     eduGroupId: z.string().min(1).max(64).nullable(),
     sportVenueId: z.string().min(1).max(64).nullable(),
+    cultureVenueId: z.string().min(1).max(64).nullable(),
   })
   .partial()
   .strict()

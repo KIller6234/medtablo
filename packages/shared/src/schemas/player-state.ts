@@ -175,6 +175,8 @@ export const playerStateSchema = z.object({
   edu: z.unknown().optional(),
   /** The same for the sport board (ADR 0052), checked by `playerSportSchema` in its lazy chunk. */
   sport: z.unknown().optional(),
+  /** The same for the culture board (ADR 0053), checked by `playerCultureSchema` in its lazy chunk. */
+  culture: z.unknown().optional(),
   /** Rows per page and flip period (R1.7). Present only when the admin saved it (even 7 / 10): then it is the cap. */
   boardView: boardViewSchema.optional().catch(undefined),
   /**

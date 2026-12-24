@@ -139,8 +139,9 @@ export const saveCustomFields = (fields: EduCustomField[], confirmWarnings: bool
 export const bindScreen = (
   screenId: string,
   body: {
-    template: 'medical' | 'education' | 'sport';
+    template: 'medical' | 'education' | 'sport' | 'culture';
     eduGroupId?: string | null;
     sportVenueId?: string | null;
+    cultureVenueId?: string | null;
   },
 ) => request('PATCH', `/api/screens/${id(screenId)}`, { body });

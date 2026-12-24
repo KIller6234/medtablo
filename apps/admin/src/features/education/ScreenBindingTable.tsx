@@ -8,7 +8,7 @@ import { EmptyState } from '../../ui/EmptyState.js';
 import styles from './Education.module.css';
 import { Card, Feedback, TableWrap, useRun } from './parts.js';
 
-export type SectorProduct = 'education' | 'sport';
+export type SectorProduct = 'education' | 'sport' | 'culture';
 type Template = 'medical' | SectorProduct;
 
 interface Row {
@@ -65,7 +65,12 @@ export function ScreenBindingTable({
             id: s.id,
             name: s.name,
             template: s.template ?? 'medical',
-            boundId: (product === 'education' ? s.eduGroupId : s.sportVenueId) ?? null,
+            boundId:
+              (product === 'education'
+                ? s.eduGroupId
+                : product === 'sport'
+                  ? s.sportVenueId
+                  : s.cultureVenueId) ?? null,
           })),
         );
       },
@@ -84,7 +89,9 @@ export function ScreenBindingTable({
           template: r.template,
           ...(product === 'education'
             ? { eduGroupId: r.template === 'education' ? r.boundId : null }
-            : { sportVenueId: r.template === 'sport' ? r.boundId : null }),
+            : product === 'sport'
+              ? { sportVenueId: r.template === 'sport' ? r.boundId : null }
+              : { cultureVenueId: r.template === 'culture' ? r.boundId : null }),
         }),
       texts.saved(r.name),
     );

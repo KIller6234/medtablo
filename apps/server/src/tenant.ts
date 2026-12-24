@@ -59,6 +59,12 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'SportChange',
   'SportHoliday',
   'SportSettings',
+  // Product `culture` (ADR 0053).
+  'CultureVenue',
+  'CultureEvent',
+  'CultureShow',
+  'CultureHoliday',
+  'CultureSettings',
 ]);
 export { PLATFORM_ONLY_MODELS };
 /** Organization columns only the platform writes: the row identity, its addresses and its caps. */
@@ -103,6 +109,12 @@ export const REALTIME_MODELS: ReadonlySet<string> = new Set([
   'SportChange',
   'SportHoliday',
   'SportSettings',
+  // The poster is drawn on the boards (ADR 0053).
+  'CultureVenue',
+  'CultureEvent',
+  'CultureShow',
+  'CultureHoliday',
+  'CultureSettings',
 ]);
 export const REALTIME_IGNORED_MODELS: ReadonlySet<string> = new Set([
   'User',

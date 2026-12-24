@@ -20,6 +20,10 @@ async function eduPatch(
   const before = await tx.screen.findFirst({ where: { id }, select: { template: true } });
   if (!before) throw screenNotFound();
   const next = template ?? before.template;
+  // Saving the same template again without a group keeps the group of the screen (the cabinet sends the template only).
+  if (eduGroupId === undefined && next === before.template) {
+    return { ...rest, ...(template !== undefined ? { template } : {}) };
+  }
   const group = next === 'education' ? eduGroupId : null;
   if (eduGroupId && next !== 'education') {
     throw new AppError(400, 'validation_error', 'Група потрібна лише для шаблону «Освіта»');
@@ -58,6 +62,10 @@ async function sportPatch(
   const before = await tx.screen.findFirst({ where: { id }, select: { template: true } });
   if (!before) throw screenNotFound();
   const next = template ?? before.template;
+  // Saving the same template again without a hall keeps the hall of the screen.
+  if (sportVenueId === undefined && next === before.template) {
+    return { ...data, ...(template !== undefined ? { template } : {}) };
+  }
   const venue = next === 'sport' ? sportVenueId : null;
   if (sportVenueId && next !== 'sport') {
     throw new AppError(400, 'validation_error', 'Зал потрібен лише для шаблону «Спорт»');
@@ -74,6 +82,42 @@ async function sportPatch(
     ...data,
     ...(template !== undefined ? { template } : {}),
     ...(venue !== undefined || template !== undefined ? { sportVenueId: venue ?? null } : {}),
+  };
+}
+
+/** The culture part of a patch (ADR 0053): the same rules as the sport one, for a hall of the culture board. */
+async function culturePatch(
+  tx: Pick<ReturnType<typeof tenantDb>, 'screen' | 'cultureVenue'>,
+  id: string,
+  want: { template?: ScreenPatch['template']; cultureVenueId?: string | null | undefined },
+  scope: BranchScope | null,
+  data: Record<string, unknown>,
+) {
+  const { template, cultureVenueId } = want;
+  if (template === undefined && cultureVenueId === undefined) return data;
+  const before = await tx.screen.findFirst({ where: { id }, select: { template: true } });
+  if (!before) throw screenNotFound();
+  const next = template ?? before.template;
+  // Saving the same template again without a hall keeps the hall of the screen.
+  if (cultureVenueId === undefined && next === before.template) {
+    return { ...data, ...(template !== undefined ? { template } : {}) };
+  }
+  const venue = next === 'culture' ? cultureVenueId : null;
+  if (cultureVenueId && next !== 'culture') {
+    throw new AppError(400, 'validation_error', 'Зал потрібен лише для шаблону «Культура»');
+  }
+  if (scope && next === 'culture' && !venue) throw allFloorsForbidden();
+  if (venue) {
+    const found = await tx.cultureVenue.findFirst({
+      where: { id: venue, ...(scope ? scope.rows : {}) },
+      select: { id: true },
+    });
+    if (!found) throw new AppError(404, 'venue_not_found', 'Зал не знайдено');
+  }
+  return {
+    ...data,
+    ...(template !== undefined ? { template } : {}),
+    ...(venue !== undefined || template !== undefined ? { cultureVenueId: venue ?? null } : {}),
   };
 }
 
@@ -139,13 +183,19 @@ export function patchScreen(
         throw screenNotFound();
       }
       if (body.floorId !== undefined) await assertScreenFloor(tx, body.floorId, scope);
-      const { sportVenueId, ...withoutSport } = body;
-      const data = await sportPatch(
+      const { sportVenueId, cultureVenueId, ...withoutSector } = body;
+      const data = await culturePatch(
         tx,
         id,
-        { template: body.template, sportVenueId },
+        { template: body.template, cultureVenueId },
         scope,
-        await eduPatch(tx, id, withoutSport, scope),
+        await sportPatch(
+          tx,
+          id,
+          { template: body.template, sportVenueId },
+          scope,
+          await eduPatch(tx, id, withoutSector, scope),
+        ),
       );
       const before =
         body.floorId !== undefined

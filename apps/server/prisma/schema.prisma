@@ -156,6 +156,11 @@ model Organization {
   sportChanges       SportChange[]
   sportHolidays      SportHoliday[]
   sportSettings      SportSettings?
+  cultureVenues      CultureVenue[]
+  cultureEvents      CultureEvent[]
+  cultureShows       CultureShow[]
+  cultureHolidays    CultureHoliday[]
+  cultureSettings    CultureSettings?
   customFields       CustomField[]
 
   /// Partner that sells to this client (ADR 0050); null = a client of the platform itself.
@@ -317,6 +322,10 @@ model Branch {
   sportSessions    SportSession[]
   sportChanges     SportChange[]
   sportHolidays    SportHoliday[]
+  cultureVenues    CultureVenue[]
+  cultureEvents    CultureEvent[]
+  cultureShows     CultureShow[]
+  cultureHolidays  CultureHoliday[]
 
   /// Target of the composite foreign key: a row can only point at a branch of its own organization.
   @@unique([id, organizationId])
@@ -343,18 +352,21 @@ model Screen {
   appVersion     String?
   /// A group of the same organization only (composite foreign key).
   groupId        String?
-  /// Which board the screen draws: 'medical' (floor and doctors), 'education' (ADR 0051) or 'sport' (ADR 0052). CHECK in the migration.
+  /// Which board the screen draws: 'medical' (floor and doctors), 'education' (ADR 0051), 'sport' (ADR 0052) or 'culture' (ADR 0053). CHECK in the migration.
   template       String    @default("medical")
   /// The class or study group an education screen shows; null = all groups. Same organization only.
   eduGroupId     String?
   /// The venue a sport screen shows (ADR 0052); null = all venues. Same organization only.
   sportVenueId   String?
+  /// The hall a culture screen shows (ADR 0053); null = all halls. Same organization only.
+  cultureVenueId String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   organization  Organization         @relation(fields: [organizationId], references: [id])
   eduGroup      EduGroup?            @relation("EduGroupScreens", fields: [eduGroupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   sportVenue    SportVenue?          @relation("SportVenueScreens", fields: [sportVenueId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  cultureVenue  CultureVenue?        @relation("CultureVenueScreens", fields: [cultureVenueId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   offlineNotice ScreenOfflineNotice?
   group         ScreenGroup?         @relation(fields: [groupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   floor         Floor?               @relation(fields: [floorId], references: [id], onDelete: Restrict)
@@ -368,6 +380,7 @@ model Screen {
   @@index([groupId])
   @@index([eduGroupId])
   @@index([sportVenueId])
+  @@index([cultureVenueId])
 }
 
 /// A named set of screens of one clinic (P3.9): a filter of the list and a target of bulk actions.
@@ -1392,6 +1405,125 @@ model SportSettings {
   id             String   @id @default(cuid())
   organizationId String   @unique
   swapParity     Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+// ---- Product `culture` (ADR 0053): events and shows of a cultural venue. Tenant models; a row of a branch
+// points at a branch of its own organization (composite foreign key, as the sport and education tables).
+
+/// A hall, a stage, an exhibition space.
+model CultureVenue {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  name           String
+  capacity       Int?
+  sortOrder      Int      @default(0)
+  /// { [lang]: { name } }, validated by packages/shared.
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?       @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  shows        CultureShow[]
+  screens      Screen[]      @relation("CultureVenueScreens")
+
+  /// Target of the composite foreign keys of shows and screens.
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+  @@index([organizationId, branchId])
+}
+
+/// A play, an exhibition, an excursion, a concert: what is shown; the date and the hall are on its shows.
+model CultureEvent {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  title          String
+  /// Genre or type as text ("Вистава").
+  kind           String   @default("")
+  /// "12+" or any short text.
+  ageLimit       String   @default("")
+  /// Minutes; fills an empty end of a show.
+  durationMin    Int?
+  description    String   @default("")
+  sortOrder      Int      @default(0)
+  /// { [lang]: { title, kind, description } }
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?       @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  shows        CultureShow[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, title])
+  @@index([organizationId, branchId])
+}
+
+/// One event in one hall on one date with its own start and end; its state is the status.
+model CultureShow {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  eventId        String
+  venueId        String
+  date           DateTime @db.Date
+  /// HH:MM, startTime < endTime, same day
+  startTime      String
+  endTime        String
+  price          String   @default("")
+  /// 'scheduled' | 'sold_out' | 'cancelled' | 'moved' | 'free_entry', CHECK in the migration.
+  status         String   @default("scheduled")
+  note           String   @default("")
+  /// { [lang]: { price, note } }
+  translations   Json     @default("{}")
+  /// Values of the own fields of the venue (`x_...`).
+  extra          Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  event        CultureEvent @relation(fields: [eventId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  venue        CultureVenue @relation(fields: [venueId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, organizationId])
+  @@index([organizationId, date])
+  @@index([organizationId, eventId])
+  @@index([organizationId, venueId])
+  @@index([organizationId, branchId])
+}
+
+/// Closed days: no shows from `dateFrom` to `dateTo` (both inclusive).
+model CultureHoliday {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  dateFrom       DateTime @db.Date
+  dateTo         DateTime @db.Date
+  title          String
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([organizationId, dateTo])
+  @@index([organizationId, branchId])
+}
+
+/// One row per organization: how many days the poster shows.
+model CultureSettings {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  horizonDays    Int      @default(3)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

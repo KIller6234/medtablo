@@ -1,0 +1,187 @@
+/* The culture board (ADR 0053): what is its own; the shared skeleton is in ../sector/sector.css. */
+.stage.upper .culture .culture-name,
+.stage.upper .culture .culture-li-title {
+  text-transform: uppercase;
+}
+.culture-stack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1cqw;
+}
+.culture-run,
+.culture-up {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4cqw;
+}
+.culture-name {
+  font-size: calc(2.8cqw * var(--sec-k, 1));
+  font-weight: 800;
+  line-height: 1.1;
+}
+.culture-name.culture-big {
+  font-size: calc(4cqw * var(--sec-k, 1));
+}
+.culture-meta {
+  display: block;
+  font-size: calc(1.9cqw * var(--sec-k, 1));
+  color: var(--mute);
+}
+/* The age limit: a bordered badge with text (a screen reader hears the words, the eye sees "12+"). */
+.culture-age {
+  display: inline-block;
+  margin-left: 1cqw;
+  padding: 0 0.8cqw;
+  border: 0.25cqw solid currentColor;
+  border-radius: 0.6cqw;
+  font-size: calc(1.8cqw * var(--sec-k, 1));
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.culture-time {
+  font-variant-numeric: tabular-nums;
+}
+.culture-mark-cancelled,
+.culture-mark-moved {
+  background: var(--text);
+  color: var(--bg);
+}
+.culture-mark-sold_out,
+.culture-mark-free_entry {
+  background: transparent;
+  color: var(--text);
+  border: 0.25cqw solid currentColor;
+}
+.culture-li {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(14cqw, max-content) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1cqw;
+  padding: 0.7cqw 1.2cqw;
+  border-radius: 0.8cqw;
+  background: var(--row-a);
+  font-size: calc(1.9cqw * var(--sec-k, 1));
+}
+.culture-li-time {
+  display: flex;
+  flex-direction: column;
+}
+.culture-day-head {
+  /* The day heading is the first line of a row that starts a day or a page. */
+  grid-column: 1 / -1;
+  font-size: calc(2cqw * var(--sec-k, 1));
+  font-weight: 800;
+  color: var(--text);
+  border-bottom: 0.15cqw solid var(--mute);
+}
+.culture-age {
+  align-self: flex-start;
+}
+.culture-now-badge {
+  display: block;
+  padding: 0.1cqw 0.8cqw;
+  margin-bottom: 0.3cqw;
+  border-radius: 0.6cqw;
+  background: var(--text);
+  color: var(--bg);
+  white-space: nowrap;
+  width: max-content;
+}
+.culture-li.is-off .culture-li-title,
+.culture-up.is-off .culture-name {
+  text-decoration: line-through;
+}
+.culture-li.is-off .culture-li-time .culture-time {
+  text-decoration: line-through;
+}
+.culture-li-main .culture-name {
+  font-size: calc(2cqw * var(--sec-k, 1));
+}
+.culture-li-main .culture-meta,
+.culture-li-main .culture-note {
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+}
+.culture-li-title {
+  display: block;
+}
+.culture-more {
+  list-style: none;
+  font-weight: 800;
+  color: var(--mute);
+  font-size: calc(1.9cqw * var(--sec-k, 1));
+}
+/* Several running shows share the card: compact, so none of them is cut. */
+.culture-run.is-compact {
+  gap: 0.2cqw;
+}
+.culture-run.is-compact .culture-card-meta {
+  font-size: calc(1.9cqw * var(--sec-k, 1));
+}
+.culture-run.is-compact .culture-bar {
+  height: 0.5cqw;
+}
+.culture-run.is-compact .culture-name {
+  font-size: calc(2.4cqw * var(--sec-k, 1));
+}
+.culture-right-col .sector-area {
+  display: flex;
+  flex-direction: column;
+}
+.culture-right-col .culture-list {
+  margin: 0;
+}
+/* A card that could not hold even one entry at the normal size: smaller type, no progress bar. */
+.culture-card.is-tight .culture-name,
+.culture-card.is-tight .culture-name.culture-big {
+  font-size: calc(2.2cqw * var(--sec-k, 1));
+}
+.culture-card.is-tight .culture-meta,
+.culture-card.is-tight .culture-card-meta,
+.culture-card.is-tight .culture-left,
+.culture-card.is-tight .culture-note {
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+}
+.culture-card.is-tight .culture-bar {
+  display: none;
+}
+/* The cards take the height their entries need and give way to each other (the entries are fitted in the board). */
+.culture .culture-card {
+  flex: 1 1 auto;
+}
+.culture .culture-card-now {
+  flex: 1.5 1 auto;
+}
+/* In the tightest case a long title or note shows its first lines; the whole text is in the poster. */
+.culture .culture-card.is-tight .culture-name,
+.culture .culture-card.is-tight .culture-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.culture .culture-card.is-tight {
+  padding: 0.6cqw 1.4cqw;
+  gap: 0.2cqw;
+}
+.culture .culture-card.is-tight .culture-meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+}
+.culture .culture-card.is-tight .culture-stack,
+.culture .culture-card.is-tight .culture-run,
+.culture .culture-card.is-tight .culture-up {
+  gap: 0.2cqw;
+}
+.culture-holiday {
+  flex: 1;
+}

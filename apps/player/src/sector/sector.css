@@ -1,17 +1,24 @@
-/* The skeleton shared by the sector boards (education, sport, later culture and transport; ADR 0052).
+/* The skeleton shared by the sector boards (education, sport, culture, later transport; ADR 0052, 0053).
    Sizes are in cqw like the rest of the player; every colour comes from the palette variables. */
 .stage.upper .edu,
-.stage.upper .sport {
+.stage.upper .sport,
+.stage.upper .culture {
   --sec-k: 1.25;
 }
 .edu-body,
-.sport-body {
+.sport-body,
+.culture-body {
   padding: 1.4cqw 2cqw;
   gap: 1.4cqw;
   overflow: hidden;
 }
+.culture-body {
+  /* A little more below: the pager sits there and must not touch the last row (sport and education keep their fitted sizes). */
+  padding-bottom: 2cqw;
+}
 .edu-day,
-.sport-day {
+.sport-day,
+.culture-day {
   flex: 1;
   min-height: 0;
   display: grid;
@@ -19,21 +26,24 @@
   gap: 1.8cqw;
 }
 .edu-left-col,
-.sport-left-col {
+.sport-left-col,
+.culture-left-col {
   display: flex;
   flex-direction: column;
   gap: 1.4cqw;
   min-height: 0;
 }
 .edu-right-col,
-.sport-right-col {
+.sport-right-col,
+.culture-right-col {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
 }
 .edu-card,
-.sport-card {
+.sport-card,
+.culture-card {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -47,13 +57,15 @@
   overflow: hidden;
 }
 .edu-card-now,
-.sport-card-now {
+.sport-card-now,
+.culture-card-now {
   flex: 1.5;
   background: var(--today);
   border-color: var(--today-head);
 }
 .edu-card-title,
-.sport-card-title {
+.sport-card-title,
+.culture-card-title {
   margin: 0;
   font-size: calc(1.8cqw * var(--sec-k, 1));
   font-weight: 800;
@@ -62,7 +74,8 @@
   color: var(--mute);
 }
 .edu-card-line,
-.sport-card-line {
+.sport-card-line,
+.culture-card-line {
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -70,7 +83,8 @@
   overflow-wrap: anywhere;
 }
 .edu-card-meta,
-.sport-card-meta {
+.sport-card-meta,
+.culture-card-meta {
   margin: 0;
   display: flex;
   flex-wrap: wrap;
@@ -82,32 +96,39 @@
 }
 .edu-note,
 .sport-note,
+.culture-note,
 .edu-left,
 .sport-left,
+.culture-left,
 .edu-status,
-.sport-status {
+.sport-status,
+.culture-status {
   margin: 0;
   font-size: calc(2cqw * var(--sec-k, 1));
   color: var(--mute);
 }
 .edu-status,
-.sport-status {
+.sport-status,
+.culture-status {
   font-weight: 700;
 }
 .edu-bar,
-.sport-bar {
+.sport-bar,
+.culture-bar {
   height: 0.9cqw;
   border-radius: 0.5cqw;
   background: var(--th);
   overflow: hidden;
 }
 .edu-bar-fill,
-.sport-bar-fill {
+.sport-bar-fill,
+.culture-bar-fill {
   height: 100%;
   background: var(--head);
 }
 .edu-mark,
-.sport-mark {
+.sport-mark,
+.culture-mark {
   display: inline-block;
   padding: 0.2cqw 0.9cqw;
   border-radius: 0.6cqw;
@@ -118,14 +139,16 @@
   color: var(--today-head-text);
 }
 .edu-list-title,
-.sport-list-title {
+.sport-list-title,
+.culture-list-title {
   margin: 0 0 0.8cqw;
   font-size: calc(1.9cqw * var(--sec-k, 1));
   font-weight: 800;
   color: var(--mute);
 }
 .edu-list,
-.sport-list {
+.sport-list,
+.culture-list {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -135,29 +158,34 @@
   overflow: hidden;
 }
 .edu-li:nth-child(even),
-.sport-li:nth-child(even) {
+.sport-li:nth-child(even),
+.culture-li:nth-child(even) {
   background: var(--row-b);
 }
 .edu-li.is-now,
-.sport-li.is-now {
+.sport-li.is-now,
+.culture-li.is-now {
   background: var(--today);
   outline: 0.3cqw solid var(--text);
   font-weight: 800;
 }
 .edu-li-time,
-.sport-li-time {
+.sport-li-time,
+.culture-li-time {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--mute);
 }
 .edu-li-main,
-.sport-li-main {
+.sport-li-main,
+.culture-li-main {
   display: flex;
   flex-direction: column;
   overflow-wrap: anywhere;
 }
 .edu-holiday,
-.sport-holiday {
+.sport-holiday,
+.culture-holiday {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -167,20 +195,23 @@
   text-align: center;
 }
 .edu-holiday-title,
-.sport-holiday-title {
+.sport-holiday-title,
+.culture-holiday-title {
   margin: 0;
   font-size: calc(5cqw * var(--sec-k, 1));
   font-weight: 800;
   overflow-wrap: anywhere;
 }
 .edu-holiday-sub,
-.sport-holiday-sub {
+.sport-holiday-sub,
+.culture-holiday-sub {
   margin: 0;
   font-size: calc(2.6cqw * var(--sec-k, 1));
   color: var(--mute);
 }
 .edu-table,
-.sport-table {
+.sport-table,
+.culture-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0 0.5cqw;
@@ -188,8 +219,10 @@
 }
 .edu-table th,
 .sport-table th,
+.culture-table th,
 .edu-table td,
-.sport-table td {
+.sport-table td,
+.culture-table td {
   text-align: left;
   vertical-align: middle;
   padding: 0.7cqw 1.2cqw;
@@ -197,21 +230,25 @@
   overflow-wrap: anywhere;
 }
 .edu-table thead th,
-.sport-table thead th {
+.sport-table thead th,
+.culture-table thead th {
   background: var(--th);
   font-size: calc(1.8cqw * var(--sec-k, 1));
   text-transform: uppercase;
 }
 .edu-table tbody tr,
-.sport-table tbody tr {
+.sport-table tbody tr,
+.culture-table tbody tr {
   background: var(--row-a);
 }
 .edu-table tbody tr:nth-child(even),
-.sport-table tbody tr:nth-child(even) {
+.sport-table tbody tr:nth-child(even),
+.culture-table tbody tr:nth-child(even) {
   background: var(--row-b);
 }
 .edu-dash,
-.sport-dash {
+.sport-dash,
+.culture-dash {
   color: var(--mute);
 }
 /* Invisible copy of a list or table with every row: only used to measure row heights for paging. */

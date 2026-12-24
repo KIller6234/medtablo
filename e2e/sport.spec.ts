@@ -15,6 +15,7 @@ import { seedSportDemo } from '../apps/server/src/sport/demo-seed.js';
 import { DEMO_ORG_ID } from '../apps/server/src/seed.js';
 import { adminApi, pairingCode, type AdminApi } from './support/admin-api.js';
 import { loginGate } from './support/login-gate.js';
+import { expectDistinctPictures, expectTheme, setTheme } from './support/theme.js';
 import { ADMIN_LOGIN, ADMIN_PASSWORD } from './support/stack.js';
 
 const shots = path.resolve(import.meta.dirname, '..', 'docs', 'screenshots');
@@ -315,8 +316,9 @@ test('the board in three themes at Full HD and 4K, and the cabinet at 360 and 12
   ).toBe(200);
   await expect(venueBoard.getByTestId('sport-venue-view')).toBeVisible({ timeout: 30_000 });
 
+  const pictures = new Map<string, string[]>();
   for (const theme of ['blue', 'green', 'contrast'] as const) {
-    await withDb((db) => db.organization.update({ where: { id: DEMO_ORG_ID }, data: { theme } }));
+    await setTheme(api, theme);
     for (const [w, h, name] of [
       [1920, 1080, 'fullhd'],
       [3840, 2160, '4k'],
@@ -328,6 +330,7 @@ test('the board in three themes at Full HD and 4K, and the cabinet at 360 and 12
         await page.setViewportSize({ width: w, height: h });
         await page.reload();
         await expect(page.getByTestId(view)).toBeVisible({ timeout: 30_000 });
+        await expectTheme(page, theme);
         // No text is cut: nothing in the board scrolls inside itself, no list row overflows.
         const clipped = await page.evaluate(() => [
           ...[...document.querySelectorAll('.sport-body *:not(.sr-only)')]
@@ -358,12 +361,16 @@ test('the board in three themes at Full HD and 4K, and the cabinet at 360 and 12
             .map((el) => `${el.dataset.testid} runs out of its area`),
         ]);
         expect(overflow, `${theme} ${name} ${file} fits`).toEqual([]);
+        const shotPath = path.join(shots, `sport-${file}-${theme}-${name}.png`);
         await page.screenshot({
-          path: path.join(shots, `sport-${file}-${theme}-${name}.png`),
+          path: shotPath,
         });
+        pictures.set(`${file}-${name}`, [...(pictures.get(`${file}-${name}`) ?? []), shotPath]);
       }
     }
   }
+  for (const [what, files] of pictures) expectDistinctPictures(files, what);
+  await setTheme(api, 'blue');
   await venueBoard.context().close();
 
   const admin = await cabinet(browser);

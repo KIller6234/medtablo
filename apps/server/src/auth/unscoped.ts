@@ -102,6 +102,7 @@ export function unscopedAuthRepo(db: PrismaClient) {
           template: true,
           eduGroupId: true,
           sportVenueId: true,
+          cultureVenueId: true,
           name: true,
           organization: { select: { deletedAt: true } },
         },

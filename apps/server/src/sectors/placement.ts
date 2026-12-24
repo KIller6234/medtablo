@@ -26,10 +26,15 @@ export async function resolveSectorPlacement<Own extends { branchId: string | nu
   screenBranchId: string | null,
   findOwn: (() => Promise<Own | null>) | null,
 ): Promise<SectorPlacement<Own> | undefined> {
-  const access = await scoped.entitlement.findFirst({
-    where: { productCode, status: { not: 'closed' } },
-    select: { startsAt: true, branchIds: true },
-  });
+  // The access, the bound row and the first branch do not depend on each other: one round trip, not three.
+  const [access, own, first] = await Promise.all([
+    scoped.entitlement.findFirst({
+      where: { productCode, status: { not: 'closed' } },
+      select: { startsAt: true, branchIds: true },
+    }),
+    findOwn ? findOwn() : Promise.resolve<Own | null>(null),
+    scoped.branch.findFirst({ orderBy: FIRST_BRANCH_ORDER, select: { id: true } }),
+  ]);
   if (!access) return undefined;
   // A returning client's access that has not started shows no timetable (as the cabinet is read-only then,
   // access-mode.ts); the first access of a new client works before its start date (R1.3).
@@ -37,16 +42,7 @@ export async function resolveSectorPlacement<Own extends { branchId: string | nu
     const before = await scoped.entitlement.count({ where: { productCode, status: 'closed' } });
     if (before > 0) return undefined;
   }
-  let rawBranch = screenBranchId;
-  let own: Own | null = null;
-  if (findOwn) {
-    own = await findOwn();
-    if (own) rawBranch = own.branchId;
-  }
-  const first = await scoped.branch.findFirst({
-    orderBy: FIRST_BRANCH_ORDER,
-    select: { id: true },
-  });
+  const rawBranch = own ? own.branchId : screenBranchId;
   const branchId = rawBranch ?? first?.id ?? null;
   if (branchId && access.branchIds.length > 0 && !access.branchIds.includes(branchId)) {
     return undefined;

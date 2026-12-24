@@ -145,6 +145,21 @@ export const SUPPORT_ALLOWED_UNSAFE: ReadonlySet<string> = new Set([
   'POST /api/sport/holidays',
   'DELETE /api/sport/holidays/:id',
   'PUT /api/sport/settings',
+  // The same for the culture product (ADR 0053).
+  'POST /api/culture/venues',
+  'PATCH /api/culture/venues/:id',
+  'DELETE /api/culture/venues/:id',
+  'POST /api/culture/events',
+  'PATCH /api/culture/events/:id',
+  'DELETE /api/culture/events/:id',
+  'POST /api/culture/shows',
+  'PATCH /api/culture/shows/:id',
+  'DELETE /api/culture/shows/:id',
+  'POST /api/culture/shows/import/preview',
+  'POST /api/culture/shows/import',
+  'POST /api/culture/holidays',
+  'DELETE /api/culture/holidays/:id',
+  'PUT /api/culture/settings',
 ]);
 
 export type SupportVerdict = 'allowed' | 'forbidden';

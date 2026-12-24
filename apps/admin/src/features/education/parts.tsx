@@ -12,6 +12,9 @@ const FIELD_OF_CODE: Readonly<Record<string, string>> = {
   group_exists: 'name',
   venue_exists: 'name',
   section_exists: 'name',
+  event_exists: 'title',
+  end_required: 'endTime',
+  show_exists: 'startTime',
   session_not_on_date: 'date',
 };
 

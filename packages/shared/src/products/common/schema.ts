@@ -25,7 +25,9 @@ export const isoDate = z
   .refine((v) => {
     const d = new Date(`${v}T00:00:00Z`);
     return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
-  }, 'Некоректна дата');
+  }, 'Некоректна дата')
+  // A year outside 1900-2100 is a typo, and a date the database stores as it is (CHECK on the tables).
+  .refine((v) => Number(v.slice(0, 4)) >= 1900 && Number(v.slice(0, 4)) <= 2100, 'Некоректний рік');
 
 /** `{ lang: { field } }`: only known fields, valid language codes (never `uk`), short texts. */
 export const trOf = <K extends string>(fields: Record<K, number>) =>

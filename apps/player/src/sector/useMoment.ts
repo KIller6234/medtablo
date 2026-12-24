@@ -6,7 +6,11 @@ const TICK_MS = 10_000;
 export function useMoment(now: () => Date): number {
   const [ms, setMs] = useState(() => now().getTime());
   useEffect(() => {
-    const tick = () => setMs(now().getTime());
+    // The boards work in whole minutes: the state changes (and the board redraws) only when the minute does.
+    const tick = () => {
+      const n = now().getTime();
+      setMs((prev) => (Math.floor(prev / 60_000) === Math.floor(n / 60_000) ? prev : n));
+    };
     tick();
     const id = setInterval(tick, TICK_MS);
     return () => clearInterval(id);

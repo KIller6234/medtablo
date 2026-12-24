@@ -14,6 +14,8 @@ export interface ScreenIdentity {
   eduGroupId?: string | null;
   /** The venue of a sport screen (null = all venues), ADR 0052. */
   sportVenueId?: string | null;
+  /** The hall of a culture screen (null = all halls), ADR 0053. */
+  cultureVenueId?: string | null;
   branchId?: string | null;
   name: string;
 }
@@ -73,7 +75,7 @@ export function createResolveScreen(db: PrismaClient, known: KnownTokens) {
     known.add(hash);
     // Only a sector board is placed by branch (ADR 0051, 0052); the medical one never reads branches.
     const branchId =
-      row.template === 'education' || row.template === 'sport'
+      row.template === 'education' || row.template === 'sport' || row.template === 'culture'
         ? await repo.findScreenBranch(row.id)
         : undefined;
     return {
@@ -83,6 +85,7 @@ export function createResolveScreen(db: PrismaClient, known: KnownTokens) {
       template: row.template,
       eduGroupId: row.eduGroupId,
       sportVenueId: row.sportVenueId,
+      cultureVenueId: row.cultureVenueId,
       ...(branchId !== undefined ? { branchId } : {}),
       name: row.name,
     };

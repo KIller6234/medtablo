@@ -15,15 +15,13 @@ import {
   sportSettingsInput,
   sportVenueInput,
   sportVenuePatch,
-  validateRecord,
   weekdayOf,
-  type FieldDefinition,
 } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { guard, tenantDb } from '../auth/index.js';
 import type { PrismaClient } from '../db.js';
-import { customFieldsOf } from '../sectors/custom-fields.js';
+import { checkExtra, customFieldsOf } from '../sectors/custom-fields.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { AppError, validate } from '../http-errors.js';
 import type { Entitlements } from '../platform/entitlements/index.js';
@@ -33,14 +31,10 @@ import {
   userBranchLimit,
   type ActiveBranch,
 } from '../switcher/active-branch.js';
-import {
-  isForeignKeyViolation,
-  isTransactionConflict,
-  isUniqueViolation,
-  withConflictRetry,
-} from '../tx-errors.js';
+import { isForeignKeyViolation, isUniqueViolation, withConflictRetry } from '../tx-errors.js';
 import { createLimiter, type ImportRateLimit } from '../user-limiter.js';
 import type { SectorNeed } from '../sectors/access-check.js';
+import { dateOf, dayText, gone, stale } from '../sectors/errors.js';
 import { assertSportAccess } from './access.js';
 import { runSportImport, type SportImportMode } from './import-service.js';
 
@@ -59,9 +53,6 @@ const SMALL = 16 * 1024;
 const IMPORT_BODY = 2 * 1024 * 1024;
 const CP = 'sport';
 
-const dateOf = (s: string) => new Date(`${s}T00:00:00Z`);
-const dayText = (d: Date) => d.toISOString().slice(0, 10);
-const gone = (what: string) => new AppError(404, 'not_found', `${what} не знайдено`);
 const sectionGone = () => new AppError(404, 'section_not_found', 'Секцію не знайдено');
 const venueGone = () => new AppError(404, 'venue_not_found', 'Зал не знайдено');
 const sessionGone = () => new AppError(404, 'session_not_found', 'Заняття не знайдено');
@@ -69,14 +60,6 @@ const ageOrder = () =>
   new AppError(400, 'validation_error', 'Вік «від» більший за «до»', [
     { in: 'body', path: 'ageMin', message: 'age_order' },
   ]);
-const stale = (e: unknown): never => {
-  if (isTransactionConflict(e)) {
-    throw new AppError(409, 'conflict', 'Дані змінилися, повторіть дію');
-  }
-  if (isForeignKeyViolation(e))
-    throw new AppError(409, 'conflict', 'Дані змінилися, повторіть дію');
-  throw e;
-};
 
 export interface SportDeps {
   db: PrismaClient;
@@ -115,21 +98,6 @@ export function registerSportRoutes(app: FastifyInstance, deps: SportDeps): void
     });
     if (!v) throw venueGone();
     return v;
-  };
-
-  /** Own fields are checked by the same validator as the Excel rows; an unknown key is an error. */
-  const checkExtra = (custom: FieldDefinition[], extra: Record<string, unknown> | undefined) => {
-    if (!extra || Object.keys(extra).length === 0) return {};
-    const r = validateRecord({ v: 1, fields: custom }, extra);
-    if (!r.ok) {
-      throw new AppError(
-        400,
-        'validation_error',
-        'Некоректні власні поля',
-        r.errors.map((e) => ({ in: 'body', path: `extra.${e.key}`, message: e.code })),
-      );
-    }
-    return r.values;
   };
 
   // ---- Overview -------------------------------------------------------------------------------
