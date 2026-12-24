@@ -229,7 +229,7 @@ export function parseExcelRows(
         }
         if (cell.trim() === '') continue;
         any = true;
-        values[f.key] = f.type === 'select' ? optionValue(f, cell) : cell;
+        values[f.key] = f.type === 'select' ? optionValue(f, cell) : unsafeCell(cell);
       } else if (typeof cell === 'number' && Number.isFinite(cell)) {
         any = true;
         // A number typed into a list column (a weekday as 3) is the text of the option value.
@@ -268,5 +268,12 @@ function optionValue(f: FieldDefinition, cell: string): string {
  * formula gets a leading apostrophe (as the doctors export does). Used by writers of free text.
  */
 export function safeCell(v: string): string {
-  return /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+  // A text that already begins with an apostrophe and a dangerous character is prefixed too, so the import can
+  // drop exactly one apostrophe and get the original back.
+  return /^'?[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+}
+
+/** The reverse of `safeCell`: the one apostrophe the export put before a formula-like start is dropped. */
+export function unsafeCell(v: string): string {
+  return /^''?[=+\-@\t\r]/.test(v) ? v.slice(1) : v;
 }

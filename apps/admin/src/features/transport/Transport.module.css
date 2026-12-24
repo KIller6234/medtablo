@@ -1,0 +1,52 @@
+/* The transport tab shares the look of the education tab (Education.module.css); only what is its own is here. */
+.row2 {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.days {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.days legend {
+  padding: 0;
+  font-weight: 600;
+}
+.off {
+  text-decoration: line-through;
+}
+.unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+/* The timetable has many columns: on a wide screen it keeps its width (the wrapper scrolls), nothing is squeezed
+   into one letter per line; on a narrow one the rows are cards (Education.module.css). */
+@media (min-width: 761px) {
+  .wide {
+    min-width: 960px;
+  }
+  .wide th,
+  .wide td {
+    overflow-wrap: break-word;
+  }
+  .wide th,
+  .wide button {
+    white-space: nowrap;
+  }
+}

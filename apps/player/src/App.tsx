@@ -34,7 +34,7 @@ import { rotationOf, useRotation } from './rotation.js';
 import { QueueUnavailableBadge } from './queue/QueueUnavailableBadge.js';
 import { queueUnavailable } from './queue/view.js';
 
-// A sector board (product `education`, `sport`, `culture`) is its own chunk (ADR 0051, 0052, 0053): a clinic never loads it. A
+// A sector board (product `education`, `sport`, `culture`, `transport`) is its own chunk (ADR 0051, 0052, 0053, 0054): a clinic never loads it. A
 // failed download (the network is down on the first load) is tried again with a growing pause.
 const BOARD_RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000] as const;
 interface SectorProps {
@@ -76,6 +76,7 @@ function SectorBoardLoader({
 const loadEduBoard = () => import('./education/EduBoard.js');
 const loadSportBoard = () => import('./sport/SportBoard.js');
 const loadCultureBoard = () => import('./culture/CultureBoard.js');
+const loadTransportBoard = () => import('./transport/TransportBoard.js');
 
 export function App({
   session: injected,
@@ -214,6 +215,13 @@ export function App({
                 ) : snap.state.culture !== undefined ? (
                   <SectorBoardLoader
                     load={loadCultureBoard}
+                    state={snap.state}
+                    now={boardNow}
+                    pagerSlot={pagerSlot}
+                  />
+                ) : snap.state.transport !== undefined ? (
+                  <SectorBoardLoader
+                    load={loadTransportBoard}
                     state={snap.state}
                     now={boardNow}
                     pagerSlot={pagerSlot}

@@ -129,6 +129,16 @@ describe('safeCell', () => {
   });
 });
 
+describe('safeCell round trip (S2)', () => {
+  it('a text the export prefixed comes back as it was, once; a plain apostrophe stays', () => {
+    for (const v of ['-5', '+380 44 1', '=x', '@a', "'plain", "'-x"]) {
+      const rows = parseExcelRows(sample, [head, [safeCell(v)]]);
+      expect(rows.errors).toEqual([]);
+      expect(rows.records[0]!.values.title).toBe(v);
+    }
+  });
+});
+
 describe('hostile input', () => {
   it('a header cell of thousands of spaces and stars is cheap and never matches', () => {
     const evil = ' '.repeat(5000) + '*' + ' '.repeat(5000) + 'x';

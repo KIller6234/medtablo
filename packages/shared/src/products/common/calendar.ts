@@ -82,3 +82,18 @@ export const minutesOf = (hhmm: string): number => {
   const [h, m] = hhmm.split(':');
   return Number(h) * 60 + Number(m);
 };
+
+/**
+ * The real instant (epoch ms) of a Kyiv wall-clock time on a date; `minutes` may be past 1440 (it rolls into the
+ * next day). For a time that does not exist (the hour skipped when the clock goes forward) it is the same wall time
+ * read with the winter offset; for a time that exists twice (clock goes back) it is the first one. Used where real
+ * elapsed minutes matter (a departure that is "in 7 min" across the night of the change).
+ */
+export function kyivWallToMs(date: string, minutes: number): number {
+  const wall = Date.parse(`${date}T00:00:00Z`) + minutes * 60_000;
+  for (const offset of [180, 120]) {
+    const ms = wall - offset * 60_000;
+    if (kyivOffset(ms) === offset) return ms;
+  }
+  return wall - 120 * 60_000;
+}

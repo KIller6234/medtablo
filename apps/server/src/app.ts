@@ -90,6 +90,7 @@ import { registerFieldSchemaRoutes } from './field-schemas/routes.js';
 import { registerEducationRoutes } from './education/routes.js';
 import { registerSportRoutes } from './sport/routes.js';
 import { registerCultureRoutes } from './culture/routes.js';
+import { registerTransportRoutes } from './transport/routes.js';
 import { registerApiKeyRoutes } from './public-api/keys-routes.js';
 import { registerPublicApi } from './public-api/routes.js';
 import { createPublicApi } from './public-api/service.js';
@@ -667,6 +668,13 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   });
   // The events and shows of a cultural venue (ADR 0053).
   registerCultureRoutes(app, {
+    db,
+    entitlements: widgetEntitlements,
+    clock: opts.clock ?? Date.now,
+    ...(opts.importRateLimit ? { importRateLimit: opts.importRateLimit } : {}),
+  });
+  // The departures of a station or a stop (ADR 0054).
+  registerTransportRoutes(app, {
     db,
     entitlements: widgetEntitlements,
     clock: opts.clock ?? Date.now,

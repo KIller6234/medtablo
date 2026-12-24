@@ -62,6 +62,8 @@ export interface AccessView {
   sport?: true;
   /** The same for the product `culture` (ADR 0053). */
   culture?: true;
+  /** The same for the product `transport` (ADR 0054). */
+  transport?: true;
 }
 
 type ReadOnlyReason = 'suspended' | 'closed' | 'not_started';
@@ -134,13 +136,14 @@ export function registerAccessMode(
 
   app.get('/api/access', { onRequest: guard() }, async (req): Promise<AccessView> => {
     const organizationId = req.auth!.user.organizationId;
-    const [state, reason, options, education, sport, culture] = await Promise.all([
+    const [state, reason, options, education, sport, culture, transport] = await Promise.all([
       entitlements.state(organizationId, CLIENT_PRODUCT),
       readOnlyReason(entitlements, organizationId),
       entitlements.options(organizationId, CLIENT_PRODUCT),
       entitlements.state(organizationId, 'education'),
       entitlements.state(organizationId, 'sport'),
       entitlements.state(organizationId, 'culture'),
+      entitlements.state(organizationId, 'transport'),
     ]);
     const lapsing = ['trial', 'active', 'past_due'].includes(state.status);
     return {
@@ -158,6 +161,7 @@ export function registerAccessMode(
       ...(education.status !== 'none' && education.status !== 'closed' ? { education: true } : {}),
       ...(sport.status !== 'none' && sport.status !== 'closed' ? { sport: true } : {}),
       ...(culture.status !== 'none' && culture.status !== 'closed' ? { culture: true } : {}),
+      ...(transport.status !== 'none' && transport.status !== 'closed' ? { transport: true } : {}),
     };
   });
 }

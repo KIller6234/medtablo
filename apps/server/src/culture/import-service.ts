@@ -340,7 +340,7 @@ export async function runCultureImport(
   report.ok = true;
   if (!write) return report;
   // The cabinet confirmed the plan it saw: a file or a poster that changed since is a new question, not a write.
-  if (opts.expectedRemoved !== undefined && opts.expectedRemoved !== report.removed) {
+  if (mode === 'replace' && opts.expectedRemoved !== report.removed) {
     throw new AppError(
       409,
       'import_changed',

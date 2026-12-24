@@ -151,9 +151,21 @@ export const createSession = (body: SessionBody) =>
   request('POST', `${P}/sessions`, { body, schema: sessionSchema });
 export const deleteSession = (sessionId: string) =>
   request('DELETE', `${P}/sessions/${id(sessionId)}`);
-export const importSessions = (matrix: unknown[][], mode: 'replace' | 'add', preview: boolean) =>
+export const importSessions = (
+  matrix: unknown[][],
+  mode: 'replace' | 'add',
+  preview: boolean,
+  /** What the user confirmed after the preview: the server refuses a replace that would remove other numbers. */
+  expected?: { removed: number; removedChanges: number },
+) =>
   request('POST', `${P}/sessions/import${preview ? '/preview' : ''}`, {
-    body: { matrix, mode },
+    body: {
+      matrix,
+      mode,
+      ...(expected
+        ? { expectedRemoved: expected.removed, expectedRemovedChanges: expected.removedChanges }
+        : {}),
+    },
     schema: importReportSchema,
   });
 export const listChanges = (from: string) =>

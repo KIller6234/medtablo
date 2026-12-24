@@ -98,6 +98,17 @@ export async function deleteClient(
     await tx.cultureVenue.deleteMany({ where });
     await tx.cultureHoliday.deleteMany({ where });
     await tx.cultureSettings.deleteMany({ where });
+    // The transport tables (ADR 0054): screens first (Restrict), then changes and departures, then what they point at.
+    await tx.screen.updateMany({
+      where: { ...where, transportStopId: { not: null } },
+      data: { transportStopId: null },
+    });
+    await tx.transportChange.deleteMany({ where });
+    await tx.transportDeparture.deleteMany({ where });
+    await tx.transportRoute.deleteMany({ where });
+    await tx.transportStop.deleteMany({ where });
+    await tx.transportHoliday.deleteMany({ where });
+    await tx.transportSettings.deleteMany({ where });
     await tx.eduLesson.deleteMany({ where });
     await tx.eduSubstitution.deleteMany({ where });
     await tx.eduHoliday.deleteMany({ where });

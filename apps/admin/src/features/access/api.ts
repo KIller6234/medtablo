@@ -18,6 +18,8 @@ export const accessSchema = z.object({
   sport: z.boolean().catch(false).optional(),
   /** The same for the product `culture` (ADR 0053). */
   culture: z.boolean().catch(false).optional(),
+  /** The same for the product `transport` (ADR 0054). */
+  transport: z.boolean().catch(false).optional(),
   support: z
     .object({ email: z.string().optional(), phone: z.string().optional() })
     .nullable()

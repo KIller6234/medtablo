@@ -100,7 +100,8 @@ if (PSL_MARKER === null) {
 // and the next sectors (raised to 134 KB for sport and its shared sector chunk, ADR 0052). A sector must never put its code into (a): see the marker check below.
 const PLAYER_MAIN_BUDGET = 116 * 1024;
 // ADR 0052 (2026-12-23): the second sector product raises the whole-dist limit to 134 KB; the main limit stays.
-const PLAYER_TOTAL_BUDGET = 134 * 1024;
+// ADR 0054 (2026-12-24): the fourth sector (transport) raises it to 142 KB (it was 132.8 KB with culture, ADR 0053); the main limit stays.
+const PLAYER_TOTAL_BUDGET = 142 * 1024;
 const gz = (f) => gzipSync(readFileSync(f), { level: 9 }).length;
 const playerFiles = walk(root('apps/player/dist')).filter((f) => /\.(js|html|css)$/.test(f));
 const playerGzip = playerFiles.reduce((sum, f) => sum + gz(f), 0);
@@ -150,6 +151,12 @@ const SECTOR_MARKERS = [
   'playerCultureSchema',
   'Зараз у залах',
   'Квитків немає',
+  // The transport board (ADR 0054).
+  'transport-table',
+  'transport-next',
+  'transport-view',
+  'playerTransportSchema',
+  'Найближче відправлення',
 ];
 let sectorBad = 0;
 for (const file of mainJs) {
@@ -165,6 +172,7 @@ for (const [chunk, name] of [
   [/EduBoard-[\w-]+\.js$/, 'education'],
   [/SportBoard-[\w-]+\.js$/, 'sport'],
   [/CultureBoard-[\w-]+\.js$/, 'culture'],
+  [/TransportBoard-[\w-]+\.js$/, 'transport'],
   // The part both boards share (frame, pager, row fitting): one lazy chunk, not copied into each board.
   [/(useMoment|SectorFrame)-[\w-]+\.js$/, 'shared sector'],
 ]) {
@@ -217,7 +225,7 @@ if (existsSync(join(adminDist, 'index.html'))) {
 }
 if (playerBad + adminBad + overBudget + lazyBad + pslBad > 0) process.exit(1);
 console.log(
-  `player bundle: main ${(mainGzip / 1024).toFixed(1)} KB (budget 116 KB), whole dist ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 134 KB)`,
+  `player bundle: main ${(mainGzip / 1024).toFixed(1)} KB (budget 116 KB), whole dist ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 142 KB)`,
 );
 console.log(
   'bundles: no Excel libraries in the player, no Web Workers in the admin, zip code only in lazy admin chunks',

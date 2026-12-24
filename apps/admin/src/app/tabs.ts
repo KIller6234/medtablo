@@ -22,6 +22,7 @@ export const TAB_IDS = [
   'education',
   'sport',
   'culture',
+  'transport',
   'users',
   'audit',
 ] as const;
@@ -36,7 +37,7 @@ export interface TabDef {
   /** The tab is hidden, and opens a notice, when the access has no such option. */
   option?: TabOption;
   /** The tab belongs to a product the clinic has to have an open access to (ADR 0051). */
-  product?: 'education' | 'sport' | 'culture';
+  product?: 'education' | 'sport' | 'culture' | 'transport';
 }
 
 const ADMIN: readonly Role[] = ['owner', 'admin'];
@@ -160,6 +161,14 @@ export const TABS: readonly TabDef[] = [
     component: lazyTab(() => import('../features/culture/CultureTab.js')),
   },
   {
+    id: 'transport',
+    labelKey: 'tabs.transport',
+    // Shown only to an operator that has the product; the server enforces access and roles (ADR 0054).
+    product: 'transport',
+    roles: ALL,
+    component: lazyTab(() => import('../features/transport/TransportTab.js')),
+  },
+  {
     id: 'users',
     labelKey: 'tabs.users',
     roles: ADMIN,
@@ -180,6 +189,7 @@ export const isProductOff = (
     education?: boolean | undefined;
     sport?: boolean | undefined;
     culture?: boolean | undefined;
+    transport?: boolean | undefined;
   } | null,
 ): boolean => tab.product !== undefined && access?.[tab.product] !== true;
 

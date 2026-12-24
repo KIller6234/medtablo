@@ -434,7 +434,18 @@ function ExcelCard({
   }
   const apply = async () => {
     if (!matrix || busy) return;
-    const applied = await run(() => importSessions(matrix, mode, false), '');
+    const applied = await run(
+      () =>
+        importSessions(
+          matrix,
+          mode,
+          false,
+          mode === 'replace'
+            ? { removed: report?.removed ?? 0, removedChanges: report?.removedChanges ?? 0 }
+            : undefined,
+        ),
+      '',
+    );
     if (applied) {
       // The result is its own status (focused); the preview it came from is gone.
       setReport(null);

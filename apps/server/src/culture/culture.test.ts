@@ -621,9 +621,22 @@ describe('shows', () => {
   });
 });
 
+/** A replace is written only against the counts of a preview (S1): the helper previews first, as the cabinet does. */
+const confirmedBody = async (
+  path: string,
+  who: string,
+  body: { matrix: unknown; mode: string },
+): Promise<Record<string, unknown>> => {
+  if (body.mode !== 'replace' || path.endsWith('/preview') || !Array.isArray(body.matrix))
+    return body;
+  const pre = await k.call('POST', `${path}/preview`, who, body);
+  const r = pre.statusCode === 200 ? (pre.json() as { removed?: number }) : {};
+  return { ...body, expectedRemoved: r.removed ?? 0 };
+};
+
 describe('import from Excel', () => {
   const post = (matrix: unknown, mode = 'replace', who = 'admin', path = '/shows/import') =>
-    k.call('POST', C + path, who, { matrix, mode });
+    confirmedBody(C + path, who, { matrix, mode }).then((b) => k.call('POST', C + path, who, b));
   const n = (model: 'cultureShow' | 'cultureEvent' | 'cultureVenue') =>
     (k.db[model] as { count(a: unknown): Promise<number> }).count({ where: both() });
 
@@ -1382,7 +1395,9 @@ describe('field schemas and the tenant', () => {
 
 describe('audit fixes: import safety', () => {
   const post = (matrix: unknown, mode = 'replace', extra: Json = {}, path = '/shows/import') =>
-    k.call('POST', C + path, 'admin', { matrix, mode, ...extra });
+    confirmedBody(C + path, 'admin', { matrix, mode }).then((b) =>
+      k.call('POST', C + path, 'admin', { ...b, ...extra }),
+    );
   const dayRow = (date: string, over: Partial<Record<number, unknown>> = {}) =>
     line({ 2: date, ...over });
   const count = () => k.db.cultureShow.count({ where: both() });

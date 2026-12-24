@@ -121,6 +121,42 @@ async function culturePatch(
   };
 }
 
+/** The transport part of a patch (ADR 0054): the same rules as the culture one, for a stop of the departures board. */
+async function transportPatch(
+  tx: Pick<ReturnType<typeof tenantDb>, 'screen' | 'transportStop'>,
+  id: string,
+  want: { template?: ScreenPatch['template']; transportStopId?: string | null | undefined },
+  scope: BranchScope | null,
+  data: Record<string, unknown>,
+) {
+  const { template, transportStopId } = want;
+  if (template === undefined && transportStopId === undefined) return data;
+  const before = await tx.screen.findFirst({ where: { id }, select: { template: true } });
+  if (!before) throw screenNotFound();
+  const next = template ?? before.template;
+  // Saving the same template again without a stop keeps the stop of the screen.
+  if (transportStopId === undefined && next === before.template) {
+    return { ...data, ...(template !== undefined ? { template } : {}) };
+  }
+  const stop = next === 'transport' ? transportStopId : null;
+  if (transportStopId && next !== 'transport') {
+    throw new AppError(400, 'validation_error', 'Зупинка потрібна лише для шаблону «Транспорт»');
+  }
+  if (scope && next === 'transport' && !stop) throw allFloorsForbidden();
+  if (stop) {
+    const found = await tx.transportStop.findFirst({
+      where: { id: stop, ...(scope ? scope.rows : {}) },
+      select: { id: true },
+    });
+    if (!found) throw new AppError(404, 'stop_not_found', 'Зупинку не знайдено');
+  }
+  return {
+    ...data,
+    ...(template !== undefined ? { template } : {}),
+    ...(stop !== undefined || template !== undefined ? { transportStopId: stop ?? null } : {}),
+  };
+}
+
 export const screenNotFound = () => new AppError(404, 'not_found', 'Екран не знайдено');
 
 /** A limited account (КК-6) cannot bind a screen to "all floors": it would show foreign branches. */
@@ -183,18 +219,24 @@ export function patchScreen(
         throw screenNotFound();
       }
       if (body.floorId !== undefined) await assertScreenFloor(tx, body.floorId, scope);
-      const { sportVenueId, cultureVenueId, ...withoutSector } = body;
-      const data = await culturePatch(
+      const { sportVenueId, cultureVenueId, transportStopId, ...withoutSector } = body;
+      const data = await transportPatch(
         tx,
         id,
-        { template: body.template, cultureVenueId },
+        { template: body.template, transportStopId },
         scope,
-        await sportPatch(
+        await culturePatch(
           tx,
           id,
-          { template: body.template, sportVenueId },
+          { template: body.template, cultureVenueId },
           scope,
-          await eduPatch(tx, id, withoutSector, scope),
+          await sportPatch(
+            tx,
+            id,
+            { template: body.template, sportVenueId },
+            scope,
+            await eduPatch(tx, id, withoutSector, scope),
+          ),
         ),
       );
       const before =

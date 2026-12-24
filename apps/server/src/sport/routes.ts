@@ -48,6 +48,8 @@ const importBody = z.strictObject({
     )
     .max(SPORT_LIMITS.importRows + 30),
   mode: z.enum(['replace', 'add']).default('replace'),
+  expectedRemoved: z.number().int().min(0).max(SPORT_LIMITS.sessions).optional(),
+  expectedRemovedChanges: z.number().int().min(0).max(SPORT_LIMITS.changes).optional(),
 });
 const SMALL = 16 * 1024;
 const IMPORT_BODY = 2 * 1024 * 1024;
@@ -585,7 +587,11 @@ export function registerSportRoutes(app: FastifyInstance, deps: SportDeps): void
     const { scoped, active } = await begin(req, 'write');
     const report = await withConflictRetry(() =>
       scoped.$transaction(
-        (tx) => runSportImport(tx, body.matrix, body.mode as SportImportMode, active, true),
+        (tx) =>
+          runSportImport(tx, body.matrix, body.mode as SportImportMode, active, true, {
+            expectedRemoved: body.expectedRemoved,
+            expectedRemovedChanges: body.expectedRemovedChanges,
+          }),
         { isolationLevel: 'Serializable', timeout: 30_000 },
       ),
     ).catch(stale);

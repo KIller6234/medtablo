@@ -67,6 +67,7 @@ export async function runSportImport(
   mode: SportImportMode,
   active: ActiveBranch,
   write: boolean,
+  opts: { expectedRemoved?: number | undefined; expectedRemovedChanges?: number | undefined } = {},
 ): Promise<SportImportReport> {
   const custom = await customFieldsOf(tx, SPORT_PRODUCT);
   const parsed = parseSessionMatrix(custom, matrix);
@@ -243,6 +244,18 @@ export async function runSportImport(
       : 0;
   report.ok = true;
   if (!write) return report;
+  // A replace removes rows: it is written only against the counts the cabinet showed (both are required).
+  if (
+    mode === 'replace' &&
+    (opts.expectedRemoved !== report.removed ||
+      opts.expectedRemovedChanges !== report.removedChanges)
+  ) {
+    throw new AppError(
+      409,
+      'import_changed',
+      'Розклад змінився після перевірки файлу: перевірте файл ще раз',
+    );
+  }
 
   const venueIds = new Map(venueRows.map((v) => [v.name.toLowerCase(), v.id]));
   let vOrder = (await tx.sportVenue.aggregate({ _max: { sortOrder: true } }))._max.sortOrder ?? -1;

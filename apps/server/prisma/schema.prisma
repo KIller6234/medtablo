@@ -130,38 +130,44 @@ model Organization {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  floors             Floor[]
-  doctors            Doctor[]
-  languages          Language[]
-  screens            Screen[]
-  screenGroups       ScreenGroup[]
-  users              User[]
-  sessions           Session[]
-  auditLogs          AuditLog[]
-  settings           Settings?
-  logo               OrganizationLogo?
-  background         OrganizationBackground?
-  supportTickets     SupportTicket[]
-  supportMessages    SupportMessage[]
-  supportAttachments SupportAttachment[]
-  eduGroups          EduGroup[]
-  eduBells           EduBell[]
-  eduLessons         EduLesson[]
-  eduSubstitutions   EduSubstitution[]
-  eduHolidays        EduHoliday[]
-  eduSettings        EduSettings?
-  sportVenues        SportVenue[]
-  sportSections      SportSection[]
-  sportSessions      SportSession[]
-  sportChanges       SportChange[]
-  sportHolidays      SportHoliday[]
-  sportSettings      SportSettings?
-  cultureVenues      CultureVenue[]
-  cultureEvents      CultureEvent[]
-  cultureShows       CultureShow[]
-  cultureHolidays    CultureHoliday[]
-  cultureSettings    CultureSettings?
-  customFields       CustomField[]
+  floors              Floor[]
+  doctors             Doctor[]
+  languages           Language[]
+  screens             Screen[]
+  screenGroups        ScreenGroup[]
+  users               User[]
+  sessions            Session[]
+  auditLogs           AuditLog[]
+  settings            Settings?
+  logo                OrganizationLogo?
+  background          OrganizationBackground?
+  supportTickets      SupportTicket[]
+  supportMessages     SupportMessage[]
+  supportAttachments  SupportAttachment[]
+  eduGroups           EduGroup[]
+  eduBells            EduBell[]
+  eduLessons          EduLesson[]
+  eduSubstitutions    EduSubstitution[]
+  eduHolidays         EduHoliday[]
+  eduSettings         EduSettings?
+  sportVenues         SportVenue[]
+  sportSections       SportSection[]
+  sportSessions       SportSession[]
+  sportChanges        SportChange[]
+  sportHolidays       SportHoliday[]
+  sportSettings       SportSettings?
+  cultureVenues       CultureVenue[]
+  cultureEvents       CultureEvent[]
+  cultureShows        CultureShow[]
+  cultureHolidays     CultureHoliday[]
+  cultureSettings     CultureSettings?
+  transportStops      TransportStop[]
+  transportRoutes     TransportRoute[]
+  transportDepartures TransportDeparture[]
+  transportChanges    TransportChange[]
+  transportHolidays   TransportHoliday[]
+  transportSettings   TransportSettings?
+  customFields        CustomField[]
 
   /// Partner that sells to this client (ADR 0050); null = a client of the platform itself.
   /// Platform-only column (tenant.ts).
@@ -308,24 +314,29 @@ model Branch {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  organization     Organization      @relation(fields: [organizationId], references: [id])
-  screens          Screen[]
-  floors           Floor[]
-  doctors          Doctor[]
-  eduGroups        EduGroup[]
-  eduBells         EduBell[]
-  eduLessons       EduLesson[]
-  eduSubstitutions EduSubstitution[]
-  eduHolidays      EduHoliday[]
-  sportVenues      SportVenue[]
-  sportSections    SportSection[]
-  sportSessions    SportSession[]
-  sportChanges     SportChange[]
-  sportHolidays    SportHoliday[]
-  cultureVenues    CultureVenue[]
-  cultureEvents    CultureEvent[]
-  cultureShows     CultureShow[]
-  cultureHolidays  CultureHoliday[]
+  organization        Organization         @relation(fields: [organizationId], references: [id])
+  screens             Screen[]
+  floors              Floor[]
+  doctors             Doctor[]
+  eduGroups           EduGroup[]
+  eduBells            EduBell[]
+  eduLessons          EduLesson[]
+  eduSubstitutions    EduSubstitution[]
+  eduHolidays         EduHoliday[]
+  sportVenues         SportVenue[]
+  sportSections       SportSection[]
+  sportSessions       SportSession[]
+  sportChanges        SportChange[]
+  sportHolidays       SportHoliday[]
+  cultureVenues       CultureVenue[]
+  cultureEvents       CultureEvent[]
+  cultureShows        CultureShow[]
+  cultureHolidays     CultureHoliday[]
+  transportStops      TransportStop[]
+  transportRoutes     TransportRoute[]
+  transportDepartures TransportDeparture[]
+  transportChanges    TransportChange[]
+  transportHolidays   TransportHoliday[]
 
   /// Target of the composite foreign key: a row can only point at a branch of its own organization.
   @@unique([id, organizationId])
@@ -333,40 +344,43 @@ model Branch {
 }
 
 model Screen {
-  id             String    @id @default(cuid())
-  organizationId String
-  name           String
+  id              String    @id @default(cuid())
+  organizationId  String
+  name            String
   /// null = all floors.
-  floorId        String?
+  floorId         String?
   /// A branch of the same organization only (composite foreign key).
-  branchId       String?
+  branchId        String?
   /// 6-digit pairing code, globally unique (the player has no organization before pairing).
   /// Cleared (null) once paired; Postgres allows many NULLs in a unique index.
-  pairCode       String?   @unique
+  pairCode        String?   @unique
   /// SHA-256 hash of the screen token (the token itself lives only on the device).
-  tokenHash      String?   @unique
-  lastSeenAt     DateTime?
+  tokenHash       String?   @unique
+  lastSeenAt      DateTime?
   /// Platform of the last heartbeat: 'browser' | 'android' (CHECK in the migration). Null = never reported.
-  clientKind     String?
+  clientKind      String?
   /// Version of the Android app, as the device reports it (display only, CHECK in the migration).
-  appVersion     String?
+  appVersion      String?
   /// A group of the same organization only (composite foreign key).
-  groupId        String?
-  /// Which board the screen draws: 'medical' (floor and doctors), 'education' (ADR 0051), 'sport' (ADR 0052) or 'culture' (ADR 0053). CHECK in the migration.
-  template       String    @default("medical")
+  groupId         String?
+  /// Which board the screen draws: 'medical' (floor and doctors), 'education' (ADR 0051), 'sport' (ADR 0052), 'culture' (ADR 0053) or 'transport' (ADR 0054). CHECK in the migration.
+  template        String    @default("medical")
   /// The class or study group an education screen shows; null = all groups. Same organization only.
-  eduGroupId     String?
+  eduGroupId      String?
   /// The venue a sport screen shows (ADR 0052); null = all venues. Same organization only.
-  sportVenueId   String?
+  sportVenueId    String?
   /// The hall a culture screen shows (ADR 0053); null = all halls. Same organization only.
-  cultureVenueId String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  cultureVenueId  String?
+  /// The stop a transport screen shows (ADR 0054); null = all stops. Same organization only.
+  transportStopId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   organization  Organization         @relation(fields: [organizationId], references: [id])
   eduGroup      EduGroup?            @relation("EduGroupScreens", fields: [eduGroupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   sportVenue    SportVenue?          @relation("SportVenueScreens", fields: [sportVenueId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   cultureVenue  CultureVenue?        @relation("CultureVenueScreens", fields: [cultureVenueId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  transportStop TransportStop?       @relation("TransportStopScreens", fields: [transportStopId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   offlineNotice ScreenOfflineNotice?
   group         ScreenGroup?         @relation(fields: [groupId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
   floor         Floor?               @relation(fields: [floorId], references: [id], onDelete: Restrict)
@@ -381,6 +395,7 @@ model Screen {
   @@index([eduGroupId])
   @@index([sportVenueId])
   @@index([cultureVenueId])
+  @@index([transportStopId])
 }
 
 /// A named set of screens of one clinic (P3.9): a filter of the list and a target of bulk actions.
@@ -1524,6 +1539,161 @@ model CultureSettings {
   id             String   @id @default(cuid())
   organizationId String   @unique
   horizonDays    Int      @default(3)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+// ---- Product `transport` (ADR 0054): departures of a station or a stop. Tenant models; a row of a branch
+// carries `branchId`, NULL = the first branch (ADR 0030).
+
+/// A station, a stop, a terminal.
+model TransportStop {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  name           String
+  /// How many platforms (a hint of the form), 1..99.
+  platforms      Int?
+  sortOrder      Int      @default(0)
+  /// { [lang]: { name } }, validated by packages/shared.
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?              @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  departures   TransportDeparture[]
+  screens      Screen[]             @relation("TransportStopScreens")
+
+  /// Target of the composite foreign keys of departures and screens.
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+  @@index([organizationId, branchId])
+}
+
+/// A line or a train: what leaves; the stop, the time and the days are on its departures.
+model TransportRoute {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  name           String
+  carrier        String   @default("")
+  /// 'bus' | 'train' | 'tram' | 'metro' | 'other', CHECK in the migration.
+  kind           String   @default("bus")
+  /// The direction, the terminus.
+  destination    String   @default("")
+  sortOrder      Int      @default(0)
+  /// { [lang]: { name, carrier, destination } }
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?              @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  departures   TransportDeparture[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, name])
+  @@index([organizationId, branchId])
+}
+
+/// One route leaving one stop at one time on some weekdays (`days` mask) or on one date (`date`).
+model TransportDeparture {
+  id             String    @id @default(cuid())
+  organizationId String
+  branchId       String?
+  routeId        String
+  stopId         String
+  platform       String    @default("")
+  /// Weekday mask, Monday = 1 ... Sunday = 64; 0 when `date` is set (CHECK: exactly one of them).
+  days           Int       @default(0)
+  date           DateTime? @db.Date
+  /// HH:MM
+  time           String
+  /// HH:MM or ''; may be "earlier" than `time` (the next day).
+  arrive         String    @default("")
+  /// 'scheduled' | 'boarding' | 'departed' | 'delayed' | 'cancelled' | 'arrived', CHECK in the migration.
+  status         String    @default("scheduled")
+  /// Set exactly when the status is 'delayed' (CHECK).
+  delayMin       Int?
+  note           String    @default("")
+  /// { [lang]: { note } }
+  translations   Json      @default("{}")
+  /// Values of the own fields of the operator (`x_...`).
+  extra          Json      @default("{}")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?           @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  route        TransportRoute    @relation(fields: [routeId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+  stop         TransportStop     @relation(fields: [stopId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  changes      TransportChange[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, routeId])
+  @@index([organizationId, stopId])
+  @@index([organizationId, date])
+  @@index([organizationId, branchId])
+}
+
+/// One departure on one date: a status, a delay, another platform or another time (unique per departure and date).
+model TransportChange {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  departureId    String
+  date           DateTime @db.Date
+  /// 'scheduled' = the status is not changed.
+  status         String   @default("scheduled")
+  delayMin       Int?
+  platform       String   @default("")
+  /// HH:MM or '' = not changed.
+  time           String   @default("")
+  note           String   @default("")
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?            @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+  departure    TransportDeparture @relation(fields: [departureId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([departureId, date])
+  @@index([organizationId, date])
+  @@index([organizationId, branchId])
+}
+
+/// No service: no departures from `dateFrom` to `dateTo` (both inclusive).
+model TransportHoliday {
+  id             String   @id @default(cuid())
+  organizationId String
+  branchId       String?
+  dateFrom       DateTime @db.Date
+  dateTo         DateTime @db.Date
+  title          String
+  translations   Json     @default("{}")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([organizationId, dateTo])
+  @@index([organizationId, branchId])
+}
+
+/// One row per organization: the size of a page, the "soon" threshold, how far ahead the list looks, the grouping.
+model TransportSettings {
+  id             String   @id @default(cuid())
+  organizationId String   @unique
+  pageSize       Int      @default(10)
+  soonMin        Int      @default(10)
+  horizonHours   Int      @default(6)
+  /// 'time' | 'platform', CHECK in the migration.
+  groupBy        String   @default("time")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

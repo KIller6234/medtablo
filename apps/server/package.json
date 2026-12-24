@@ -16,6 +16,7 @@
     "education-demo": "node --env-file-if-exists=../../.env --import tsx src/education-demo-cli.ts",
     "sport-demo": "node --env-file-if-exists=../../.env --import tsx src/sport-demo-cli.ts",
     "culture-demo": "node --env-file-if-exists=../../.env --import tsx src/culture-demo-cli.ts",
+    "transport-demo": "node --env-file-if-exists=../../.env --import tsx src/transport-demo-cli.ts",
     "create-organization": "node --env-file-if-exists=../../.env --import tsx src/create-organization.ts",
     "send-test-mail": "node --env-file-if-exists=../../.env --import tsx src/send-test-mail-cli.ts",
     "migrate-existing-org": "node --env-file-if-exists=../../.env --import tsx src/migrate-existing-org.ts"

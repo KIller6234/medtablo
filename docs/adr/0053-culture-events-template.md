@@ -40,7 +40,7 @@ Layout: the left column has "Now" (every show that runs at this minute, with the
 
 ### 6. Player bundle budget
 
-The culture board is the third lazy chunk (`CultureBoard-*.js`); it uses the shared sector chunk of ADR 0052 (frame, pager, `useMoment`, `useFitRows`, `useFitCount`) and the wiring generalised there. Markers of the culture board were added to `scripts/check-player-bundle.mjs` (also the chunk check). Measured numbers are recorded in `docs/PROGRESS.md`; the limits (main 116 KB, whole dist 134 KB) are kept unless the measurement says otherwise (then raised here and in the script). Measured 2026-12-23: main 113.1 KB, whole dist 132.8 KB gzip, the `CultureBoard` chunk 4.6 KB gzip; the limits were not raised.
+The culture board is the third lazy chunk (`CultureBoard-*.js`); it uses the shared sector chunk of ADR 0052 (frame, pager, `useMoment`, `useFitRows`, `useFitCount`) and the wiring generalised there. Markers of the culture board were added to `scripts/check-player-bundle.mjs` (also the chunk check). Measured numbers are recorded in `docs/PROGRESS.md`; the limits (main 116 KB, whole dist 134 KB) are kept unless the measurement says otherwise (then raised here and in the script). Measured 2026-12-23: main 113.1 KB, whole dist 132.8 KB gzip, the `CultureBoard` chunk 4.6 KB gzip; the limits were not raised. ADR 0054 (transport) later raised the whole-dist limit to 142 KB.
 
 ### 7. Demo club
 

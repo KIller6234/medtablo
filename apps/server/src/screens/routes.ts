@@ -4,6 +4,7 @@ import {
   screenPatchSchema,
   CULTURE_PRODUCT,
   SPORT_PRODUCT,
+  TRANSPORT_PRODUCT,
   type ScreenPatch,
 } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -115,6 +116,9 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
     }
     if (body.template === 'culture' || body.cultureVenueId) {
       await assertProductAccess(d.entitlements, req, CULTURE_PRODUCT, 'write');
+    }
+    if (body.template === 'transport' || body.transportStopId) {
+      await assertProductAccess(d.entitlements, req, TRANSPORT_PRODUCT, 'write');
     }
     const { row, floorChanged } = await patchScreen(scoped, id, body, scope);
     // Re-bound to ANOTHER floor: close (4000) so the player reconnects and refetches.

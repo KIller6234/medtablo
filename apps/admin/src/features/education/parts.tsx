@@ -16,6 +16,10 @@ const FIELD_OF_CODE: Readonly<Record<string, string>> = {
   end_required: 'endTime',
   show_exists: 'startTime',
   session_not_on_date: 'date',
+  stop_exists: 'name',
+  route_exists: 'name',
+  departure_exists: 'time',
+  departure_not_on_date: 'date',
 };
 
 /** Which input a refused request is about: a validation path, or a known code of the product. */

@@ -247,6 +247,36 @@ beforeAll(async () => {
     },
   });
   const cultureSettings = await db.cultureSettings.create({ data: { organizationId } });
+  const transportStop = await db.transportStop.create({
+    data: { organizationId, name: 'Автовокзал' },
+  });
+  const transportRoute = await db.transportRoute.create({ data: { organizationId, name: '101' } });
+  const transportDeparture = await db.transportDeparture.create({
+    data: {
+      organizationId,
+      routeId: transportRoute.id,
+      stopId: transportStop.id,
+      days: 31,
+      time: '12:30',
+    },
+  });
+  const transportChange = await db.transportChange.create({
+    data: {
+      organizationId,
+      departureId: transportDeparture.id,
+      date: new Date('2026-12-24'),
+      platform: '4',
+    },
+  });
+  const transportHoliday = await db.transportHoliday.create({
+    data: {
+      organizationId,
+      dateFrom: new Date('2026-12-24'),
+      dateTo: new Date('2026-12-25'),
+      title: 'Свято',
+    },
+  });
+  const transportSettings = await db.transportSettings.create({ data: { organizationId } });
   const row = (model: string, key: Record<string, string>, change: object) => {
     rows[model] = { key, change };
   };
@@ -291,6 +321,12 @@ beforeAll(async () => {
   row('CultureShow', { id: cultureShow.id }, { note: 'hacked' });
   row('CultureHoliday', { id: cultureHoliday.id }, { title: 'hacked' });
   row('CultureSettings', { id: cultureSettings.id }, { horizonDays: 5 });
+  row('TransportStop', { id: transportStop.id }, { name: 'hacked' });
+  row('TransportRoute', { id: transportRoute.id }, { name: 'hacked' });
+  row('TransportDeparture', { id: transportDeparture.id }, { note: 'hacked' });
+  row('TransportChange', { id: transportChange.id }, { note: 'hacked' });
+  row('TransportHoliday', { id: transportHoliday.id }, { title: 'hacked' });
+  row('TransportSettings', { id: transportSettings.id }, { pageSize: 20 });
   row('SupportTicket', { id: ticket.id }, { subject: 'hacked' });
   row('SupportMessage', { id: supportMessage.id }, { body: 'hacked' });
   row('SupportAttachment', { id: supportFile.id }, { name: 'hacked.png' });

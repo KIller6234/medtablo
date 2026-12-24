@@ -198,6 +198,7 @@ interface Extra {
   edu?: object | null;
   sport?: object | null;
   culture?: object | null;
+  transport?: object | null;
   shelters?: object[];
   langs?: string[];
 }
@@ -233,6 +234,7 @@ function stateOf(look: Look, e: Extra = {}) {
     ...(e.edu !== undefined ? { edu: e.edu } : {}),
     ...(e.sport !== undefined ? { sport: e.sport } : {}),
     ...(e.culture !== undefined ? { culture: e.culture } : {}),
+    ...(e.transport !== undefined ? { transport: e.transport } : {}),
     ...(floor === null && e.shelters ? { shelters: e.shelters } : {}),
   };
 }
@@ -566,6 +568,89 @@ async function expectCultureFits(page: Page, label: string) {
   });
   expect(broken, label).toEqual([]);
 }
+// The departures board of the product `transport` (ADR 0054). FIXED is Tuesday 2026-12-15, 12:00 in Kyiv.
+const TRANSPORT_LONG_DESTINATION =
+  'Міжміський експрес Київ — Львів через Житомир, Рівне та Броди з посадкою на привокзальній площі';
+const TRANSPORT_STOPS = [
+  { name: 'Центральний автовокзал імені Героїв Небесної Сотні' },
+  { name: 'Вокзал' },
+];
+const TRANSPORT_ROUTES = [
+  { name: '101', c: 'Захід-Транс', d: TRANSPORT_LONG_DESTINATION },
+  { name: 'Інтерсіті-720', c: 'Укрзалізниця', k: 1, d: 'Одеса' },
+  { name: '7', k: 2, d: 'Центр' },
+];
+// Weekly (every day, 127) departures; the codes of the state: 1 boarding, 2 departed, 3 delayed, 4 cancelled.
+const TRANSPORT_DEPS = [
+  { r: 0, s: 0, w: 127, f: '12:05', p: '2' },
+  {
+    r: 1,
+    s: 1,
+    w: 127,
+    f: '12:15',
+    p: '4',
+    c: 3,
+    m: 40,
+    o: 'Затримка через ремонт колії на ділянці',
+  },
+  { r: 2, s: 0, w: 127, f: '12:20', c: 4 },
+  { r: 0, s: 0, w: 127, f: '12:30', p: '2', c: 1, o: 'Посадка з боку площі' },
+  { r: 1, s: 1, w: 127, f: '12:45', p: '10' },
+  { r: 2, s: 0, w: 127, f: '13:10' },
+  { r: 0, s: 0, w: 127, f: '13:30', p: '2' },
+  { r: 1, s: 1, w: 127, f: '14:00', p: '4' },
+];
+const TRANSPORT_ALL = {
+  own: null,
+  ps: 10,
+  soon: 10,
+  hz: 6,
+  stops: TRANSPORT_STOPS,
+  routes: TRANSPORT_ROUTES,
+  deps: TRANSPORT_DEPS,
+  changes: [],
+  holidays: [],
+};
+const TRANSPORT_STOP = { ...TRANSPORT_ALL, own: 0 };
+const TRANSPORT_GROUPED = { ...TRANSPORT_ALL, g: 1 };
+const TRANSPORT_TEXT = [
+  '.transport-route',
+  '.transport-dest',
+  '.transport-mark',
+  '.transport-time-main',
+  '.transport-note',
+];
+/** The card "next departure" gives way to a marked first row when the page is too short (large letters). */
+async function expectNextShown(page: Page, text: string, label: string) {
+  const card = page.getByTestId('transport-next');
+  if (await card.count()) {
+    await expect(card, label).toContainText(text);
+    await expectTextFloor(page, ['.transport-next-name'], label);
+  } else {
+    await expect(
+      page.locator('.sector-area > table:not(.sector-measure) .is-lead'),
+      label,
+    ).toContainText(text);
+  }
+}
+/** Nothing of a transport board is cut or scrolls: the list ends inside its area. */
+async function expectTransportFits(page: Page, label: string) {
+  const broken = await page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>('.transport-view, .transport-next')) {
+      if (el.scrollHeight > el.clientHeight + 1)
+        out.push(`${el.className} ${el.scrollHeight}>${el.clientHeight}`);
+    }
+    for (const el of document.querySelectorAll<HTMLElement>('[data-testid="transport-list"]')) {
+      const area = el.closest('.sector-area') as HTMLElement | null;
+      if (area && el.getBoundingClientRect().bottom > area.getBoundingClientRect().bottom + 1) {
+        out.push('transport-list runs out of its area');
+      }
+    }
+    return out;
+  });
+  expect(broken, label).toEqual([]);
+}
 const SPORT_TEXT = ['.sport-name', '.sport-li-time', '.sport-meta', '.sport-coach'];
 const SCHEDULE_TEXT = ['.c-name', '.c-spec'];
 const SCENARIOS: Scenario[] = [
@@ -762,6 +847,76 @@ const SCENARIOS: Scenario[] = [
     name: 'culture: red alert covers the poster',
     ready: '.alert-screen',
     state: (look) => stateOf(look, { floor: null, culture: CULTURE_ALL, alert: alertOf('red') }),
+  },
+  {
+    name: 'transport: all stops, long names, statuses as words',
+    ready: '[data-testid="transport-view"]',
+    state: (look) => stateOf(look, { floor: null, transport: TRANSPORT_ALL }),
+    floor: TRANSPORT_TEXT,
+    extra: async (page, look) => {
+      await expectNoSidewaysScroll(page, 'transport all');
+      // A state is a word, never only a colour; the list pages by itself, so the words are looked for in the
+      // document (the measuring copy holds every row).
+      for (const word of ['Скасовано', 'Посадка', 'Затримка +40 хв', 'За розкладом']) {
+        await expect(page.getByText(word).first()).toBeAttached();
+      }
+      await expectNextShown(page, '12:05', `transport next [${look.theme}/${look.large}]`);
+      await expect(page.getByText('Скоро').first()).toBeAttached();
+      // A cancelled row is struck through AND carries its word.
+      const struck = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll(
+            '[data-testid="transport-list"] .transport-row.is-cancelled .transport-time-main',
+          ),
+        ]
+          .slice(0, 2)
+          .every((el) => getComputedStyle(el).textDecorationLine.includes('line-through')),
+      );
+      expect(struck).toBe(true);
+      await expectTransportFits(page, `transport all [${look.theme}/${look.large}]`);
+    },
+  },
+  {
+    name: 'transport: one stop, grouped by platform',
+    ready: '[data-testid="transport-view"]',
+    state: (look) => stateOf(look, { floor: null, transport: TRANSPORT_GROUPED }),
+    floor: [...TRANSPORT_TEXT, '.transport-group th'],
+    extra: async (page, look) => {
+      await expect(page.locator('.transport-group').first()).toBeAttached();
+      await expectTransportFits(page, `transport grouped [${look.theme}/${look.large}]`);
+    },
+  },
+  {
+    name: 'transport: a stop screen',
+    ready: '[data-testid="transport-view"]',
+    state: (look) => stateOf(look, { floor: null, transport: TRANSPORT_STOP }),
+    floor: TRANSPORT_TEXT,
+    extra: async (page, look) => {
+      await expectTransportFits(page, `transport stop [${look.theme}/${look.large}]`);
+    },
+  },
+  {
+    name: 'transport: holiday',
+    ready: '[data-testid="transport-holiday"]',
+    state: (look) =>
+      stateOf(look, {
+        floor: null,
+        transport: {
+          ...TRANSPORT_ALL,
+          holidays: [{ from: '2026-12-14', to: '2026-12-16', title: 'Санітарний день' }],
+        },
+      }),
+  },
+  {
+    name: 'transport: no access',
+    ready: '.transport-status',
+    state: (look) => stateOf(look, { floor: null, transport: null }),
+  },
+  {
+    name: 'transport: red alert covers the departures',
+    ready: '.alert-screen',
+    state: (look) =>
+      stateOf(look, { floor: null, transport: TRANSPORT_ALL, alert: alertOf('red') }),
   },
   {
     name: 'schedule, normal data',

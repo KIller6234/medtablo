@@ -1,0 +1,310 @@
+/* The departures board (ADR 0054): everything here is its own; the shared skeleton of the sector boards
+   (sector.css) is only used for the measuring classes `sector-area` and `sector-measure`. Sizes in cqw. */
+.stage.upper .transport {
+  --sec-k: 1.25;
+}
+.transport-body {
+  padding: 1.4cqw 2cqw 2cqw;
+  gap: 1.2cqw;
+  overflow: hidden;
+}
+.transport-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2cqw;
+}
+.transport-view .sector-area {
+  display: flex;
+  flex-direction: column;
+}
+.transport-status {
+  margin: 0;
+  font-size: calc(2.2cqw * var(--sec-k, 1));
+  font-weight: 700;
+  color: var(--mute);
+}
+.transport-next {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3cqw;
+  padding: 0.8cqw 2cqw;
+  border-radius: 1cqw;
+  background: var(--today);
+  border: 0.25cqw solid var(--today-head);
+}
+.transport-next-title {
+  margin: 0;
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1cqw;
+  color: var(--mute);
+}
+.transport-next-line {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  min-width: 0;
+}
+.transport-next-time {
+  flex: 0 0 auto;
+  font-size: calc(4.4cqw * var(--sec-k, 1));
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+/* A long name shows its first two lines here; the whole text is in the list below. */
+.transport-next-name,
+.transport-next-dest {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.transport-next-name {
+  font-size: calc(2.8cqw * var(--sec-k, 1));
+  font-weight: 800;
+  line-height: 1.1;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.transport-next-dest {
+  flex: 1 1 30cqw;
+  font-size: calc(2cqw * var(--sec-k, 1));
+  color: var(--mute);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.transport-next-note {
+  margin: 0;
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+  font-weight: 600;
+  color: var(--mute);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.transport-next-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4cqw 2cqw;
+  font-size: calc(2cqw * var(--sec-k, 1));
+  font-weight: 700;
+}
+.transport-next-meta .transport-state {
+  flex-direction: row;
+  align-items: center;
+  gap: 1cqw;
+}
+.transport-next-platform {
+  white-space: nowrap;
+}
+.transport-table {
+  width: 100%;
+  border-collapse: separate;
+  /* No spacing: the row gaps are borders in the page colour, so the measured height is exactly the drawn one. */
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.transport-table tbody td {
+  border-bottom: 0.5cqw solid var(--bg);
+}
+.transport-table th,
+.transport-table td {
+  text-align: left;
+  vertical-align: middle;
+  padding: 0.5cqw 1cqw;
+  font-size: calc(2cqw * var(--sec-k, 1));
+  overflow-wrap: anywhere;
+}
+.transport-table thead th:nth-child(4) {
+  text-align: center;
+}
+.transport-table thead th {
+  padding-inline: 0.6cqw;
+  background: var(--th);
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+  overflow-wrap: normal;
+}
+.transport-table th:nth-child(1),
+.transport-table td:nth-child(1) {
+  width: 12%;
+}
+.transport-table th:nth-child(2),
+.transport-table td:nth-child(2) {
+  width: 21%;
+}
+.transport-table th:nth-child(3),
+.transport-table td:nth-child(3) {
+  width: 30%;
+}
+.transport-table th:nth-child(4),
+.transport-table td:nth-child(4) {
+  width: 15%;
+}
+.transport-table th:nth-child(5),
+.transport-table td:nth-child(5) {
+  width: 22%;
+}
+.transport-row tr:not(.transport-group) {
+  background: var(--row-a);
+}
+.transport-row:nth-of-type(even) tr:not(.transport-group) {
+  background: var(--row-b);
+}
+.transport-group th {
+  background: transparent;
+  color: var(--text);
+  font-size: calc(2cqw * var(--sec-k, 1));
+  font-weight: 800;
+  border-bottom: 0.15cqw solid var(--mute);
+  padding-bottom: 0.3cqw;
+}
+.transport-time,
+.transport-cell,
+.transport-state {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2cqw;
+  min-width: 0;
+}
+/* A text longer than its cell shows its first lines on the board (the whole text is in the cabinet): a row
+   never grows past the page. */
+.transport-route,
+.transport-dest,
+.transport-note,
+.transport-carrier,
+.transport-stop {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.transport-dest,
+.transport-note,
+.transport-stop {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* All stops: the stop can need two lines, a note up to three. */
+.transport-table .transport-note {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.transport-time-main {
+  white-space: nowrap;
+  font-size: calc(2.4cqw * var(--sec-k, 1));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.transport-time-main.is-old {
+  text-decoration: none;
+}
+.transport-was,
+.transport-nextday,
+.transport-kind,
+.transport-carrier,
+.transport-stop,
+.transport-note,
+.transport-in {
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+  color: var(--mute);
+  font-weight: 600;
+}
+.transport-kind {
+  text-transform: uppercase;
+}
+.transport-route {
+  font-size: calc(2.2cqw * var(--sec-k, 1));
+  font-weight: 800;
+}
+.transport-dest {
+  font-weight: 700;
+}
+.transport-platform {
+  font-size: calc(2.4cqw * var(--sec-k, 1));
+  font-weight: 800;
+  text-align: center;
+}
+.transport-dash {
+  color: var(--mute);
+}
+.transport-mark {
+  display: inline-block;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.2cqw 0.9cqw;
+  border-radius: 0.6cqw;
+  font-size: calc(1.7cqw * var(--sec-k, 1));
+  font-weight: 800;
+  background: var(--th);
+  color: var(--text);
+  border: 0.2cqw solid currentColor;
+}
+.transport-mark-delayed,
+.transport-mark-boarding {
+  background: var(--today-head);
+  color: var(--today-head-text);
+  border-color: transparent;
+}
+.transport-mark-cancelled {
+  background: var(--text);
+  color: var(--bg);
+  border-color: transparent;
+}
+.transport-soon {
+  width: max-content;
+  padding: 0.1cqw 0.8cqw;
+  border-radius: 0.6cqw;
+  background: var(--text);
+  color: var(--bg);
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.transport-row.is-soon tr:not(.transport-group) {
+  background: var(--today);
+  outline: 0.3cqw solid var(--text);
+  outline-offset: -0.3cqw;
+}
+.transport-row.is-cancelled .transport-time-main {
+  text-decoration: line-through;
+}
+.transport-row.is-lead tr:not(.transport-group) {
+  background: var(--today);
+  outline: 0.3cqw solid var(--text);
+  outline-offset: -0.3cqw;
+}
+.transport-row.is-gone td:not(:last-child) {
+  color: var(--mute);
+}
+.transport-holiday {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+  text-align: center;
+}
+.transport-holiday-title {
+  margin: 0;
+  font-size: calc(5cqw * var(--sec-k, 1));
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.transport-holiday-sub {
+  margin: 0;
+  font-size: calc(2.6cqw * var(--sec-k, 1));
+  color: var(--mute);
+}

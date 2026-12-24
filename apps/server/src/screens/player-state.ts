@@ -32,6 +32,7 @@ import { asObject } from '../settings/as-object.js';
 import { buildEduBlock } from '../education/state.js';
 import { buildSportBlock } from '../sport/state.js';
 import { buildCultureBlock } from '../culture/state.js';
+import { buildTransportBlock } from '../transport/state.js';
 import { boardViewOf } from '../settings/board-view.js';
 import { nightReloadOf } from '../settings/night-reload.js';
 import type { ScreenIdentity } from './guards.js';
@@ -155,7 +156,10 @@ export interface AlertReader {
 /** What the state depends on: the organization and the floor, nothing else of the screen. */
 export type StateScope = Pick<ScreenIdentity, 'organizationId' | 'floorId'> &
   Partial<
-    Pick<ScreenIdentity, 'template' | 'eduGroupId' | 'sportVenueId' | 'cultureVenueId' | 'branchId'>
+    Pick<
+      ScreenIdentity,
+      'template' | 'eduGroupId' | 'sportVenueId' | 'cultureVenueId' | 'transportStopId' | 'branchId'
+    >
   >;
 
 /**
@@ -167,6 +171,8 @@ export function stateScopeKey(s: StateScope): string | null {
     return `S${s.floorId ?? '-'}:${s.sportVenueId ?? '*'}:${s.branchId ?? '-'}`;
   if (s.template === 'culture')
     return `C${s.floorId ?? '-'}:${s.cultureVenueId ?? '*'}:${s.branchId ?? '-'}`;
+  if (s.template === 'transport')
+    return `T${s.floorId ?? '-'}:${s.transportStopId ?? '*'}:${s.branchId ?? '-'}`;
   if (s.template !== 'education') return s.floorId;
   return `E${s.floorId ?? '-'}:${s.eduGroupId ?? '*'}:${s.branchId ?? '-'}`;
 }
@@ -198,6 +204,7 @@ export async function buildPlayerStateBody(
   const education = screen.template === 'education';
   const sport = screen.template === 'sport';
   const culture = screen.template === 'culture';
+  const transport = screen.template === 'transport';
   const [org, background, logo, floor, allRows, ukRow, settings] = await Promise.all([
     scoped.organization.findFirst({
       select: {
@@ -223,7 +230,7 @@ export async function buildPlayerStateBody(
         })
       : null,
     // An education screen draws no doctors (ADR 0051); its floor, if any, only supplies the shelter.
-    education || sport || culture
+    education || sport || culture || transport
       ? []
       : scoped.doctor.findMany({
           where: screen.floorId ? { floorId: screen.floorId } : {},
@@ -357,6 +364,19 @@ export async function buildPlayerStateBody(
           clock(),
         )
       : undefined;
+  const transportBlock =
+    transport && !closed
+      ? await buildTransportBlock(
+          db,
+          {
+            organizationId: screen.organizationId,
+            branchId: screen.branchId ?? null,
+            transportStopId: screen.transportStopId ?? null,
+          },
+          trLangs,
+          clock(),
+        )
+      : undefined;
   return {
     organization: withTr(
       {
@@ -408,6 +428,8 @@ export async function buildPlayerStateBody(
     ...(sport && !closed ? { sport: sportBlock ?? null } : {}),
     // The same for a culture screen (ADR 0053).
     ...(culture && !closed ? { culture: cultureBlock ?? null } : {}),
+    // The same for a transport screen (ADR 0054).
+    ...(transport && !closed ? { transport: transportBlock ?? null } : {}),
     ...(nightReloadOf(settings?.langRotation) ? {} : { nightReload: false as const }),
     ...(boardView ? { boardView } : {}),
     ...(shelterRows.length > 0

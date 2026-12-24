@@ -620,9 +620,27 @@ describe('changes, holidays, settings', () => {
   });
 });
 
+/** A replace is written only against the counts of a preview (S1): the helper previews first, as the cabinet does. */
+const confirmedBody = async (
+  path: string,
+  who: string,
+  body: { matrix: unknown; mode: string },
+): Promise<Record<string, unknown>> => {
+  if (body.mode !== 'replace' || path.endsWith('/preview') || !Array.isArray(body.matrix))
+    return body;
+  const pre = await k.call('POST', `${path}/preview`, who, body);
+  const r =
+    pre.statusCode === 200 ? (pre.json() as { removed?: number; removedChanges?: number }) : {};
+  return {
+    ...body,
+    expectedRemoved: r.removed ?? 0,
+    expectedRemovedChanges: r.removedChanges ?? 0,
+  };
+};
+
 describe('import from Excel', () => {
   const post = (matrix: unknown, mode = 'replace', who = 'admin', path = '/sessions/import') =>
-    k.call('POST', S + path, who, { matrix, mode });
+    confirmedBody(S + path, who, { matrix, mode }).then((b) => k.call('POST', S + path, who, b));
   const n = (model: 'sportSession' | 'sportSection' | 'sportVenue') =>
     (k.db[model] as { count(a: unknown): Promise<number> }).count({ where: both() });
 
@@ -1228,7 +1246,9 @@ describe('demo club seed', () => {
 
 describe('the review fixes', () => {
   const post = (matrix: unknown, mode = 'replace', path = '/sessions/import') =>
-    k.call('POST', S + path, 'admin', { matrix, mode });
+    confirmedBody(S + path, 'admin', { matrix, mode }).then((b) =>
+      k.call('POST', S + path, 'admin', b),
+    );
   const tomorrow = () => {
     const d = new Date(Date.now() + 36 * 3_600_000);
     return d.toISOString().slice(0, 10);
