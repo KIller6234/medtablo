@@ -6,6 +6,26 @@ The first release is `0.3-mvp`.
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-25
+
+Upgrade steps: `docs/UPGRADE_v1.4.1.md`. No migrations (the count stays 35).
+
+### Changed
+
+- The cabinet shows only the tabs of the clinic's own products. Medical: Schedule, Floors, Queue. Education, Sport, Culture and Transport appear only when the product is open. Shared: Screens, View, Languages, Integrations (widget/API options, admin and owner only), Alerts, Users, Journal, Support.
+- Widget, API keys, mail templates, offline notifications and help left the menu; they stay reachable at `#/widget`, `#/api`, `#/mailTemplates`, `#/offlineNotify`, `#/help`.
+- A clinic with no access records sees the menu as before; if `/api/access` fails, the tabs stay (fail-open). The «Мови» tab is now in the menu of clinics without doctors.
+- `GET /api/access` may return one more flag, `medical: false` (only when another product is open and `medical` is not).
+- Terms: «Зал/Hall», «ще занять: N», «Змінено», «Scheduled», «Прибуло» (en «Arrived»).
+
+### Fixed
+
+- Sport, culture and transport boards: the outline of the «Зараз» row is not clipped, transport columns, the route name takes up to two lines, the «до кінця N хв» bar is visible in the «Контраст» theme.
+
+### Known limits
+
+- The «Arrived» screen is not built (needs a migration). Long route and stop names are cut to two lines on the board (full text in the cabinet).
+
 ## [1.4.0] — 2026-12-25
 
 Upgrade steps: `docs/UPGRADE_v1.4.0.md`. Automatic translation is not part of this release.
