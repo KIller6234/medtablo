@@ -6,7 +6,46 @@ The first release is `0.3-mvp`.
 
 ## [Unreleased]
 
-Changes since `v0.5`: the platform superadmin, access modes, branches, one domain with separate paths, and many board and operations improvements. Nothing of this has been deployed to the production server yet. The update is described step by step in `docs/UPGRADE_PLATFORM.md`.
+## [1.4.0] — 2026-12-25
+
+Upgrade steps: `docs/UPGRADE_v1.4.0.md`. Automatic translation is not part of this release.
+
+### Added
+
+- Board template «Education» for a school or a college: groups, bells, lessons, substitutions, holidays, Excel import and export (ADR 0051).
+- Higher education mode: a pair of several bells, a day grid by corpus, the «All corpuses» screen, the clinic type switch in the cabinet (admin only) (ADR 0056).
+- Board template «Sport» (training schedule), «Culture» (events and shows with a status word and an age badge) and «Transport» (departures by weekday or date, a state in words, real-time minutes), each with a cabinet tab and Excel import (ADR 0052, 0053, 0054).
+- Screen template picker: the «Екрани» tab chooses the board template and its target per screen, with a preview on demo data in a new tab that writes nothing (ADR 0055).
+- Teacher names on the English board are transliterated per Cabinet of Ministers resolution No. 55 when there is no manual translation; education terms for uk and en are aligned.
+- Development demo commands `education-demo`, `sport-demo`, `culture-demo`, `transport-demo` (refuse in production), and a server hardening guide `docs/OPS_HARDENING.md`.
+
+### Changed
+
+- Closed access is read by the product of the screen template: a clinic whose product is closed sees «Доступ завершено» without alerts (ADR 0021, 0056). The medical template behaves as before.
+- Replace-imports of sport, culture and transport require the confirmed number of removed records (`expectedRemoved`).
+- All sector boards share one padding under the clock strip; the cached part of the player grew (limit 160 KB, main file 116 KB).
+- Product tabs no longer have their own screen binding tables: they link to the «Екрани» tab.
+
+### Fixed
+
+- Board grid of education: paging for long words and many bells, fonts not smaller than 1.6 % of the screen width, merged empty cells, fair share of corpuses when cut.
+- The cabinet: table wrapping, an overlap error next to the field, an aria-disabled clinic type control for non-admins, pair number for screen readers.
+
+### Migrations
+
+Five new migrations. All are additive (new tables and columns, a wider CHECK on `Screen.template`); the old code ignores them, so rolling the application back is safe.
+
+1. `20261230100000_education_school`
+2. `20261231100000_sport_training`
+3. `20261231110000_culture_events` (changed before the release; it was never applied on production)
+4. `20261231120000_transport_departures`
+5. `20270101100000_education_higher`
+
+No new environment variables, no new Cloudflare rules, and no nginx changes. The Android app needs no update (it opens the board page).
+
+## [1.3.0] — 2026-12-23
+
+Changes since `v0.5` up to `v1.3.0`: the platform superadmin, access modes, branches, one domain with separate paths, and many board and operations improvements. The update is described step by step in `docs/UPGRADE_PLATFORM.md` and `docs/UPGRADE_v1.3.0.md`.
 
 ### v1.3.0 (since v1.2.0)
 
