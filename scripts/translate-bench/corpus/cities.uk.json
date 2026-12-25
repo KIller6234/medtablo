@@ -1,0 +1,1090 @@
+[
+  {
+    "id": "city-001",
+    "kind": "ukrainian",
+    "uk": "Київ",
+    "en": "Kyiv",
+    "enRule": "kmu55",
+    "pl": "Kijów",
+    "de": "Kiew",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Kijów",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-002",
+    "kind": "ukrainian",
+    "uk": "Львів",
+    "en": "Lviv",
+    "enRule": "kmu55",
+    "pl": "Lwów",
+    "de": "Lemberg",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Lwów",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-003",
+    "kind": "ukrainian",
+    "uk": "Одеса",
+    "en": "Odesa",
+    "enRule": "kmu55",
+    "pl": "Odesa",
+    "de": "Odessa",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Odesa",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-004",
+    "kind": "ukrainian",
+    "uk": "Харків",
+    "en": "Kharkiv",
+    "enRule": "kmu55",
+    "pl": "Charków",
+    "de": "Charkiw",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Charków",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-005",
+    "kind": "ukrainian",
+    "uk": "Дніпро",
+    "en": "Dnipro",
+    "enRule": "kmu55",
+    "pl": "Dniepr",
+    "de": "Dnipro",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "correctedPl": true,
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Dniepr",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-006",
+    "kind": "ukrainian",
+    "uk": "Запоріжжя",
+    "en": "Zaporizhzhia",
+    "enRule": "kmu55",
+    "pl": "Zaporoże",
+    "de": "Saporischschja",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Zaporoże",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-007",
+    "kind": "ukrainian",
+    "uk": "Івано-Франківськ",
+    "en": "Ivano-Frankivsk",
+    "enRule": "kmu55",
+    "pl": "Iwano-Frankiwsk",
+    "de": "Iwano-Frankiwsk",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Iwano-Frankiwsk",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-008",
+    "kind": "ukrainian",
+    "uk": "Чернівці",
+    "en": "Chernivtsi",
+    "enRule": "kmu55",
+    "pl": "Czerniowce",
+    "de": "Czernowitz",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Czerniowce",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-009",
+    "kind": "ukrainian",
+    "uk": "Ужгород",
+    "en": "Uzhhorod",
+    "enRule": "kmu55",
+    "pl": "Użhorod",
+    "de": "Uschhorod",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Użhorod",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-010",
+    "kind": "ukrainian",
+    "uk": "Луцьк",
+    "en": "Lutsk",
+    "enRule": "kmu55",
+    "pl": "Łuck",
+    "de": "Luzk",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Łuck",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-011",
+    "kind": "ukrainian",
+    "uk": "Рівне",
+    "en": "Rivne",
+    "enRule": "kmu55",
+    "pl": "Równe",
+    "de": "Riwne",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Równe",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-012",
+    "kind": "ukrainian",
+    "uk": "Тернопіль",
+    "en": "Ternopil",
+    "enRule": "kmu55",
+    "pl": "Tarnopol",
+    "de": "Ternopil",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Tarnopol",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-013",
+    "kind": "ukrainian",
+    "uk": "Вінниця",
+    "en": "Vinnytsia",
+    "enRule": "kmu55",
+    "pl": "Winnica",
+    "de": "Winnyzja",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Winnica",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-014",
+    "kind": "ukrainian",
+    "uk": "Жмеринка",
+    "en": "Zhmerynka",
+    "enRule": "kmu55",
+    "pl": "Żmerynka",
+    "de": "Schmerynka",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "correctedPl": true,
+    "correctedDe": true,
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Żmerynka",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-015",
+    "kind": "ukrainian",
+    "uk": "Бориспіль",
+    "en": "Boryspil",
+    "enRule": "kmu55",
+    "pl": "Boryspol",
+    "de": "Boryspil",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "correctedPl": true,
+    "correctedDe": true,
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Boryspol",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-016",
+    "kind": "ukrainian",
+    "uk": "Полтава",
+    "en": "Poltava",
+    "enRule": "kmu55",
+    "pl": "Połtawa",
+    "de": "Poltawa",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Połtawa",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-017",
+    "kind": "ukrainian",
+    "uk": "Черкаси",
+    "en": "Cherkasy",
+    "enRule": "kmu55",
+    "pl": "Czerkasy",
+    "de": "Tscherkassy",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Czerkasy",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-018",
+    "kind": "ukrainian",
+    "uk": "Чернігів",
+    "en": "Chernihiv",
+    "enRule": "kmu55",
+    "pl": "Czernihów",
+    "de": "Tschernihiw",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Czernihów",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-019",
+    "kind": "ukrainian",
+    "uk": "Миколаїв",
+    "en": "Mykolaiv",
+    "enRule": "kmu55",
+    "pl": "Mikołajów",
+    "de": "Mykolajiw",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Mikołajów",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-020",
+    "kind": "ukrainian",
+    "uk": "Херсон",
+    "en": "Kherson",
+    "enRule": "kmu55",
+    "pl": "Chersoń",
+    "de": "Cherson",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Chersoń",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-021",
+    "kind": "ukrainian",
+    "uk": "Житомир",
+    "en": "Zhytomyr",
+    "enRule": "kmu55",
+    "pl": "Żytomierz",
+    "de": "Schytomyr",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Żytomierz",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-022",
+    "kind": "ukrainian",
+    "uk": "Хмельницький",
+    "en": "Khmelnytskyi",
+    "enRule": "kmu55",
+    "pl": "Chmielnicki",
+    "de": "Chmelnyzkyj",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Chmielnicki",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-023",
+    "kind": "ukrainian",
+    "uk": "Суми",
+    "en": "Sumy",
+    "enRule": "kmu55",
+    "pl": "Sumy",
+    "de": "Sumy",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Sumy",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-024",
+    "kind": "ukrainian",
+    "uk": "Кропивницький",
+    "en": "Kropyvnytskyi",
+    "enRule": "kmu55",
+    "pl": "Kropywnycki",
+    "de": "Kropywnyzkyj",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "correctedPl": true,
+    "correctedDe": true,
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Kropywnycki",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-025",
+    "kind": "foreign",
+    "uk": "Варшава",
+    "en": "Warsaw",
+    "enRule": "established-exonym",
+    "pl": "Warszawa",
+    "de": "Warschau",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Warszawa",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-026",
+    "kind": "foreign",
+    "uk": "Відень",
+    "en": "Vienna",
+    "enRule": "established-exonym",
+    "pl": "Wiedeń",
+    "de": "Wien",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Wiedeń",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-027",
+    "kind": "foreign",
+    "uk": "Прага",
+    "en": "Prague",
+    "enRule": "established-exonym",
+    "pl": "Praga",
+    "de": "Prag",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Praga",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-028",
+    "kind": "foreign",
+    "uk": "Краків",
+    "en": "Kraków",
+    "enRule": "established-exonym",
+    "pl": "Kraków",
+    "de": "Krakau",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Kraków",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-029",
+    "kind": "foreign",
+    "uk": "Люблін",
+    "en": "Lublin",
+    "enRule": "established-exonym",
+    "pl": "Lublin",
+    "de": "Lublin",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Lublin",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-030",
+    "kind": "foreign",
+    "uk": "Перемишль",
+    "en": "Przemyśl",
+    "enRule": "established-exonym",
+    "pl": "Przemyśl",
+    "de": "Przemyśl",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Przemyśl",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-031",
+    "kind": "foreign",
+    "uk": "Гданськ",
+    "en": "Gdańsk",
+    "enRule": "established-exonym",
+    "pl": "Gdańsk",
+    "de": "Danzig",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Gdańsk",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-032",
+    "kind": "foreign",
+    "uk": "Вроцлав",
+    "en": "Wrocław",
+    "enRule": "established-exonym",
+    "pl": "Wrocław",
+    "de": "Breslau",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Wrocław",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-033",
+    "kind": "foreign",
+    "uk": "Берлін",
+    "en": "Berlin",
+    "enRule": "established-exonym",
+    "pl": "Berlin",
+    "de": "Berlin",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Berlin",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-034",
+    "kind": "foreign",
+    "uk": "Мюнхен",
+    "en": "Munich",
+    "enRule": "established-exonym",
+    "pl": "Monachium",
+    "de": "München",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Monachium",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-035",
+    "kind": "foreign",
+    "uk": "Франкфурт-на-Майні",
+    "en": "Frankfurt am Main",
+    "enRule": "established-exonym",
+    "pl": "Frankfurt nad Menem",
+    "de": "Frankfurt am Main",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Frankfurt nad Menem",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-036",
+    "kind": "foreign",
+    "uk": "Цюріх",
+    "en": "Zurich",
+    "enRule": "established-exonym",
+    "pl": "Zurych",
+    "de": "Zürich",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Zurych",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-037",
+    "kind": "foreign",
+    "uk": "Будапешт",
+    "en": "Budapest",
+    "enRule": "established-exonym",
+    "pl": "Budapeszt",
+    "de": "Budapest",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Budapeszt",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-038",
+    "kind": "foreign",
+    "uk": "Братислава",
+    "en": "Bratislava",
+    "enRule": "established-exonym",
+    "pl": "Bratysława",
+    "de": "Bratislava",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Bratysława",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-039",
+    "kind": "foreign",
+    "uk": "Кишинів",
+    "en": "Chisinau",
+    "enRule": "established-exonym",
+    "pl": "Kiszyniów",
+    "de": "Chișinău",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Kiszyniów",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-040",
+    "kind": "foreign",
+    "uk": "Бухарест",
+    "en": "Bucharest",
+    "enRule": "established-exonym",
+    "pl": "Bukareszt",
+    "de": "Bukarest",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Bukareszt",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-041",
+    "kind": "foreign",
+    "uk": "Софія",
+    "en": "Sofia",
+    "enRule": "established-exonym",
+    "pl": "Sofia",
+    "de": "Sofia",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Sofia",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-042",
+    "kind": "foreign",
+    "uk": "Вільнюс",
+    "en": "Vilnius",
+    "enRule": "established-exonym",
+    "pl": "Wilno",
+    "de": "Vilnius",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Wilno",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-043",
+    "kind": "foreign",
+    "uk": "Рига",
+    "en": "Riga",
+    "enRule": "established-exonym",
+    "pl": "Ryga",
+    "de": "Riga",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Ryga",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-044",
+    "kind": "foreign",
+    "uk": "Таллінн",
+    "en": "Tallinn",
+    "enRule": "established-exonym",
+    "pl": "Tallinn",
+    "de": "Tallinn",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "correctedPl": true,
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Tallinn",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-045",
+    "kind": "foreign",
+    "uk": "Париж",
+    "en": "Paris",
+    "enRule": "established-exonym",
+    "pl": "Paryż",
+    "de": "Paris",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Paryż",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-046",
+    "kind": "foreign",
+    "uk": "Лондон",
+    "en": "London",
+    "enRule": "established-exonym",
+    "pl": "Londyn",
+    "de": "London",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Londyn",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-047",
+    "kind": "foreign",
+    "uk": "Рим",
+    "en": "Rome",
+    "enRule": "established-exonym",
+    "pl": "Rzym",
+    "de": "Rom",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Rzym",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-048",
+    "kind": "foreign",
+    "uk": "Мілан",
+    "en": "Milan",
+    "enRule": "established-exonym",
+    "pl": "Mediolan",
+    "de": "Mailand",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Mediolan",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-049",
+    "kind": "foreign",
+    "uk": "Мадрид",
+    "en": "Madrid",
+    "enRule": "established-exonym",
+    "pl": "Madryt",
+    "de": "Madrid",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Madryt",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-050",
+    "kind": "foreign",
+    "uk": "Амстердам",
+    "en": "Amsterdam",
+    "enRule": "established-exonym",
+    "pl": "Amsterdam",
+    "de": "Amsterdam",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Amsterdam",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-051",
+    "kind": "foreign",
+    "uk": "Брюссель",
+    "en": "Brussels",
+    "enRule": "established-exonym",
+    "pl": "Bruksela",
+    "de": "Brüssel",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Bruksela",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-052",
+    "kind": "foreign",
+    "uk": "Копенгаген",
+    "en": "Copenhagen",
+    "enRule": "established-exonym",
+    "pl": "Kopenhaga",
+    "de": "Kopenhagen",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Kopenhaga",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-053",
+    "kind": "foreign",
+    "uk": "Стамбул",
+    "en": "Istanbul",
+    "enRule": "established-exonym",
+    "pl": "Stambuł",
+    "de": "Istanbul",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Stambuł",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  },
+  {
+    "id": "city-054",
+    "kind": "foreign",
+    "uk": "Тбілісі",
+    "en": "Tbilisi",
+    "enRule": "established-exonym",
+    "pl": "Tbilisi",
+    "de": "Tiflis",
+    "status": "verified",
+    "notes": "pl and de: checked by a person (perevirka-slovnykiv_1.xlsx); the five city names decided by the owner are fixed. en: engineer draft (KMU No. 55 for Ukrainian cities). plForms: Polish case forms, only nom is filled; an empty form falls back to nom.",
+    "enStatus": "draft",
+    "plForms": {
+      "nom": "Tbilisi",
+      "gen": "",
+      "dat": "",
+      "acc": "",
+      "ins": "",
+      "loc": ""
+    }
+  }
+]

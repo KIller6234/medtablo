@@ -1,0 +1,2043 @@
+[
+  {
+    "id": "gl-001",
+    "domain": "clinic",
+    "uk": "Кардіолог",
+    "en": "Cardiologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-002",
+    "domain": "clinic",
+    "uk": "Терапевт",
+    "en": "General practitioner",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-003",
+    "domain": "clinic",
+    "uk": "Сімейний лікар",
+    "en": "Family doctor",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-004",
+    "domain": "clinic",
+    "uk": "Педіатр",
+    "en": "Paediatrician",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-005",
+    "domain": "clinic",
+    "uk": "Невролог",
+    "en": "Neurologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-006",
+    "domain": "clinic",
+    "uk": "Офтальмолог",
+    "en": "Ophthalmologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-007",
+    "domain": "clinic",
+    "uk": "Отоларинголог",
+    "en": "ENT doctor",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-008",
+    "domain": "clinic",
+    "uk": "Хірург",
+    "en": "Surgeon",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-009",
+    "domain": "clinic",
+    "uk": "Травматолог",
+    "en": "Trauma doctor",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-010",
+    "domain": "clinic",
+    "uk": "Ортопед",
+    "en": "Orthopaedist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-011",
+    "domain": "clinic",
+    "uk": "Уролог",
+    "en": "Urologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-012",
+    "domain": "clinic",
+    "uk": "Гінеколог",
+    "en": "Gynaecologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-013",
+    "domain": "clinic",
+    "uk": "Ендокринолог",
+    "en": "Endocrinologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-014",
+    "domain": "clinic",
+    "uk": "Дерматолог",
+    "en": "Dermatologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-015",
+    "domain": "clinic",
+    "uk": "Гастроентеролог",
+    "en": "Gastroenterologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-016",
+    "domain": "clinic",
+    "uk": "Пульмонолог",
+    "en": "Pulmonologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-017",
+    "domain": "clinic",
+    "uk": "Онколог",
+    "en": "Oncologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-018",
+    "domain": "clinic",
+    "uk": "Психіатр",
+    "en": "Psychiatrist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-019",
+    "domain": "clinic",
+    "uk": "Стоматолог",
+    "en": "Dentist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-020",
+    "domain": "clinic",
+    "uk": "Лікар ультразвукової діагностики",
+    "en": "Ultrasound specialist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-021",
+    "domain": "clinic",
+    "uk": "Рентгенолог",
+    "en": "Radiologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-022",
+    "domain": "clinic",
+    "uk": "Анестезіолог",
+    "en": "Anaesthetist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-023",
+    "domain": "clinic",
+    "uk": "Інфекціоніст",
+    "en": "Infectious disease specialist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-024",
+    "domain": "clinic",
+    "uk": "Реабілітолог",
+    "en": "Rehabilitation specialist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-025",
+    "domain": "clinic",
+    "uk": "Медична сестра",
+    "en": "Nurse",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-026",
+    "domain": "clinic",
+    "uk": "Реєстратура",
+    "en": "Reception",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-027",
+    "domain": "clinic",
+    "uk": "Приймальне відділення",
+    "en": "Admissions",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-028",
+    "domain": "clinic",
+    "uk": "Денний стаціонар",
+    "en": "Day hospital",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-029",
+    "domain": "clinic",
+    "uk": "Поліклініка",
+    "en": "Outpatient clinic",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-030",
+    "domain": "clinic",
+    "uk": "Лабораторія",
+    "en": "Laboratory",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-031",
+    "domain": "clinic",
+    "uk": "Процедурний кабінет",
+    "en": "Treatment room",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-032",
+    "domain": "clinic",
+    "uk": "Гардероб",
+    "en": "Cloakroom",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-033",
+    "domain": "clinic",
+    "uk": "Каса",
+    "en": "Cash desk",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-034",
+    "domain": "clinic",
+    "uk": "Відділення невідкладної допомоги",
+    "en": "Emergency department",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-035",
+    "domain": "clinic",
+    "uk": "Реанімація",
+    "en": "Intensive care unit",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-036",
+    "domain": "clinic",
+    "uk": "Операційний блок",
+    "en": "Operating theatres",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-037",
+    "domain": "clinic",
+    "uk": "Лікувально-діагностичний корпус",
+    "en": "Treatment and diagnostic building",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-038",
+    "domain": "clinic",
+    "uk": "Прийом за попереднім записом",
+    "en": "By appointment only",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-039",
+    "domain": "clinic",
+    "uk": "Без обіду",
+    "en": "No lunch break",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-040",
+    "domain": "clinic",
+    "uk": "Перерва",
+    "en": "Break",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-041",
+    "domain": "clinic",
+    "uk": "Прийому немає",
+    "en": "Not seeing patients",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-042",
+    "domain": "clinic",
+    "uk": "Приймає",
+    "en": "Seeing patients",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-043",
+    "domain": "clinic",
+    "uk": "Направлення",
+    "en": "Referral",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-044",
+    "domain": "clinic",
+    "uk": "Консультація",
+    "en": "Consultation",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-045",
+    "domain": "clinic",
+    "uk": "Огляд",
+    "en": "Examination",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-046",
+    "domain": "clinic",
+    "uk": "Аналізи",
+    "en": "Tests",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-047",
+    "domain": "clinic",
+    "uk": "Протипоказання",
+    "en": "Contraindications",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-048",
+    "domain": "clinic",
+    "uk": "Натщесерце",
+    "en": "On an empty stomach",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-049",
+    "domain": "clinic",
+    "uk": "Відпустка",
+    "en": "On leave",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-050",
+    "domain": "clinic",
+    "uk": "Лікар відсутній",
+    "en": "Doctor not available",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-051",
+    "domain": "floor",
+    "uk": "Поверх",
+    "en": "Floor",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-052",
+    "domain": "floor",
+    "uk": "Цокольний поверх",
+    "en": "Lower ground floor",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-053",
+    "domain": "floor",
+    "uk": "Підвал",
+    "en": "Basement",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-054",
+    "domain": "floor",
+    "uk": "Перший поверх",
+    "en": "Floor 1",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-055",
+    "domain": "floor",
+    "uk": "Корпус",
+    "en": "Building",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-056",
+    "domain": "floor",
+    "uk": "Крило",
+    "en": "Wing",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-057",
+    "domain": "floor",
+    "uk": "Вхід",
+    "en": "Entrance",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-058",
+    "domain": "floor",
+    "uk": "Ліфт",
+    "en": "Lift",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-059",
+    "domain": "floor",
+    "uk": "Сходи",
+    "en": "Stairs",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-060",
+    "domain": "floor",
+    "uk": "Укриття",
+    "en": "Shelter",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-061",
+    "domain": "floor",
+    "uk": "Найближче укриття",
+    "en": "Nearest shelter",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-062",
+    "domain": "floor",
+    "uk": "Головний корпус",
+    "en": "Main building",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-063",
+    "domain": "floor",
+    "uk": "Двір",
+    "en": "Courtyard",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-064",
+    "domain": "floor",
+    "uk": "Коридор",
+    "en": "Corridor",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-065",
+    "domain": "floor",
+    "uk": "Кабінет",
+    "en": "Room",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-066",
+    "domain": "floor",
+    "uk": "Ліворуч",
+    "en": "On the left",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-067",
+    "domain": "floor",
+    "uk": "Праворуч",
+    "en": "On the right",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-068",
+    "domain": "education",
+    "uk": "Українська мова",
+    "en": "Ukrainian language",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-069",
+    "domain": "education",
+    "uk": "Українська література",
+    "en": "Ukrainian literature",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-070",
+    "domain": "education",
+    "uk": "Математика",
+    "en": "Mathematics",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-071",
+    "domain": "education",
+    "uk": "Алгебра",
+    "en": "Algebra",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-072",
+    "domain": "education",
+    "uk": "Геометрія",
+    "en": "Geometry",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-073",
+    "domain": "education",
+    "uk": "Фізика",
+    "en": "Physics",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-074",
+    "domain": "education",
+    "uk": "Хімія",
+    "en": "Chemistry",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-075",
+    "domain": "education",
+    "uk": "Біологія",
+    "en": "Biology",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-076",
+    "domain": "education",
+    "uk": "Географія",
+    "en": "Geography",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-077",
+    "domain": "education",
+    "uk": "Історія України",
+    "en": "History of Ukraine",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-078",
+    "domain": "education",
+    "uk": "Всесвітня історія",
+    "en": "World history",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-079",
+    "domain": "education",
+    "uk": "Інформатика",
+    "en": "Computer science",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-080",
+    "domain": "education",
+    "uk": "Іноземна мова",
+    "en": "Foreign language",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-081",
+    "domain": "education",
+    "uk": "Англійська мова",
+    "en": "English",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-082",
+    "domain": "education",
+    "uk": "Фізична культура",
+    "en": "Physical education",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-083",
+    "domain": "education",
+    "uk": "Захист України",
+    "en": "Defence of Ukraine",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-084",
+    "domain": "education",
+    "uk": "Основи здоров'я",
+    "en": "Health education",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-085",
+    "domain": "education",
+    "uk": "Трудове навчання",
+    "en": "Craft and technology",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-086",
+    "domain": "education",
+    "uk": "Образотворче мистецтво",
+    "en": "Visual arts",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-087",
+    "domain": "education",
+    "uk": "Музичне мистецтво",
+    "en": "Music",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-088",
+    "domain": "education",
+    "uk": "Природознавство",
+    "en": "Natural science",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-089",
+    "domain": "education",
+    "uk": "Громадянська освіта",
+    "en": "Civic education",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-090",
+    "domain": "education",
+    "uk": "Лекція",
+    "en": "Lecture",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-091",
+    "domain": "education",
+    "uk": "Практичне заняття",
+    "en": "Practical class",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-092",
+    "domain": "education",
+    "uk": "Лабораторна робота",
+    "en": "Lab class",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-093",
+    "domain": "education",
+    "uk": "Семінар",
+    "en": "Seminar",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-094",
+    "domain": "education",
+    "uk": "Консультація",
+    "en": "Consultation",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-095",
+    "domain": "education",
+    "uk": "Залік",
+    "en": "Pass/fail test",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-096",
+    "domain": "education",
+    "uk": "Іспит",
+    "en": "Exam",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-097",
+    "domain": "education",
+    "uk": "Контрольна робота",
+    "en": "Test",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-098",
+    "domain": "education",
+    "uk": "Заміна",
+    "en": "Substitution",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-099",
+    "domain": "education",
+    "uk": "Урок скасовано",
+    "en": "Lesson cancelled",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-100",
+    "domain": "education",
+    "uk": "Клас",
+    "en": "Class",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-101",
+    "domain": "education",
+    "uk": "Група",
+    "en": "Group",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-102",
+    "domain": "education",
+    "uk": "Підгрупа",
+    "en": "Subgroup",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-103",
+    "domain": "education",
+    "uk": "Потік",
+    "en": "Lecture group",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-104",
+    "domain": "education",
+    "uk": "Актова зала",
+    "en": "Assembly hall",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-105",
+    "domain": "education",
+    "uk": "Бібліотека",
+    "en": "Library",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-106",
+    "domain": "education",
+    "uk": "Їдальня",
+    "en": "Canteen",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-107",
+    "domain": "education",
+    "uk": "Вечірня форма навчання",
+    "en": "Evening classes",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-108",
+    "domain": "education",
+    "uk": "Перерва",
+    "en": "Break",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-109",
+    "domain": "sport",
+    "uk": "Плавання",
+    "en": "Swimming",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-110",
+    "domain": "sport",
+    "uk": "Футбол",
+    "en": "Football",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-111",
+    "domain": "sport",
+    "uk": "Волейбол",
+    "en": "Volleyball",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-112",
+    "domain": "sport",
+    "uk": "Баскетбол",
+    "en": "Basketball",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-113",
+    "domain": "sport",
+    "uk": "Настільний теніс",
+    "en": "Table tennis",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-114",
+    "domain": "sport",
+    "uk": "Теніс",
+    "en": "Tennis",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-115",
+    "domain": "sport",
+    "uk": "Бокс",
+    "en": "Boxing",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-116",
+    "domain": "sport",
+    "uk": "Карате",
+    "en": "Karate",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-117",
+    "domain": "sport",
+    "uk": "Дзюдо",
+    "en": "Judo",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-118",
+    "domain": "sport",
+    "uk": "Греко-римська боротьба",
+    "en": "Greco-Roman wrestling",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-119",
+    "domain": "sport",
+    "uk": "Вільна боротьба",
+    "en": "Freestyle wrestling",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-120",
+    "domain": "sport",
+    "uk": "Художня гімнастика",
+    "en": "Rhythmic gymnastics",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-121",
+    "domain": "sport",
+    "uk": "Спортивна гімнастика",
+    "en": "Artistic gymnastics",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-122",
+    "domain": "sport",
+    "uk": "Легка атлетика",
+    "en": "Athletics",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-123",
+    "domain": "sport",
+    "uk": "Шахи",
+    "en": "Chess",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-124",
+    "domain": "sport",
+    "uk": "Йога",
+    "en": "Yoga",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-125",
+    "domain": "sport",
+    "uk": "Аеробіка",
+    "en": "Aerobics",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-126",
+    "domain": "sport",
+    "uk": "Танці",
+    "en": "Dance",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-127",
+    "domain": "sport",
+    "uk": "Тренажерний зал",
+    "en": "Gym",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-128",
+    "domain": "sport",
+    "uk": "Басейн",
+    "en": "Swimming pool",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-129",
+    "domain": "sport",
+    "uk": "Роздягальня",
+    "en": "Changing room",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-130",
+    "domain": "sport",
+    "uk": "Тренер",
+    "en": "Coach",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-131",
+    "domain": "sport",
+    "uk": "Початковий рівень",
+    "en": "Beginner level",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-132",
+    "domain": "sport",
+    "uk": "Середній рівень",
+    "en": "Intermediate level",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-133",
+    "domain": "sport",
+    "uk": "Просунутий рівень",
+    "en": "Advanced level",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-134",
+    "domain": "sport",
+    "uk": "Змагальна група",
+    "en": "Competition group",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-135",
+    "domain": "sport",
+    "uk": "Пробне заняття",
+    "en": "Trial session",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-136",
+    "domain": "sport",
+    "uk": "Тренування скасовано",
+    "en": "Training cancelled",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-137",
+    "domain": "sport",
+    "uk": "Довідка від лікаря",
+    "en": "Medical certificate",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-138",
+    "domain": "culture",
+    "uk": "Концерт",
+    "en": "Concert",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-139",
+    "domain": "culture",
+    "uk": "Вистава",
+    "en": "Performance",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-140",
+    "domain": "culture",
+    "uk": "Виставка",
+    "en": "Exhibition",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-141",
+    "domain": "culture",
+    "uk": "Фестиваль",
+    "en": "Festival",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-142",
+    "domain": "culture",
+    "uk": "Майстер-клас",
+    "en": "Workshop",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-143",
+    "domain": "culture",
+    "uk": "Кіноклуб",
+    "en": "Film club",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-144",
+    "domain": "culture",
+    "uk": "Літературний вечір",
+    "en": "Literary evening",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-145",
+    "domain": "culture",
+    "uk": "Лекція",
+    "en": "Lecture",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-146",
+    "domain": "culture",
+    "uk": "Симфонічний оркестр",
+    "en": "Symphony orchestra",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-147",
+    "domain": "culture",
+    "uk": "Хор",
+    "en": "Choir",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-148",
+    "domain": "culture",
+    "uk": "Великий зал",
+    "en": "Main hall",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-149",
+    "domain": "culture",
+    "uk": "Малий зал",
+    "en": "Small hall",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-150",
+    "domain": "culture",
+    "uk": "Камерна сцена",
+    "en": "Studio theatre",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-151",
+    "domain": "culture",
+    "uk": "Фойє",
+    "en": "Foyer",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-152",
+    "domain": "culture",
+    "uk": "Каса",
+    "en": "Box office",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-153",
+    "domain": "culture",
+    "uk": "Квиток",
+    "en": "Ticket",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-154",
+    "domain": "culture",
+    "uk": "Вхід вільний",
+    "en": "Free admission",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-155",
+    "domain": "culture",
+    "uk": "Антракт",
+    "en": "Interval",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-156",
+    "domain": "culture",
+    "uk": "Початок",
+    "en": "Start time",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-157",
+    "domain": "culture",
+    "uk": "Тривалість",
+    "en": "Duration",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-158",
+    "domain": "culture",
+    "uk": "Дитяча вистава",
+    "en": "Children's show",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-159",
+    "domain": "culture",
+    "uk": "Музей",
+    "en": "Museum",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-160",
+    "domain": "culture",
+    "uk": "Бібліотека",
+    "en": "Library",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-161",
+    "domain": "transport",
+    "uk": "Автовокзал",
+    "en": "Bus station",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-162",
+    "domain": "transport",
+    "uk": "Залізничний вокзал",
+    "en": "Railway station",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-163",
+    "domain": "transport",
+    "uk": "Платформа",
+    "en": "Platform",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-164",
+    "domain": "transport",
+    "uk": "Колія",
+    "en": "Track",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-165",
+    "domain": "transport",
+    "uk": "Перон",
+    "en": "Platform",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-166",
+    "domain": "transport",
+    "uk": "Рейс",
+    "en": "Service",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-167",
+    "domain": "transport",
+    "uk": "Маршрут",
+    "en": "Route",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-168",
+    "domain": "transport",
+    "uk": "Відправлення",
+    "en": "Departure",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-169",
+    "domain": "transport",
+    "uk": "Прибуття",
+    "en": "Arrival",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-170",
+    "domain": "transport",
+    "uk": "Затримується",
+    "en": "Delayed",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-171",
+    "domain": "transport",
+    "uk": "Скасовано",
+    "en": "Cancelled",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-172",
+    "domain": "transport",
+    "uk": "Посадка триває",
+    "en": "Now boarding",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-173",
+    "domain": "transport",
+    "uk": "Прибуває за розкладом",
+    "en": "On time",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-174",
+    "domain": "transport",
+    "uk": "Зупинка",
+    "en": "Stop",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-175",
+    "domain": "transport",
+    "uk": "Кінцева зупинка",
+    "en": "Terminus",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-176",
+    "domain": "transport",
+    "uk": "Зупинка за вимогою",
+    "en": "Request stop",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-177",
+    "domain": "transport",
+    "uk": "Автобус",
+    "en": "Bus",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-178",
+    "domain": "transport",
+    "uk": "Тролейбус",
+    "en": "Trolleybus",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-179",
+    "domain": "transport",
+    "uk": "Трамвай",
+    "en": "Tram",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-180",
+    "domain": "transport",
+    "uk": "Маршрутне таксі",
+    "en": "Minibus",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-181",
+    "domain": "transport",
+    "uk": "Експрес",
+    "en": "Express",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-182",
+    "domain": "transport",
+    "uk": "Приміський поїзд",
+    "en": "Commuter train",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-183",
+    "domain": "transport",
+    "uk": "Багаж",
+    "en": "Luggage",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-184",
+    "domain": "transport",
+    "uk": "Каса",
+    "en": "Ticket office",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-185",
+    "domain": "transport",
+    "uk": "Камера схову",
+    "en": "Left luggage",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-186",
+    "domain": "transport",
+    "uk": "У вихідні не курсує",
+    "en": "Does not run at weekends",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-187",
+    "domain": "ui",
+    "uk": "Сьогодні",
+    "en": "Today",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-188",
+    "domain": "ui",
+    "uk": "Запрошуємо",
+    "en": "Now serving",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-189",
+    "domain": "ui",
+    "uk": "Талон",
+    "en": "Ticket",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-190",
+    "domain": "ui",
+    "uk": "Пов.",
+    "en": "Fl.",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-191",
+    "domain": "education",
+    "uk": "Ліцей",
+    "en": "Lyceum",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-192",
+    "domain": "education",
+    "uk": "Гімназія",
+    "en": "Secondary school (gymnasium)",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-193",
+    "domain": "education",
+    "uk": "Коледж",
+    "en": "College",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-194",
+    "domain": "education",
+    "uk": "Фаховий передвищий коледж",
+    "en": "Professional college",
+    "pl": "",
+    "de": "",
+    "status": "verified",
+    "corrected": true
+  },
+  {
+    "id": "gl-195",
+    "domain": "education",
+    "uk": "Початкова школа",
+    "en": "Primary school",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-196",
+    "domain": "education",
+    "uk": "Базова середня освіта",
+    "en": "Basic secondary education",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-197",
+    "domain": "education",
+    "uk": "Профільна середня освіта",
+    "en": "Specialised secondary education",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-198",
+    "domain": "education",
+    "uk": "Бакалаврат",
+    "en": "Bachelor's programme",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-199",
+    "domain": "education",
+    "uk": "Магістратура",
+    "en": "Master's programme",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-200",
+    "domain": "education",
+    "uk": "Деканат",
+    "en": "Dean's office",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-201",
+    "domain": "education",
+    "uk": "Кафедра",
+    "en": "Department",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-202",
+    "domain": "education",
+    "uk": "Навчальна частина",
+    "en": "Academic office",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-203",
+    "domain": "education",
+    "uk": "Класний керівник",
+    "en": "Class teacher",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-204",
+    "domain": "education",
+    "uk": "Семестр",
+    "en": "Semester",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-205",
+    "domain": "education",
+    "uk": "Розклад дзвінків",
+    "en": "Bell schedule",
+    "pl": "",
+    "de": "",
+    "status": "verified"
+  },
+  {
+    "id": "gl-206",
+    "domain": "clinic",
+    "uk": "Акушер-гінеколог",
+    "en": "Obstetrician-gynaecologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-207",
+    "domain": "clinic",
+    "uk": "Неонатолог",
+    "en": "Neonatologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-208",
+    "domain": "clinic",
+    "uk": "Пологове відділення",
+    "en": "Maternity unit",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-209",
+    "domain": "clinic",
+    "uk": "Післяпологове відділення",
+    "en": "Postnatal ward",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-210",
+    "domain": "clinic",
+    "uk": "Жіноча консультація",
+    "en": "Women's health clinic",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-211",
+    "domain": "clinic",
+    "uk": "Школа майбутніх батьків",
+    "en": "Antenatal classes",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-212",
+    "domain": "clinic",
+    "uk": "Планування вагітності",
+    "en": "Pregnancy planning",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-213",
+    "domain": "clinic",
+    "uk": "Кабінет УЗД вагітних",
+    "en": "Pregnancy ultrasound room",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-214",
+    "domain": "clinic",
+    "uk": "Педіатричне відділення",
+    "en": "Paediatric ward",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-215",
+    "domain": "clinic",
+    "uk": "Дитяча поліклініка",
+    "en": "Children's outpatient clinic",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-216",
+    "domain": "clinic",
+    "uk": "Дитячий кардіолог",
+    "en": "Paediatric cardiologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-217",
+    "domain": "clinic",
+    "uk": "Дитячий невролог",
+    "en": "Paediatric neurologist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-218",
+    "domain": "clinic",
+    "uk": "Дитячий стоматолог",
+    "en": "Paediatric dentist",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-219",
+    "domain": "clinic",
+    "uk": "Профілактичні щеплення",
+    "en": "Routine vaccinations",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-220",
+    "domain": "clinic",
+    "uk": "Кабінет щеплень",
+    "en": "Vaccination room",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed"
+  },
+  {
+    "id": "gl-221",
+    "domain": "clinic",
+    "uk": "Прийом здорових дітей",
+    "en": "Well-child visits",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-222",
+    "domain": "clinic",
+    "uk": "Прийом хворих дітей",
+    "en": "Sick-child visits",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  },
+  {
+    "id": "gl-223",
+    "domain": "clinic",
+    "uk": "Патронаж новонароджених",
+    "en": "Newborn home visits",
+    "pl": "",
+    "de": "",
+    "status": "medical-unconfirmed",
+    "corrected": true
+  }
+]

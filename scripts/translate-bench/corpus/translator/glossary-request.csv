@@ -1,0 +1,224 @@
+﻿id;domain;Термін (українською);en (чернетка);Переклад pl;Переклад de;Статус
+gl-001;clinic;Кардіолог;Cardiologist;;;draft
+gl-002;clinic;Терапевт;General practitioner;;;draft
+gl-003;clinic;Сімейний лікар;Family doctor;;;draft
+gl-004;clinic;Педіатр;Paediatrician;;;draft
+gl-005;clinic;Невролог;Neurologist;;;draft
+gl-006;clinic;Офтальмолог;Ophthalmologist;;;draft
+gl-007;clinic;Отоларинголог;ENT doctor;;;draft
+gl-008;clinic;Хірург;Surgeon;;;draft
+gl-009;clinic;Травматолог;Traumatologist;;;draft
+gl-010;clinic;Ортопед;Orthopaedist;;;draft
+gl-011;clinic;Уролог;Urologist;;;draft
+gl-012;clinic;Гінеколог;Gynaecologist;;;draft
+gl-013;clinic;Ендокринолог;Endocrinologist;;;draft
+gl-014;clinic;Дерматолог;Dermatologist;;;draft
+gl-015;clinic;Гастроентеролог;Gastroenterologist;;;draft
+gl-016;clinic;Пульмонолог;Pulmonologist;;;draft
+gl-017;clinic;Онколог;Oncologist;;;draft
+gl-018;clinic;Психіатр;Psychiatrist;;;draft
+gl-019;clinic;Стоматолог;Dentist;;;draft
+gl-020;clinic;Лікар ультразвукової діагностики;Ultrasound diagnostics doctor;;;draft
+gl-021;clinic;Рентгенолог;Radiologist;;;draft
+gl-022;clinic;Анестезіолог;Anaesthesiologist;;;draft
+gl-023;clinic;Інфекціоніст;Infectious disease specialist;;;draft
+gl-024;clinic;Реабілітолог;Rehabilitation specialist;;;draft
+gl-025;clinic;Медична сестра;Nurse;;;draft
+gl-026;clinic;Реєстратура;Registry;;;draft
+gl-027;clinic;Приймальне відділення;Admissions department;;;draft
+gl-028;clinic;Денний стаціонар;Day-care unit;;;draft
+gl-029;clinic;Поліклініка;Outpatient clinic;;;draft
+gl-030;clinic;Лабораторія;Laboratory;;;draft
+gl-031;clinic;Процедурний кабінет;Treatment room;;;draft
+gl-032;clinic;Гардероб;Cloakroom;;;draft
+gl-033;clinic;Каса;Cashier;;;draft
+gl-034;clinic;Відділення невідкладної допомоги;Emergency department;;;draft
+gl-035;clinic;Реанімація;Intensive care unit;;;draft
+gl-036;clinic;Операційний блок;Operating theatre;;;draft
+gl-037;clinic;Лікувально-діагностичний корпус;Treatment and diagnostic building;;;draft
+gl-038;clinic;Прийом за попереднім записом;By appointment only;;;draft
+gl-039;clinic;Без обіду;No lunch break;;;draft
+gl-040;clinic;Перерва;Break;;;draft
+gl-041;clinic;Прийому немає;No appointments;;;draft
+gl-042;clinic;Приймає;Sees patients;;;draft
+gl-043;clinic;Направлення;Referral;;;draft
+gl-044;clinic;Консультація;Consultation;;;draft
+gl-045;clinic;Огляд;Examination;;;draft
+gl-046;clinic;Аналізи;Tests;;;draft
+gl-047;clinic;Протипоказання;Contraindications;;;draft
+gl-048;clinic;Натщесерце;On an empty stomach;;;draft
+gl-049;clinic;Відпустка;Leave;;;draft
+gl-050;clinic;Лікар відсутній;Doctor not available;;;draft
+gl-051;floor;Поверх;Floor;;;draft
+gl-052;floor;Цокольний поверх;Lower ground floor;;;draft
+gl-053;floor;Підвал;Basement;;;draft
+gl-054;floor;Перший поверх;Ground floor;;;draft
+gl-055;floor;Корпус;Building;;;draft
+gl-056;floor;Крило;Wing;;;draft
+gl-057;floor;Вхід;Entrance;;;draft
+gl-058;floor;Ліфт;Lift;;;draft
+gl-059;floor;Сходи;Stairs;;;draft
+gl-060;floor;Укриття;Shelter;;;draft
+gl-061;floor;Найближче укриття;Nearest shelter;;;draft
+gl-062;floor;Головний корпус;Main building;;;draft
+gl-063;floor;Двір;Yard;;;draft
+gl-064;floor;Коридор;Corridor;;;draft
+gl-065;floor;Кабінет;Room;;;draft
+gl-066;floor;Ліворуч;On the left;;;draft
+gl-067;floor;Праворуч;On the right;;;draft
+gl-068;education;Українська мова;Ukrainian language;;;draft
+gl-069;education;Українська література;Ukrainian literature;;;draft
+gl-070;education;Математика;Mathematics;;;draft
+gl-071;education;Алгебра;Algebra;;;draft
+gl-072;education;Геометрія;Geometry;;;draft
+gl-073;education;Фізика;Physics;;;draft
+gl-074;education;Хімія;Chemistry;;;draft
+gl-075;education;Біологія;Biology;;;draft
+gl-076;education;Географія;Geography;;;draft
+gl-077;education;Історія України;History of Ukraine;;;draft
+gl-078;education;Всесвітня історія;World history;;;draft
+gl-079;education;Інформатика;Computer science;;;draft
+gl-080;education;Іноземна мова;Foreign language;;;draft
+gl-081;education;Англійська мова;English language;;;draft
+gl-082;education;Фізична культура;Physical education;;;draft
+gl-083;education;Захист України;Defence of Ukraine;;;draft
+gl-084;education;Основи здоров'я;Health basics;;;draft
+gl-085;education;Трудове навчання;Technology;;;draft
+gl-086;education;Образотворче мистецтво;Visual arts;;;draft
+gl-087;education;Музичне мистецтво;Music;;;draft
+gl-088;education;Природознавство;Natural science;;;draft
+gl-089;education;Громадянська освіта;Civic education;;;draft
+gl-090;education;Лекція;Lecture;;;draft
+gl-091;education;Практичне заняття;Practical class;;;draft
+gl-092;education;Лабораторна робота;Laboratory work;;;draft
+gl-093;education;Семінар;Seminar;;;draft
+gl-094;education;Консультація;Consultation;;;draft
+gl-095;education;Залік;Credit test;;;draft
+gl-096;education;Іспит;Exam;;;draft
+gl-097;education;Контрольна робота;Test paper;;;draft
+gl-098;education;Заміна;Substitution;;;draft
+gl-099;education;Урок скасовано;Lesson cancelled;;;draft
+gl-100;education;Клас;Class;;;draft
+gl-101;education;Група;Group;;;draft
+gl-102;education;Підгрупа;Subgroup;;;draft
+gl-103;education;Потік;Stream;;;draft
+gl-104;education;Актова зала;Assembly hall;;;draft
+gl-105;education;Бібліотека;Library;;;draft
+gl-106;education;Їдальня;Canteen;;;draft
+gl-107;education;Вечірня форма навчання;Evening study mode;;;draft
+gl-108;education;Перерва;Break;;;draft
+gl-109;sport;Плавання;Swimming;;;draft
+gl-110;sport;Футбол;Football;;;draft
+gl-111;sport;Волейбол;Volleyball;;;draft
+gl-112;sport;Баскетбол;Basketball;;;draft
+gl-113;sport;Настільний теніс;Table tennis;;;draft
+gl-114;sport;Теніс;Tennis;;;draft
+gl-115;sport;Бокс;Boxing;;;draft
+gl-116;sport;Карате;Karate;;;draft
+gl-117;sport;Дзюдо;Judo;;;draft
+gl-118;sport;Греко-римська боротьба;Greco-Roman wrestling;;;draft
+gl-119;sport;Вільна боротьба;Freestyle wrestling;;;draft
+gl-120;sport;Художня гімнастика;Rhythmic gymnastics;;;draft
+gl-121;sport;Спортивна гімнастика;Artistic gymnastics;;;draft
+gl-122;sport;Легка атлетика;Athletics;;;draft
+gl-123;sport;Шахи;Chess;;;draft
+gl-124;sport;Йога;Yoga;;;draft
+gl-125;sport;Аеробіка;Aerobics;;;draft
+gl-126;sport;Танці;Dance;;;draft
+gl-127;sport;Тренажерний зал;Gym;;;draft
+gl-128;sport;Басейн;Swimming pool;;;draft
+gl-129;sport;Роздягальня;Changing room;;;draft
+gl-130;sport;Тренер;Coach;;;draft
+gl-131;sport;Початковий рівень;Beginner level;;;draft
+gl-132;sport;Середній рівень;Intermediate level;;;draft
+gl-133;sport;Просунутий рівень;Advanced level;;;draft
+gl-134;sport;Змагальна група;Competitive group;;;draft
+gl-135;sport;Пробне заняття;Trial session;;;draft
+gl-136;sport;Тренування скасовано;Training cancelled;;;draft
+gl-137;sport;Довідка від лікаря;Medical certificate;;;draft
+gl-138;culture;Концерт;Concert;;;draft
+gl-139;culture;Вистава;Play;;;draft
+gl-140;culture;Виставка;Exhibition;;;draft
+gl-141;culture;Фестиваль;Festival;;;draft
+gl-142;culture;Майстер-клас;Workshop;;;draft
+gl-143;culture;Кіноклуб;Film club;;;draft
+gl-144;culture;Літературний вечір;Literary evening;;;draft
+gl-145;culture;Лекція;Lecture;;;draft
+gl-146;culture;Симфонічний оркестр;Symphony orchestra;;;draft
+gl-147;culture;Хор;Choir;;;draft
+gl-148;culture;Великий зал;Main hall;;;draft
+gl-149;culture;Малий зал;Small hall;;;draft
+gl-150;culture;Камерна сцена;Studio stage;;;draft
+gl-151;culture;Фойє;Foyer;;;draft
+gl-152;culture;Каса;Box office;;;draft
+gl-153;culture;Квиток;Ticket;;;draft
+gl-154;culture;Вхід вільний;Free admission;;;draft
+gl-155;culture;Антракт;Interval;;;draft
+gl-156;culture;Початок;Start;;;draft
+gl-157;culture;Тривалість;Duration;;;draft
+gl-158;culture;Дитяча вистава;Children's show;;;draft
+gl-159;culture;Музей;Museum;;;draft
+gl-160;culture;Бібліотека;Library;;;draft
+gl-161;transport;Автовокзал;Bus station;;;draft
+gl-162;transport;Залізничний вокзал;Railway station;;;draft
+gl-163;transport;Платформа;Platform;;;draft
+gl-164;transport;Колія;Track;;;draft
+gl-165;transport;Перон;Platform;;;draft
+gl-166;transport;Рейс;Trip;;;draft
+gl-167;transport;Маршрут;Route;;;draft
+gl-168;transport;Відправлення;Departure;;;draft
+gl-169;transport;Прибуття;Arrival;;;draft
+gl-170;transport;Затримується;Delayed;;;draft
+gl-171;transport;Скасовано;Cancelled;;;draft
+gl-172;transport;Посадка триває;Now boarding;;;draft
+gl-173;transport;Прибуває за розкладом;On time;;;draft
+gl-174;transport;Зупинка;Stop;;;draft
+gl-175;transport;Кінцева зупинка;Terminus;;;draft
+gl-176;transport;Зупинка за вимогою;Request stop;;;draft
+gl-177;transport;Автобус;Bus;;;draft
+gl-178;transport;Тролейбус;Trolleybus;;;draft
+gl-179;transport;Трамвай;Tram;;;draft
+gl-180;transport;Маршрутне таксі;Minibus;;;draft
+gl-181;transport;Експрес;Express;;;draft
+gl-182;transport;Приміський поїзд;Commuter train;;;draft
+gl-183;transport;Багаж;Luggage;;;draft
+gl-184;transport;Каса;Ticket office;;;draft
+gl-185;transport;Камера схову;Left luggage;;;draft
+gl-186;transport;У вихідні не курсує;Does not run at weekends;;;draft
+gl-187;ui;Сьогодні;Today;;;draft
+gl-188;ui;Запрошуємо;Now serving;;;draft
+gl-189;ui;Талон;Ticket;;;draft
+gl-190;ui;Пов.;Fl.;;;draft
+gl-191;education;Ліцей;Lyceum;;;draft
+gl-192;education;Гімназія;Gymnasium;;;draft
+gl-193;education;Коледж;College;;;draft
+gl-194;education;Фаховий передвищий коледж;Professional pre-higher education college;;;draft
+gl-195;education;Початкова школа;Primary school;;;draft
+gl-196;education;Базова середня освіта;Basic secondary education;;;draft
+gl-197;education;Профільна середня освіта;Specialised secondary education;;;draft
+gl-198;education;Бакалаврат;Bachelor's programme;;;draft
+gl-199;education;Магістратура;Master's programme;;;draft
+gl-200;education;Деканат;Dean's office;;;draft
+gl-201;education;Кафедра;Department;;;draft
+gl-202;education;Навчальна частина;Academic office;;;draft
+gl-203;education;Класний керівник;Class teacher;;;draft
+gl-204;education;Семестр;Semester;;;draft
+gl-205;education;Розклад дзвінків;Bell schedule;;;draft
+gl-206;clinic;Акушер-гінеколог;Obstetrician-gynaecologist;;;draft
+gl-207;clinic;Неонатолог;Neonatologist;;;draft
+gl-208;clinic;Пологове відділення;Maternity ward;;;draft
+gl-209;clinic;Післяпологове відділення;Postnatal ward;;;draft
+gl-210;clinic;Жіноча консультація;Antenatal clinic;;;draft
+gl-211;clinic;Школа майбутніх батьків;Antenatal classes;;;draft
+gl-212;clinic;Планування вагітності;Pregnancy planning;;;draft
+gl-213;clinic;Кабінет УЗД вагітних;Pregnancy ultrasound room;;;draft
+gl-214;clinic;Педіатричне відділення;Paediatric ward;;;draft
+gl-215;clinic;Дитяча поліклініка;Children's outpatient clinic;;;draft
+gl-216;clinic;Дитячий кардіолог;Paediatric cardiologist;;;draft
+gl-217;clinic;Дитячий невролог;Paediatric neurologist;;;draft
+gl-218;clinic;Дитячий стоматолог;Paediatric dentist;;;draft
+gl-219;clinic;Профілактичні щеплення;Preventive vaccination;;;draft
+gl-220;clinic;Кабінет щеплень;Vaccination room;;;draft
+gl-221;clinic;Прийом здорових дітей;Healthy child visits;;;draft
+gl-222;clinic;Прийом хворих дітей;Sick child visits;;;draft
+gl-223;clinic;Патронаж новонароджених;Newborn home visit;;;draft

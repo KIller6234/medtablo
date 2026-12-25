@@ -1,0 +1,14 @@
+{
+  "model": {
+    "key": "qwen35-4b-q4km",
+    "name": "Qwen3.5-4B Q4_K_M",
+    "file": "Qwen3.5-4B-Q4_K_M.gguf",
+    "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+  },
+  "coldStartMs": 116037.999012,
+  "firstRequestMs": 6918,
+  "rssAfterWarmMiB": 3489.8125,
+  "peakRssMiB": 3525.10546875,
+  "referenceStatus": "попередньо",
+  "referenceStatusNote": "All quality figures of this model use a TEMPORARY reference (engineer draft for en; none for pl/de, back-translation proxy). Owner rule: preliminary until measured against the human translator reference."
+}

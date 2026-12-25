@@ -1,0 +1,14 @@
+{
+  "model": {
+    "key": "gemma4-e4b-q4_0",
+    "name": "Gemma 4 E4B-it Q4_0",
+    "file": "gemma-4-E4B-it-Q4_0.gguf",
+    "sha256": "a555b900214b477d8880e7832e0b8925e139b0159640036b09fe472b6f2097f2"
+  },
+  "coldStartMs": 189972.792642,
+  "firstRequestMs": 15609,
+  "rssAfterWarmMiB": 3716.3359375,
+  "peakRssMiB": 3985.06640625,
+  "referenceStatus": "попередньо",
+  "referenceStatusNote": "All quality figures of this model use a TEMPORARY reference (engineer draft for en; none for pl/de, back-translation proxy). Owner rule: preliminary until measured against the human translator reference."
+}
