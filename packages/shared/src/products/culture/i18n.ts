@@ -69,7 +69,7 @@ export const CULTURE_BOARD_TEXT: Record<'uk' | 'en', Record<CultureBoardKey, str
     places: 'місць: {n}',
     allCancelled: 'Сьогодні всі події скасовано',
     more: 'ще подій: {n}',
-    cut: 'Показано не всі сеанси',
+    cut: 'Показано не всі події',
     ageLimit: 'Вікове обмеження: {n}',
     inHall: 'зал «{name}»',
   },
@@ -104,7 +104,7 @@ export const CULTURE_BOARD_TEXT: Record<'uk' | 'en', Record<CultureBoardKey, str
     places: '{n} seats',
     allCancelled: 'All events are cancelled today',
     more: '{n} more events',
-    cut: 'Not all shows are listed',
+    cut: 'Not all events are listed',
     ageLimit: 'Age limit: {n}',
     inHall: 'hall "{name}"',
   },
@@ -113,5 +113,7 @@ export const CULTURE_BOARD_TEXT: Record<'uk' | 'en', Record<CultureBoardKey, str
 /** The text for a page language: English for `en`, Ukrainian for everything else. `{n}` and `{name}` are replaced. */
 export function cultureText(lang: string, key: CultureBoardKey, arg?: number | string): string {
   const s = (lang === 'en' ? CULTURE_BOARD_TEXT.en : CULTURE_BOARD_TEXT.uk)[key];
-  return arg === undefined ? s : s.replace('{n}', String(arg)).replace('{name}', String(arg));
+  return arg === undefined
+    ? s
+    : s.replace('{n}', () => String(arg)).replace('{name}', () => String(arg));
 }

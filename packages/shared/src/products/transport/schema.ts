@@ -229,7 +229,7 @@ export const TRANSPORT_DEPARTURE_SCHEMA: FieldSchemaDoc = fieldSchemaDocSchema.p
         ['departed', 'Відправлено', 'Departed'],
         ['delayed', 'Затримка', 'Delayed'],
         ['cancelled', 'Скасовано', 'Cancelled'],
-        ['arrived', 'Прибув', 'Arrived'],
+        ['arrived', 'Прибуло', 'Arrived'],
       ]),
     }),
     field('delay', 'number', 'Затримка, хв', 'Delay, min', {

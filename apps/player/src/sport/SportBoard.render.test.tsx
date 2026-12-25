@@ -137,10 +137,10 @@ describe('a venue screen', () => {
         }),
       ),
     );
-    expect(within(card('now')).getAllByText('Зміна').length).toBeGreaterThan(0);
+    expect(within(card('now')).getAllByText('Змінено').length).toBeGreaterThan(0);
     expect(within(card('now')).getByText('Нова')).toBeTruthy();
     expect(within(card('now')).getByText('Заміна тренера')).toBeTruthy();
-    expect(screen.getAllByText(/Зміна, із залу «Великий зал»/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Змінено, із залу «Великий зал»/).length).toBeGreaterThan(0);
     cleanup();
     // The old hall: moved away, struck.
     mount(state(sport({ own: 1, changes: [{ i: 3, date: '2026-12-23', v: 0 }] })));
@@ -258,9 +258,9 @@ describe('many sessions at once', () => {
     );
     mount(state(sport({ sessions })));
     expect(within(card('now')).getAllByRole('listitem')).toHaveLength(4);
-    expect(within(card('now')).getByText('ще 3')).toBeTruthy();
+    expect(within(card('now')).getByText('ще занять: 3')).toBeTruthy();
     expect(within(card('next')).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(card('next')).getByText('ще 2')).toBeTruthy();
+    expect(within(card('next')).getByText('ще занять: 2')).toBeTruthy();
   });
 
   it('a day where every session is cancelled says so, not "no sessions"', () => {
@@ -334,7 +334,7 @@ describe('an all-venues screen', () => {
       ),
     );
     const rows = [...screen.getByTestId('sport-all').querySelectorAll('tbody tr')];
-    expect(rows[0]!.textContent).toContain('ще 4');
+    expect(rows[0]!.textContent).toContain('ще занять: 4');
     expect(rows[1]!.textContent).toContain('Скасовано');
     cleanup();
     setTime(at('15:00'));

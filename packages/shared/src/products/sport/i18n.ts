@@ -49,7 +49,7 @@ export const SPORT_BOARD_TEXT: Record<'uk' | 'en', Record<SportBoardKey, string>
     free: 'Вільно',
     cancelled: 'Скасовано',
     moved: 'Перенесено',
-    changed: 'Зміна',
+    changed: 'Змінено',
     movedTo: 'у зал «{name}»',
     movedFrom: 'із залу «{name}»',
     holiday: 'Вихідний, занять немає',
@@ -61,7 +61,7 @@ export const SPORT_BOARD_TEXT: Record<'uk' | 'en', Record<SportBoardKey, string>
     noAccess: 'Розклад недоступний',
     places: 'місць: {n}',
     allCancelled: 'Сьогодні всі заняття скасовано',
-    more: 'ще {n}',
+    more: 'ще занять: {n}',
   },
   en: {
     now: 'Now',
@@ -69,9 +69,9 @@ export const SPORT_BOARD_TEXT: Record<'uk' | 'en', Record<SportBoardKey, string>
     next: 'Next',
     today: "Today's schedule",
     tomorrow: 'Next session',
-    venue: 'Venue',
-    allVenues: 'All venues',
-    noVenues: 'No venues yet',
+    venue: 'Hall',
+    allVenues: 'All halls',
+    noVenues: 'No halls yet',
     noSessions: 'No sessions today',
     sessionsOver: 'Sessions are over for today',
     notStarted: 'Sessions have not started yet',
@@ -89,14 +89,16 @@ export const SPORT_BOARD_TEXT: Record<'uk' | 'en', Record<SportBoardKey, string>
     schedule: 'Training schedule',
     noData: 'Schedule unavailable: the data is damaged',
     noAccess: 'Schedule unavailable',
-    places: '{n} places',
+    places: '{n} spots',
     allCancelled: 'All sessions are cancelled today',
-    more: '{n} more',
+    more: '{n} more sessions',
   },
 };
 
 /** The text for a page language: English for `en`, Ukrainian for everything else. `{n}` and `{name}` are replaced. */
 export function sportText(lang: string, key: SportBoardKey, arg?: number | string): string {
   const s = (lang === 'en' ? SPORT_BOARD_TEXT.en : SPORT_BOARD_TEXT.uk)[key];
-  return arg === undefined ? s : s.replace('{n}', String(arg)).replace('{name}', String(arg));
+  return arg === undefined
+    ? s
+    : s.replace('{n}', () => String(arg)).replace('{name}', () => String(arg));
 }

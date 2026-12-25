@@ -78,7 +78,7 @@ export const TRANSPORT_BOARD_TEXT: Record<'uk' | 'en', Record<TransportBoardKey,
     statusDeparted: 'Відправлено',
     statusDelayed: 'Затримка +{n} хв',
     statusCancelled: 'Скасовано',
-    statusArrived: 'Прибув',
+    statusArrived: 'Прибуло',
     kindBus: 'Автобус',
     kindTrain: 'Потяг',
     kindTram: 'Трамвай',
@@ -106,7 +106,7 @@ export const TRANSPORT_BOARD_TEXT: Record<'uk' | 'en', Record<TransportBoardKey,
     platformUnknown: 'Platform not set',
     platformValue: 'platform {n}',
     noPlatform: 'platform not set',
-    noDirection: 'direction not set',
+    noDirection: 'destination not set',
     planned: 'scheduled',
     expected: 'expected {n}',
     nextDay: 'next day',
@@ -114,7 +114,7 @@ export const TRANSPORT_BOARD_TEXT: Record<'uk' | 'en', Record<TransportBoardKey,
     cut: 'Not all departures are listed',
     noData: 'Departures are unavailable: the data is damaged',
     noAccess: 'Departures are unavailable',
-    statusScheduled: 'On time',
+    statusScheduled: 'Scheduled',
     statusBoarding: 'Boarding',
     statusDeparted: 'Departed',
     statusDelayed: 'Delayed +{n} min',
@@ -132,5 +132,5 @@ export const TRANSPORT_BOARD_TEXT: Record<'uk' | 'en', Record<TransportBoardKey,
 /** The text for a page language: English for `en`, Ukrainian for everything else. `{n}` is replaced. */
 export function transportText(lang: string, key: TransportBoardKey, arg?: number | string): string {
   const s = (lang === 'en' ? TRANSPORT_BOARD_TEXT.en : TRANSPORT_BOARD_TEXT.uk)[key];
-  return arg === undefined ? s : s.replace('{n}', String(arg));
+  return arg === undefined ? s : s.replace('{n}', () => String(arg));
 }
