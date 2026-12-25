@@ -734,7 +734,7 @@ const SCENARIOS: Scenario[] = [
     extra: async (page, look) => {
       await expectSportFits(page, `sport many [${look.theme}/${look.large}]`);
       // The cards say how many more there are instead of cutting them.
-      await expect(page.locator('.sport-card-now .sport-more')).toHaveText(/ще \d+/);
+      await expect(page.locator('.sport-card-now .sport-more')).toHaveText(/ще занять: \d+/);
     },
   },
   {

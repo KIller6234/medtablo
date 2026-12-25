@@ -262,10 +262,10 @@ describe('audit fixes', () => {
 
   it('says "not everything is shown" when the list was cut, and nothing otherwise', () => {
     mount(state(culture({ cut: true } as Partial<Culture>)));
-    expect(screen.getByText('Показано не всі сеанси')).toBeTruthy();
+    expect(screen.getByText('Показано не всі події')).toBeTruthy();
     cleanup();
     mount(state(culture()));
-    expect(screen.queryByText('Показано не всі сеанси')).toBeNull();
+    expect(screen.queryByText('Показано не всі події')).toBeNull();
   });
 
   it('the count of hidden entries names the noun', () => {

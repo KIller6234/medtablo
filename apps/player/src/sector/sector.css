@@ -126,7 +126,8 @@
 .sport-bar-fill,
 .culture-bar-fill {
   height: 100%;
-  background: var(--head);
+  /* --text, not --head: black head on the dark track of the contrast theme is 1.5:1 (needs 3:1). */
+  background: var(--text);
 }
 .edu-mark,
 .sport-mark,
@@ -169,6 +170,7 @@
 .culture-li.is-now {
   background: var(--today);
   outline: 0.3cqw solid var(--text);
+  outline-offset: -0.3cqw;
   font-weight: 800;
 }
 .edu-li-time,
