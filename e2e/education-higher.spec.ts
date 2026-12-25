@@ -43,6 +43,14 @@ function kyivWeekday(): number {
   return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(day) + 1;
 }
 
+const setRotation = (langs: string[]) =>
+  withDb((db) =>
+    db.settings.updateMany({
+      where: { organizationId: DEMO_ORG_ID },
+      data: { langRotation: { langs, seconds: 15 } },
+    }),
+  );
+
 let api: AdminApi;
 const screens: string[] = [];
 let keptBranches: string[] = [];
@@ -196,7 +204,7 @@ test('a pair cannot overlap, and the kind of institution is the admin choice', a
   await expect(admin.getByRole('cell', { name: PAIR, exact: true })).toBeVisible();
 
   for (const w of [360, 1280]) {
-    await admin.setViewportSize({ width: w, height: 900 });
+    await admin.setViewportSize({ width: w, height: 1400 });
     for (const name of ['Розклад', 'Параметри']) {
       await section(admin, name);
       await expect(admin.getByRole('heading', { level: 2 }).first()).toBeVisible();
@@ -215,7 +223,8 @@ test('a pair cannot overlap, and the kind of institution is the admin choice', a
     await section(admin, 'Розклад');
     await admin.screenshot({
       path: path.join(shots, `education-higher-cabinet-${w}.png`),
-      fullPage: true,
+      // The demo timetable has hundreds of pairs: a full-page picture of it is tens of thousands of pixels.
+      fullPage: false,
     });
   }
   await admin.context().close();
@@ -285,6 +294,18 @@ test('the all-corpuses board: grid by corpus, the live pair as a word, themes, 4
   }
   for (const [what, files] of pictures) expectDistinctPictures(files, what);
   await api.ctx.put('/api/appearance', { data: { theme: 'blue', largeText: false } });
+  // The English board: names of lecturers are transliterated (Resolution No. 55), the words are English.
+  await setRotation(['en']);
+  try {
+    await board.setViewportSize({ width: 1920, height: 1080 });
+    await board.reload();
+    await expect(board.getByTestId('edu-grid')).toBeVisible({ timeout: 30_000 });
+    await expect(board.getByTestId('edu-grid')).toContainText('Tkachenko');
+    await expect(board.getByTestId('edu-grid')).not.toContainText('Ткаченко');
+    await board.screenshot({ path: path.join(shots, 'education-higher-en-fullhd.png') });
+  } finally {
+    await setRotation(['uk', 'en']);
+  }
   await board.context().close();
 });
 
@@ -316,7 +337,7 @@ test('a group screen of a university lists its pairs like a school day', async (
 test('eight bells and long names: nothing is cut, long words break inside their cell', async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);
   const bells = Array.from({ length: 8 }, (_, i) => ({
     number: i + 1,
     startTime: `${String(8 + i).padStart(2, '0')}:00`,
@@ -328,7 +349,7 @@ test('eight bells and long names: nothing is cut, long words break inside their 
     data: { name: 'Довгоназвана-група-ПМ-31' },
   });
   const groupId = ((await g.json()) as { id: string }).id;
-  for (let n = 1; n <= 7; n += 2) {
+  for (const n of [1, 3, 5, 7, 8]) {
     const r = await api.ctx.post('/api/education/lessons', {
       data: {
         groupId,
@@ -361,8 +382,18 @@ test('eight bells and long names: nothing is cut, long words break inside their 
     await board.setViewportSize({ width: w, height: h });
     await board.reload();
     await expect(board.getByTestId('edu-grid')).toBeVisible({ timeout: 30_000 });
+    // Eight bells and a 16-letter word: the bells come in parts, so no word is broken into three pieces.
+    const heads = await board.locator('[data-testid="edu-grid"] thead th.edu-gcol').count();
+    expect(heads, `${w}: bells on a page`).toBeLessThan(8);
+    expect(heads).toBeGreaterThanOrEqual(4);
+    await expect(board.locator('.pager').first()).toBeVisible();
+    const pager = (await board.locator('.pager').first().textContent()) ?? '';
+    // "Сторінка 1 з 3" or "Page 1 of 3": the board rotates the languages of the clinic, whichever shows now.
+    const pages = Number(/(?:з|of) (\d+)/.exec(pager)?.[1] ?? 0);
+    expect(pager, `${w}: pager text`).not.toBe('');
+    expect(pages, `${w}: pager`).toBeGreaterThan(1);
     // The pages turn: look at every one of them.
-    for (let p = 0; p < 3; p++) {
+    for (let p = 0; p < Math.min(pages, 4); p++) {
       const bad = await board.evaluate(() => {
         const out: string[] = [];
         const table = document.querySelector('[data-testid="edu-grid"]')!.getBoundingClientRect();
@@ -379,6 +410,14 @@ test('eight bells and long names: nothing is cut, long words break inside their 
         return out;
       });
       expect(bad, `${w} page ${p}`).toEqual([]);
+      if (p < 2) {
+        await board.screenshot({
+          path: path.join(
+            shots,
+            `education-higher-bells-${w === 1920 ? 'fullhd' : '4k'}-p${p + 1}.png`,
+          ),
+        });
+      }
       await board.waitForTimeout(11_000);
     }
   }

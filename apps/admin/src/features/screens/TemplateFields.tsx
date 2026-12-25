@@ -71,9 +71,33 @@ export function TemplateFields(p: Props) {
           })}
     </option>
   );
-  const targetName = sector ? t(sector.target) : '';
-  const showTarget = sector !== null && !closedCurrent && !locked;
   const items: TargetOption[] = p.targets.status === 'ready' ? p.targets.items : [];
+  // A university chooses between summaries ("all groups", "all corpuses") and one group: the field is asked as
+  // "what to show", and the options come in two named groups.
+  const what =
+    p.target === TARGET_CORPS || (p.allowAll && items.some((o) => o.id === TARGET_CORPS));
+  const targetName = sector ? t(what ? 'screens.tpl.targetWhat' : sector.target) : '';
+  const showTarget = sector !== null && !closedCurrent && !locked;
+  // A screen already bound to "all" keeps showing it, even where it cannot be chosen again.
+  const summary =
+    p.allowAll || p.target === TARGET_ALL ? (
+      <option value={TARGET_ALL}>{sector ? t(sector.all) : ''}</option>
+    ) : null;
+  // "Every corpus" is like "all groups": an account limited to branches does not get it.
+  const corps = items
+    .filter((o) => o.id === TARGET_CORPS && (p.allowAll || p.target === TARGET_CORPS))
+    .map((o) => (
+      <option key={o.id} value={o.id}>
+        {o.name}
+      </option>
+    ));
+  const list = items
+    .filter((o) => o.id !== TARGET_CORPS)
+    .map((o) => (
+      <option key={o.id} value={o.id}>
+        {o.name}
+      </option>
+    ));
   const box = useRef<HTMLDivElement>(null);
   const targetSelect = useRef<HTMLSelectElement>(null);
   const retried = useRef(false);
@@ -131,7 +155,11 @@ export function TemplateFields(p: Props) {
               id={targetId}
               ref={targetSelect}
               data-target-select
-              aria-label={tf('screens.tpl.targetOf', { target: targetName, name: p.screenName })}
+              aria-label={
+                what
+                  ? tf('screens.tpl.targetWhatOf', { name: p.screenName })
+                  : tf('screens.tpl.targetOf', { target: targetName, name: p.screenName })
+              }
               aria-busy={p.targets.status === 'loading' || undefined}
               value={p.target}
               disabled={p.targets.status !== 'ready'}
@@ -139,18 +167,21 @@ export function TemplateFields(p: Props) {
               {...fieldAria(targetId, p.errors.target)}
             >
               <option value={TARGET_NONE}>{t('screens.tpl.choose')}</option>
-              {/* A screen already bound to "all" keeps showing it, even where it cannot be chosen again. */}
-              {p.allowAll || p.target === TARGET_ALL ? (
-                <option value={TARGET_ALL}>{t(sector.all)}</option>
-              ) : null}
-              {/* "Every corpus" is like "all groups": an account limited to branches does not get it. */}
-              {items
-                .filter((o) => o.id !== TARGET_CORPS || p.allowAll || p.target === TARGET_CORPS)
-                .map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
+              {what ? (
+                <>
+                  <optgroup label={t('screens.tpl.groupSummary')}>
+                    {summary}
+                    {corps}
+                  </optgroup>
+                  <optgroup label={t('screens.tpl.groupEducation')}>{list}</optgroup>
+                </>
+              ) : (
+                <>
+                  {summary}
+                  {corps}
+                  {list}
+                </>
+              )}
             </select>
             {p.target === TARGET_CORPS ? (
               <p className={schedule.hint}>{t('screens.tpl.allCorpsHint')}</p>

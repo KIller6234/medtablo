@@ -57,6 +57,7 @@ export function SubstitutionsSection({
     };
   }, [tick]);
   const groupId = form.groupId || groups[0]?.id || '';
+  const number = mode === 'higher' ? t('education.higher.number') : t('education.lessons.number');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (await run(() => saveSubstitution({ ...form, groupId }))) setTick((n) => n + 1);
@@ -80,7 +81,7 @@ export function SubstitutionsSection({
               <tr>
                 <th scope="col">{t('education.substitutions.date')}</th>
                 <th scope="col">{t('education.lessons.group')}</th>
-                <th scope="col">{t('education.lessons.number')}</th>
+                <th scope="col">{number}</th>
                 <th scope="col">{t('education.lessons.subject')}</th>
                 <th scope="col">{t('education.lessons.teacher')}</th>
                 <th scope="col">{t('education.lessons.room')}</th>
@@ -97,7 +98,7 @@ export function SubstitutionsSection({
                 <tr key={s.id}>
                   <td data-label={t('education.substitutions.date')}>{dateText(s.date)}</td>
                   <td data-label={t('education.lessons.group')}>{s.groupName}</td>
-                  <td data-label={t('education.lessons.number')}>{s.lessonNumber}</td>
+                  <td data-label={number}>{s.lessonNumber}</td>
                   <td data-label={t('education.lessons.subject')}>
                     {s.cancelled ? t('education.substitutions.cancelledText') : s.subject}
                   </td>
@@ -109,11 +110,16 @@ export function SubstitutionsSection({
                       <button
                         className={styles.danger}
                         type="button"
-                        aria-label={tf('education.substitutions.removeLabel', {
-                          group: s.groupName,
-                          date: dateText(s.date),
-                          n: s.lessonNumber,
-                        })}
+                        aria-label={tf(
+                          mode === 'higher'
+                            ? 'education.higher.substitutionRemoveLabel'
+                            : 'education.substitutions.removeLabel',
+                          {
+                            group: s.groupName,
+                            date: dateText(s.date),
+                            n: s.lessonNumber,
+                          },
+                        )}
                         onClick={() => setRemoving(s)}
                       >
                         {t('education.substitutions.remove')}
@@ -163,7 +169,7 @@ export function SubstitutionsSection({
               />
             )}
           </Field>
-          <Field label={t('education.lessons.number')} name="lessonNumber" error={fieldError}>
+          <Field label={number} name="lessonNumber" error={fieldError}>
             {(id, a) => (
               <input
                 id={id}

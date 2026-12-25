@@ -64,7 +64,9 @@ describe('education cabinet: accessibility of the forms', () => {
     render(<EducationPanel role="admin" />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Розклад' }));
-    await user.click(await screen.findByRole('button', { name: 'Видалити урок Математика' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Видалити урок Математика, 5-А, понеділок' }),
+    );
     const dialog = await screen.findByRole('alertdialog');
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
     await user.click(within(dialog).getByRole('button', { name: 'Видалити' }));

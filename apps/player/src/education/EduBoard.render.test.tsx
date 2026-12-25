@@ -102,7 +102,7 @@ describe('a group screen', () => {
     expect(within(card('now')).getByText('Заняття на сьогодні закінчилися')).toBeTruthy();
     // After the last lesson the list shows the next school day (Thursday).
     expect(screen.getByText(/Найближчий навчальний день/)).toBeTruthy();
-    expect(screen.getByText('Хімія')).toBeTruthy();
+    expect(within(screen.getByTestId('edu-list')).getByText('Хімія')).toBeTruthy();
   });
 
   it('before the first lesson', () => {
@@ -207,8 +207,8 @@ describe('a group screen', () => {
     expect(within(card('now')).getByText('Maths')).toBeTruthy();
     expect(within(card('now')).getByText('Now')).toBeTruthy();
     expect(within(card('now')).getByText('room 12')).toBeTruthy();
-    // The teacher has no translation: Ukrainian, marked as such.
-    expect(within(card('now')).getByText('Іваненко').getAttribute('lang')).toBe('uk');
+    // The teacher has no translation: transliterated (Resolution No. 55).
+    expect(within(card('now')).getByText('Ivanenko')).toBeTruthy();
     expect(screen.getByText(/Form 5-A/)).toBeTruthy();
   });
 
@@ -332,5 +332,69 @@ describe('in the player', () => {
     render(<App session={session} />);
     await flush();
     expect(screen.queryByTestId('edu-now')).toBeNull();
+  });
+});
+
+describe('a day list for a screen reader and for a long day', () => {
+  it('names the number of the lesson in words, and shows no bare dash for "no next lesson"', () => {
+    setTime(at('09:30'));
+    mount(state(edu()));
+    const list = within(screen.getByTestId('edu-list'));
+    const items = list.getAllByRole('listitem');
+    expect(items[0]!.querySelector('.sr-only')!.textContent).toBe('урок 1, ');
+    expect(items[2]!.querySelector('.sr-only')!.textContent).toBe('урок 3, ');
+    setTime(at('10:40'));
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(within(card('next')).queryByText('—')).toBeNull();
+    expect(within(card('next')).getByText('Немає наступного заняття')).toBeTruthy();
+  });
+
+  it('in English the word is "lesson", and a day of many lessons goes to pages with a pager', () => {
+    setTime(at('09:30'));
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      g: 0,
+      d: 3,
+      n: i + 1,
+      s: `Subject ${i + 1}`,
+    }));
+    const bells = Array.from({ length: 12 }, (_, i) => ({
+      n: i + 1,
+      from: `${String(8 + i).padStart(2, '0')}:00`,
+      to: `${String(8 + i).padStart(2, '0')}:45`,
+    }));
+    mount(state(edu({ lessons: many, bells })), 'en');
+    const items = within(screen.getByTestId('edu-list')).getAllByRole('listitem');
+    expect(items[0]!.querySelector('.sr-only')!.textContent).toBe('lesson 1, ');
+    // Without layout (jsdom) the pages hold the fallback number of rows; the rest is not lost.
+    expect(items.length).toBeLessThan(12);
+    expect(screen.getByText('Page 1 of 2')).toBeTruthy();
+  });
+});
+
+describe('an all-groups table', () => {
+  it('an empty "Now" cell says why, an empty "Next" cell says there is none', () => {
+    setTime(at('07:00'));
+    mount(state(edu({ own: null })));
+    const cells = within(screen.getByTestId('edu-all'))
+      .getAllByRole('row')[1]!
+      .querySelectorAll('td');
+    expect(cells[0]!.querySelector('.sr-only')!.textContent).toBe('Заняття ще не почалися');
+    setTime(at('12:00'));
+    act(() => void vi.advanceTimersByTime(10_000));
+    const after = within(screen.getByTestId('edu-all'))
+      .getAllByRole('row')[1]!
+      .querySelectorAll('td');
+    expect(after[0]!.querySelector('.sr-only')!.textContent).toBe(
+      'Заняття на сьогодні закінчилися',
+    );
+    expect(after[1]!.querySelector('.sr-only')!.textContent).toBe('Немає наступного заняття');
+  });
+
+  it('puts the dot between time and room only when both are there', () => {
+    setTime(at('09:30'));
+    mount(state(edu({ own: null })));
+    const meta = [...document.querySelectorAll('.edu-cell-meta')].map((m) => m.textContent);
+    expect(meta.every((m) => !m!.startsWith(' ·') && !m!.startsWith('·'))).toBe(true);
+    expect(meta).toContain('09:25 · ауд. 31');
   });
 });

@@ -19,14 +19,16 @@ import {
   type PlayerState,
   type Timetable,
 } from '@medtablo/shared';
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PAGE_SECONDS } from '../config.js';
 import { useI18n } from '../i18n.js';
 import { SectorPager } from '../sector/Pager.js';
 import { SectorFrame } from '../sector/SectorFrame.js';
 import { useFitRows } from '../sector/useFitRows.js';
 import { useMoment } from '../sector/useMoment.js';
+import { teacherField } from './teacherName.js';
 import { splitByCorp } from './corpPages.js';
+import { columnParts, gridPages, longestWord, maxColumns, type ColumnPart } from './gridPages.js';
 import { pageSlice } from '../board/paginate.js';
 import { usePage } from '../board/usePage.js';
 import { dateText, CLINIC_TZ } from '../board/schedule.js';
@@ -37,9 +39,9 @@ const GROUP_ROWS = 8;
 type Texts = (key: EduBoardKey, n?: number) => string;
 
 function Lesson({ e, big = false }: { e: DayEntry; big?: boolean }) {
-  const { field } = useI18n();
+  const { field, code } = useI18n();
   const subject = field(e.tr, 'subject', e.subject);
-  const teacher = field(e.tr, 'teacher', e.teacher);
+  const teacher = teacherField(code, field, e.tr, e.teacher);
   return (
     <>
       <span className={big ? 'edu-subject edu-big' : 'edu-subject'} {...subject.attrs}>
@@ -57,9 +59,22 @@ function Lesson({ e, big = false }: { e: DayEntry; big?: boolean }) {
   );
 }
 
+/** "08:30–09:15 · ауд. 12": the separator only between parts that are there. */
+const meta = (time: string, room: string, tx: Texts) =>
+  [time, room ? `${tx('room')} ${room}` : ''].filter(Boolean).join(' · ');
+
 const range = (e: DayEntry, noBell: string) => (e.start && e.end ? `${e.start}–${e.end}` : noBell);
 /** "3" for a lesson, "3–4" for a pair of two bells. */
 const numberOf = (e: DayEntry) => (e.span > 1 ? `${e.number}–${e.number + e.span - 1}` : e.number);
+
+/** "pair 2–3, " for a screen reader: the visible grid shows the number only as a column head. */
+function PairNo({ e, tx }: { e: DayEntry; tx: Texts }) {
+  return (
+    <span className="sr-only">
+      {tx('lesson')} {numberOf(e)},{' '}
+    </span>
+  );
+}
 
 function Mark({ e, tx }: { e: DayEntry; tx: Texts }) {
   if (e.status === 'normal') return null;
@@ -104,7 +119,11 @@ function Card({
             ) : null}
             <Mark e={entry} tx={tx} />
           </p>
-          {entry.note ? <p className="edu-note">{entry.note}</p> : null}
+          {entry.note ? (
+            <p className="edu-note" lang="uk">
+              {entry.note}
+            </p>
+          ) : null}
           {kind === 'now' && left != null && minutes != null && entry.start && entry.end ? (
             <>
               <p className="edu-left">{tx('minutesLeft', left)}</p>
@@ -129,49 +148,113 @@ function progress(e: DayEntry, minutes: number): number {
   return Math.max(0, Math.min(100, Math.round(((minutes - from) / (to - from)) * 100)));
 }
 
+const LIST_ROWS = 8;
+
+function DayItem({
+  e,
+  live,
+  tx,
+  forMeasure = false,
+}: {
+  e: DayEntry;
+  live: boolean;
+  tx: Texts;
+  /** The invisible copy that is measured: the live look (it is wider) but not the live state for a reader. */
+  forMeasure?: boolean;
+}) {
+  return (
+    <li
+      aria-current={live && !forMeasure ? 'true' : undefined}
+      className={[
+        'edu-li',
+        live ? 'is-now' : '',
+        e.status === 'cancelled' ? 'is-cancelled' : '',
+        e.status === 'substituted' ? 'is-subst' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <span className="edu-no">
+        <PairNo e={e} tx={tx} />
+        {live ? (
+          <>
+            <span className="edu-now-badge">
+              <span aria-hidden="true">▶ </span>
+              {tx('now')}
+            </span>
+            <span className="edu-no-n" aria-hidden="true">
+              {numberOf(e)}
+            </span>
+          </>
+        ) : (
+          <span aria-hidden="true">{numberOf(e)}</span>
+        )}
+      </span>
+      <span className="edu-li-time">{range(e, '')}</span>
+      <span className="edu-li-main">
+        <Lesson e={e} />
+      </span>
+      {e.room ? <span className="edu-li-room">{e.room}</span> : <span />}
+      <Mark e={e} tx={tx} />
+    </li>
+  );
+}
+
+/**
+ * The day of a group as pages: a long day with long names does not fit, and what does not fit goes to the next
+ * page (turning every few seconds, with "Page 2 of 3"), never silently below the edge.
+ */
 function DayList({
   entries,
   nowNumber,
   tx,
+  pagerSlot,
+  seconds,
+  maxRows,
+  deps,
 }: {
   entries: readonly DayEntry[];
   nowNumber: number | null;
   tx: Texts;
+  pagerSlot: HTMLElement | null | undefined;
+  seconds: number;
+  maxRows: number | undefined;
+  deps: readonly unknown[];
 }) {
+  const area = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLOListElement>(null);
+  const counts = useFitRows(
+    entries.length,
+    maxRows ?? LIST_ROWS,
+    area,
+    measure,
+    '.edu-li',
+    deps,
+    maxRows,
+  );
+  const page = usePage(seconds, counts);
+  const shown = pageSlice(
+    entries.map((e, i) => ({ e, i })),
+    counts,
+    page,
+  );
+  const isNow = (e: DayEntry) => e.number === nowNumber && e.status !== 'cancelled';
   return (
-    <ol className="edu-list" data-testid="edu-list">
-      {entries.map((e, i) => (
-        <li
-          key={`${e.number}-${i}`}
-          aria-current={e.number === nowNumber && e.status !== 'cancelled' ? 'true' : undefined}
-          className={[
-            'edu-li',
-            e.number === nowNumber && e.status !== 'cancelled' ? 'is-now' : '',
-            e.status === 'cancelled' ? 'is-cancelled' : '',
-            e.status === 'substituted' ? 'is-subst' : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        >
-          <span className="edu-no">
-            {e.number === nowNumber && e.status !== 'cancelled' ? (
-              <span className="edu-now-badge">
-                <span aria-hidden="true">▶ </span>
-                {tx('now')}
-              </span>
-            ) : (
-              numberOf(e)
-            )}
-          </span>
-          <span className="edu-li-time">{range(e, '')}</span>
-          <span className="edu-li-main">
-            <Lesson e={e} />
-          </span>
-          {e.room ? <span className="edu-li-room">{e.room}</span> : <span />}
-          <Mark e={e} tx={tx} />
-        </li>
-      ))}
-    </ol>
+    <>
+      <div className="sector-area" ref={area}>
+        <ol className="edu-list" data-testid="edu-list">
+          {shown.map(({ e, i }) => (
+            <DayItem key={`${e.number}-${i}`} e={e} live={isNow(e)} tx={tx} />
+          ))}
+        </ol>
+        <ol className="edu-list sector-measure" ref={measure} aria-hidden="true">
+          {entries.map((e, i) => (
+            <DayItem key={`${e.number}-${i}`} e={e} live={isNow(e)} tx={tx} forMeasure />
+          ))}
+        </ol>
+      </div>
+      <SectorPager page={page} pages={counts.length} slot={pagerSlot} />
+    </>
   );
 }
 
@@ -181,12 +264,20 @@ function GroupView({
   ms,
   tx,
   locale,
+  pagerSlot,
+  seconds,
+  maxRows,
+  deps,
 }: {
   tt: Timetable;
   groupId: string;
   ms: number;
   tx: Texts;
   locale: string;
+  pagerSlot: HTMLElement | null | undefined;
+  seconds: number;
+  maxRows: number | undefined;
+  deps: readonly unknown[];
 }) {
   const day = groupDay(tt, groupId, ms);
   const moment = kyivMoment(ms);
@@ -229,12 +320,7 @@ function GroupView({
               ) : null}
             </Card>
             <Card kind="next" entry={day.now.next} tx={tx}>
-              {day.now.next === null ? (
-                <p className="edu-status">
-                  <span aria-hidden="true">—</span>
-                  <span className="sr-only">{tx('noNext')}</span>
-                </p>
-              ) : null}
+              {day.now.next === null ? <p className="edu-status">{tx('noNext')}</p> : null}
             </Card>
           </>
         )}
@@ -250,6 +336,10 @@ function GroupView({
             entries={listEntries}
             nowNumber={upcoming ? null : (day.now.current?.number ?? null)}
             tx={tx}
+            pagerSlot={pagerSlot}
+            seconds={seconds}
+            maxRows={maxRows}
+            deps={deps}
           />
         ) : (
           <p className="edu-status">{tx('noLessons')}</p>
@@ -299,14 +389,11 @@ function GroupRows({
   tx: Texts;
 }) {
   const { field } = useI18n();
-  const cell = (e: DayEntry | null) =>
+  const cell = (e: DayEntry | null, empty: string) =>
     e ? (
       <>
         <Lesson e={e} />
-        <span className="edu-cell-meta">
-          {e.start ?? ''}
-          {e.room ? ` · ${tx('room')} ${e.room}` : ''}
-        </span>
+        <span className="edu-cell-meta">{meta(e.start ?? '', e.room, tx)}</span>
         <Mark e={e} tx={tx} />
       </>
     ) : (
@@ -314,7 +401,7 @@ function GroupRows({
         <span className="edu-dash" aria-hidden="true">
           —
         </span>
-        <span className="sr-only">{tx('noNext')}</span>
+        <span className="sr-only">{empty}</span>
       </>
     );
   return (
@@ -335,10 +422,17 @@ function GroupRows({
               ) : day.now.state === 'break' ? (
                 <span className="edu-dash">{tx('breakNow')}</span>
               ) : (
-                cell(day.now.current)
+                cell(
+                  day.now.current,
+                  day.now.state === 'before'
+                    ? tx('notStarted')
+                    : day.now.state === 'after'
+                      ? tx('lessonsOver')
+                      : tx('noLessons'),
+                )
               )}
             </td>
-            <td>{cell(day.now.next)}</td>
+            <td>{cell(day.now.next, tx('noNext'))}</td>
           </tr>
         );
       })}
@@ -461,11 +555,9 @@ function GridRows({
                   key={k}
                   className={`edu-gentry${e.status === 'cancelled' ? ' is-cancelled' : ''}`}
                 >
+                  <PairNo e={e} tx={tx} />
                   <Lesson e={e} />
-                  <span className="edu-cell-meta">
-                    {range(e, '')}
-                    {e.room ? ` · ${tx('room')} ${e.room}` : ''}
-                  </span>
+                  <span className="edu-cell-meta">{meta(range(e, ''), e.room, tx)}</span>
                   <Mark e={e} tx={tx} />
                 </div>
               ))}
@@ -510,6 +602,7 @@ function GridHead({
         <th scope="col">{tx('group')}</th>
         {cols.map((n) => (
           <th scope="col" key={n} className="edu-gcol">
+            <span className="sr-only">{tx('lesson')} </span>
             {n}
             <span className="edu-gcol-time">
               {tt.bells.find((b) => b.number === n)?.startTime ?? ''}
@@ -521,11 +614,41 @@ function GridHead({
   );
 }
 
+/** The words of the entries of a grid: what decides how many bell columns a page may hold. */
+const MAX_NARROWER = 14;
+type FieldFn = Parameters<typeof teacherField>[1];
+
+function wordsOf(grid: DayGrid, code: string, field: FieldFn): string[] {
+  return grid.rows.flatMap((r) =>
+    r.cells.flatMap((c) =>
+      c.entries.flatMap((e) => [
+        e.subject,
+        field(e.tr, 'subject', e.subject).text,
+        teacherField(code, field, e.tr, e.teacher).text,
+        e.room,
+      ]),
+    ),
+  );
+}
+
 /**
  * The day grid of a university (ADR 0056): a row per group, a column per bell, a cell per pair, the groups
- * under the title of their corpus. A page holds one corpus and its title is in the head of the table.
+ * under the title of their corpus. A page holds one corpus and its title is in the head of the table. With many
+ * bells and long words the columns of a corpus come in parts (the first half of the day, then the second), so
+ * a word is not broken into pieces; when even one row is taller than the page the parts get narrower still.
  */
-function GridView({ edu, ms, tx, pagerSlot, rows, maxRows, seconds, deps }: AllProps) {
+function GridView({
+  edu,
+  ms,
+  tx,
+  pagerSlot,
+  rows,
+  maxRows,
+  seconds,
+  deps,
+  large,
+}: AllProps & { large: boolean }) {
+  const { code, field } = useI18n();
   const date = kyivMoment(ms).date;
   const corps = edu.corps ?? [];
   const total = edu.groups.length;
@@ -549,52 +672,123 @@ function GridView({ edu, ms, tx, pagerSlot, rows, maxRows, seconds, deps }: AllP
       }),
     [tts, edu, corpOfGroup, date],
   );
+  const [narrower, setNarrower] = useState(0);
+  // The parts of the bell columns of every corpus: as many columns as the longest word allows.
+  const fits = useMemo(
+    () => grids.map((g) => maxColumns(longestWord(wordsOf(g, code, field)), large)),
+    [grids, large, code],
+  );
+  const parts = useMemo<ColumnPart[][]>(
+    () =>
+      grids.map((g, c) => {
+        const first = g.columns[0] ?? 0;
+        const cells = g.rows.flatMap((r) =>
+          r.cells.map((cell) => ({ index: cell.start - first, span: cell.span })),
+        );
+        return columnParts(g.columns.length, cells, Math.max(1, (fits[c] ?? 1) - narrower));
+      }),
+    [grids, fits, narrower],
+  );
   const area = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLTableElement>(null);
   const fitted = useFitRows(total, rows, area, measure, 'tbody tr', deps, maxRows);
   const counts = useMemo(() => splitByCorp(fitted, corpOfGroup), [fitted, corpOfGroup]);
-  const page = usePage(seconds, counts);
+  const pages = useMemo(
+    () => gridPages(counts, corpOfGroup, (c) => parts[c]?.length ?? 1),
+    [counts, corpOfGroup, parts],
+  );
+  // The pager turns pages like rows: a page is as long as its rows, so every page is its own stretch of the cycle.
+  const page = usePage(
+    seconds,
+    useMemo(() => pages.map((p) => p.count), [pages]),
+  );
   const ids = useMemo(() => Array.from({ length: total }, (_, i) => i), [total]);
-  const shown = pageSlice(ids, counts, page);
-  // The invisible copy that is measured: every group and every bell of every corpus, under the longest corpus title.
+  const current = pages[page % Math.max(1, pages.length)];
+  const shown = current ? ids.slice(current.from, current.from + current.count) : [];
+  // The invisible copy that is measured: every group, in the widest part of its corpus, under the longest corpus title.
   // It depends on the data, not on the clock (no live badge but a reserved one), so it is built when the data change.
+  const widest = useMemo(
+    () => Math.max(1, ...parts.flatMap((ps) => ps.map((p) => p.to - p.from))),
+    [parts],
+  );
   const measured = useMemo(() => {
-    const cols = [...new Set(grids.flatMap((g) => g.columns))].sort((x, y) => x - y);
     const longest = corps.reduce((l, c) => (c.name.length > l.length ? c.name : l), '');
     const ttFor = (g: number) => tts[corpOfGroup[g] ?? 0] ?? tts[0]!;
     const order = [...new Set(ids.map((i) => corpOfGroup[i] ?? 0))];
+    const slots = Array.from({ length: widest }, (_, i) => i + 1);
     return (
       <>
-        <GridHead name={longest} cols={cols} tt={tts[0]!} tx={tx} />
-        {order.map((c) => (
-          <GridRows
-            key={c}
-            ids={ids.filter((i) => (corpOfGroup[i] ?? 0) === c)}
-            grid={grids[c] ?? grids[0]!}
-            columns={cols}
-            tt={ttFor}
-            edu={edu}
-            ms={0}
-            tx={tx}
-            forMeasure
-          />
-        ))}
+        <GridHead name={longest} cols={slots} tt={tts[0]!} tx={tx} />
+        {order.map((c) => {
+          const grid = grids[c] ?? grids[0]!;
+          const part = [...(parts[c] ?? [])].sort((x, y) => y.to - y.from - (x.to - x.from))[0];
+          return (
+            <GridRows
+              key={c}
+              ids={ids.filter((i) => (corpOfGroup[i] ?? 0) === c)}
+              grid={grid}
+              columns={part ? grid.columns.slice(part.from, part.to) : []}
+              tt={ttFor}
+              edu={edu}
+              ms={0}
+              tx={tx}
+              forMeasure
+            />
+          );
+        })}
       </>
     );
-  }, [grids, corps, tts, corpOfGroup, ids, edu, tx]);
+  }, [grids, parts, widest, corps, tts, corpOfGroup, ids, edu, tx]);
+  // A row taller than the page cannot be paged: the parts get one bell narrower (cells get wider, rows lower)
+  // until the tallest row fits, so a row is never cut by the edge. It stops when a step changes nothing (pairs of
+  // several bells keep the parts as wide as they are) and at the widest possible page. New data start again.
+  const dataKey = `${code}|${large}|${total}|${fits.join(',')}|${grids.map((g) => g.columns.length).join(',')}`;
+  const lastKey = useRef(dataKey);
+  const lastWidest = useRef(0);
+  useLayoutEffect(() => {
+    if (lastKey.current !== dataKey) {
+      lastKey.current = dataKey;
+      lastWidest.current = 0;
+      if (narrower > 0) {
+        setNarrower(0);
+        return;
+      }
+    }
+    const box = area.current;
+    const copy = measure.current;
+    if (!box || !copy || total === 0 || widest <= 1 || narrower >= MAX_NARROWER) return;
+    if (lastWidest.current === widest) return;
+    const head = copy.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+    const tallest = [...copy.querySelectorAll('tbody tr')].reduce(
+      (h, r) => Math.max(h, r.getBoundingClientRect().height),
+      0,
+    );
+    if (tallest > 0 && head + tallest > box.clientHeight) {
+      lastWidest.current = widest;
+      setNarrower((n) => n + 1);
+    }
+  }, [dataKey, narrower, widest, total]);
   if (total === 0) return <p className="edu-status">{tx('noGroups')}</p>;
   const first = shown[0] ?? 0;
   const corp = corpOfGroup[first] ?? 0;
   if (holidayOn(ttOf(first), date) && !edu.all) {
     return <HolidayMessage tt={ttOf(first)} date={date} tx={tx} />;
   }
-  const empty = (grids[corp]?.columns.length ?? 0) === 0;
+  const grid = grids[corp] ?? grids[0]!;
+  const part = parts[corp]?.[current?.part ?? 0];
+  const columns = part ? grid.columns.slice(part.from, part.to) : [];
+  const empty = grid.columns.length === 0;
+  const cls = 'edu-table edu-grid';
   return (
     <>
       <div className="sector-area" ref={area}>
-        <table className="edu-table edu-grid" data-testid="edu-grid">
+        <table className={cls} data-testid="edu-grid">
           <caption className="sr-only">
-            {corps[corp] ? `${tx('corpus')}: ${corps[corp]!.name}. ` : ''}
+            {corps[corp] ? (
+              <>
+                {tx('corpus')}: <span lang="uk">{corps[corp]!.name}</span>.{' '}
+              </>
+            ) : null}
             {tx('allGroups')}
           </caption>
           {empty ? (
@@ -605,16 +799,11 @@ function GridView({ edu, ms, tx, pagerSlot, rows, maxRows, seconds, deps }: AllP
             </tbody>
           ) : (
             <>
-              <GridHead
-                name={corps[corp]?.name}
-                cols={grids[corp]?.columns ?? []}
-                tt={tts[corp] ?? tts[0]!}
-                tx={tx}
-              />
+              <GridHead name={corps[corp]?.name} cols={columns} tt={tts[corp] ?? tts[0]!} tx={tx} />
               <GridRows
                 ids={shown}
-                grid={grids[corp] ?? grids[0]!}
-                columns={grids[corp]?.columns ?? []}
+                grid={grid}
+                columns={columns}
                 tt={ttOf}
                 edu={edu}
                 ms={ms}
@@ -623,11 +812,11 @@ function GridView({ edu, ms, tx, pagerSlot, rows, maxRows, seconds, deps }: AllP
             </>
           )}
         </table>
-        <table className="edu-table edu-grid sector-measure" ref={measure} aria-hidden="true">
+        <table className={`${cls} sector-measure`} ref={measure} aria-hidden="true">
           {measured}
         </table>
       </div>
-      <SectorPager page={page} pages={counts.length} slot={pagerSlot} />
+      <SectorPager page={page} pages={pages.length} slot={pagerSlot} />
     </>
   );
 }
@@ -673,7 +862,17 @@ export default function EduBoard({
           {tx(missing ? 'noAccess' : 'noData')}
         </p>
       ) : edu.own !== null ? (
-        <GroupView tt={tt} groupId={String(edu.own)} ms={ms} tx={tx} locale={locale} />
+        <GroupView
+          tt={tt}
+          groupId={String(edu.own)}
+          ms={ms}
+          tx={tx}
+          locale={locale}
+          pagerSlot={pagerSlot}
+          seconds={state.boardView?.pageSeconds ?? PAGE_SECONDS}
+          maxRows={state.boardView?.rowsPerPage}
+          deps={deps}
+        />
       ) : (
         <>
           {edu.cut ? (
@@ -683,6 +882,7 @@ export default function EduBoard({
           ) : null}
           {mode === 'higher' ? (
             <GridView
+              large={state.look.largeText}
               edu={edu}
               ms={ms}
               tx={tx}

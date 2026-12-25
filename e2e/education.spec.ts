@@ -337,6 +337,13 @@ test('the board in three themes at Full HD and 4K, and the cabinet at 360 and 12
           ...[...document.querySelectorAll('.edu-li')]
             .filter((li) => li.scrollWidth > li.clientWidth + 1)
             .map(() => 'li.edu-li'),
+          // The last visible row of the day list ends above the edge of its area: a row is on the page whole or not at all.
+          ...[...document.querySelectorAll('[data-testid="edu-list"]')].flatMap((list) => {
+            const rows = list.querySelectorAll('.edu-li');
+            const last = rows[rows.length - 1]?.getBoundingClientRect();
+            const area = list.closest('.sector-area')?.getBoundingClientRect();
+            return last && area && last.bottom > area.bottom + 1 ? ['last list row is cut'] : [];
+          }),
         ]);
         expect(clipped, `${theme} ${name} ${file}`).toEqual([]);
         const shotPath = path.join(shots, `education-${file}-${theme}-${name}.png`);

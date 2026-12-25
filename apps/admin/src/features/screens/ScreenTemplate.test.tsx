@@ -495,11 +495,12 @@ describe('the panel does not leak the choice', () => {
 });
 
 describe('all corpuses of a university (ADR 0056)', () => {
-  const pickEducation = async (panel: HTMLElement) => {
+  const pickEducation = async (
+    panel: HTMLElement,
+    name = 'Що показувати на екрані Реєстратура',
+  ) => {
     await userEvent.selectOptions(tplSelect(panel), 'education');
-    const target = await within(panel).findByRole('combobox', {
-      name: 'Група екрана Реєстратура',
-    });
+    const target = await within(panel).findByRole('combobox', { name });
     await waitFor(() => expect(target.hasAttribute('disabled')).toBe(false));
     return target;
   };
@@ -510,6 +511,14 @@ describe('all corpuses of a university (ADR 0056)', () => {
     const panel = await openEditor();
     const target = await pickEducation(panel);
     expect(within(target).getByRole('option', { name: 'Усі корпуси' })).toBeTruthy();
+    // The two kinds of choice are named: summaries first, then the groups; the field asks "what to show".
+    expect(within(panel).getByText('Що показувати')).toBeTruthy();
+    const groups = [...target.querySelectorAll('optgroup')];
+    expect(groups.map((g) => g.label)).toEqual(['Зведення', 'Групи']);
+    expect([...groups[0]!.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'Усі групи',
+      'Усі корпуси',
+    ]);
     await userEvent.selectOptions(target, 'Усі корпуси');
     await userEvent.click(save(panel));
     await waitFor(() => expect(api.mutations()).toHaveLength(1));
@@ -523,8 +532,9 @@ describe('all corpuses of a university (ADR 0056)', () => {
   it('a school never sees it, and a plain "all groups" clears the flag', async () => {
     renderPanel(access({ education: true }));
     const panel = await openEditor();
-    const target = await pickEducation(panel);
+    const target = await pickEducation(panel, 'Група екрана Реєстратура');
     expect(within(target).queryByRole('option', { name: 'Усі корпуси' })).toBeNull();
+    expect(target.querySelector('optgroup')).toBeNull();
     await userEvent.selectOptions(target, 'Усі групи');
     await userEvent.click(save(panel));
     await waitFor(() => expect(api.mutations()).toHaveLength(1));
@@ -540,7 +550,7 @@ describe('all corpuses of a university (ADR 0056)', () => {
     api.allFloorsAllowed = false;
     renderPanel(access({ education: true }));
     const panel = await openEditor();
-    const target = await pickEducation(panel);
+    const target = await pickEducation(panel, 'Група екрана Реєстратура');
     expect(within(target).queryByRole('option', { name: 'Усі корпуси' })).toBeNull();
     expect(within(target).queryByRole('option', { name: 'Усі групи' })).toBeNull();
   });
@@ -559,7 +569,7 @@ describe('all corpuses of a university (ADR 0056)', () => {
     renderPanel(access({ education: true }));
     const panel = await openEditor();
     const target = await within(panel).findByRole('combobox', {
-      name: 'Група екрана Реєстратура',
+      name: 'Що показувати на екрані Реєстратура',
     });
     await waitFor(() => expect((target as HTMLSelectElement).value).toBe('__corps'));
     await userEvent.click(save(panel));

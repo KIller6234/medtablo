@@ -199,6 +199,39 @@ describe('the form of a pair', () => {
     });
   });
 
+  it('the remove button names the pair, its group and the day, and the question repeats them', async () => {
+    const { user } = await open('higher');
+    await user.click(
+      await screen.findByRole('button', { name: 'Видалити пару Алгебра, КН-11, середа' }),
+    );
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('Видалити пару Алгебра?')).toBeTruthy();
+    expect(within(dialog).getByText('Пара зникне з розкладу групи КН-11 (середа).')).toBeTruthy();
+    // A school keeps the words of a school.
+  });
+
+  it('a school names the lesson, its group and the day', async () => {
+    const { user } = await open('school');
+    expect(
+      await screen.findByRole('button', { name: 'Видалити урок Алгебра, КН-11, середа' }),
+    ).toBeTruthy();
+    expect(user).toBeTruthy();
+  });
+
+  it('the export is not a dead button when a group filter is on: it says why', async () => {
+    const { user } = await open('higher');
+    const exportButton = await screen.findByRole('button', { name: 'Експорт в Excel' });
+    expect(exportButton.getAttribute('aria-disabled')).toBeNull();
+    expect(exportButton.hasAttribute('disabled')).toBe(false);
+    await user.selectOptions(screen.getAllByLabelText('Група')[0]!, 'КН-11');
+    const filtered = screen.getByRole('button', { name: 'Експорт в Excel' });
+    expect(filtered.getAttribute('aria-disabled')).toBe('true');
+    // Still focusable (not `disabled`), and described by the hint.
+    expect(filtered.hasAttribute('disabled')).toBe(false);
+    const hint = document.getElementById(filtered.getAttribute('aria-describedby')!)!;
+    expect(hint.textContent).toContain('Усі групи');
+  });
+
   it('the table shows the first bell and the span of a pair', async () => {
     await open('higher');
     const table = await screen.findByRole('table', { name: 'Уроки' });

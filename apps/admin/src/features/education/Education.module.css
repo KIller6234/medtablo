@@ -85,6 +85,11 @@
   border-radius: var(--radius-btn);
   background: var(--card);
 }
+.ghost[aria-disabled='true'] {
+  border-style: dashed;
+  color: var(--mute);
+  cursor: not-allowed;
+}
 .danger {
   min-height: var(--touch);
   padding: 0 var(--space-3);

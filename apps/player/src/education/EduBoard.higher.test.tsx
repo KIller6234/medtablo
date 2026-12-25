@@ -87,7 +87,7 @@ describe('the day grid', () => {
     expect(pair.textContent).toContain('ауд. А-101');
     // A bell column shows its number and its start time.
     const heads = [...grid().querySelectorAll('thead th.edu-gcol')].map((h) => h.textContent);
-    expect(heads).toEqual(['108:30', '209:20', '310:25', '411:15']);
+    expect(heads).toEqual(['пара 108:30', 'пара 209:20', 'пара 310:25', 'пара 411:15']);
   });
 
   it('marks the pair that is going on with a word, a marker and aria-current', () => {
@@ -257,7 +257,7 @@ describe('after the review (ADR 0056)', () => {
     const free = row.querySelectorAll('td.edu-gempty');
     // КН-21 has one pair at the bell 3: bells 1-2 are one free cell, bell 4 another.
     expect([...free].map((c) => c.getAttribute('colspan'))).toEqual(['2', '1']);
-    expect(row.querySelectorAll('.sr-only')).toHaveLength(2);
+    expect(row.querySelectorAll('td.edu-gempty .sr-only')).toHaveLength(2);
   });
 
   it('the corpus title names its language, and the measured copy carries the longest title', () => {
@@ -309,5 +309,90 @@ describe('after the review (ADR 0056)', () => {
     mount(state(higher({ corps: [{ name: 'Головний', b: bells }], groups: many, lessons })));
     expect(document.querySelectorAll('.sector-measure td').length).toBeLessThanOrEqual(3000);
     expect(rows().length).toBeLessThan(40);
+  });
+});
+
+describe('the number of the pair for a screen reader', () => {
+  it('a pair of two bells is spoken as "пара 1–2", one bell as "пара 3"', () => {
+    mount(state(higher()));
+    const first = rows()[0]!;
+    expect(first.querySelector('td .sr-only')!.textContent).toBe('пара 1–2, ');
+    const second = rows()[1]!;
+    expect(second.querySelector('td:not(.edu-gempty) .sr-only')!.textContent).toBe('пара 3, ');
+  });
+  it('in English it is "class 1–2"', () => {
+    mount(state(higher()), 'en');
+    expect(rows()[0]!.querySelector('td .sr-only')!.textContent).toBe('class 1–2, ');
+  });
+});
+
+describe('many bells with long words', () => {
+  const bells = Array.from({ length: 12 }, (_, i) => ({
+    n: i + 1,
+    from: `${String(8 + i).padStart(2, '0')}:00`,
+    to: `${String(8 + i).padStart(2, '0')}:45`,
+  }));
+  const crowded = (word: string): Json => ({
+    own: null,
+    mode: 'higher',
+    groups: [{ name: 'КН-11' }],
+    bells,
+    lessons: bells.map((b) => ({ g: 0, d: 3, n: b.n, s: `${word} ${b.n}` })),
+    subs: [],
+    holidays: [],
+  });
+  const heads = () => [...grid().querySelectorAll('thead th.edu-gcol')].map((h) => h.textContent);
+
+  it('shows the bells in parts, so a long word is not broken into pieces', () => {
+    mount(state(crowded('Електромагнетизм'), { boardView: { pageSeconds: 10 } as never }));
+    expect(heads().length).toBeLessThan(12);
+    expect(heads()[0]).toMatch(/^пара 1/);
+    expect(screen.getByText('Сторінка 1 з 2')).toBeTruthy();
+    // The second page goes on with the next bells; nothing is lost between the parts.
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(heads()[0]).not.toMatch(/^пара 1/);
+    expect(screen.getByText('Сторінка 2 з 2')).toBeTruthy();
+  });
+
+  it('keeps all the bells on one page when the words are short', () => {
+    mount(state(crowded('Фізика')));
+    expect(heads()).toHaveLength(12);
+    expect(screen.queryByText(/Сторінка/)).toBeNull();
+  });
+});
+
+describe('a row taller than the page (measured layout)', () => {
+  const rectOf = HTMLElement.prototype.getBoundingClientRect;
+  const heightOf = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+  afterEach(() => {
+    HTMLElement.prototype.getBoundingClientRect = rectOf;
+    if (heightOf) Object.defineProperty(HTMLElement.prototype, 'clientHeight', heightOf);
+  });
+
+  it('stops narrowing when pairs of two bells keep the parts as wide as they are', () => {
+    // Every row is 500 px high in a 300 px page, whatever the width: nothing can ever make it fit.
+    HTMLElement.prototype.getBoundingClientRect = () =>
+      ({ height: 500, width: 100, top: 0, left: 0, right: 100, bottom: 500 }) as DOMRect;
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get: () => 300,
+    });
+    const bells = Array.from({ length: 12 }, (_, i) => ({
+      n: i + 1,
+      from: `${String(8 + i).padStart(2, '0')}:00`,
+      to: `${String(8 + i).padStart(2, '0')}:45`,
+    }));
+    const data: Json = {
+      own: null,
+      mode: 'higher',
+      groups: [{ name: 'КН-11' }],
+      bells,
+      lessons: [1, 3, 5, 7, 9, 11].map((n) => ({ g: 0, d: 3, n, k: 2, s: `Фізика ${n}` })),
+      subs: [],
+      holidays: [],
+    };
+    // Before the fix this threw "Maximum update depth exceeded".
+    expect(() => mount(state(data))).not.toThrow();
+    expect(grid().querySelectorAll('thead th.edu-gcol').length).toBeGreaterThan(0);
   });
 });

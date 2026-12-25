@@ -46,6 +46,12 @@
 .edu-no {
   font-weight: 800;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.edu-no-n {
+  font-variant-numeric: tabular-nums;
 }
 .edu-li-main .edu-subject {
   font-size: calc(2cqw * var(--sec-k, 1));
@@ -68,6 +74,10 @@
 .edu-table td .edu-subject {
   display: block;
   font-size: calc(2.2cqw * var(--sec-k, 1));
+}
+/* The teacher is a line of its own, not run into the time that follows it. */
+.edu-table td .edu-teacher {
+  display: block;
 }
 .edu-cell-meta {
   display: inline-block;
@@ -152,5 +162,5 @@
   text-decoration: line-through;
 }
 .edu-cut {
-  font-size: calc(1.5cqw * var(--sec-k, 1));
+  font-size: calc(1.6cqw * var(--sec-k, 1));
 }

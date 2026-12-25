@@ -129,7 +129,7 @@ export const EDU_HIGHER_TEXT: Record<'uk' | 'en', Partial<Record<EduBoardKey, st
     noNext: 'No next class',
     timetable: 'Class timetable',
     lesson: 'class',
-    teacher: 'Lecturer',
+    teacher: 'Instructor',
   },
 };
 

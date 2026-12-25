@@ -318,7 +318,7 @@ export const EDU_LESSON_SCHEMA_HIGHER: FieldSchemaDoc = fieldSchemaDocSchema.par
     const teacher = fields[at('teacher')]!;
     fields[at('teacher')] = {
       ...teacher,
-      label: { uk: 'Викладач', en: 'Lecturer' },
+      label: { uk: 'Викладач', en: 'Instructor' },
     };
     const room = fields[at('room')]!;
     fields[at('room')] = { ...room, label: { uk: 'Аудиторія', en: 'Room' } };

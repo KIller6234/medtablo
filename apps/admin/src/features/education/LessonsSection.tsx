@@ -174,7 +174,16 @@ export function LessonsSection({
                         <button
                           className={styles.danger}
                           type="button"
-                          aria-label={tf('education.lessons.removeLabel', { subject: l.subject })}
+                          aria-label={tf(
+                            higher
+                              ? 'education.higher.removeLabel'
+                              : 'education.lessons.removeLabel',
+                            {
+                              subject: l.subject,
+                              group: l.groupName,
+                              day: weekdayName(l.weekday).toLowerCase(),
+                            },
+                          )}
                           onClick={() => setRemoving(l)}
                         >
                           {t('education.lessons.remove')}
@@ -331,8 +340,17 @@ export function LessonsSection({
         <Feedback error={error} message={message} />
         {removing ? (
           <ConfirmDialog
-            title={tf('education.lessons.confirmTitle', { subject: removing.subject })}
-            text={t('education.lessons.confirmText')}
+            title={tf(higher ? 'education.higher.confirmTitle' : 'education.lessons.confirmTitle', {
+              subject: removing.subject,
+            })}
+            text={
+              higher
+                ? tf('education.higher.confirmText', {
+                    group: removing.groupName,
+                    day: weekdayName(removing.weekday).toLowerCase(),
+                  })
+                : t('education.lessons.confirmText')
+            }
             confirmLabel={t('education.lessons.remove')}
             busy={busy}
             error={error}
@@ -442,8 +460,10 @@ function ExcelCard({
         <button
           className={styles.ghost}
           type="button"
-          disabled={filtered}
+          aria-disabled={filtered || undefined}
+          aria-describedby={filtered ? 'education-export-hint' : undefined}
           onClick={() =>
+            !filtered &&
             downloadMatrix(
               lessonExportMatrix(custom, lessons.map(toExport), 'uk', kind, corpusName),
               'education-lessons.xlsx',
@@ -453,6 +473,11 @@ function ExcelCard({
           {t('education.excel.export')}
         </button>
       </div>
+      {filtered ? (
+        <p id="education-export-hint" className={styles.hint}>
+          {t('education.excel.exportFiltered')}
+        </p>
+      ) : null}
       {canEdit ? (
         <>
           <div className={styles.form}>
