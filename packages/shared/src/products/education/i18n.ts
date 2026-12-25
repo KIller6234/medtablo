@@ -29,6 +29,10 @@ export const EDU_BOARD_KEYS = [
   'timetable',
   'noData',
   'loadFailed',
+  'corpus',
+  'allCorps',
+  'cut',
+  'teacher',
 ] as const;
 export type EduBoardKey = (typeof EDU_BOARD_KEYS)[number];
 
@@ -61,6 +65,10 @@ export const EDU_BOARD_TEXT: Record<'uk' | 'en', Record<EduBoardKey, string>> = 
     weekEven: 'знаменник',
     lesson: 'урок',
     noAccess: 'Розклад недоступний',
+    corpus: 'Корпус',
+    allCorps: 'Усі корпуси',
+    cut: 'Розклад показано не повністю',
+    teacher: 'Викладач',
   },
   en: {
     now: 'Now',
@@ -90,12 +98,49 @@ export const EDU_BOARD_TEXT: Record<'uk' | 'en', Record<EduBoardKey, string>> = 
     weekEven: 'denominator',
     lesson: 'lesson',
     noAccess: 'Timetable unavailable',
+    corpus: 'Building',
+    allCorps: 'All buildings',
+    cut: 'The timetable is shown in part',
+    teacher: 'Teacher',
+  },
+};
+
+/** The words of a university board (ADR 0056): what differs from a school; the rest is shared. */
+export const EDU_HIGHER_TEXT: Record<'uk' | 'en', Partial<Record<EduBoardKey, string>>> = {
+  uk: {
+    today: 'Розклад пар на сьогодні',
+    tomorrow: 'Найближчий день з парами',
+    noLessons: 'Сьогодні пар немає',
+    lessonsOver: 'Пари на сьогодні закінчилися',
+    notStarted: 'Пари ще не почалися',
+    holiday: 'Вихідний, пар немає',
+    noNext: 'Немає наступної пари',
+    timetable: 'Розклад пар',
+    lesson: 'пара',
+    teacher: 'Викладач',
+  },
+  en: {
+    today: "Today's classes",
+    tomorrow: 'Next day with classes',
+    noLessons: 'No classes today',
+    lessonsOver: 'Classes are over for today',
+    notStarted: 'Classes have not started yet',
+    holiday: 'Day off, no classes',
+    noNext: 'No next class',
+    timetable: 'Class timetable',
+    lesson: 'class',
+    teacher: 'Lecturer',
   },
 };
 
 /** The text for a page language: English for `en`, Ukrainian for everything else. `{n}` is replaced. */
-export function eduText(lang: string, key: EduBoardKey, n?: number): string {
-  const table = lang === 'en' ? EDU_BOARD_TEXT.en : EDU_BOARD_TEXT.uk;
-  const s = table[key];
+export function eduText(
+  lang: string,
+  key: EduBoardKey,
+  n?: number,
+  mode: 'school' | 'higher' = 'school',
+): string {
+  const l = lang === 'en' ? 'en' : 'uk';
+  const s = (mode === 'higher' ? EDU_HIGHER_TEXT[l][key] : undefined) ?? EDU_BOARD_TEXT[l][key];
   return n === undefined ? s : s.replace('{n}', String(n));
 }

@@ -21,7 +21,14 @@ export type EduCustomField = z.output<typeof customFieldSchema>;
 export const overviewSchema = z.object({
   groups: z.array(groupSchema),
   bells: z.array(bellSchema),
-  settings: z.object({ swapParity: z.boolean() }),
+  settings: z.object({
+    swapParity: z.boolean(),
+    mode: z.enum(['school', 'higher']).catch('school'),
+  }),
+  /** The corpus (branch) the cabinet writes to now: the name an import and an export use. */
+  corpusName: z.string().catch(''),
+  /** Pairs that take several bells: the question of a switch back to a school names them. */
+  multiBellLessons: z.number().catch(0),
   customFields: z.array(customFieldSchema),
   limits: z.object({ lessons: z.number(), groups: z.number(), importRows: z.number() }),
 });
@@ -32,6 +39,7 @@ export const lessonSchema = z.object({
   groupName: z.string(),
   weekday: z.number().int(),
   lessonNumber: z.number().int(),
+  span: z.number().int().catch(1),
   subject: z.string(),
   teacher: z.string(),
   room: z.string(),
@@ -84,9 +92,15 @@ export const createGroup = (name: string) =>
 export const renameGroup = (groupId: string, name: string) =>
   request('PATCH', `${E}/groups/${id(groupId)}`, { body: { name }, schema: groupSchema });
 export const deleteGroup = (groupId: string) => request('DELETE', `${E}/groups/${id(groupId)}`);
-export const saveBells = (bells: EduBell[]) => request('PUT', `${E}/bells`, { body: { bells } });
-export const saveSettings = (swapParity: boolean) =>
-  request('PUT', `${E}/settings`, { body: { swapParity } });
+const bellsSavedSchema = z.object({ orphanLessons: z.number().catch(0) });
+/** The answer says how many lessons and pairs stand on a bell that is no longer in the table. */
+export const saveBells = (bells: EduBell[]) =>
+  request('PUT', `${E}/bells`, { body: { bells }, schema: bellsSavedSchema });
+export const saveSettings = (body: {
+  swapParity?: boolean;
+  mode?: 'school' | 'higher';
+  confirmMode?: true;
+}) => request('PUT', `${E}/settings`, { body });
 export const listLessons = (groupId?: string, signal?: AbortSignal) =>
   request('GET', `${E}/lessons${groupId ? `?groupId=${id(groupId)}` : ''}`, {
     schema: items(lessonSchema),
@@ -96,6 +110,7 @@ export interface LessonBody {
   groupId: string;
   weekday: number;
   lessonNumber: number;
+  span?: number;
   subject: string;
   teacher: string;
   room: string;
@@ -105,9 +120,15 @@ export interface LessonBody {
 export const createLesson = (body: LessonBody) =>
   request('POST', `${E}/lessons`, { body, schema: lessonSchema });
 export const deleteLesson = (lessonId: string) => request('DELETE', `${E}/lessons/${id(lessonId)}`);
-export const importLessons = (matrix: unknown[][], mode: 'replace' | 'add', preview: boolean) =>
+export const importLessons = (
+  matrix: unknown[][],
+  mode: 'replace' | 'add',
+  preview: boolean,
+  /** The number the preview showed; a replace is written only against it. */
+  expectedRemoved?: number,
+) =>
   request('POST', `${E}/lessons/import${preview ? '/preview' : ''}`, {
-    body: { matrix, mode },
+    body: { matrix, mode, ...(expectedRemoved !== undefined ? { expectedRemoved } : {}) },
     schema: importReportSchema,
   });
 export const listSubstitutions = (from: string) =>

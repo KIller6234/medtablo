@@ -7,13 +7,15 @@ import { nfc, UNSAFE_TEXT_ERROR, UNSAFE_TEXT_RE } from '../../schemas/text.js';
 
 export {
   EDU_LIMITS,
+  EDU_MODES,
   EDU_PRODUCT,
   WEEKDAYS,
   WEEK_KINDS,
   daysBetween,
+  type EduMode,
   type WeekKind,
 } from './limits.js';
-import { EDU_LIMITS, WEEK_KINDS, daysBetween } from './limits.js';
+import { EDU_LIMITS, EDU_MODES, WEEK_KINDS, daysBetween, type WeekKind } from './limits.js';
 
 const text = (max: number, min = 0) =>
   nfc(
@@ -39,6 +41,30 @@ export const isoDate = z
 const hhmm = z.string().regex(TIME_RE, 'Час у форматі ГГ:ХХ');
 const lessonNumber = z.number().int().min(1).max(EDU_LIMITS.bells);
 const weekday = z.number().int().min(1).max(7);
+const span = z.number().int().min(1).max(EDU_LIMITS.maxSpan);
+
+/** Does a pair that starts at `lessonNumber` and takes `span` bells fit the bells of the day? */
+export const spanFits = (lessonNumber: number, spanOf: number): boolean =>
+  lessonNumber + spanOf - 1 <= EDU_LIMITS.bells;
+
+interface Placed {
+  weekday: number;
+  lessonNumber: number;
+  span: number;
+  week: WeekKind;
+}
+
+/**
+ * Two lessons of ONE group conflict when they are on the same day, their weeks can meet (`all` meets every week,
+ * the numerator never meets the denominator) and they take bells that partly intersect. The same bells are
+ * subgroups (allowed since ADR 0051), bells that do not touch are fine.
+ */
+export function lessonsOverlap(a: Placed, b: Placed): boolean {
+  if (a.weekday !== b.weekday) return false;
+  if (a.week !== 'all' && b.week !== 'all' && a.week !== b.week) return false;
+  if (a.lessonNumber === b.lessonNumber && a.span === b.span) return false;
+  return a.lessonNumber < b.lessonNumber + b.span && b.lessonNumber < a.lessonNumber + a.span;
+}
 
 /** `{ lang: { field } }`: only known fields, valid language codes (never `uk`), short texts. */
 const trOf = <K extends string>(fields: Record<K, number>) =>
@@ -97,6 +123,7 @@ const lessonBase = {
   groupId: id,
   weekday,
   lessonNumber,
+  span,
   subject: text(EDU_LIMITS.subject, 1),
   teacher: text(EDU_LIMITS.teacher),
   room: text(EDU_LIMITS.room),
@@ -104,12 +131,18 @@ const lessonBase = {
   translations: eduLessonTr.optional(),
   extra: eduExtraSchema.optional(),
 };
-export const eduLessonInput = z.strictObject({
-  ...lessonBase,
-  teacher: lessonBase.teacher.default(''),
-  room: lessonBase.room.default(''),
-  week: lessonBase.week.default('all'),
-});
+export const eduLessonInput = z
+  .strictObject({
+    ...lessonBase,
+    span: lessonBase.span.default(1),
+    teacher: lessonBase.teacher.default(''),
+    room: lessonBase.room.default(''),
+    week: lessonBase.week.default('all'),
+  })
+  .refine((v) => spanFits(v.lessonNumber, v.span), {
+    message: 'Пара виходить за останній дзвінок',
+    path: ['span'],
+  });
 export const eduLessonPatch = z
   .strictObject(lessonBase)
   .partial()
@@ -146,12 +179,22 @@ export const eduHolidayInput = z
     }
   });
 
-export const eduSettingsInput = z.strictObject({ swapParity: z.boolean() });
+/** The parity and the kind of institution; changing the kind needs `confirmMode` (the cabinet asks first). */
+export const eduSettingsInput = z
+  .strictObject({
+    swapParity: z.boolean().optional(),
+    mode: z.enum(EDU_MODES).optional(),
+    confirmMode: z.literal(true).optional(),
+  })
+  .refine((v) => v.swapParity !== undefined || v.mode !== undefined, {
+    message: 'Немає полів для зміни',
+  });
 
 /** The binding of a screen to the education board (`null` group = all groups). */
 export const eduScreenBinding = z.strictObject({
   template: z.enum(['medical', 'education']),
   eduGroupId: id.nullable(),
+  eduAllBranches: z.boolean().optional(),
 });
 
 export const eduListQuery = z.strictObject({ groupId: id.optional(), from: isoDate.optional() });
@@ -254,4 +297,56 @@ export const EDU_LESSON_SCHEMA: FieldSchemaDoc = fieldSchemaDocSchema.parse({
       ].map(([value, uk, en]) => ({ value, label: { uk, en } })),
     },
   ],
+});
+
+const LESSON_FIELD = EDU_LESSON_SCHEMA.fields.find((f) => f.key === 'lesson')!;
+const at = (key: string) => EDU_LESSON_SCHEMA.fields.findIndex((f) => f.key === key);
+
+/**
+ * The lesson record of a university (ADR 0056): the lesson number is the first bell of the pair, `span` says how many
+ * bells it takes and `corpus` names the branch (it must be the active one on import). The school schema is unchanged.
+ */
+export const EDU_LESSON_SCHEMA_HIGHER: FieldSchemaDoc = fieldSchemaDocSchema.parse({
+  v: 1,
+  fields: (() => {
+    const fields = [...EDU_LESSON_SCHEMA.fields];
+    fields[at('lesson')] = {
+      ...LESSON_FIELD,
+      label: { uk: 'Номер пари (перший дзвінок)', en: 'Class number (first bell)' },
+      hint: { uk: '1–14, час береться з дзвінків', en: '1–14, the time comes from the bells' },
+    };
+    const teacher = fields[at('teacher')]!;
+    fields[at('teacher')] = {
+      ...teacher,
+      label: { uk: 'Викладач', en: 'Lecturer' },
+    };
+    const room = fields[at('room')]!;
+    fields[at('room')] = { ...room, label: { uk: 'Аудиторія', en: 'Room' } };
+    fields.splice(at('lesson') + 1, 0, {
+      key: 'span',
+      type: 'number',
+      label: { uk: 'Пар (дзвінків)', en: 'Bells in the class' },
+      hint: { uk: '1–4, порожньо = 1', en: '1–4, empty = 1' },
+      required: false,
+      showOnBoard: false,
+      showInTable: true,
+      min: 1,
+      max: EDU_LIMITS.maxSpan,
+      decimals: 0,
+    });
+    fields.push({
+      key: 'corpus',
+      type: 'text',
+      label: { uk: 'Корпус', en: 'Building' },
+      hint: {
+        uk: 'Філія; порожньо = обрана зараз',
+        en: 'The branch; empty = the one chosen now',
+      },
+      required: false,
+      showOnBoard: false,
+      showInTable: true,
+      maxLength: 80,
+    });
+    return fields;
+  })(),
 });

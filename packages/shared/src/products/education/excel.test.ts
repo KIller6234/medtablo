@@ -64,6 +64,8 @@ describe('parseLessonMatrix', () => {
         group: '5-А',
         weekday: 1,
         lessonNumber: 1,
+        span: 1,
+        corpus: '',
         subject: 'Математика',
         teacher: 'Іваненко',
         room: '12',

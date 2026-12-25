@@ -108,7 +108,16 @@
   text-align: left;
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
+  /* A long word breaks; a header, a date or a button never breaks in the middle ("Груп/а"). */
+  overflow-wrap: break-word;
+}
+.table th {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.table td button,
+.table td time {
+  white-space: nowrap;
 }
 /* Narrow screens: every row is a card, the cell names come from data-label. It stays AFTER the base rules above:
    the same specificity, the later one wins (the base min-width used to beat this one at 360 px). */

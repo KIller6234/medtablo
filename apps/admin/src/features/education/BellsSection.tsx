@@ -15,6 +15,7 @@ export function BellsSection({
 }) {
   const { busy, error, message, run } = useRun();
   const [rows, setRows] = useState<EduBell[]>(bells);
+  const [orphans, setOrphans] = useState(0);
   const set = (i: number, patch: Partial<EduBell>) =>
     setRows((r) => r.map((b, j) => (j === i ? { ...b, ...patch } : b)));
   const add = () => {
@@ -101,7 +102,11 @@ export function BellsSection({
             type="button"
             aria-disabled={busy || undefined}
             onClick={async () => {
-              if (await run(() => saveBells(rows))) onChanged();
+              const done = await run(() => saveBells(rows));
+              if (done) {
+                setOrphans(done.value.orphanLessons);
+                onChanged();
+              }
             }}
           >
             {t('education.bells.save')}
@@ -109,6 +114,11 @@ export function BellsSection({
         </div>
       ) : null}
       <Feedback error={error} message={message} />
+      {orphans > 0 ? (
+        <p role="status" className={styles.hint}>
+          {tf('education.bells.orphans', { n: orphans })}
+        </p>
+      ) : null}
     </Card>
   );
 }

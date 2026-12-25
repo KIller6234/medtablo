@@ -12,6 +12,7 @@ export interface ScreenIdentity {
   /** The board the screen draws and, for an education screen, its group (null = all) and branch (ADR 0051). */
   template?: string;
   eduGroupId?: string | null;
+  eduAllBranches?: boolean;
   /** The venue of a sport screen (null = all venues), ADR 0052. */
   sportVenueId?: string | null;
   /** The hall of a culture screen (null = all halls), ADR 0053. */
@@ -89,6 +90,7 @@ export function createResolveScreen(db: PrismaClient, known: KnownTokens) {
       floorId: row.floorId,
       template: row.template,
       eduGroupId: row.eduGroupId,
+      eduAllBranches: row.eduAllBranches,
       sportVenueId: row.sportVenueId,
       cultureVenueId: row.cultureVenueId,
       transportStopId: row.transportStopId,

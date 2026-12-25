@@ -12,6 +12,9 @@ export interface SectorPlacement<Own> {
   inBranch: ReturnType<typeof branchWhere>;
   /** The row the screen is bound to (a group, a venue), `null` when it is gone or the screen is not bound. */
   own: Own | null;
+  /** The branches the access covers (empty = all of them) and the first branch, for a board that shows several (ADR 0056). */
+  covered: readonly string[];
+  firstId: string | null;
 }
 
 /**
@@ -25,6 +28,11 @@ export async function resolveSectorPlacement<Own extends { branchId: string | nu
   nowMs: number,
   screenBranchId: string | null,
   findOwn: (() => Promise<Own | null>) | null,
+  /**
+   * A board of every branch the access covers (the all-corpuses screen of a university, ADR 0056): `inBranch` is then
+   * the union of those branches (an unassigned row counts for the first one) and a branch outside the access is not an error.
+   */
+  all = false,
 ): Promise<SectorPlacement<Own> | undefined> {
   // The access, the bound row and the first branch do not depend on each other: one round trip, not three.
   const [access, own, first] = await Promise.all([
@@ -42,14 +50,31 @@ export async function resolveSectorPlacement<Own extends { branchId: string | nu
     const before = await scoped.entitlement.count({ where: { productCode, status: 'closed' } });
     if (before > 0) return undefined;
   }
+  const covered = access.branchIds;
+  const firstId = first?.id ?? null;
+  if (all) {
+    const ids = [...covered];
+    const where: ReturnType<typeof branchWhere> =
+      ids.length === 0
+        ? {}
+        : {
+            OR: [
+              ...ids.map((id) => ({ branchId: id })),
+              ...(firstId && ids.includes(firstId) ? [{ branchId: null }] : []),
+            ],
+          };
+    return { branchId: null, inBranch: where, own, covered, firstId };
+  }
   const rawBranch = own ? own.branchId : screenBranchId;
   const branchId = rawBranch ?? first?.id ?? null;
-  if (branchId && access.branchIds.length > 0 && !access.branchIds.includes(branchId)) {
+  if (branchId && covered.length > 0 && !covered.includes(branchId)) {
     return undefined;
   }
   return {
     branchId,
-    inBranch: branchWhere({ id: branchId, isFirst: branchId === (first?.id ?? null) }),
+    inBranch: branchWhere({ id: branchId, isFirst: branchId === firstId }),
     own,
+    covered,
+    firstId,
   };
 }

@@ -100,17 +100,26 @@ export function EducationPanel({ role }: { role: Role }) {
         <LessonsSection
           groups={data.groups}
           customFields={data.customFields}
+          mode={data.settings.mode}
+          corpusName={data.corpusName}
           canEdit={canEdit}
           onChanged={load}
         />
       ) : null}
       {section === 'substitutions' ? (
-        <SubstitutionsSection groups={data.groups} canEdit={canEdit} />
+        <SubstitutionsSection groups={data.groups} canEdit={canEdit} mode={data.settings.mode} />
       ) : null}
       {section === 'holidays' ? <HolidaysSection canEdit={canEdit} /> : null}
       {section === 'screens' ? <ScreensMoved /> : null}
       {section === 'settings' ? (
-        <SettingsSection swapParity={data.settings.swapParity} canEdit={canEdit} onChanged={load} />
+        <SettingsSection
+          swapParity={data.settings.swapParity}
+          mode={data.settings.mode}
+          multiBell={data.multiBellLessons}
+          canEdit={canEdit}
+          isAdmin={isAdmin}
+          onChanged={load}
+        />
       ) : null}
       {section === 'fields' ? (
         <FieldsSection fields={data.customFields} canEdit={isAdmin} onChanged={load} />

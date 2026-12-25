@@ -98,6 +98,8 @@ export const screenSchema = z.object({
   /** Which board the screen draws and, for an education screen, its group (ADR 0051). Absent = medical. */
   template: z.enum(['medical', 'education', 'sport', 'culture', 'transport']).optional(),
   eduGroupId: z.string().nullable().optional(),
+  /** An education screen of a university that shows every corpus the access covers (ADR 0056). */
+  eduAllBranches: z.boolean().optional(),
   /** The venue of a sport screen (ADR 0052); null = all venues. */
   sportVenueId: z.string().nullable().optional(),
   /** The hall of a culture screen (ADR 0053); null = all halls. */
@@ -135,6 +137,7 @@ export const screenPatchSchema = z
     floorId,
     template: z.enum(['medical', 'education', 'sport', 'culture', 'transport']),
     eduGroupId: z.string().min(1).max(64).nullable(),
+    eduAllBranches: z.boolean(),
     sportVenueId: z.string().min(1).max(64).nullable(),
     cultureVenueId: z.string().min(1).max(64).nullable(),
     transportStopId: z.string().min(1).max(64).nullable(),
@@ -171,3 +174,17 @@ export const screenBulkGroupSchema = z
   .strict();
 export const screenBulkUnpairSchema = z.object({ ids: screenIds }).strict();
 export const screenBulkResponseSchema = z.object({ changed: z.number().int().min(0) });
+
+/** The boards a screen can draw and the product each one belongs to (the code of the product is the name of the template). */
+export const SCREEN_TEMPLATES = ['medical', 'education', 'sport', 'culture', 'transport'] as const;
+export type ScreenTemplate = (typeof SCREEN_TEMPLATES)[number];
+
+/**
+ * The product whose access decides the state of a screen, e.g. whether its alerts are off after the access ended
+ * (ADR 0021, 0056). An unknown template (a row from a newer version) is the medical board, as it always was.
+ */
+export function productOfTemplate(template: string | null | undefined): ScreenTemplate {
+  return (SCREEN_TEMPLATES as readonly string[]).includes(template ?? '')
+    ? (template as ScreenTemplate)
+    : 'medical';
+}

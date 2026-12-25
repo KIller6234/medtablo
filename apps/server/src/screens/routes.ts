@@ -140,7 +140,9 @@ export function registerScreenAdminRoutes(app: FastifyInstance, d: AdminRouteDep
     // to must both be inside it (ADR 0055).
     const wanted = SECTOR_TARGETS.filter(
       (p) =>
-        body.template === p.template || (body[p.field] !== undefined && body[p.field] !== null),
+        body.template === p.template ||
+        (body[p.field] !== undefined && body[p.field] !== null) ||
+        (p.template === 'education' && body.eduAllBranches === true),
     );
     if (wanted.length > 0) {
       const [own, first] = await Promise.all([

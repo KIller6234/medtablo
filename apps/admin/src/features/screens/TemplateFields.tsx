@@ -12,6 +12,7 @@ import {
   SECTORS,
   TEMPLATE_LABEL,
   type ScreenTemplate,
+  TARGET_CORPS,
   type TargetOption,
 } from './templates.js';
 import type { Targets } from './useTemplateTargets.js';
@@ -142,12 +143,18 @@ export function TemplateFields(p: Props) {
               {p.allowAll || p.target === TARGET_ALL ? (
                 <option value={TARGET_ALL}>{t(sector.all)}</option>
               ) : null}
-              {items.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
+              {/* "Every corpus" is like "all groups": an account limited to branches does not get it. */}
+              {items
+                .filter((o) => o.id !== TARGET_CORPS || p.allowAll || p.target === TARGET_CORPS)
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
             </select>
+            {p.target === TARGET_CORPS ? (
+              <p className={schedule.hint}>{t('screens.tpl.allCorpsHint')}</p>
+            ) : null}
           </EditField>
         ) : null}
       </div>

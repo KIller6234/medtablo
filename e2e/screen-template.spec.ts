@@ -352,10 +352,11 @@ test('the banner never covers the board: Full HD and 4K, English, a very long or
       }
       // Every element of the board that carries text of its own against the banner box.
       const overlaps = await page.evaluate(() => {
-        const banner = document.querySelector('.preview-banner')!.getBoundingClientRect();
+        // The whole strip (pager, banner), not only the banner: no row may reach under it.
+        const banner = document.querySelector('.strip')!.getBoundingClientRect();
         const hits: string[] = [];
         for (const el of document.querySelectorAll('.stage *')) {
-          if (el.closest('.strip')) continue;
+          if (el.closest('.strip') || el.closest('.sector-measure')) continue;
           const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim());
           if (!own) continue;
           const r = el.getBoundingClientRect();

@@ -1117,11 +1117,15 @@ describe('the state of a culture screen', () => {
     await grant(k.ids.org, 'suspended');
     expect((await state(s.token)).culture).toBeDefined();
     await grant(k.ids.org, 'closed');
-    expect((await state(s.token)).culture).toBeNull();
+    // The access of the screen's own product ended (ADR 0021, 0056): "access ended", no board at all.
+    const ended = await state(s.token);
+    expect((ended as { closed?: boolean }).closed).toBe(true);
+    expect(ended.culture).toBeUndefined();
     await k.db.entitlement.deleteMany({
       where: { organizationId: k.ids.org, productCode: 'culture' },
     });
     invalidateEntitlements(k.ids.org);
+    k.app.changes.versions.bump(k.ids.org);
     expect((await state(s.token)).culture).toBeNull();
     await grant(k.ids.org);
   });

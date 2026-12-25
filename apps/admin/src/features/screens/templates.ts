@@ -6,12 +6,15 @@ import { getOverview as getCulture } from '../../api/culture.js';
 import { getOverview as getEducation } from '../../api/education.js';
 import { getOverview as getSport } from '../../api/sport.js';
 import { getOverview as getTransport } from '../../api/transport.js';
-import type { MessageKey } from '../../i18n/uk.js';
+import { t, type MessageKey } from '../../i18n/uk.js';
 import type { AccessInfo } from '../access/api.js';
 
 export type ScreenTemplate = PreviewTemplate;
 export type SectorTemplate = Exclude<ScreenTemplate, 'medical'>;
 export type TargetField = 'eduGroupId' | 'sportVenueId' | 'cultureVenueId' | 'transportStopId';
+
+/** The value of the target select for "every corpus" of a university (ADR 0056): not an id, a flag of the screen. */
+export const TARGET_CORPS = '__corps';
 
 export interface TargetOption {
   id: string;
@@ -35,7 +38,13 @@ export const SECTORS: Record<SectorTemplate, SectorDef> = {
     target: 'screens.tpl.targetEducation',
     pick: 'screens.tpl.pickEducation',
     all: 'screens.tpl.allEducation',
-    load: async (signal) => (await getEducation(signal)).groups,
+    load: async (signal) => {
+      const o = await getEducation(signal);
+      // Only a university can show every corpus on one screen.
+      return o.settings.mode === 'higher'
+        ? [{ id: TARGET_CORPS, name: t('screens.tpl.allCorps') }, ...o.groups]
+        : o.groups;
+    },
   },
   sport: {
     field: 'sportVenueId',
@@ -75,7 +84,7 @@ export const templateOf = (s: Pick<Screen, 'template'>): ScreenTemplate => s.tem
 
 /** The target of a sector screen; null = "all". */
 export const targetOf = (s: Screen, tpl: SectorTemplate): string | null =>
-  s[SECTORS[tpl].field] ?? null;
+  tpl === 'education' && s.eduAllBranches === true ? TARGET_CORPS : (s[SECTORS[tpl].field] ?? null);
 
 /**
  * Is the product of the template open to the clinic. Medical is the base product. Only a hint for the menu: the

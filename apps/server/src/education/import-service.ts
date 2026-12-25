@@ -3,10 +3,12 @@
 // serializable transaction or nothing (a bad row is reported by number and nothing is written).
 import {
   EDU_LIMITS,
+  lessonsOverlap,
   parseLessonMatrix,
-  type ExcelIssue,
+  type EduMode,
   type FieldDefinition,
   type LessonImportRow,
+  type LessonIssue,
 } from '@medtablo/shared';
 import type { tenantDb } from '../auth/index.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -14,10 +16,10 @@ import { customFieldsOf as sectorCustomFields } from '../sectors/custom-fields.j
 import { AppError } from '../http-errors.js';
 import { inBranch, type ActiveBranch } from '../switcher/active-branch.js';
 
-type Db = Pick<ReturnType<typeof tenantDb>, 'eduGroup' | 'eduLesson' | 'customField'>;
+type Db = Pick<ReturnType<typeof tenantDb>, 'eduGroup' | 'eduLesson' | 'customField' | 'branch'>;
 export type ImportMode = 'replace' | 'add';
 
-export interface ImportIssue extends Omit<ExcelIssue, 'code'> {
+export interface ImportIssue extends Omit<LessonIssue, 'code'> {
   code: string;
 }
 export interface ImportReport {
@@ -43,6 +45,7 @@ const slot = (l: LessonImportRow, groupId: string) =>
     groupId,
     l.weekday,
     l.lessonNumber,
+    l.span,
     l.week,
     l.subject,
     l.teacher,
@@ -57,9 +60,16 @@ export async function runImport(
   mode: ImportMode,
   active: ActiveBranch,
   write: boolean,
+  opts: {
+    /** The kind of institution: a university file has the span and the corpus columns. */
+    kind?: EduMode;
+    /** What the preview said a replace removes; required to write a replace (409 `import_changed`). */
+    expectedRemoved?: number | undefined;
+  } = {},
 ): Promise<ImportReport> {
+  const kind = opts.kind ?? 'school';
   const custom = await customFieldsOf(tx);
-  const parsed = parseLessonMatrix(custom, matrix);
+  const parsed = parseLessonMatrix(custom, matrix, kind);
   const report: ImportReport = {
     ok: false,
     rows: parsed.rowCount,
@@ -75,6 +85,20 @@ export async function runImport(
   if (parsed.lessons.length === 0) {
     report.errors.push({ row: 0, key: null, code: 'empty_file' });
     return report;
+  }
+  // The corpus of a row is the branch the cabinet writes to now: empty or its name; another corpus is another branch.
+  if (kind === 'higher') {
+    const name = active.id
+      ? ((await tx.branch.findFirst({ where: { id: active.id }, select: { name: true } }))?.name ??
+        '')
+      : '';
+    const same = (c: string) => c.trim().toLowerCase() === name.trim().toLowerCase();
+    for (const l of parsed.lessons) {
+      if (l.corpus.trim() !== '' && !same(l.corpus) && report.errors.length < 100) {
+        report.errors.push({ row: l.row, key: 'corpus', code: 'corpus_other_branch' });
+      }
+    }
+    if (report.errors.length > 0) return report;
   }
 
   // Groups of the whole organization are looked at: a name is unique in it (ADR 0051).
@@ -126,9 +150,42 @@ export async function runImport(
   if (total - stale + unique.length > EDU_LIMITS.lessons) {
     throw new AppError(409, 'lesson_limit', 'Забагато уроків: перевищено ліміт закладу');
   }
+  // A pair of the file may not cut into a lesson that stays (an `add`, or a group the file does not name).
+  if (mode === 'add' && groupIds.length > 0) {
+    const kept = await tx.eduLesson.findMany({
+      where: { groupId: { in: groupIds } },
+      select: { groupId: true, weekday: true, lessonNumber: true, span: true, week: true },
+      take: EDU_LIMITS.lessons,
+    });
+    const byGroup = new Map<string, typeof kept>();
+    for (const o of kept) byGroup.set(o.groupId, [...(byGroup.get(o.groupId) ?? []), o]);
+    for (const l of unique) {
+      const id = byName.get(groupKey(l))?.id;
+      const others = id ? (byGroup.get(id) ?? []) : [];
+      const me = { ...l, week: l.week };
+      if (
+        others.some((o) => lessonsOverlap(me, { ...o, week: o.week as 'all' | 'odd' | 'even' })) &&
+        report.errors.length < 100
+      ) {
+        report.errors.push({ row: l.row, key: 'lesson', code: 'lesson_overlap' });
+      }
+    }
+    if (report.errors.length > 0) {
+      report.ok = false;
+      return report;
+    }
+  }
   report.removed = stale;
   report.ok = true;
   if (!write) return report;
+  // A replace removes rows: it is written only against the number the cabinet showed (required).
+  if (mode === 'replace' && opts.expectedRemoved !== report.removed) {
+    throw new AppError(
+      409,
+      'import_changed',
+      'Розклад змінився після перевірки файлу: перевірте файл ще раз',
+    );
+  }
 
   const base = (await tx.eduGroup.aggregate({ _max: { sortOrder: true } }))._max.sortOrder ?? -1;
   const ids = new Map(existing.map((g) => [g.name.toLowerCase(), g.id]));
@@ -148,6 +205,7 @@ export async function runImport(
     groupId: ids.get(groupKey(l))!,
     weekday: l.weekday,
     lessonNumber: l.lessonNumber,
+    span: l.span,
     subject: l.subject,
     teacher: l.teacher,
     room: l.room,

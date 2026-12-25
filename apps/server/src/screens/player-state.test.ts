@@ -1,6 +1,13 @@
-import { BUILTIN_STRINGS, NO_ALERT, playerStateSchema } from '@medtablo/shared';
+import {
+  BUILTIN_STRINGS,
+  NO_ALERT,
+  playerStateSchema,
+  type ScreenTemplate,
+} from '@medtablo/shared';
+import type { Entitlements } from '../platform/entitlements/index.js';
+import { gateAlertsByAccess } from './alert-gate.js';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { buildPlayerState } from './player-state.js';
+import { buildPlayerState, stateScopeKey } from './player-state.js';
 import { invalidateEntitlements } from '../platform/entitlements/index.js';
 import { errCode, makeKit, type Kit } from './test-kit.js';
 
@@ -457,5 +464,74 @@ describe('GET /api/player/state of a closed client (through the app)', () => {
     expect(body.queue).toBeUndefined();
     expect(body.alert).toMatchObject({ level: 'none', clearedAt: null });
     expect(res.body).not.toContain('Лікар закритого');
+  });
+});
+
+describe('closed access of a sector product (ADR 0021, 0056)', () => {
+  const RED = { ...NO_ALERT, level: 'red' as const, since: '2026-12-09T10:00:00.000Z' };
+  /** The real gate over a fake status per product; the alert source is always red. */
+  const gate = (status: Record<string, string>) =>
+    gateAlertsByAccess({ playerAlert: async () => RED }, {
+      state: async (_org: string, product: string) => ({ status: status[product] ?? 'none' }),
+    } as unknown as Entitlements);
+  const build = (template: ScreenTemplate, status: Record<string, string>) =>
+    buildPlayerState(
+      k.db,
+      { organizationId: k.ids.org, floorId: null, template },
+      Date.now(),
+      undefined,
+      gate(status),
+    );
+
+  it.each(['education', 'sport', 'culture', 'transport'] as const)(
+    '%s alone, closed: "access ended", no alert, no board block',
+    async (template) => {
+      const body = playerStateSchema.parse(await build(template, { [template]: 'closed' }));
+      expect(body.closed).toBe(true);
+      expect(body.alert?.level).toBe('none');
+      for (const key of ['edu', 'sport', 'culture', 'transport'] as const) {
+        expect(key in body).toBe(false);
+      }
+    },
+  );
+
+  it.each(['education', 'sport', 'culture', 'transport'] as const)(
+    '%s: trial, active, past_due and suspended keep the alert and the board',
+    async (template) => {
+      for (const status of ['trial', 'active', 'past_due', 'suspended']) {
+        const body = playerStateSchema.parse(await build(template, { [template]: status }));
+        expect('closed' in body).toBe(false);
+        expect(body.alert?.level).toBe('red');
+      }
+    },
+  );
+
+  it('medical (regression): closed ends the board, any other status keeps the alert', async () => {
+    expect((await build('medical', { medical: 'closed' })).closed).toBe(true);
+    const open = await build('medical', { medical: 'active' });
+    expect('closed' in open).toBe(false);
+    expect(open.alert?.level).toBe('red');
+  });
+
+  it('a clinic with a closed medical access and an open education one: each board follows its own product', async () => {
+    const status = { medical: 'closed', education: 'active' };
+    expect((await build('medical', status)).closed).toBe(true);
+    const edu = await build('education', status);
+    expect('closed' in edu).toBe(false);
+    expect(edu.alert?.level).toBe('red');
+  });
+});
+
+describe('the cache key of an all-corpuses board', () => {
+  const base = { template: 'education' as const, floorId: null, eduGroupId: null };
+  it('does not depend on the branch of the screen: such boards share one entry', () => {
+    const key = (branchId: string | null, all: boolean) =>
+      stateScopeKey({ ...base, branchId, eduAllBranches: all } as Parameters<
+        typeof stateScopeKey
+      >[0]);
+    expect(key('b1', true)).toBe(key('b2', true));
+    expect(key(null, true)).toBe(key('b1', true));
+    expect(key('b1', false)).not.toBe(key('b2', false));
+    expect(key('b1', true)).not.toBe(key('b1', false));
   });
 });

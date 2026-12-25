@@ -3,11 +3,6 @@
 .stage.upper .transport {
   --sec-k: 1.25;
 }
-.transport-body {
-  padding: 1.4cqw 2cqw 2cqw;
-  gap: 1.2cqw;
-  overflow: hidden;
-}
 .transport-view {
   flex: 1;
   min-height: 0;

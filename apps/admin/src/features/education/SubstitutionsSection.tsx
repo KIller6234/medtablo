@@ -21,9 +21,11 @@ const today = () => {
 export function SubstitutionsSection({
   groups,
   canEdit,
+  mode = 'school',
 }: {
   groups: EduGroup[];
   canEdit: boolean;
+  mode?: 'school' | 'higher';
 }) {
   const { busy, error, fieldError, message, run } = useRun();
   const [items, setItems] = useState<EduSubstitution[]>([]);
@@ -60,7 +62,14 @@ export function SubstitutionsSection({
     if (await run(() => saveSubstitution({ ...form, groupId }))) setTick((n) => n + 1);
   };
   return (
-    <Card title={t('education.substitutions.title')} hint={t('education.substitutions.hint')}>
+    <Card
+      title={t('education.substitutions.title')}
+      hint={
+        mode === 'higher'
+          ? `${t('education.substitutions.hint')} ${t('education.higher.substitutionHint')}`
+          : t('education.substitutions.hint')
+      }
+    >
       {items.length === 0 ? (
         <EmptyState title={t('education.substitutions.empty')} />
       ) : (

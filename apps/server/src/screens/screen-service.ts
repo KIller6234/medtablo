@@ -10,18 +10,23 @@ import { SCREEN_SELECT } from './present.js';
  * goes with the education template (the database also checks it). Going back to the medical board clears it.
  */
 async function eduPatch(
-  tx: Pick<ReturnType<typeof tenantDb>, 'screen' | 'eduGroup'>,
+  tx: Pick<ReturnType<typeof tenantDb>, 'screen' | 'eduGroup' | 'eduSettings'>,
   id: string,
   body: ScreenPatch,
   scope: BranchScope | null,
 ) {
-  const { template, eduGroupId, ...rest } = body;
-  if (template === undefined && eduGroupId === undefined) return rest;
-  const before = await tx.screen.findFirst({ where: { id }, select: { template: true } });
+  const { template, eduGroupId, eduAllBranches, ...rest } = body;
+  if (template === undefined && eduGroupId === undefined && eduAllBranches === undefined) {
+    return rest;
+  }
+  const before = await tx.screen.findFirst({
+    where: { id },
+    select: { template: true, eduGroupId: true },
+  });
   if (!before) throw screenNotFound();
   const next = template ?? before.template;
   // Saving the same template again without a group keeps the group of the screen (the cabinet sends the template only).
-  if (eduGroupId === undefined && next === before.template) {
+  if (eduGroupId === undefined && next === before.template && eduAllBranches === undefined) {
     return { ...rest, ...(template !== undefined ? { template } : {}) };
   }
   const group = next === 'education' ? eduGroupId : null;
@@ -38,11 +43,43 @@ async function eduPatch(
     });
     if (!found) throw new AppError(404, 'group_not_found', 'Групу не знайдено');
   }
+  const groupChanged = group !== undefined || template !== undefined;
+  // The group the screen has after the patch decides whether it can show every corpus (ADR 0056).
+  const groupAfter = groupChanged ? (group ?? null) : before.eduGroupId;
+  let all: boolean | undefined;
+  if (eduAllBranches === true) {
+    if (next !== 'education' || groupAfter) {
+      throw new AppError(
+        400,
+        'validation_error',
+        'Усі корпуси потрібні лише для шаблону «Освіта» без групи',
+      );
+    }
+    if (scope) throw allFloorsForbidden();
+    const mode = await tx.eduSettings.findFirst({
+      orderBy: { createdAt: 'asc' },
+      select: { mode: true },
+    });
+    if (mode?.mode !== 'higher') {
+      throw new AppError(
+        400,
+        'all_branches_higher_only',
+        'Екран усіх корпусів доступний лише для закладу типу «ВНЗ»',
+      );
+    }
+    all = true;
+  } else if (eduAllBranches === false || groupAfter || next !== 'education') {
+    // A group, another template or an explicit "no" clears it (the database refuses the other combinations).
+    all = false;
+  } else if (template !== undefined && before.template !== 'education') {
+    all = false;
+  }
   return {
     ...rest,
     ...(template !== undefined ? { template } : {}),
     // A change of the template without a group resets the group; a group alone keeps the template.
-    ...(group !== undefined || template !== undefined ? { eduGroupId: group ?? null } : {}),
+    ...(groupChanged ? { eduGroupId: group ?? null } : {}),
+    ...(all !== undefined ? { eduAllBranches: all } : {}),
   };
 }
 

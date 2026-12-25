@@ -43,13 +43,13 @@ type Named = { id: string; name: string };
 
 const empty = { customFields: [], translations: {} };
 /** The overview answer of a sector product, as little as the cabinet's schema accepts. */
-function overviewOf(product: SectorKey, items: Named[]): unknown {
+function overviewOf(product: SectorKey, items: Named[], eduMode: 'school' | 'higher'): unknown {
   const rows = items.map((o, i) => ({ ...o, sortOrder: i, translations: {} }));
   if (product === 'education') {
     return {
       groups: rows,
       bells: [],
-      settings: { swapParity: false },
+      settings: { swapParity: false, mode: eduMode },
       customFields: empty.customFields,
       limits: { lessons: 1, groups: 1, importRows: 1 },
     };
@@ -96,6 +96,8 @@ export interface Api {
   canManageGroups: boolean;
   /** Groups, halls and stops that the overview of each sector product lists. */
   targets: Partial<Record<SectorKey, Named[]>>;
+  /** The kind of institution the education overview reports (ADR 0056). */
+  eduMode: 'school' | 'higher';
   /** `false` = the account is limited to branches (КК-6). */
   allFloorsAllowed?: boolean;
   /** `METHOD url` -> forced response. */
@@ -114,6 +116,7 @@ export function installApi(
     groups: init.groups ?? [],
     canManageGroups: init.canManageGroups ?? true,
     targets: {},
+    eduMode: 'school',
     fail: {},
     mutations: () => api.calls.filter((c) => c.method !== 'GET'),
   };
@@ -133,7 +136,7 @@ export function installApi(
       const ov = /^\/api\/(education|sport|culture|transport)\/overview$/.exec(url);
       if (ov && method === 'GET') {
         const key = ov[1] as SectorKey;
-        return json(200, overviewOf(key, api.targets[key] ?? []));
+        return json(200, overviewOf(key, api.targets[key] ?? [], api.eduMode));
       }
       if (method === 'GET' && url === '/api/screens') {
         return json(200, { items: api.screens, serverTime: NOW });

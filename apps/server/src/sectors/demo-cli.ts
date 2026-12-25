@@ -10,7 +10,9 @@ export interface DemoCliOptions<R extends { seeded: boolean; entitled: boolean }
   /** Throws `Refusal` for an organization that is not empty. */
   assertEmpty: (db: ReturnType<typeof createPrisma>, organizationId: string) => Promise<void>;
   isRefusal: (e: unknown) => boolean;
-  seed: (db: ReturnType<typeof createPrisma>, organizationId: string) => Promise<R>;
+  seed: (db: ReturnType<typeof createPrisma>, organizationId: string, flag?: string) => Promise<R>;
+  /** An optional `--<name> <value>` of the tool (e.g. `--mode higher`); the value must be one of `values`. */
+  option?: { name: string; values: readonly string[] };
   /** Counters for the audit row. */
   counts: (r: R) => Record<string, number>;
   /** What was created, in words. */
@@ -42,15 +44,24 @@ export async function runDemoCli<R extends { seeded: boolean; entitled: boolean 
     );
     process.exit(4);
   }
-  const rest = argv.filter((a) => a !== '--force-dev');
-  if (!organizationId || rest.length !== 2) {
-    fail(`Usage: ${o.code}-demo --organization <organization id> --force-dev`);
+  const flagAt = o.option ? argv.indexOf(`--${o.option.name}`) : -1;
+  const flag = flagAt >= 0 ? argv[flagAt + 1] : undefined;
+  const rest = argv.filter(
+    (a, i) => a !== '--force-dev' && !(flagAt >= 0 && (i === flagAt || i === flagAt + 1)),
+  );
+  const optionBad = o.option && flagAt >= 0 && !(flag && o.option.values.includes(flag));
+  if (!organizationId || rest.length !== 2 || optionBad) {
+    fail(
+      `Usage: ${o.code}-demo --organization <organization id> --force-dev${
+        o.option ? ` [--${o.option.name} ${o.option.values.join('|')}]` : ''
+      }`,
+    );
     process.exit(2);
   }
   const db = createPrisma();
   try {
     await o.assertEmpty(db, organizationId);
-    const r = await o.seed(db, organizationId);
+    const r = await o.seed(db, organizationId, flag);
     await db.auditLog.create({
       data: {
         actorType: 'system',

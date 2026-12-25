@@ -16,6 +16,8 @@ export interface TimetableLesson {
   teacher: string;
   room: string;
   week: WeekKind;
+  /** Bells the pair takes (a university, ADR 0056); absent = 1. */
+  span?: number;
   tr?: Record<string, Record<string, string | undefined> | undefined>;
 }
 export interface TimetableSubstitution {
@@ -46,11 +48,14 @@ export interface Timetable {
 
 export type EntryStatus = 'normal' | 'substituted' | 'cancelled';
 export interface DayEntry {
+  /** The first bell of the lesson. */
   number: number;
+  /** Bells it takes (1 for a school lesson). */
+  span: number;
   subject: string;
   teacher: string;
   room: string;
-  /** `HH:MM` from the bell of the number; null when the bell is not set. */
+  /** `HH:MM`: the start of the first bell and the end of the last one; null when that bell is not set. */
   start: string | null;
   end: string | null;
   status: EntryStatus;
@@ -110,9 +115,9 @@ export function dayEntries(tt: Timetable, groupId: string, date: string): DayEnt
   const weekday = weekdayOf(date);
   const { bell, lessons: allLessons, subs: allSubs } = indexOf(tt);
   const lessons = allLessons.get(groupId) ?? [];
-  const times = (n: number) => ({
+  const times = (n: number, span: number) => ({
     start: bell.get(n)?.startTime ?? null,
-    end: bell.get(n)?.endTime ?? null,
+    end: bell.get(n + span - 1)?.endTime ?? null,
   });
   const subs = new Map<number, TimetableSubstitution>();
   for (const s of allSubs.get(groupId) ?? []) {
@@ -125,16 +130,26 @@ export function dayEntries(tt: Timetable, groupId: string, date: string): DayEnt
     if (subs.has(l.lessonNumber)) continue;
     out.push({
       number: l.lessonNumber,
+      span: l.span ?? 1,
       subject: l.subject,
       teacher: l.teacher,
       room: l.room,
-      ...times(l.lessonNumber),
+      ...times(l.lessonNumber, l.span ?? 1),
       status: 'normal',
       note: '',
       ...(l.tr ? { tr: l.tr } : {}),
     });
   }
   for (const s of subs.values()) {
+    // A substitution is matched by the first bell of a pair: one on a later bell of a pair is no lesson of its own.
+    const inPair = lessons.some(
+      (l) =>
+        l.weekday === weekday &&
+        (l.week === 'all' || l.week === kind) &&
+        s.lessonNumber > l.lessonNumber &&
+        s.lessonNumber < l.lessonNumber + (l.span ?? 1),
+    );
+    if (inPair) continue;
     // A substitution of a slot where the group has no lesson that day (nothing to cancel) is not shown.
     const had = lessons.some(
       (l) =>
@@ -151,11 +166,13 @@ export function dayEntries(tt: Timetable, groupId: string, date: string): DayEnt
     );
     out.push({
       number: s.lessonNumber,
+      // The slot of a pair stays as long as it was, whatever takes its place.
+      span: base?.span ?? 1,
       // A cancelled lesson keeps the name it had, so the board can strike it through.
       subject: s.cancelled ? (base?.subject ?? s.subject) : s.subject,
       teacher: s.cancelled ? (base?.teacher ?? '') : s.teacher,
       room: s.cancelled ? (base?.room ?? '') : s.room,
-      ...times(s.lessonNumber),
+      ...times(s.lessonNumber, base?.span ?? 1),
       status: s.cancelled ? 'cancelled' : 'substituted',
       note: s.note,
       ...(s.cancelled && base?.tr ? { tr: base.tr } : s.tr ? { tr: s.tr } : {}),
@@ -240,3 +257,50 @@ export function nextLessonDate(tt: Timetable, groupId: string, date: string): st
 
 /** Whole days from `a` to `b`, re-exported for the boards that label "tomorrow". */
 export { daysBetween };
+
+export interface GridCell {
+  /** The first bell of the cell and the bells it covers. */
+  start: number;
+  span: number;
+  /** Lessons of the slot: several are subgroups. */
+  entries: DayEntry[];
+}
+export interface GridRow {
+  groupId: string;
+  cells: GridCell[];
+}
+export interface DayGrid {
+  /** The bell numbers from the first used one to the last bell of the last pair; empty on a day without lessons. */
+  columns: number[];
+  rows: GridRow[];
+}
+
+/**
+ * The day of several groups as a grid (a university, ADR 0056): a row per group, a cell per pair. A lesson that starts
+ * inside an earlier pair of the same group is left out (two cells on one bell cannot be drawn).
+ */
+export function dayGrid(tt: Timetable, groupIds: readonly string[], date: string): DayGrid {
+  let first = Infinity;
+  let last = 0;
+  const rows = groupIds.map((groupId): GridRow => {
+    const cells: GridCell[] = [];
+    for (const e of dayEntries(tt, groupId, date)) {
+      const prev = cells.at(-1);
+      if (prev && prev.start === e.number) {
+        prev.entries.push(e);
+        prev.span = Math.max(prev.span, e.span);
+      } else if (prev && e.number < prev.start + prev.span) {
+        continue;
+      } else {
+        cells.push({ start: e.number, span: e.span, entries: [e] });
+      }
+    }
+    for (const c of cells) {
+      first = Math.min(first, c.start);
+      last = Math.max(last, c.start + c.span - 1);
+    }
+    return { groupId, cells };
+  });
+  const columns = last === 0 ? [] : Array.from({ length: last - first + 1 }, (_, i) => first + i);
+  return { columns, rows };
+}

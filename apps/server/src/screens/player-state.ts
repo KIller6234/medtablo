@@ -23,6 +23,7 @@ import {
   type PlayerState,
   type SupportContact,
   HEX_COLOR_RE,
+  productOfTemplate,
 } from '@medtablo/shared';
 import type { PrismaClient } from '../db.js';
 import { AppError } from '../http-errors.js';
@@ -143,12 +144,12 @@ export async function buildPlayerState(
  * the cached body. Without a reader the state has no `alert` key (the player treats it as none).
  */
 export interface AlertReader {
-  playerAlert(organizationId: string): Promise<PlayerAlert>;
+  playerAlert(organizationId: string, product?: string): Promise<PlayerAlert>;
   /**
    * True only for an explicitly CLOSED access (ДП-4): the board then shows "access ended" and gets
    * no schedule. Optional; a failure counts as not closed (fail-open, like the alerts).
    */
-  accessClosed?(organizationId: string): Promise<boolean>;
+  accessClosed?(organizationId: string, product?: string): Promise<boolean>;
   /** Support contact of the platform for the closed screen (R1.2); a constant of the configuration. */
   support?: SupportContact;
 }
@@ -158,7 +159,13 @@ export type StateScope = Pick<ScreenIdentity, 'organizationId' | 'floorId'> &
   Partial<
     Pick<
       ScreenIdentity,
-      'template' | 'eduGroupId' | 'sportVenueId' | 'cultureVenueId' | 'transportStopId' | 'branchId'
+      | 'template'
+      | 'eduGroupId'
+      | 'eduAllBranches'
+      | 'sportVenueId'
+      | 'cultureVenueId'
+      | 'transportStopId'
+      | 'branchId'
     >
   >;
 
@@ -174,7 +181,7 @@ export function stateScopeKey(s: StateScope): string | null {
   if (s.template === 'transport')
     return `T${s.floorId ?? '-'}:${s.transportStopId ?? '*'}:${s.branchId ?? '-'}`;
   if (s.template !== 'education') return s.floorId;
-  return `E${s.floorId ?? '-'}:${s.eduGroupId ?? '*'}:${s.branchId ?? '-'}`;
+  return `E${s.floorId ?? '-'}:${s.eduGroupId ?? '*'}:${s.eduAllBranches ? 'A' : (s.branchId ?? '-')}`;
 }
 
 /**
@@ -195,11 +202,13 @@ export async function buildPlayerStateBody(
   const scoped = forOrganization(db, screen.organizationId, NOOP_HOOKS);
   // Read in parallel with the queries; the alerts service never throws (and a failure here must
   // never take the schedule down with it).
+  // The access that ended is the one of the product of the screen's board (ADR 0021, 0056).
+  const product = productOfTemplate(screen.template);
   const alertPromise = alerts
-    ? alerts.playerAlert(screen.organizationId).catch(() => ({ ...NO_ALERT }))
+    ? alerts.playerAlert(screen.organizationId, product).catch(() => ({ ...NO_ALERT }))
     : null;
   const closedPromise = alerts?.accessClosed
-    ? alerts.accessClosed(screen.organizationId).catch(() => false)
+    ? alerts.accessClosed(screen.organizationId, product).catch(() => false)
     : null;
   const education = screen.template === 'education';
   const sport = screen.template === 'sport';
@@ -333,6 +342,7 @@ export async function buildPlayerStateBody(
             organizationId: screen.organizationId,
             branchId: screen.branchId ?? null,
             eduGroupId: screen.eduGroupId ?? null,
+            eduAllBranches: screen.eduAllBranches === true,
           },
           trLangs,
           clock(),

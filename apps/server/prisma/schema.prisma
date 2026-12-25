@@ -367,6 +367,8 @@ model Screen {
   template        String    @default("medical")
   /// The class or study group an education screen shows; null = all groups. Same organization only.
   eduGroupId      String?
+  /// An education screen of a university that shows every corpus (branch) the access covers (ADR 0056). Only with the education template and no group (CHECK).
+  eduAllBranches  Boolean   @default(false)
   /// The venue a sport screen shows (ADR 0052); null = all venues. Same organization only.
   sportVenueId    String?
   /// The hall a culture screen shows (ADR 0053); null = all halls. Same organization only.
@@ -1203,6 +1205,8 @@ model EduLesson {
   /// 1 = Monday ... 7 = Sunday
   weekday        Int
   lessonNumber   Int
+  /// Bells the pair takes (a university, ADR 0056): 1..4, CHECK in the migration.
+  span           Int      @default(1)
   subject        String
   teacher        String   @default("")
   room           String   @default("")
@@ -1273,6 +1277,8 @@ model EduSettings {
   id             String   @id @default(cuid())
   organizationId String   @unique
   swapParity     Boolean  @default(false)
+  /// The kind of institution (ADR 0056): 'school' | 'higher', CHECK in the migration.
+  mode           String   @default("school")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

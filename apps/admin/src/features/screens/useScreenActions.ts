@@ -6,7 +6,7 @@ import { t, tf } from '../../i18n/uk.js';
 import type { EditFailure, EditValues } from './ScreenEditRow.js';
 import { apiFailure } from './pairErrors.js';
 import { TARGET_ALL } from './TemplateFields.js';
-import { isSector, SECTORS, targetOf, templateOf } from './templates.js';
+import { isSector, SECTORS, TARGET_CORPS, targetOf, templateOf } from './templates.js';
 
 const isNotFound = (e: unknown) => e instanceof ApiError && e.status === 404;
 
@@ -63,12 +63,15 @@ export function useScreenActions({ items, reload, announce, focusAfter }: Deps) 
     const before = templateOf(s);
     if (isSector(v.template)) {
       const sector = SECTORS[v.template];
-      const next = v.target === TARGET_ALL ? null : v.target;
+      const wanted = v.target === TARGET_ALL ? null : v.target;
+      // "Every corpus" is no group: the group is null and the flag says it (ADR 0056).
+      const next = wanted === TARGET_CORPS ? null : wanted;
       // The template is sent with its target when either changed; the other targets are cleared by the server in
       // the same write. A target alone would skip the access check of "all" (null), so the template goes along.
-      if (v.template !== before || next !== targetOf(s, v.template)) {
+      if (v.template !== before || wanted !== targetOf(s, v.template)) {
         patch.template = v.template;
         patch[sector.field] = next;
+        if (v.template === 'education') patch.eduAllBranches = wanted === TARGET_CORPS;
       }
     } else if (v.template !== before) {
       patch.template = v.template;

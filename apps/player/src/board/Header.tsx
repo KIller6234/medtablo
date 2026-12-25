@@ -57,7 +57,8 @@ export function Header({
   const showFloorName = floorName && floorName.text && floorName.text !== String(floor?.number);
   // Each fragment carries its own language (a Ukrainian fallback inside English text stays uk).
   const parts = [
-    subtitle.text ? frag(subtitle) : (subtitleFallback ?? null),
+    // A sector board names its own kind of timetable: the subtitle of the clinic ("Розклад прийому лікарів") is medical.
+    subtitleFallback !== undefined ? subtitleFallback : subtitle.text ? frag(subtitle) : null,
     place !== undefined ? (
       place
     ) : showFloorName ? (
@@ -88,7 +89,7 @@ export function Header({
             setFailedUrl(url);
           }}
         />
-      ) : (
+      ) : subtitleFallback !== undefined ? null : (
         <Cross />
       )}
       <div className="bh-title">

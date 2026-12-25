@@ -3,7 +3,9 @@
 // access of the product once (`assertEduAccess`) and works inside the active branch of the account.
 import {
   EDU_LESSON_SCHEMA,
+  EDU_LESSON_SCHEMA_HIGHER,
   EDU_LIMITS,
+  EDU_PRODUCT,
   eduBellsInput,
   eduGroupInput,
   eduGroupPatch,
@@ -14,8 +16,12 @@ import {
   eduSettingsInput,
   eduSubstitutionInput,
   FIELD_LIMITS,
+  lessonsOverlap,
+  spanFits,
   validateRecord,
+  type EduMode,
   type FieldDefinition,
+  isAdminRole,
 } from '@medtablo/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -45,6 +51,8 @@ const importBody = z.strictObject({
     )
     .max(EDU_LIMITS.importRows + 30),
   mode: z.enum(['replace', 'add']).default('replace'),
+  /** What the preview said a replace removes: the write refuses a file whose effect changed since (409). */
+  expectedRemoved: z.number().int().min(0).max(EDU_LIMITS.lessons).optional(),
 });
 const SMALL = 16 * 1024;
 const IMPORT_BODY = 2 * 1024 * 1024;
@@ -52,7 +60,10 @@ const IMPORT_BODY = 2 * 1024 * 1024;
 const dateOf = (s: string) => new Date(`${s}T00:00:00Z`);
 const dayText = (d: Date) => d.toISOString().slice(0, 10);
 const gone = (what: string) => new AppError(404, 'not_found', `${what} не знайдено`);
-const groupGone = () => new AppError(400, 'group_not_found', 'Групу не знайдено');
+// A missing group is a 404 in every route of the product, as on the screens (ADR 0056).
+const groupGone = () => new AppError(404, 'group_not_found', 'Групу не знайдено');
+const overlap = () =>
+  new AppError(409, 'lesson_overlap', 'Пара накладається на інше заняття цієї групи в цей день');
 const stale = (e: unknown): never => {
   if (isTransactionConflict(e)) {
     throw new AppError(409, 'conflict', 'Дані змінилися, повторіть дію');
@@ -80,6 +91,59 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
     await assertEduAccess(entitlements, req, need, active.id);
     return { scoped, active, inActive: branchWhere(active) };
   }
+
+  /** The branches of the whole clinic belong to every corpus: a tariff of some branches or a limited account may not change them. */
+  async function assertWholeClinic(req: FastifyRequest, scoped: ReturnType<typeof tenantDb>) {
+    const limited = userBranchLimit(req) !== null;
+    let tariff = false;
+    if (!limited) {
+      const covered = await entitlements.branchIds(req.auth!.user.organizationId, EDU_PRODUCT);
+      if (covered.length > 0) {
+        const all = await scoped.branch.findMany({ select: { id: true } });
+        tariff = all.some((b) => !covered.includes(b.id));
+      }
+    }
+    if (limited || tariff) {
+      throw new AppError(
+        403,
+        'branch_forbidden',
+        'Параметри розкладу спільні для всього закладу: їх змінює користувач без обмеження філіями і тарифом на частину філій',
+      );
+    }
+  }
+
+  const modeOf = async (
+    scoped: Pick<ReturnType<typeof tenantDb>, 'eduSettings'>,
+  ): Promise<EduMode> =>
+    (await scoped.eduSettings.findFirst({ orderBy: { createdAt: 'asc' }, select: { mode: true } }))
+      ?.mode === 'higher'
+      ? 'higher'
+      : 'school';
+
+  /** Lessons of the group on that day that the pair would cut into (the same bells are subgroups). */
+  const assertNoOverlap = async (
+    tx: Pick<ReturnType<typeof tenantDb>, 'eduLesson'>,
+    placed: { groupId: string; weekday: number; lessonNumber: number; span: number; week: string },
+    exceptId?: string,
+  ) => {
+    if (!spanFits(placed.lessonNumber, placed.span)) {
+      throw new AppError(400, 'validation_error', 'Пара виходить за останній дзвінок', [
+        { in: 'body', path: 'span', message: 'span_range' },
+      ]);
+    }
+    const others = await tx.eduLesson.findMany({
+      where: {
+        groupId: placed.groupId,
+        weekday: placed.weekday,
+        ...(exceptId ? { NOT: { id: exceptId } } : {}),
+      },
+      select: { lessonNumber: true, span: true, week: true, weekday: true },
+    });
+    const me = { ...placed, week: placed.week as 'all' | 'odd' | 'even' };
+    if (others.some((o) => lessonsOverlap(me, { ...o, week: o.week as 'all' | 'odd' | 'even' }))) {
+      throw overlap();
+    }
+  };
 
   const ownGroup = async (
     tx: Pick<ReturnType<typeof tenantDb>, 'eduGroup'>,
@@ -112,7 +176,7 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
   // ---- Overview -------------------------------------------------------------------------------
   app.get('/api/education/overview', read, async (req, reply) => {
     const { scoped, active, inActive } = await begin(req, 'read');
-    const [groups, bells, settings, custom] = await Promise.all([
+    const [groups, bells, settings, custom, branch, multiBellLessons] = await Promise.all([
       scoped.eduGroup.findMany({
         where: inActive,
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -125,17 +189,29 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
         take: EDU_LIMITS.bells,
         select: { number: true, startTime: true, endTime: true },
       }),
-      scoped.eduSettings.findFirst({ select: { swapParity: true } }),
+      scoped.eduSettings.findFirst({
+        orderBy: { createdAt: 'asc' },
+        select: { swapParity: true, mode: true },
+      }),
       customFieldsOf(scoped),
+      active.id
+        ? scoped.branch.findFirst({ where: { id: active.id }, select: { name: true } })
+        : null,
+      // The question of a switch back to a school names how many pairs take several bells.
+      scoped.eduLesson.count({ where: { span: { gt: 1 } } }),
     ]);
+    const mode: EduMode = settings?.mode === 'higher' ? 'higher' : 'school';
     reply.header('cache-control', 'no-store');
     return {
       branchId: active.id,
+      /** The corpus the cabinet writes to now (the name an import and an export use). */
+      corpusName: branch?.name ?? '',
       groups,
       bells,
-      settings: { swapParity: settings?.swapParity ?? false },
-      schema: EDU_LESSON_SCHEMA,
+      settings: { swapParity: settings?.swapParity ?? false, mode },
+      schema: mode === 'higher' ? EDU_LESSON_SCHEMA_HIGHER : EDU_LESSON_SCHEMA,
       customFields: custom,
+      multiBellLessons,
       limits: EDU_LIMITS,
     };
   });
@@ -182,27 +258,32 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
     const { id } = validate(req).params(idParam);
     const body = validate(req).body(eduGroupPatch);
     const { scoped, active } = await begin(req, 'write');
-    const group = await scoped.$transaction(async (tx) => {
-      await ownGroup(tx, id, active);
-      if (body.name !== undefined) {
-        const same = await tx.eduGroup.findFirst({
-          where: { name: { equals: body.name, mode: 'insensitive' }, NOT: { id } },
-          select: { id: true },
-        });
-        if (same) throw new AppError(409, 'group_exists', 'Група з такою назвою вже є');
-      }
-      const data: Prisma.EduGroupUncheckedUpdateManyInput = {
-        ...(body.name !== undefined ? { name: body.name } : {}),
-        ...(body.translations !== undefined
-          ? { translations: body.translations as Prisma.InputJsonValue }
-          : {}),
-      };
-      await tx.eduGroup.updateMany({ where: { id }, data });
-      return tx.eduGroup.findFirstOrThrow({
-        where: { id },
-        select: { id: true, name: true, sortOrder: true, translations: true },
-      });
-    });
+    const group = await withConflictRetry(() =>
+      scoped.$transaction(
+        async (tx) => {
+          await ownGroup(tx, id, active);
+          if (body.name !== undefined) {
+            const same = await tx.eduGroup.findFirst({
+              where: { name: { equals: body.name, mode: 'insensitive' }, NOT: { id } },
+              select: { id: true },
+            });
+            if (same) throw new AppError(409, 'group_exists', 'Група з такою назвою вже є');
+          }
+          const data: Prisma.EduGroupUncheckedUpdateManyInput = {
+            ...(body.name !== undefined ? { name: body.name } : {}),
+            ...(body.translations !== undefined
+              ? { translations: body.translations as Prisma.InputJsonValue }
+              : {}),
+          };
+          await tx.eduGroup.updateMany({ where: { id }, data });
+          return tx.eduGroup.findFirstOrThrow({
+            where: { id },
+            select: { id: true, name: true, sortOrder: true, translations: true },
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      ),
+    ).catch(stale);
     req.audit = {
       entity: 'edu-group',
       entityId: id,
@@ -232,7 +313,7 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
   app.put('/api/education/bells', write, async (req) => {
     const { bells } = validate(req).body(eduBellsInput);
     const { scoped, active, inActive } = await begin(req, 'write');
-    await withConflictRetry(() =>
+    const orphanLessons = await withConflictRetry(() =>
       scoped.$transaction(
         async (tx) => {
           await tx.eduBell.deleteMany({ where: inActive });
@@ -241,12 +322,22 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
               data: bells.map((b) => ({ ...b, organizationId: '', branchId: active.id })),
             });
           }
+          // Lessons and pairs of this corpus that now stand on a bell that is not in the table (they stay, without a time).
+          const have = new Set(bells.map((b) => b.number));
+          const rows = await tx.eduLesson.findMany({
+            where: inActive,
+            select: { lessonNumber: true, span: true },
+            take: EDU_LIMITS.lessons,
+          });
+          return rows.filter((l) =>
+            Array.from({ length: l.span }, (_, i) => l.lessonNumber + i).some((n) => !have.has(n)),
+          ).length;
         },
         { isolationLevel: 'Serializable' },
       ),
     ).catch(stale);
-    req.audit = { entity: 'edu-bells', details: { count: bells.length } };
-    return { bells };
+    req.audit = { entity: 'edu-bells', details: { count: bells.length, orphanLessons } };
+    return { bells, orphanLessons };
   });
 
   // ---- Lessons --------------------------------------------------------------------------------
@@ -255,6 +346,7 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
     groupId: true,
     weekday: true,
     lessonNumber: true,
+    span: true,
     subject: true,
     teacher: true,
     room: true,
@@ -268,6 +360,7 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
     groupId: string;
     weekday: number;
     lessonNumber: number;
+    span: number;
     subject: string;
     teacher: string;
     room: string;
@@ -281,6 +374,7 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
     groupName: l.group.name,
     weekday: l.weekday,
     lessonNumber: l.lessonNumber,
+    span: l.span,
     subject: l.subject,
     teacher: l.teacher,
     room: l.room,
@@ -321,6 +415,7 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
           if ((await tx.eduLesson.count()) >= EDU_LIMITS.lessons) {
             throw new AppError(409, 'lesson_limit', 'Забагато уроків: перевищено ліміт закладу');
           }
+          await assertNoOverlap(tx, body);
           return tx.eduLesson.create({
             data: {
               organizationId: '',
@@ -328,6 +423,7 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
               groupId: body.groupId,
               weekday: body.weekday,
               lessonNumber: body.lessonNumber,
+              span: body.span,
               subject: body.subject,
               teacher: body.teacher,
               room: body.room,
@@ -351,36 +447,59 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
     const { scoped, active, inActive } = await begin(req, 'write');
     const custom = body.extra ? await customFieldsOf(scoped) : [];
     const extra = body.extra ? checkExtra(custom, body.extra) : undefined;
-    const row = await scoped
-      .$transaction(async (tx) => {
-        const cur = await tx.eduLesson.findFirst({
-          where: { id, ...inActive },
-          select: { id: true },
-        });
-        if (!cur) throw gone('Урок');
-        const data: Prisma.EduLessonUncheckedUpdateManyInput = {};
-        if (body.groupId !== undefined) {
-          const g = await ownGroup(tx, body.groupId, active);
-          data.groupId = body.groupId;
-          data.branchId = g.branchId;
-        }
-        for (const k of [
-          'weekday',
-          'lessonNumber',
-          'subject',
-          'teacher',
-          'room',
-          'week',
-        ] as const) {
-          if (body[k] !== undefined) Object.assign(data, { [k]: body[k] });
-        }
-        if (body.translations !== undefined)
-          data.translations = body.translations as Prisma.InputJsonValue;
-        if (extra !== undefined) data.extra = extra as Prisma.InputJsonValue;
-        await tx.eduLesson.updateMany({ where: { id, ...inActive }, data });
-        return tx.eduLesson.findFirstOrThrow({ where: { id }, select: LESSON });
-      })
-      .catch(stale);
+    const row = await withConflictRetry(() =>
+      scoped.$transaction(
+        async (tx) => {
+          const cur = await tx.eduLesson.findFirst({
+            where: { id, ...inActive },
+            select: {
+              id: true,
+              groupId: true,
+              weekday: true,
+              lessonNumber: true,
+              span: true,
+              week: true,
+            },
+          });
+          if (!cur) throw gone('Урок');
+          const data: Prisma.EduLessonUncheckedUpdateManyInput = {};
+          if (body.groupId !== undefined) {
+            const g = await ownGroup(tx, body.groupId, active);
+            data.groupId = body.groupId;
+            data.branchId = g.branchId;
+          }
+          for (const k of [
+            'weekday',
+            'lessonNumber',
+            'span',
+            'subject',
+            'teacher',
+            'room',
+            'week',
+          ] as const) {
+            if (body[k] !== undefined) Object.assign(data, { [k]: body[k] });
+          }
+          if (body.translations !== undefined)
+            data.translations = body.translations as Prisma.InputJsonValue;
+          if (extra !== undefined) data.extra = extra as Prisma.InputJsonValue;
+          // The pair as it will be after the patch must fit the bells and not cut into another one.
+          await assertNoOverlap(
+            tx,
+            {
+              groupId: body.groupId ?? cur.groupId,
+              weekday: body.weekday ?? cur.weekday,
+              lessonNumber: body.lessonNumber ?? cur.lessonNumber,
+              span: body.span ?? cur.span,
+              week: body.week ?? cur.week,
+            },
+            id,
+          );
+          await tx.eduLesson.updateMany({ where: { id, ...inActive }, data });
+          return tx.eduLesson.findFirstOrThrow({ where: { id }, select: LESSON });
+        },
+        { isolationLevel: 'Serializable' },
+      ),
+    ).catch(stale);
     req.audit = {
       entity: 'edu-lesson',
       entityId: id,
@@ -409,7 +528,9 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
     const body = validate(req).body(importBody);
     const { scoped, active } = await begin(req, 'write');
     // A preview writes nothing: a read-only transaction would be enough, the plan is a pure read.
-    const report = await runImport(scoped, body.matrix, body.mode as ImportMode, active, false);
+    const report = await runImport(scoped, body.matrix, body.mode as ImportMode, active, false, {
+      kind: await modeOf(scoped),
+    });
     req.audit = {
       entity: 'edu-import',
       action: 'import-preview',
@@ -424,7 +545,11 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
     const { scoped, active } = await begin(req, 'write');
     const report = await withConflictRetry(() =>
       scoped.$transaction(
-        (tx) => runImport(tx, body.matrix, body.mode as ImportMode, active, true),
+        async (tx) =>
+          runImport(tx, body.matrix, body.mode as ImportMode, active, true, {
+            kind: await modeOf(tx),
+            expectedRemoved: body.expectedRemoved,
+          }),
         { isolationLevel: 'Serializable', timeout: 30_000 },
       ),
     ).catch(stale);
@@ -508,6 +633,24 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
       scoped.$transaction(
         async (tx) => {
           const g = await ownGroup(tx, body.groupId, active);
+          // A substitution is matched by the first bell of a pair; the later bells of a pair have no lesson of their own.
+          const weekday = dateOf(body.date).getUTCDay() || 7;
+          const pairs = await tx.eduLesson.findMany({
+            where: { groupId: body.groupId, weekday, span: { gt: 1 } },
+            select: { lessonNumber: true, span: true },
+          });
+          if (
+            pairs.some(
+              (l) =>
+                body.lessonNumber > l.lessonNumber && body.lessonNumber < l.lessonNumber + l.span,
+            )
+          ) {
+            throw new AppError(
+              409,
+              'substitution_inside_pair',
+              'Цей номер усередині пари: заміну задають на її першому дзвінку',
+            );
+          }
           const key = {
             groupId: body.groupId,
             date: dateOf(body.date),
@@ -629,23 +772,46 @@ export function registerEducationRoutes(app: FastifyInstance, deps: EducationDep
   });
 
   // ---- Settings -------------------------------------------------------------------------------
+  // The parity and the kind of institution are settings of the whole clinic (ADR 0051, 0056).
   app.put('/api/education/settings', write, async (req) => {
     const body = validate(req).body(eduSettingsInput);
-    // The parity is one setting of the whole clinic: a user limited to branches must not change it (ADR 0051).
-    if (userBranchLimit(req)) {
-      throw new AppError(
-        403,
-        'branch_forbidden',
-        'Параметри розкладу спільні для всього закладу: їх змінює користувач без обмеження філіями',
-      );
-    }
     const { scoped } = await begin(req, 'write');
-    await scoped.eduSettings.upsert({
-      where: { organizationId: req.auth!.user.organizationId },
-      create: { organizationId: '', swapParity: body.swapParity },
-      update: { swapParity: body.swapParity },
+    await assertWholeClinic(req, scoped);
+    const current = await scoped.eduSettings.findFirst({
+      orderBy: { createdAt: 'asc' },
+      select: { mode: true, swapParity: true },
     });
-    req.audit = { entity: 'edu-settings', details: { swapParity: body.swapParity } };
-    return { swapParity: body.swapParity };
+    const before: EduMode = current?.mode === 'higher' ? 'higher' : 'school';
+    const changesMode = body.mode !== undefined && body.mode !== before;
+    if (changesMode) {
+      // The kind of institution changes the words, the form and the board of the whole clinic: administrator only, and asked twice.
+      if (!isAdminRole(req.auth!.user.role)) {
+        throw new AppError(403, 'forbidden', 'Тип закладу змінює лише адміністратор');
+      }
+      if (body.confirmMode !== true) {
+        throw new AppError(400, 'confirm_required', 'Підтвердіть зміну типу закладу');
+      }
+    }
+    const mode = body.mode ?? before;
+    const swapParity = body.swapParity ?? current?.swapParity ?? false;
+    await scoped.$transaction(async (tx) => {
+      await tx.eduSettings.upsert({
+        where: { organizationId: req.auth!.user.organizationId },
+        create: { organizationId: '', swapParity, mode },
+        update: { swapParity, mode },
+      });
+      // A school has no "all corpuses" board: the flag goes, so a later switch back does not revive it unseen.
+      if (changesMode && mode === 'school') {
+        await tx.screen.updateMany({
+          where: { eduAllBranches: true },
+          data: { eduAllBranches: false },
+        });
+      }
+    });
+    req.audit = {
+      entity: 'edu-settings',
+      details: { swapParity, mode, ...(changesMode ? { from: before } : {}) },
+    };
+    return { swapParity, mode };
   });
 }

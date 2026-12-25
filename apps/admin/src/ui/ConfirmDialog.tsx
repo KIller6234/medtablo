@@ -17,6 +17,8 @@ interface Props {
   error?: string | null;
   /** Informational variant: only the neutral button stays (nothing to confirm). */
   hideConfirm?: boolean;
+  /** A change that loses nothing (a switch that keeps the data) is not a red button. */
+  neutral?: boolean;
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -36,6 +38,7 @@ export function ConfirmDialog({
   cancelLabel,
   error,
   hideConfirm,
+  neutral,
   busy,
   onConfirm,
   onCancel,
@@ -95,7 +98,7 @@ export function ConfirmDialog({
           {hideConfirm ? null : (
             <button
               type="button"
-              className={styles.danger}
+              className={neutral ? styles.submit : styles.danger}
               onClick={() => {
                 if (!busy) onConfirm();
               }}

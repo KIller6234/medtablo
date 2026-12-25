@@ -40,7 +40,9 @@ export function useFitRows(
         parseFloat(style.rowGap) || parseFloat(style.borderSpacing.split(' ').pop() ?? '') || 0;
       const rows = [...copy.querySelectorAll<HTMLElement>(rowSelector)];
       const heights = rows.map((r) => r.getBoundingClientRect().height + gap);
-      const available = area.clientHeight - head - 1;
+      // A table with a head also has the spacing above the head and between the head and the first row.
+      const around = head > 0 && copy.tagName === 'TABLE' ? 2 * gap : 0;
+      const available = area.clientHeight - head - around - 1;
       if (available <= 0 || heights.length !== total || heights.every((h) => h === 0)) {
         reset();
         return;

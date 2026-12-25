@@ -29,14 +29,21 @@ import { downloadMatrix, readMatrixFile } from './excel.js';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
+type Mode = 'school' | 'higher';
+
 export function LessonsSection({
   groups,
   customFields,
+  mode,
+  corpusName,
   canEdit,
   onChanged,
 }: {
   groups: EduGroup[];
   customFields: EduCustomField[];
+  mode: Mode;
+  /** The name of the branch the cabinet writes to (a corpus of a university). */
+  corpusName: string;
   canEdit: boolean;
   onChanged: () => void;
 }) {
@@ -46,10 +53,12 @@ export function LessonsSection({
   const [filter, setFilter] = useState('');
   const [lessons, setLessons] = useState<EduLesson[]>([]);
   const [tick, setTick] = useState(0);
+  const higher = mode === 'higher';
   const [form, setForm] = useState({
     groupId: '',
     weekday: 1,
     lessonNumber: 1,
+    span: 1,
     subject: '',
     teacher: '',
     room: '',
@@ -74,8 +83,15 @@ export function LessonsSection({
   const add = async (e: FormEvent) => {
     e.preventDefault();
     const filled = Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== ''));
+    const { span, ...rest } = form;
     const done = await run(() =>
-      createLesson({ ...form, groupId, ...(Object.keys(filled).length ? { extra: filled } : {}) }),
+      createLesson({
+        ...rest,
+        groupId,
+        // A school has no span in its form; a pair of a university takes 1..4 bells.
+        ...(higher ? { span } : {}),
+        ...(Object.keys(filled).length ? { extra: filled } : {}),
+      }),
     );
     if (done) {
       setForm({ ...form, subject: '', teacher: '', room: '' });
@@ -84,12 +100,18 @@ export function LessonsSection({
       onChanged();
     }
   };
-  const num = (key: 'weekday' | 'lessonNumber') => (e: { target: { value: string } }) =>
+  const num = (key: 'weekday' | 'lessonNumber' | 'span') => (e: { target: { value: string } }) =>
     setForm({ ...form, [key]: Number(e.target.value) });
 
   return (
     <>
-      <Card title={t('education.lessons.title')}>
+      <Card title={higher ? t('education.higher.lessonsTitle') : t('education.lessons.title')}>
+        {higher && corpusName ? (
+          <p className={styles.hint}>
+            {tf('education.higher.corpusNow', { name: corpusName })}{' '}
+            {t('education.higher.corpusHint')}
+          </p>
+        ) : null}
         <Field label={t('education.lessons.group')}>
           {(id, a) => (
             <select id={id} {...a} value={filter} onChange={(e) => setFilter(e.target.value)}>
@@ -104,8 +126,8 @@ export function LessonsSection({
         </Field>
         {lessons.length === 0 ? (
           <EmptyState
-            title={t('education.lessons.empty')}
-            text={t('education.lessons.emptyText')}
+            title={higher ? t('education.higher.empty') : t('education.lessons.empty')}
+            text={higher ? t('education.higher.emptyText') : t('education.lessons.emptyText')}
           />
         ) : (
           <TableWrap label={t('education.lessons.table')}>
@@ -115,7 +137,10 @@ export function LessonsSection({
                 <tr>
                   <th scope="col">{t('education.lessons.group')}</th>
                   <th scope="col">{t('education.lessons.weekday')}</th>
-                  <th scope="col">{t('education.lessons.number')}</th>
+                  <th scope="col">
+                    {higher ? t('education.higher.number') : t('education.lessons.number')}
+                  </th>
+                  {higher ? <th scope="col">{t('education.higher.span')}</th> : null}
                   <th scope="col">{t('education.lessons.subject')}</th>
                   <th scope="col">{t('education.lessons.teacher')}</th>
                   <th scope="col">{t('education.lessons.room')}</th>
@@ -132,7 +157,14 @@ export function LessonsSection({
                   <tr key={l.id}>
                     <td data-label={t('education.lessons.group')}>{l.groupName}</td>
                     <td data-label={t('education.lessons.weekday')}>{weekdayName(l.weekday)}</td>
-                    <td data-label={t('education.lessons.number')}>{l.lessonNumber}</td>
+                    <td
+                      data-label={
+                        higher ? t('education.higher.number') : t('education.lessons.number')
+                      }
+                    >
+                      {l.lessonNumber}
+                    </td>
+                    {higher ? <td data-label={t('education.higher.span')}>{l.span}</td> : null}
                     <td data-label={t('education.lessons.subject')}>{l.subject}</td>
                     <td data-label={t('education.lessons.teacher')}>{l.teacher}</td>
                     <td data-label={t('education.lessons.room')}>{l.room}</td>
@@ -192,7 +224,11 @@ export function LessonsSection({
                 </select>
               )}
             </Field>
-            <Field label={t('education.lessons.number')}>
+            <Field
+              label={higher ? t('education.higher.number') : t('education.lessons.number')}
+              name="lessonNumber"
+              error={fieldError}
+            >
               {(id, a) => (
                 <input
                   id={id}
@@ -205,6 +241,22 @@ export function LessonsSection({
                 />
               )}
             </Field>
+            {higher ? (
+              <Field label={t('education.higher.span')} name="span" error={fieldError}>
+                {(id, a) => (
+                  <input
+                    id={id}
+                    {...a}
+                    type="number"
+                    min={1}
+                    max={4}
+                    value={form.span}
+                    onChange={num('span')}
+                  />
+                )}
+              </Field>
+            ) : null}
+            {higher ? <p className={styles.hint}>{t('education.higher.spanHint')}</p> : null}
             <Field label={t('education.lessons.subject')} name="subject" error={fieldError}>
               {(id, a) => (
                 <input
@@ -271,7 +323,7 @@ export function LessonsSection({
               </Field>
             ))}
             <button className={styles.btn} type="submit" aria-disabled={busy || undefined}>
-              {t('education.lessons.add')}
+              {higher ? t('education.higher.add') : t('education.lessons.add')}
             </button>
           </form>
         ) : null}
@@ -298,6 +350,8 @@ export function LessonsSection({
       </Card>
       <ExcelCard
         customFields={customFields}
+        mode={mode}
+        corpusName={corpusName}
         canEdit={canEdit}
         lessons={lessons}
         filtered={filter !== ''}
@@ -312,12 +366,16 @@ export function LessonsSection({
 
 function ExcelCard({
   customFields,
+  mode: kind,
+  corpusName,
   canEdit,
   lessons,
   filtered,
   onImported,
 }: {
   customFields: EduCustomField[];
+  mode: Mode;
+  corpusName: string;
   canEdit: boolean;
   lessons: EduLesson[];
   filtered: boolean;
@@ -351,7 +409,12 @@ function ExcelCard({
   }
   const apply = async () => {
     if (!matrix || busy) return;
-    const done = await run(() => importLessons(matrix, mode, false), '');
+    // A replace is written against the number of lessons the check showed; if the timetable changed since, the server refuses.
+    const done = await run(
+      () =>
+        importLessons(matrix, mode, false, mode === 'replace' ? (report?.removed ?? 0) : undefined),
+      '',
+    );
     if (done) {
       setReport(done.value);
       setMatrix(null);
@@ -371,7 +434,7 @@ function ExcelCard({
           className={styles.ghost}
           type="button"
           onClick={() =>
-            downloadMatrix(lessonExcelTemplate(custom, 'uk').data, 'education-template.xlsx')
+            downloadMatrix(lessonExcelTemplate(custom, 'uk', kind).data, 'education-template.xlsx')
           }
         >
           {t('education.excel.template')}
@@ -382,7 +445,7 @@ function ExcelCard({
           disabled={filtered}
           onClick={() =>
             downloadMatrix(
-              lessonExportMatrix(custom, lessons.map(toExport), 'uk'),
+              lessonExportMatrix(custom, lessons.map(toExport), 'uk', kind, corpusName),
               'education-lessons.xlsx',
             )
           }
@@ -474,6 +537,7 @@ function toExport(l: EduLesson): ExportLesson {
     group: l.groupName,
     weekday: l.weekday,
     lessonNumber: l.lessonNumber,
+    span: l.span,
     subject: l.subject,
     teacher: l.teacher,
     room: l.room,
@@ -539,7 +603,17 @@ function ReportView({ report }: { report: EduImportReport }) {
   );
 }
 
-const COLUMNS = new Set(['group', 'weekday', 'lesson', 'subject', 'teacher', 'room', 'week']);
+const COLUMNS = new Set([
+  'group',
+  'weekday',
+  'lesson',
+  'subject',
+  'teacher',
+  'room',
+  'week',
+  'span',
+  'corpus',
+]);
 /** The Ukrainian name of a column of the template; an own field (`x_…`) keeps its key. */
 function columnOf(key: string | null): string {
   if (key === null) return t('common.dash');
@@ -564,6 +638,9 @@ const CODES = new Set([
   'unsafe_text',
   'not_a_number',
   'group_other_branch',
+  'span_range',
+  'lesson_overlap',
+  'corpus_other_branch',
 ]);
 function codeOf(c: string): string {
   return t(

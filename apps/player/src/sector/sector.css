@@ -5,16 +5,18 @@
 .stage.upper .culture {
   --sec-k: 1.25;
 }
-.edu-body,
-.sport-body,
-.culture-body {
-  padding: 1.4cqw 2cqw;
+/* One rule for every sector board: the bottom is the room of `.strip` (pager, preview banner), which lies over the
+   stage, as in `.bbody`. The doubled class keeps it over the order of the CSS chunks. */
+.bbody.edu-body,
+.bbody.sport-body,
+.bbody.culture-body,
+.bbody.transport-body {
+  padding: 1.4cqw 2cqw var(--strip-room, 3.5cqw);
   gap: 1.4cqw;
   overflow: hidden;
 }
-.culture-body {
-  /* A little more below: the pager sits there and must not touch the last row (sport and education keep their fitted sizes). */
-  padding-bottom: 2cqw;
+.bbody.transport-body {
+  gap: 1.2cqw;
 }
 .edu-day,
 .sport-day,

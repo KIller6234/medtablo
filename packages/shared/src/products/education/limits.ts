@@ -21,7 +21,15 @@ export const EDU_LIMITS = {
   subsAheadDays: 60,
   /** Own field values per lesson. */
   extraKeys: 10,
+  /** A pair of a university takes 1..maxSpan bells in a row (ADR 0056). */
+  maxSpan: 4,
+  /** Corpuses (branches) on the compact state of an all-corpuses board. */
+  corps: 50,
 } as const;
 
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 export { WEEK_KINDS, daysBetween, type WeekKind } from '../common/calendar.js';
+
+/** The kind of institution (ADR 0056): the words, the form of a lesson and the all-groups view differ, the data do not. */
+export const EDU_MODES = ['school', 'higher'] as const;
+export type EduMode = (typeof EDU_MODES)[number];

@@ -255,7 +255,8 @@ describe('an all-groups screen', () => {
 
   it('a group without lessons today says so', () => {
     mount(state(edu({ own: null, groups: [{ name: 'Порожній' }], lessons: [] })));
-    expect(screen.getByText('Сьогодні занять немає')).toBeTruthy();
+    // The table is measured on an invisible copy, so the word is there twice; the visible one is what counts.
+    expect(within(screen.getByTestId('edu-all')).getByText('Сьогодні занять немає')).toBeTruthy();
   });
 
   it('no groups yet', () => {

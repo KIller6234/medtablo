@@ -10,6 +10,8 @@ export interface FieldError {
 
 const FIELD_OF_CODE: Readonly<Record<string, string>> = {
   group_exists: 'name',
+  lesson_overlap: 'lessonNumber',
+  substitution_inside_pair: 'lessonNumber',
   venue_exists: 'name',
   section_exists: 'name',
   event_exists: 'title',

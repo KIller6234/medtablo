@@ -13,6 +13,7 @@ export const SCREEN_SELECT = {
   groupId: true,
   template: true,
   eduGroupId: true,
+  eduAllBranches: true,
   sportVenueId: true,
   cultureVenueId: true,
   transportStopId: true,
@@ -31,6 +32,7 @@ interface Row {
   groupId: string | null;
   template?: string;
   eduGroupId?: string | null;
+  eduAllBranches?: boolean;
   sportVenueId?: string | null;
   cultureVenueId?: string | null;
   transportStopId?: string | null;
@@ -61,7 +63,11 @@ export function presentScreen(row: Row, liveness: Liveness, now: number): Screen
     appVersion: paired ? row.appVersion : null,
     groupId: row.groupId,
     ...(row.template === 'education'
-      ? { template: 'education' as const, eduGroupId: row.eduGroupId ?? null }
+      ? {
+          template: 'education' as const,
+          eduGroupId: row.eduGroupId ?? null,
+          eduAllBranches: row.eduAllBranches ?? false,
+        }
       : row.template === 'sport'
         ? { template: 'sport' as const, sportVenueId: row.sportVenueId ?? null }
         : row.template === 'culture'

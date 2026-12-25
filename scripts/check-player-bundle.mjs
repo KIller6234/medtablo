@@ -106,7 +106,9 @@ const PLAYER_MAIN_BUDGET = 116 * 1024;
 // sw.js). So the budgets are three: the precached part of the dist (everything but the preview chunk), 144 KB
 // (it was 142 KB before; the shared files grew by the split of the sector loader), and the preview chunk on its own,
 // 7 KB gzip (measured about 5.6 KB with its css). The main limit above stays.
-const PLAYER_TOTAL_BUDGET = 144 * 1024;
+// ADR 0056 (2026-12-24): the university mode (day grid, corpus paging, terms) raises the precached part to 160 KB
+// (it was 143.6 of 144 KB with no room left; the owner allows raising the limit when a sector needs it).
+const PLAYER_TOTAL_BUDGET = 160 * 1024;
 const PREVIEW_BUDGET = 7 * 1024;
 const PREVIEW_CHUNK = /previewEntry-[\w-]+\.(js|css)$/;
 const gz = (f) => gzipSync(readFileSync(f), { level: 9 }).length;
@@ -281,7 +283,7 @@ if (existsSync(join(adminDist, 'index.html'))) {
 }
 if (playerBad + adminBad + overBudget + lazyBad + pslBad > 0) process.exit(1);
 console.log(
-  `player bundle: main ${(mainGzip / 1024).toFixed(1)} KB (budget 116 KB), precached dist ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 144 KB), preview chunk ${(previewGzip / 1024).toFixed(1)} KB (budget 7 KB)`,
+  `player bundle: main ${(mainGzip / 1024).toFixed(1)} KB (budget 116 KB), precached dist ${(playerGzip / 1024).toFixed(1)} KB gzip (budget 160 KB), preview chunk ${(previewGzip / 1024).toFixed(1)} KB (budget 7 KB)`,
 );
 console.log(
   'bundles: no Excel libraries in the player, no Web Workers in the admin, zip code only in lazy admin chunks',

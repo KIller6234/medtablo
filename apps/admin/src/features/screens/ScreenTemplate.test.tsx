@@ -493,3 +493,79 @@ describe('the panel does not leak the choice', () => {
     ).toBeTruthy();
   });
 });
+
+describe('all corpuses of a university (ADR 0056)', () => {
+  const pickEducation = async (panel: HTMLElement) => {
+    await userEvent.selectOptions(tplSelect(panel), 'education');
+    const target = await within(panel).findByRole('combobox', {
+      name: 'Група екрана Реєстратура',
+    });
+    await waitFor(() => expect(target.hasAttribute('disabled')).toBe(false));
+    return target;
+  };
+
+  it('a university offers "Усі корпуси" beside the groups, and it is sent as a flag with no group', async () => {
+    api.eduMode = 'higher';
+    renderPanel(access({ education: true }));
+    const panel = await openEditor();
+    const target = await pickEducation(panel);
+    expect(within(target).getByRole('option', { name: 'Усі корпуси' })).toBeTruthy();
+    await userEvent.selectOptions(target, 'Усі корпуси');
+    await userEvent.click(save(panel));
+    await waitFor(() => expect(api.mutations()).toHaveLength(1));
+    expect(api.mutations()[0]!.body).toEqual({
+      template: 'education',
+      eduGroupId: null,
+      eduAllBranches: true,
+    });
+  });
+
+  it('a school never sees it, and a plain "all groups" clears the flag', async () => {
+    renderPanel(access({ education: true }));
+    const panel = await openEditor();
+    const target = await pickEducation(panel);
+    expect(within(target).queryByRole('option', { name: 'Усі корпуси' })).toBeNull();
+    await userEvent.selectOptions(target, 'Усі групи');
+    await userEvent.click(save(panel));
+    await waitFor(() => expect(api.mutations()).toHaveLength(1));
+    expect(api.mutations()[0]!.body).toEqual({
+      template: 'education',
+      eduGroupId: null,
+      eduAllBranches: false,
+    });
+  });
+
+  it('an account limited to branches never gets it', async () => {
+    api.eduMode = 'higher';
+    api.allFloorsAllowed = false;
+    renderPanel(access({ education: true }));
+    const panel = await openEditor();
+    const target = await pickEducation(panel);
+    expect(within(target).queryByRole('option', { name: 'Усі корпуси' })).toBeNull();
+    expect(within(target).queryByRole('option', { name: 'Усі групи' })).toBeNull();
+  });
+
+  it('a screen that already shows every corpus keeps it, and nothing is sent when nothing changed', async () => {
+    api.eduMode = 'higher';
+    api.screens = [
+      screenOf('a', {
+        name: 'Реєстратура',
+        floorId: 'f1',
+        template: 'education',
+        eduGroupId: null,
+        eduAllBranches: true,
+      }),
+    ];
+    renderPanel(access({ education: true }));
+    const panel = await openEditor();
+    const target = await within(panel).findByRole('combobox', {
+      name: 'Група екрана Реєстратура',
+    });
+    await waitFor(() => expect((target as HTMLSelectElement).value).toBe('__corps'));
+    await userEvent.click(save(panel));
+    await waitFor(() =>
+      expect(within(panel).queryByRole('button', { name: 'Зберігаємо' })).toBeNull(),
+    );
+    expect(api.mutations()).toHaveLength(0);
+  });
+});

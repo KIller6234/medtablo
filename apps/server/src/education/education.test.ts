@@ -161,10 +161,10 @@ describe('groups, bells, lessons', () => {
     );
     // Another client cannot see, change or delete it, and cannot hang a lesson on it.
     expect((await k.call('PATCH', `${E}/groups/${id}`, 'other', { name: 'x' })).statusCode).toBe(
-      400,
+      404,
     );
-    expect((await k.call('DELETE', `${E}/groups/${id}`, 'other')).statusCode).toBe(400);
-    expect((await k.call('POST', `${E}/lessons`, 'other', lesson(id))).statusCode).toBe(400);
+    expect((await k.call('DELETE', `${E}/groups/${id}`, 'other')).statusCode).toBe(404);
+    expect((await k.call('POST', `${E}/lessons`, 'other', lesson(id))).statusCode).toBe(404);
     const o = json<{ groups: unknown[] }>(await k.call('GET', `${E}/overview`, 'other'));
     expect(o.groups).toEqual([]);
     expect((await k.call('POST', `${E}/groups`, 'admin', { name: '', evil: 1 })).statusCode).toBe(
@@ -356,10 +356,10 @@ describe('substitutions, holidays, settings', () => {
     );
     expect(
       json<{ settings: Json }>(await k.call('GET', `${E}/overview`, 'viewer')).settings,
-    ).toEqual({ swapParity: true });
+    ).toEqual({ swapParity: true, mode: 'school' });
     expect(
       json<{ settings: Json }>(await k.call('GET', `${E}/overview`, 'other')).settings,
-    ).toEqual({ swapParity: false });
+    ).toEqual({ swapParity: false, mode: 'school' });
   });
 });
 
@@ -371,8 +371,22 @@ describe('import from Excel', () => {
     s,
     ...extra,
   ];
-  const post = (matrix: unknown, mode = 'replace', who = 'admin', path = '/lessons/import') =>
-    k.call('POST', E + path, who, { matrix, mode });
+  // A replace is written against the number its preview showed (ADR 0056), as the cabinet does.
+  const post = async (
+    matrix: unknown,
+    mode = 'replace',
+    who = 'admin',
+    path = '/lessons/import',
+  ) => {
+    const body: Json = { matrix, mode };
+    if (mode === 'replace' && path === '/lessons/import') {
+      const seen = await k.call('POST', `${E}/lessons/import/preview`, who, { matrix, mode });
+      if (seen.statusCode === 200 && json<{ ok: boolean }>(seen).ok) {
+        body.expectedRemoved = json<{ removed: number }>(seen).removed;
+      }
+    }
+    return k.call('POST', E + path, who, body);
+  };
 
   it('creates the groups and the lessons in one go, then a second run replaces them', async () => {
     const m = [
@@ -576,7 +590,7 @@ describe('branches', () => {
     // A group of the other branch cannot get a lesson through the first one.
     const g2 = await k.db.eduGroup.findFirstOrThrow({ where: { name: 'К2-А' } });
     const l = await asEd('POST', '/lessons', b1!.id, lesson(g2.id));
-    expect(l.statusCode).toBe(400);
+    expect(l.statusCode).toBe(404);
     await k.db.user.updateMany({ where: { login: 'edu-editor' }, data: { branchIds: [] } });
     await k.login('editor');
     await k.db.eduGroup.deleteMany({ where: both() });
@@ -672,13 +686,17 @@ describe('the state of an education screen', () => {
     await grant(k.ids.org, 'suspended');
     expect((await state(s.token)).edu).toBeDefined();
     await grant(k.ids.org, 'closed');
-    const closed = json<State & { closed?: true }>(
+    const closed = json<State & { closed?: true; alert?: { level: string } }>(
       await k.player('GET', '/api/player/state', { token: s.token }),
     );
-    expect(closed.edu).toBeNull();
+    // The access of the screen's own product ended (ADR 0021, 0056): "access ended", no timetable at all.
+    expect(closed.closed).toBe(true);
+    expect(closed.edu).toBeUndefined();
     await k.db.entitlement.deleteMany({
       where: { organizationId: k.ids.org, productCode: 'education' },
     });
+    invalidateEntitlements(k.ids.org);
+    k.app.changes.versions.bump(k.ids.org);
     expect((await state(s.token)).edu).toBeNull();
     await grant(k.ids.org);
   });

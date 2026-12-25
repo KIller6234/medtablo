@@ -52,3 +52,62 @@ describe('gateAlertsByAccess', () => {
     expect(gateAlertsByAccess(alerts, withStatus('closed')).support).toBeUndefined();
   });
 });
+
+describe('the product of the screen decides (ADR 0021, 0056)', () => {
+  const PRODUCTS = ['medical', 'education', 'sport', 'culture', 'transport'] as const;
+  /** Status per product; a product that is not listed has no access at all. */
+  const byProduct = (map: Record<string, string>) =>
+    ({
+      state: async (_org: string, product: string) => ({ status: map[product] ?? 'none' }),
+    }) as unknown as Entitlements;
+
+  it.each(PRODUCTS)(
+    '%s: closed turns the alerts off for a screen of that template only',
+    async (p) => {
+      const gate = gateAlertsByAccess(alerts, byProduct({ medical: 'active', [p]: 'closed' }));
+      expect(await gate.accessClosed('o', p)).toBe(true);
+      expect(await gate.playerAlert('o', p)).toEqual(NO_ALERT);
+      // The other boards of the same clinic keep their alerts (a closed medical access ends only boards without an access of their own).
+      if (p !== 'medical') {
+        for (const other of PRODUCTS.filter((x) => x !== p && x !== 'medical')) {
+          expect(await gate.accessClosed('o', other)).toBe(false);
+        }
+        expect(await gate.accessClosed('o', 'medical')).toBe(false);
+        expect((await gate.playerAlert('o', 'medical')).level).toBe('red');
+      }
+    },
+  );
+
+  it.each(PRODUCTS)('%s: every other status keeps the real alert', async (p) => {
+    for (const status of ['trial', 'active', 'past_due', 'suspended']) {
+      const gate = gateAlertsByAccess(alerts, byProduct({ [p]: status }));
+      expect(await gate.accessClosed('o', p)).toBe(false);
+      expect((await gate.playerAlert('o', p)).level).toBe('red');
+    }
+  });
+
+  it('a clinic with only a closed education access: the education board is closed, with no alert', async () => {
+    const gate = gateAlertsByAccess(alerts, byProduct({ education: 'closed' }));
+    expect(await gate.accessClosed('o', 'education')).toBe(true);
+    expect(await gate.playerAlert('o', 'education')).toEqual(NO_ALERT);
+  });
+
+  it('without a product the answer is the medical one, as it always was', async () => {
+    const gate = gateAlertsByAccess(alerts, byProduct({ medical: 'closed', education: 'active' }));
+    expect(await gate.accessClosed('o')).toBe(true);
+    expect(await gate.playerAlert('o')).toEqual(NO_ALERT);
+  });
+
+  it('a board of a product the clinic never had still ends with a closed medical access', async () => {
+    const gate = gateAlertsByAccess(alerts, byProduct({ medical: 'closed' }));
+    expect(await gate.accessClosed('o', 'sport')).toBe(true);
+    // ...but never because of a product that is simply not bought while the medical one is open.
+    const open = gateAlertsByAccess(alerts, byProduct({ medical: 'active' }));
+    expect(await open.accessClosed('o', 'sport')).toBe(false);
+  });
+
+  it('fail-open for every product', async () => {
+    const gate = gateAlertsByAccess(alerts, withStatus(new Error('db down')));
+    for (const p of PRODUCTS) expect(await gate.accessClosed('o', p)).toBe(false);
+  });
+});

@@ -76,3 +76,81 @@
   font-size: calc(1.7cqw * var(--sec-k, 1));
   font-variant-numeric: tabular-nums;
 }
+
+/* The day grid of a university (ADR 0056): a row per group, a column per bell, a cell per pair. */
+.edu-grid th.edu-corp {
+  background: var(--head);
+  color: var(--head-text, var(--bg));
+  font-size: calc(2.2cqw * var(--sec-k, 1));
+  letter-spacing: 0.1cqw;
+}
+.edu-grid thead th.edu-gcol {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.edu-gcol-time {
+  display: block;
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+  font-weight: 600;
+  color: var(--mute);
+  text-transform: none;
+}
+.edu-grid thead th:first-child,
+.edu-grid .edu-group {
+  width: 12cqw;
+  font-size: calc(2.2cqw * var(--sec-k, 1));
+  overflow-wrap: anywhere;
+}
+.edu-grid thead th:first-child {
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+  overflow-wrap: normal;
+}
+.edu-grid td.edu-gcell {
+  vertical-align: top;
+  background: var(--row-a);
+  border-radius: 0.6cqw;
+  padding: 0.5cqw 0.8cqw;
+}
+.edu-grid td.edu-gempty {
+  background: transparent;
+  color: var(--mute);
+  text-align: center;
+  vertical-align: middle;
+}
+.edu-grid td.edu-gcell.is-now {
+  background: var(--today);
+  outline: 0.3cqw solid var(--text);
+}
+.edu-grid .edu-subject {
+  font-size: calc(1.8cqw * var(--sec-k, 1));
+  overflow-wrap: break-word;
+  hyphens: auto;
+  line-height: 1.15;
+}
+.edu-grid .edu-teacher {
+  display: block;
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+}
+.edu-grid .edu-cell-meta {
+  display: block;
+  margin: 0;
+  font-size: calc(1.6cqw * var(--sec-k, 1));
+}
+/* A long word breaks inside the cell (with a hyphen where the language knows one), it never pushes the column. */
+.edu-grid td.edu-gcell {
+  overflow-wrap: break-word;
+  hyphens: auto;
+  min-width: 0;
+  border: 0.12cqw solid var(--th);
+}
+.edu-gentry + .edu-gentry {
+  margin-top: 0.4cqw;
+  padding-top: 0.4cqw;
+  border-top: 0.15cqw solid var(--th);
+}
+.edu-gentry.is-cancelled .edu-subject {
+  text-decoration: line-through;
+}
+.edu-cut {
+  font-size: calc(1.5cqw * var(--sec-k, 1));
+}

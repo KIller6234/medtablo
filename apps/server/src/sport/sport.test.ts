@@ -1013,11 +1013,15 @@ describe('the state of a sport screen', () => {
     await grant(k.ids.org, 'suspended');
     expect((await state(s.token)).sport).toBeDefined();
     await grant(k.ids.org, 'closed');
-    expect((await state(s.token)).sport).toBeNull();
+    // The access of the screen's own product ended (ADR 0021, 0056): "access ended", no board at all.
+    const ended = await state(s.token);
+    expect((ended as { closed?: boolean }).closed).toBe(true);
+    expect(ended.sport).toBeUndefined();
     await k.db.entitlement.deleteMany({
       where: { organizationId: k.ids.org, productCode: 'sport' },
     });
     invalidateEntitlements(k.ids.org);
+    k.app.changes.versions.bump(k.ids.org);
     expect((await state(s.token)).sport).toBeNull();
     await grant(k.ids.org);
   });

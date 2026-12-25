@@ -105,3 +105,17 @@ describe('screenPairSchema / screenPatchSchema', () => {
     expect(screenPatchSchema.safeParse({ lastSeenAt: '2026-01-01' }).success).toBe(false);
   });
 });
+
+describe('productOfTemplate (ADR 0056)', () => {
+  it('names the product of each board and falls back to medical', async () => {
+    const { productOfTemplate, SCREEN_TEMPLATES } = await import('./screen.js');
+    for (const t of SCREEN_TEMPLATES) expect(productOfTemplate(t)).toBe(t);
+    expect(productOfTemplate(undefined)).toBe('medical');
+    expect(productOfTemplate('hospital2')).toBe('medical');
+  });
+  it('accepts the all-corpuses flag in the patch and the DTO', async () => {
+    const { screenPatchSchema } = await import('./screen.js');
+    expect(screenPatchSchema.safeParse({ eduAllBranches: true }).success).toBe(true);
+    expect(screenPatchSchema.safeParse({ eduAllBranches: 'yes' }).success).toBe(false);
+  });
+});
