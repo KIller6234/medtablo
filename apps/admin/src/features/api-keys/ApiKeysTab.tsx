@@ -8,6 +8,7 @@ import { t, tf } from '../../i18n/uk.js';
 import { ConfirmDialog } from '../../ui/ConfirmDialog.js';
 import schedule from '../schedule/Schedule.module.css';
 import { Feedback, type Result } from '../widget/Feedback.js';
+import { deeper, Heading, type HeadingLevel } from '../widget/Heading.js';
 import widget from '../widget/Widget.module.css';
 
 type Action = 'regenerate' | 'revoke';
@@ -23,7 +24,7 @@ const curl = (origin: string, key: string) =>
   `curl -H "Authorization: Bearer ${key}" ${origin}/api/public/v1/schedule`;
 
 /** "API-ключ" (P6.7, ADR 0043): a read-only key for the clinic's other systems; administrator only. */
-export default function ApiKeysTab() {
+export default function ApiKeysTab({ headingLevel = 2 }: { headingLevel?: HeadingLevel }) {
   const state = useAsync(getApiKeys, []);
   const { message, announce } = useAnnouncer();
   const [label, setLabel] = useState('');
@@ -118,7 +119,9 @@ export default function ApiKeysTab() {
           ref={issuedRef}
           tabIndex={-1}
         >
-          <h2 id={`${id}-issued`}>{t('apiKeys.issuedTitle')}</h2>
+          <Heading level={headingLevel} id={`${id}-issued`}>
+            {t('apiKeys.issuedTitle')}
+          </Heading>
           <p className={schedule.alert}>{t('apiKeys.issuedWarning')}</p>
           <div className={widget.field}>
             <label htmlFor={`${id}-key`}>{t('apiKeys.keyField')}</label>
@@ -151,14 +154,16 @@ export default function ApiKeysTab() {
         </section>
       ) : null}
       <section className={schedule.panel} aria-labelledby={`${id}-keys`}>
-        <h2 id={`${id}-keys`}>{t('apiKeys.keysTitle')}</h2>
+        <Heading level={headingLevel} id={`${id}-keys`}>
+          {t('apiKeys.keysTitle')}
+        </Heading>
         {settings.keys.length === 0 ? (
           <p className={schedule.muted}>{t('apiKeys.noKeys')}</p>
         ) : null}
         <ul className={widget.list}>
           {settings.keys.map((item) => (
             <li key={item.id} className={widget.key}>
-              <h3>{item.label || t('apiKeys.key')}</h3>
+              <Heading level={deeper(headingLevel)}>{item.label || t('apiKeys.key')}</Heading>
               <p>
                 <code>{item.prefix}…</code>
               </p>
@@ -189,7 +194,9 @@ export default function ApiKeysTab() {
         <Feedback result={result} />
       </section>
       <section className={schedule.panel} aria-labelledby={`${id}-new`}>
-        <h2 id={`${id}-new`}>{t('apiKeys.newTitle')}</h2>
+        <Heading level={headingLevel} id={`${id}-new`}>
+          {t('apiKeys.newTitle')}
+        </Heading>
         {settings.keys.length >= API_KEY_LIMITS.keys ? (
           <p className={schedule.muted}>{tf('apiKeys.limit', { n: API_KEY_LIMITS.keys })}</p>
         ) : (

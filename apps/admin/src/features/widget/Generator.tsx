@@ -7,6 +7,7 @@ import {
 import { useId, useState } from 'react';
 import { t, type MessageKey } from '../../i18n/uk.js';
 import schedule from '../schedule/Schedule.module.css';
+import { Heading } from './Heading.js';
 import styles from './Widget.module.css';
 
 const THEME_LABEL: Record<WidgetTheme, MessageKey> = {
@@ -20,10 +21,12 @@ export function Generator({
   settings,
   origin,
   announce,
+  level,
 }: {
   settings: WidgetSettings;
   origin: string;
   announce: (text: string) => void;
+  level: 2 | 3;
 }) {
   const id = useId();
   const [keyId, setKeyId] = useState('');
@@ -79,7 +82,9 @@ export function Generator({
 
   return (
     <section className={`${schedule.panel} ${styles.form}`} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>{t('widget.codeTitle')}</h2>
+      <Heading level={level} id={`${id}-title`}>
+        {t('widget.codeTitle')}
+      </Heading>
       <div className={styles.row}>
         {settings.keys.length > 1
           ? select(

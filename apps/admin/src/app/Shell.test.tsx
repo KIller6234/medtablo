@@ -6,29 +6,27 @@ import type { Role } from '@medtablo/shared';
 import { App } from './App.js';
 import { errBody, json, makeUser, mockApi } from '../test/helpers.js';
 
+// Menu order: clinic tabs, then the shared ones; widget, API, letters, notifications and help are
+// reachable by their address only.
 const ALL = [
   'Розклад',
   'Поверхи',
   'Екрани',
-  'Мови',
-  'Тривоги',
   'Черга',
   'Вигляд',
-  'Віджет для сайту',
-  'API-ключ',
-  'Листи',
-  'Сповіщення',
-  'Підтримка',
-  'Допомога',
+  'Мови',
+  'Інтеграції',
+  'Тривоги',
   'Користувачі',
   'Журнал',
+  'Підтримка',
 ];
 
 const expected: Record<Role, string[]> = {
   owner: ALL,
   admin: ALL,
-  editor: ['Розклад', 'Поверхи', 'Екрани', 'Мови', 'Тривоги', 'Черга', 'Вигляд', 'Допомога'],
-  viewer: ['Екрани', 'Мови', 'Тривоги', 'Черга', 'Вигляд', 'Допомога'],
+  editor: ['Розклад', 'Поверхи', 'Екрани', 'Черга', 'Вигляд', 'Мови', 'Тривоги'],
+  viewer: ['Екрани', 'Черга', 'Вигляд', 'Мови', 'Тривоги'],
 };
 
 const first: Record<Role, string> = {

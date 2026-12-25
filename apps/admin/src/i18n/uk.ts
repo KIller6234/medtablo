@@ -14,6 +14,7 @@ export const uk = {
     queue: 'Черга',
     widget: 'Віджет для сайту',
     api: 'API-ключ',
+    integrations: 'Інтеграції',
     mailTemplates: 'Листи',
     offlineNotify: 'Сповіщення',
     support: 'Підтримка',
@@ -2268,7 +2269,7 @@ export const uk = {
       departed: 'Відправлено',
       delayed: 'Затримка',
       cancelled: 'Скасовано',
-      arrived: 'Прибув',
+      arrived: 'Прибуло',
     },
     kind: {
       bus: 'Автобус',

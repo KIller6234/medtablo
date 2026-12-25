@@ -2,7 +2,7 @@ import { EmailNotVerifiedNotice } from '../features/auth/EmailNotVerifiedNotice.
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { PublicUser } from '@medtablo/shared';
 import { AccessBanner } from '../features/access/AccessBanner.js';
-import { AccessProvider, useAccess } from '../features/access/AccessProvider.js';
+import { AccessProvider, useAccess, useAccessPending } from '../features/access/AccessProvider.js';
 import { ProductSwitcher } from '../features/switcher/ProductSwitcher.js';
 import { SwitcherProvider, useSwitcher } from '../features/switcher/SwitcherProvider.js';
 import { SupportBanner } from '../features/impersonation/SupportBanner.js';
@@ -34,6 +34,7 @@ export function Shell(props: ShellProps) {
 function ShellView({ user, focusTitleOnMount = false }: ShellProps) {
   const { logout } = useAuth();
   const access = useAccess();
+  const accessPending = useAccessPending();
   const options = access?.options ?? null;
   const support = useImpersonation() !== null;
   // A new branch is a new set of floors and doctors: the tab is mounted again and loads them.
@@ -45,7 +46,9 @@ function ShellView({ user, focusTitleOnMount = false }: ShellProps) {
   const current = useRoute(tabs.map((tab) => tab.id));
   const active = tabs.find((tab) => tab.id === current) ?? tabs[0];
   // A switched-off option leaves the menu; the address still opens a notice, not a broken tab.
-  const navTabs = tabs.filter((tab) => !isOptionOff(tab, options));
+  const navTabs = tabs.filter((tab) => tab.menu !== false && !isOptionOff(tab, options));
+  // The tab of a product waits for the access: no request of a tab the clinic may not have.
+  const waitingForAccess = accessPending && active?.product !== undefined;
   const optionOff = active ? isOptionOff(active, options) : false;
   const titleRef = useRef<HTMLHeadingElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
@@ -180,7 +183,9 @@ function ShellView({ user, focusTitleOnMount = false }: ShellProps) {
               {message}
             </p>
             <Suspense fallback={<p role="status">{t('shell.loadingTab')}</p>}>
-              {optionOff ? (
+              {waitingForAccess ? (
+                <p role="status">{t('shell.loadingTab')}</p>
+              ) : optionOff ? (
                 <section aria-labelledby={`${titleId}-off`}>
                   <h2 id={`${titleId}-off`}>{t('access.optionOffTitle')}</h2>
                   <p>{t('access.optionOff')}</p>

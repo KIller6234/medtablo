@@ -64,6 +64,12 @@ export interface AccessView {
   culture?: true;
   /** The same for the product `transport` (ADR 0054). */
   transport?: true;
+  /**
+   * Present (false) only when the cabinet has to hide the clinic tabs (schedule, floors,
+   * queue): the clinic has no open access to `medical` while another product is open. Absent
+   * otherwise, also without any access record (`none`, behaves as before).
+   */
+  medical?: false;
 }
 
 type ReadOnlyReason = 'suspended' | 'closed' | 'not_started';
@@ -145,6 +151,8 @@ export function registerAccessMode(
       entitlements.state(organizationId, 'culture'),
       entitlements.state(organizationId, 'transport'),
     ]);
+    const openProduct = (st: { status: string }) => st.status !== 'none' && st.status !== 'closed';
+    const hasOther = [education, sport, culture, transport].some(openProduct);
     const lapsing = ['trial', 'active', 'past_due'].includes(state.status);
     return {
       status: state.status,
@@ -162,6 +170,8 @@ export function registerAccessMode(
       ...(sport.status !== 'none' && sport.status !== 'closed' ? { sport: true } : {}),
       ...(culture.status !== 'none' && culture.status !== 'closed' ? { culture: true } : {}),
       ...(transport.status !== 'none' && transport.status !== 'closed' ? { transport: true } : {}),
+      // A clinic of another product only has no use for the doctors, floors and queue.
+      ...(hasOther && !openProduct(state) ? { medical: false as const } : {}),
     };
   });
 }

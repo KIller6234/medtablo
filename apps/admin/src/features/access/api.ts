@@ -11,7 +11,6 @@ export const accessSchema = z.object({
   options: z.array(z.string()),
   /** Start of an access that has not started yet after a closed one; null otherwise (R1.3). */
   startsAt: z.string().nullable().catch(null),
-  /** Support contact of the platform for the closed notice (R1.2); null = not configured. */
   /** The clinic has an open access to the product `education` (ADR 0051): its tab is shown. */
   education: z.boolean().catch(false).optional(),
   /** The same for the product `sport` (ADR 0052). */
@@ -20,6 +19,9 @@ export const accessSchema = z.object({
   culture: z.boolean().catch(false).optional(),
   /** The same for the product `transport` (ADR 0054). */
   transport: z.boolean().catch(false).optional(),
+  /** False only when the clinic has no `medical` access but another product: clinic tabs are hidden. */
+  medical: z.boolean().catch(true).optional(),
+  /** Support contact of the platform for the closed notice (R1.2); null = not configured. */
   support: z
     .object({ email: z.string().optional(), phone: z.string().optional() })
     .nullable()

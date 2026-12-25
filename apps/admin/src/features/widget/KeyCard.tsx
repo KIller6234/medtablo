@@ -5,6 +5,7 @@ import { t } from '../../i18n/uk.js';
 import { Feedback, type Result } from './Feedback.js';
 import schedule from '../schedule/Schedule.module.css';
 import { KeyFields, sitesOf, type KeyDraft } from './KeyFields.js';
+import { Heading } from './Heading.js';
 import styles from './Widget.module.css';
 
 export type KeyAction = 'regenerate' | 'revoke';
@@ -21,12 +22,14 @@ export function KeyCard({
   branches,
   run,
   onAction,
+  level,
 }: {
   item: WidgetKeyView;
   branches: WidgetSettings['branches'];
   /** Runs a write and reloads; the outcome is for the caller to show. */
   run: (write: () => Promise<unknown>) => Promise<Result>;
   onAction: (action: KeyAction) => void;
+  level: 3 | 4;
 }) {
   const id = useId();
   const [draft, setDraft] = useState<KeyDraft>(() => draftOf(item));
@@ -53,9 +56,9 @@ export function KeyCard({
       onSubmit={(e) => void save(e)}
       noValidate
     >
-      <h3 id={id}>
+      <Heading level={level} id={id}>
         {item.label || t('widget.key')} (…{item.publicKey.slice(-4)})
-      </h3>
+      </Heading>
       {item.allowedOrigins.length === 0 ? (
         <p className={schedule.alert}>{t('widget.noSites')}</p>
       ) : null}

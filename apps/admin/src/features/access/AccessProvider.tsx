@@ -3,6 +3,8 @@ import { ACCESS_REFUSED_EVENT } from '../../api/client.js';
 import { getAccess, type AccessInfo } from './api.js';
 
 export const AccessContext = createContext<AccessInfo | null>(null);
+/** True until the first answer (or failure) of /api/access: the product of the clinic is not known yet. */
+export const AccessPendingContext = createContext(false);
 
 /**
  * The own access of the clinic, fetched once for the whole cabinet (banner, option tabs). A failed
@@ -10,13 +12,23 @@ export const AccessContext = createContext<AccessInfo | null>(null);
  */
 export function AccessProvider({ children }: { children: ReactNode }) {
   const [info, setInfo] = useState<AccessInfo | null>(null);
+  const [pending, setPending] = useState(true);
 
   useEffect(() => {
     let ctl = new AbortController();
     const load = () => {
       ctl.abort();
       ctl = new AbortController();
-      getAccess(ctl.signal).then(setInfo, () => undefined);
+      getAccess(ctl.signal).then(
+        (next) => {
+          setInfo(next);
+          setPending(false);
+        },
+        // A failure is not a reason to wait: fail open, the server enforces everything.
+        (error: unknown) => {
+          if (!(error instanceof DOMException && error.name === 'AbortError')) setPending(false);
+        },
+      );
     };
     load();
     // A write refused as view-only means the access changed under us: ask again.
@@ -27,7 +39,13 @@ export function AccessProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <AccessContext.Provider value={info}>{children}</AccessContext.Provider>;
+  return (
+    <AccessPendingContext.Provider value={pending}>
+      <AccessContext.Provider value={info}>{children}</AccessContext.Provider>
+    </AccessPendingContext.Provider>
+  );
 }
 
 export const useAccess = (): AccessInfo | null => useContext(AccessContext);
+
+export const useAccessPending = (): boolean => useContext(AccessPendingContext);
